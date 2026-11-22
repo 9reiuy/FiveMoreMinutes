@@ -21,7 +21,8 @@ uniform vec4 phone_glow_inverse = vec4(1.0,0.0,0.0,1.0);
 uniform float phone_glow_strength = 0.0;
 uniform bool smoke_silhouette = false;
 // Multiplier on 3D diffuse lighting (e.g. 0.50 for characters, 1.0 for props)
-uniform bool office_linear_lighting = false;
+uniform bool legacy_prop_response = false;
+uniform bool hdr_capture = false;
 instance uniform bool office_power_cut = false;
 uniform float character_light_scale : hint_range(0.0, 2.0) = 1.0;
 
@@ -87,20 +88,20 @@ float combined_cutout(vec2 screen_uv) {
 	return f;
 }
 
-// 本 capture 管线（ActorDepthBridge → SubViewportTexture → 本 shader）存在
-// 可重复的颜色空间偏移：capture 纹理按 sRGB 格式分配，采样时硬件解码为
-// linear，且 source_color hint 会在 Compatibility 下注入第二次解码，而输出
-// 不做反向编码（blood_color_probe_test 实测 #D96B18 屏幕输出 (195,26,0)，
-// G 通道 107→26）。因此这里不用 source_color，并在采样后做精确 sRGB 反变
-// 换还原 2D 源颜色；alpha / alpha scissor / ShadowProxy 保持不变。
-// 本 capture 管线（ActorDepthBridge → SubViewportTexture → 本 shader）存在
-// 可重复的颜色空间偏移：capture 纹理按 sRGB 格式分配，采样时硬件解码为
-// linear，且 source_color hint 会注入第二次解码，而管线输出不做反向编码
-// （blood_color_probe_test 实测 #D96B18 屏幕输出 G/R 从 0.494 塌陷到 0.13）。
-// 因此不用 source_color，并在采样后做精确 sRGB 反变换还原 2D 源颜色；
-// alpha / alpha scissor / ShadowProxy 保持不变。
+// A standard 2D capture holds display-referred RGB. Forward+ needs linear
+// albedo; HDR 2D captures already contain linear colour.
 float _srgb_encode(float linear_value) {
 	return linear_value <= 0.0031308 ? linear_value * 12.92 : 1.055 * pow(linear_value, 1.0 / 2.4) - 0.055;
+}
+
+vec3 capture_albedo(vec3 rgb) {
+	#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	if (!legacy_prop_response) {
+		if (hdr_capture) { return rgb; }
+		return mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
+	}
+	#endif
+	return vec3(_srgb_encode(rgb.r), _srgb_encode(rgb.g), _srgb_encode(rgb.b));
 }
 
 void fragment() {
@@ -108,12 +109,7 @@ void fragment() {
 	vec3 spatial_position = reference_view_position(VERTEX, INV_VIEW_MATRIX, VIEW_MATRIX);
 	DEPTH = reference_fragment_depth(spatial_position, FRAGCOORD.z, PROJECTION_MATRIX);
 	if (reference_depth_enabled) { LIGHT_VERTEX = spatial_position; }
-	ALBEDO = vec3(_srgb_encode(pixel.r), _srgb_encode(pixel.g), _srgb_encode(pixel.b));
-	#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
-	if (office_linear_lighting) {
-		ALBEDO = mix(pixel.rgb / 12.92, pow((pixel.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), pixel.rgb));
-	}
-	#endif
+	ALBEDO = capture_albedo(pixel.rgb);
 	ALPHA = pixel.a;
 	EMISSION = ALBEDO * (office_power_cut ? 0.0 : max(character_emission_strength, 0.0));
 	if (phone_glow_enabled && !office_power_cut) {
@@ -149,6 +145,11 @@ void fragment() {
 void light() {
 	// Paper art is readable from either lit face; shadow attenuation remains
 	// the real engine shadow map, including walls and rotating door leaves.
-	DIFFUSE_LIGHT += (office_linear_lighting ? vec3(1.0) : ALBEDO) * LIGHT_COLOR * ATTENUATION * max(abs(dot(NORMAL,LIGHT)),0.45) * character_light_scale / PI;
+	vec3 response = ALBEDO;
+	#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// The engine multiplies diffuse light by albedo during composition.
+	if (!legacy_prop_response) { response = vec3(1.0); }
+	#endif
+	DIFFUSE_LIGHT += response * LIGHT_COLOR * ATTENUATION * max(abs(dot(NORMAL,LIGHT)),0.45) * character_light_scale / PI;
 	SPECULAR_LIGHT += actor_pixel_rim_light(actor_pixel_rim_sides, LIGHT, NORMAL, LIGHT_COLOR, ATTENUATION);
 }

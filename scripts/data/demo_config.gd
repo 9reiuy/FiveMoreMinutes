@@ -997,8 +997,6 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 @export_range(0.0, 1.0, 0.01) var weather_tint_intensity: float = 0.35
 ## Number of rain splash marks that pulse at the bottom edge.
 @export_range(0, 40, 1) var weather_splash_count: int = 14
-## 是否播放雷声环境音效（闪电视觉不受影响）。
-@export var weather_thunder_sfx_enabled: bool = false
 ## Opacity multiplier for the foreground rain overlay (close-to-camera layer).
 @export_range(0.0, 1.0, 0.01) var weather_foreground_rain_opacity: float = 0.30
 
@@ -1063,19 +1061,13 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 @export_range(-60.0, 6.0, 1.0) var sfx_shotgun_fire_volume_db: float = -16.0
 @export_range(400.0, 10000.0, 50.0) var sfx_weapon_lowpass_cutoff_hz: float = 3400.0
 @export_range(-60.0, 6.0, 1.0) var sfx_enemy_kill_volume_db: float = -14.0
-@export_range(-60.0, 6.0, 1.0) var sfx_enemy_hit_volume_db: float = -20.0
-## 近战命中敌人的专用音量；与通用 enemy_hit 反馈分开，避免战斗命中过轻。
+## 近战命中敌人的音量。
 @export_range(-60.0, 6.0, 1.0) var sfx_melee_hit_enemy_volume_db: float = -14.0
-## 弹丸命中敌人的专用音量；与通用 enemy_hit 反馈分开。
-@export_range(-60.0, 6.0, 1.0) var sfx_bullet_hit_enemy_volume_db: float = -14.0
-## 近战命中家具的专用音量；与通用 furniture_impact 反馈分开。
+## 近战命中家具的音量。
 @export_range(-60.0, 6.0, 1.0) var sfx_melee_hit_furniture_volume_db: float = -11.0
 @export_range(-60.0, 6.0, 1.0) var sfx_body_impact_volume_db: float = -20.0
-@export_range(-60.0, 6.0, 1.0) var sfx_wall_impact_volume_db: float = -18.0
-@export_range(-60.0, 6.0, 1.0) var sfx_furniture_impact_volume_db: float = -17.0
 @export_range(-60.0, 6.0, 1.0) var sfx_melee_swing_volume_db: float = -14.0
 @export_range(-60.0, 6.0, 1.0) var sfx_door_knock_volume_db: float = -13.0
-@export_range(-60.0, 6.0, 1.0) var sfx_thunder_volume_db: float = -18.0
 ## 临时程序化 buzz 占位音量（待人工替换 res://sfx/手机震动.wav）。
 @export_range(-60.0, 6.0, 1.0) var sfx_phone_buzz_volume_db: float = -18.0
 
@@ -1134,7 +1126,6 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 @export var melatonin_consume_vignette_alpha: float = 0.48
 @export var melatonin_consume_pre_swallow_pause: float = 0.18
 @export var melatonin_consume_end_pause: float = 0.3
-@export var melatonin_swallow_sound_volume_db: float = -16.0
 
 @export_group("Permanent Upgrades")
 @export var permanent_upgrade_prices: PackedInt32Array = PackedInt32Array([1, 3, 5, 8, 10])

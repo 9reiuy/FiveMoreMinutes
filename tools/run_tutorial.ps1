@@ -20,17 +20,18 @@ if (-not $Godot -or -not (Test-Path -LiteralPath $Godot -PathType Leaf)) {
 }
 
 $labData = Join-Path $projectPath '.runtime\tutorial_maintenance\user_data'
-New-Item -ItemType Directory -Force -Path (Join-Path $labData 'appdata'), (Join-Path $labData 'localappdata') | Out-Null
 
 if ($CheckOnly) {
 	Write-Output "Level: Tutorial (standalone)"
     Write-Output "Project: $projectPath"
     Write-Output "Renderer: shared Forward+ / Vulkan from project.godot"
     Write-Output "Pacing: foreground 60 / background 30; game VSync disabled; BelowNormal process priority"
-    Write-Output "Scene: res://scenes/testing/TutorialMaintenanceDisplay.tscn"
+    & (Join-Path $PSScriptRoot 'launch_screen_wall.ps1') -Presentation tutorial -CheckOnly
     Write-Output "World: 640x360; Window: 1280x720; production player, AI, combat and HUD"
     exit 0
 }
+
+New-Item -ItemType Directory -Force -Path (Join-Path $labData 'appdata'), (Join-Path $labData 'localappdata') | Out-Null
 
 $oldApp = $env:APPDATA
 $oldLocal = $env:LOCALAPPDATA
@@ -41,7 +42,7 @@ try {
     $argsList = @(
         '--path', ('"' + $projectPath + '"'),
         '--resolution', '1280x720',
-        'res://scenes/testing/TutorialMaintenanceDisplay.tscn'
+        'res://scenes/levels/tutorial/Tutorial.tscn'
     )
     if ($Validate -or $Capture -or $ColourCheck) {
         if ($Capture -or $ColourCheck) {

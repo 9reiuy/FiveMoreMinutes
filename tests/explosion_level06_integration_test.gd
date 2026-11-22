@@ -1,5 +1,5 @@
 extends SceneTree
-const TRAIN := preload("res://scripts/testing/metro_station/train_chapter.gd")
+const TRAIN := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
 var display: Control
 var world: Node3D
 var output := ""
@@ -21,7 +21,7 @@ func run() -> void:
 	AudioServer.set_bus_mute(0,true)
 	preload("res://tests/support/background_gpu.gd").start(self)
 	Engine.max_fps=60
-	display=load("res://scenes/testing/LinkedMaintenanceGarageDisplay.tscn").instantiate()
+	display=load("res://scenes/levels/prologue/Prologue.tscn").instantiate()
 	root.add_child(display)
 	current_scene=display
 	world=display.world
@@ -65,7 +65,7 @@ func run() -> void:
 	var glow_host: Node = world.camera_3d.get_node_or_null("_ExplosionCameraGlow")
 	var movie_dir := output.path_join("frames")
 	DirAccess.make_dir_recursive_absolute(movie_dir)
-	for index in 105:
+	for index in 114:
 		if index>0:
 			effects.step(1.0/30.0)
 			train.travel=travel_start+float(index)/30.0*TRAIN.ROLL_SPEED
@@ -75,7 +75,7 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 		var img: Image=display.world_viewport.get_texture().get_image()
 		if index==0:check(img.get_size()==Vector2i(640,360),"Actual 0-6 Camera keeps 640x360 pixel rendering")
-		if index==4:check(not effects.explosion.pool[0].cracks.visible,"No floating ground cracks appear at the real coupling")
+		if index==4:check(not effects.explosion.pool[0]._ring.visible and not effects.explosion.pool[0]._pressure_smoke.visible,"No floating ground rings or smoke skirt at the real coupling")
 		img.save_png(movie_dir.path_join("frame_%04d.png" % index))
 		if index in [4,10,30]:img.save_png(output.path_join("level06_%04d.png" % index))
 	check(effects.explosion.bursts.is_empty(),"Real train gas expires after its complete tail")

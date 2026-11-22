@@ -118,8 +118,7 @@ func explode(at: Vector3, strength: float=1.0) -> void:
 	preload("res://scripts/app/performance_markers.gd").event(self,"explosion",{"x":at.x,"y":at.y,"z":at.z,"strength":strength})
 	strength=clampf(strength,.25,3.0)
 	if not explosion.emit(at,strength,rng.randi()): return
-	# The gas backend owns the impact ring and ten sparks. Continuous fire,
-	# muzzle effects and the existing four-light pool remain independent.
+	# The pooled burst owns its fireball, smoke, rings and sparks.
 	_upload()
 
 func clear() -> void:
@@ -257,15 +256,21 @@ func _upload() -> void:
 		if index>=lights.size(): break
 		var energy: float=explosion.flash_energy(burst)
 		if energy<=.01: continue
-		lights[index].position=Vector3(burst.at)+Vector3.UP*.8
-		lights[index].light_color=Color("ffe1a5").lerp(Color("ff8532"),clampf(float(burst.age)/.16,0.0,1.0))
-		lights[index].omni_range=4.5*float(burst.strength)
+		if explosion.has_method(&"configure_flash_light"):
+			explosion.configure_flash_light(lights[index],burst)
+		else:
+			lights[index].position=Vector3(burst.at)+Vector3.UP*.8
+			lights[index].light_color=Color("ffe1a5").lerp(Color("ff8532"),clampf(float(burst.age)/.16,0.0,1.0))
+			lights[index].omni_range=4.5*float(burst.strength)
 		lights[index].light_energy=energy
 		lights[index].set_meta(&"transient_explosion_light",true)
 		lights[index].visible=true
 		index+=1
 	for id in fires:
 		if index>=lights.size(): break
+		lights[index].shadow_enabled=false
+		lights[index].light_specular=.5
+		lights[index].omni_attenuation=1.0
 		lights[index].position=Vector3(fires[id].at)+Vector3.UP*.35
 		lights[index].light_color=Color("ff9b38")
 		lights[index].omni_range=3.0

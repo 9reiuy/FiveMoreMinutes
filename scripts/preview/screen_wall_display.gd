@@ -234,20 +234,17 @@ func _process(delta: float) -> void:
 		effect.set_shader_parameter("signal_dimmer", signal_dimmer)
 	effect.set_shader_parameter("proximity", 1.0 if hovering else 0.0)
 	effect.set_shader_parameter("press_flash", press_flash)
-	spill_light.light_energy = spill_energy * (1.0 - visible_option_mix * 0.48) * signal_dimmer * (1.0 - signal_mix * 0.20)
-	spill_light.light_color = base_tint.lerp(Color(0.64, 0.69, 0.78), signal_mix * 0.65)
 	_sync_snow_visibility()
+	spill_light.light_energy = spill_energy * (1.0 - visible_option_mix * 0.48) * signal_dimmer * (1.0 - signal_mix * 0.20)
+	var pale_signal := 1.0 if ambient_signals_enabled and snow_visible else signal_mix
+	spill_light.light_color = base_tint.lerp(Color(0.64, 0.69, 0.78), pale_signal * 0.65)
 
 
 func _sync_snow_visibility() -> void:
-	var strength := 0.0
-	if not powering_off and not powered_off and is_visible_in_tree():
-		# Match the shader composition: full-screen reception replaces hover
-		# noise, and color bars do not count as a snow screen. Idle grain stays quiet.
-		strength = maxf(noise_amount, signal_noise) * (1.0 - signal_mix)
-		if signal_style == BroadcastStyle.SNOW:
-			strength = maxf(strength, signal_mix)
-	var active := strength > 0.001
+	var snow := maxf(noise_amount, signal_noise) > 0.001
+	if signal_mix > 0.5:
+		snow = signal_style == BroadcastStyle.SNOW
+	var active := snow and not powering_off and not powered_off and is_visible_in_tree()
 	if active == snow_visible:
 		return
 	snow_visible = active

@@ -46,6 +46,6 @@ Godot 4.7.1、Forward+/Vulkan、RTX 5070 Ti、私有静音 WASAPI、后台真实
 
 - `scripts/testing/interactive_gas_extinguisher.gd`：独立烟团布置与融合配置。
 - `shaders/testing/interactive_gas_extinguisher_common.gdshaderinc`：仅整团缩放／偏移，不做片元密度渐变。
-- `tests/interactive_gas_whitebox_test.gd`：增加完整轮廓实际渲染检查。
+- `tests/interactive_gas_lab_test.gd`：增加完整轮廓实际渲染检查。
 
 正式灭火器控制器和 Shader 的 Git 差异为空。共享工作树其余改动保留，未提交 Git。

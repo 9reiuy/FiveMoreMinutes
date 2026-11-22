@@ -16,7 +16,7 @@ func _run() -> void:
 	settings = root.get_node("SettingsManager")
 	var saved: Dictionary = settings.values.duplicate(true)
 	root.size = Vector2i(1280, 720)
-	for entry in ["res://scenes/dream/Dream3D_RandomDungeon.tscn", "res://scenes/dream/Dream3D_TutorialRoom.tscn", "res://scenes/dream/Dream3D_ReceptionRoom.tscn", "res://scenes/dream/preview/PixelShadowPreview.tscn", "res://scenes/dream/preview/SelectivePixelPreview.tscn"]:
+	for entry in ["res://scenes/dream/Dream3D_RandomDungeon.tscn", "res://scenes/levels/tutorial/TutorialWorld.tscn", "res://scenes/dream/Dream3D_ReceptionRoom.tscn", "res://scenes/dream/preview/PixelShadowPreview.tscn", "res://scenes/dream/preview/SelectivePixelPreview.tscn"]:
 		var node: Node = load(entry).instantiate()
 		if entry.ends_with("Dream3D_RandomDungeon.tscn"):
 			node.generate_on_ready = false

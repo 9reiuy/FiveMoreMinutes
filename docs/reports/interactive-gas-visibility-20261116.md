@@ -18,7 +18,7 @@
 
 Godot 4.7.1、Forward+/Vulkan、RTX 5070 Ti，1280×720 输出。核对后更正：测试面板默认开启像素化，会覆盖保存设置，上一版实际世界视口为 640×360；此前“关闭像素化”的描述有误。后台窗口通过测试辅助器保持真实 GPU 绘制，私有配置静音，音频驱动 WASAPI。
 
-`tests/interactive_gas_whitebox_test.gd`：27 项检查通过，0 失败。覆盖真实武器弹道输入、走路、现有飞扑翻滚、有限密度与速度、障碍物内零密度、通道回填、完整重建与释放、时钟重置，并新增两盏体积光实际可见性检查。
+`tests/interactive_gas_lab_test.gd`：27 项检查通过，0 失败。覆盖真实武器弹道输入、走路、现有飞扑翻滚、有限密度与速度、障碍物内零密度、通道回填、完整重建与释放、时钟重置，并新增两盏体积光实际可见性检查。
 
 固定弹道测试区域密度总量从 182.222 降到 14.025，随后 24 个模拟步回升到 54.940。该数值验证通道和回填，不能代替视觉评价。已另外检查实际 Camera 静帧和三段动作录制。
 
@@ -44,6 +44,6 @@ Godot 4.7.1、Forward+/Vulkan、RTX 5070 Ti，1280×720 输出。核对后更正
 - `scripts/testing/interactive_gas_volume.gd`：雾与侧光参数、采样设置恢复。
 - `shaders/testing/interactive_gas.glsl`：可随流场搬运的初始烟团密度。
 - `shaders/testing/interactive_gas_fog.gdshader`：冷白散射、稀薄边缘及内部遮光近似。
-- `tests/interactive_gas_whitebox_test.gd`：保留本轮实际运行的验证脚本。
+- `tests/interactive_gas_lab_test.gd`：保留本轮实际运行的验证脚本。
 
 保留共享工作树的其他既有改动；未提交 Git。

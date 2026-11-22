@@ -26,4 +26,4 @@
 
 最终材质和细节Camera证据：`.runtime/level04_station_20261110/dmc_refine_review_final/`。
 
-当前修改文件：`scripts/testing/dmc12_easter_prop.gd`、`scripts/testing/dmc12_detailed_mesh.gd`、`shaders/dream3d/dmc12_aged_surface.gdshader`、上述近景检查脚本。试玩继续使用`Run_0-1.cmd`。视觉效果仍由用户在游戏内验收。
+当前修改文件：`scripts/testing/dmc12_easter_prop.gd`、`scripts/testing/dmc12_detailed_mesh.gd`、`shaders/dream3d/dmc12_aged_surface.gdshader`、上述近景检查脚本。试玩继续使用`序章-0-1-维修通道.cmd`。视觉效果仍由用户在游戏内验收。

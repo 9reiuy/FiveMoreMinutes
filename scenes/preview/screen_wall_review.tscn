@@ -1,8 +1,58 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=9 format=3]
 
-[ext_resource type="Script" path="res://scripts/preview/screen_wall_review.gd" id="1_wall"]
+[ext_resource type="Script" path="res://scripts/preview/screen_wall_menu_room.gd" id="1_wall"]
 [ext_resource type="PackedScene" path="res://art/preview/screen_wall/avatar/screen_wall_avatar.tscn" id="2_avatar"]
+[ext_resource type="Shader" path="res://shaders/ui/screen_wall_wet_floor.gdshader" id="3_concrete"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_Rough.res" id="4_wear"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_nor_gl.res" id="5_normal"]
+
+[sub_resource type="ShaderMaterial" id="Material_floor"]
+shader = ExtResource("3_concrete")
+shader_parameter/concrete_roughness = ExtResource("4_wear")
+shader_parameter/concrete_normal = ExtResource("5_normal")
+
+[sub_resource type="Environment" id="Environment_room"]
+background_mode = 1
+background_color = Color(0.00392, 0.00784, 0.01176, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0, 0, 0, 1)
+ambient_light_energy = 0.0
+tonemap_mode = 2
+ssr_enabled = true
+ssr_max_steps = 112
+ssr_fade_in = 0.05
+ssr_fade_out = 0.55
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.0
+volumetric_fog_gi_inject = 0.0
+volumetric_fog_ambient_inject = 0.0
+volumetric_fog_sky_affect = 0.0
+volumetric_fog_anisotropy = 0.18
+volumetric_fog_length = 25.0
+volumetric_fog_temporal_reprojection_amount = 0.62
+
+[sub_resource type="FogMaterial" id="Material_haze"]
+density = 0.038
+albedo = Color(0.94, 0.97, 1, 1)
+edge_fade = 1.35
 
 [node name="ScreenWallReview" type="Node3D"]
 script = ExtResource("1_wall")
 avatar_scene = ExtResource("2_avatar")
+floor_material = SubResource("Material_floor")
+
+[node name="CompositionCamera16x9" type="Camera3D" parent="."]
+position = Vector3(0, 5.12, 20.1)
+rotation = Vector3(-0.1047, 0, 0)
+fov = 32.5
+near = 0.1
+far = 50.0
+
+[node name="ScreenRoomLighting" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_room")
+
+[node name="ScreenHaze" type="FogVolume" parent="."]
+position = Vector3(0, 4.0, 0.9)
+size = Vector3(15, 11, 4.9)
+shape = 0
+material = SubResource("Material_haze")

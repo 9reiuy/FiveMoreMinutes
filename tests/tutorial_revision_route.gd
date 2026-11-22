@@ -103,7 +103,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT+"/motion")
 	create_timer(200.0,true,false,true).timeout.connect(func():push_error("Revision route timeout");quit(2))
 	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
-	lab.presentation_scene_path = "res://scenes/testing/TutorialMaintenanceDisplay.tscn"
+	lab.presentation_scene_path = "res://scenes/levels/tutorial/Tutorial.tscn"
 	root.add_child(lab)
 	await frames(12)
 	world = lab.presentation.world

@@ -1,5 +1,7 @@
 extends Node3D
 ## Presentation only. No sight queries, AI events, gameplay or camera writes.
+const SFX := preload("res://scripts/audio/sfx_manager.gd")
+
 @export var flashlight_range := 18.0
 ## SpotLight3D uses the full cone angle.  The wider cone keeps the floor lit
 ## when the perspective mouse ray intersects the ground several cells away,
@@ -187,7 +189,10 @@ func set_flashlight_enabled(enabled: bool) -> void:
 
 
 func toggle_player_flashlight() -> bool:
+	var was_visible := is_instance_valid(flashlight) and flashlight.is_visible_in_tree()
 	set_flashlight_enabled(not flashlight_enabled)
+	if is_instance_valid(flashlight) and flashlight.is_visible_in_tree() != was_visible:
+		SFX.play_event(&"flashlight_on" if flashlight.visible else &"flashlight_off")
 	return flashlight_enabled
 
 

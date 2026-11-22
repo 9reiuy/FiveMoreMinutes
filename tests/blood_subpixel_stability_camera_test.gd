@@ -9,7 +9,7 @@ func save(label: String,view: Viewport) -> Image:
 	var picture:=view.get_texture().get_image();picture.save_png(out+"/"+label+".png");return picture
 func probe(formal: bool) -> void:
 	var label: String="formal" if formal else "level01"
-	var world: Node3D=load("res://scenes/dream/Dream3D_RandomDungeon.tscn" if formal else "res://scenes/testing/MegastructureWhitebox.tscn").instantiate()
+	var world: Node3D=load("res://scenes/dream/Dream3D_RandomDungeon.tscn" if formal else "res://scenes/levels/prologue/level_01/MaintenanceCorridorWorld.tscn").instantiate()
 	world.generate_on_ready=false;world.persist_profile=false;world.spawn_content=false;world.enable_game_start_cab_exit=false
 	var display: Control=load("res://scenes/dream/preview/SelectivePixelPreview.tscn").instantiate()
 	display.world=world;display.preview_mode=false;root.add_child(display);await frames(10)

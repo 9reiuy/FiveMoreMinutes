@@ -20,7 +20,7 @@
 - 检查两列车共12节的顶部结构及灯管、源资产未被改写、隐藏灯具的光晕，以及重置时列车实例卸载。
 - 真实Forward+/Vulkan画面，1280×720，私有WASAPI Master=0。截图来自原游戏Camera，没有额外补光。这是功能与视觉范围检查，不是全游戏性能认证。
 
-最终原始证据：`.runtime/level04_station_20261110/combat_fixes_native_release/`。当前入口仍使用`Run_0-1.cmd`及原连通六关入口。
+最终原始证据：`.runtime/level04_station_20261110/combat_fixes_native_release/`。当前入口仍使用`序章-0-1-维修通道.cmd`及原连通六关入口。
 
 最终原生运行106/106通过，退出码0，stderr为空，已检查最终实际Camera截图。前一轮91项无窗口逻辑检查通过（Dummy），随后补充了隐藏灯具光效和双方12节车厢顶部横框检查。未运行整个游戏的所有历史测试。
 

@@ -1,11 +1,20 @@
-Selected explosion, container impact and H06 movement sounds
-All four source sounds are CC0 1.0 Universal.
+Selected explosion, container impact, H06 movement and cannon launch sounds
+Source pages list the recordings under CC0 1.0 Universal.
 https://creativecommons.org/publicdomain/zero/1.0/
 
-explosion.res
-"Explosion, Short, Impact, Break gravel, reverb" by julianmateo_
-https://freesound.org/people/julianmateo_/sounds/522696/
-Excerpt: 1.06–3.30 seconds (removes the leading silence).
+explosion.res, explosion_impact.res, explosion_collapse.res
+"Explosion and Rubble/Debris" by deleted_user_1887925, made with DJ Chronos's Rubble pack
+https://freesound.org/people/deleted_user_1887925/sounds/132929/
+All clips begin at 0.122 seconds into the source. The ordinary blast fades to
+1.180 seconds, the heavy impact to 2.820 seconds, and collapse keeps the full debris tail.
+
+crawler_cannon_fire.res
+"Cannon Shot" by qubodup
+https://freesound.org/people/qubodup/sounds/187767/
+"METAL SFX & FOLEY, Metal slide, clunk and clink (door bolt).wav" by Alexbuk
+https://freesound.org/people/Alexbuk/sounds/391794/
+Single cannon report with a sliding bolt locking at 0.267 seconds as the barrel returns.
+The complete approved cue is 0.488 seconds at its original playback speed.
 
 container_impact.res
 "Metal Impact Container 1 1.wav" by Sheyvan, recorded by Philipp Grzemba
@@ -24,6 +33,7 @@ First 3.12 seconds with a 40 ms loop crossfade (3.08-second loop).
 
 All resources derive from the user-selected public HQ MP3 previews, not the
 login-only original WAVs. Converted to mono 48 kHz PCM16, DC removed, peak
-trimmed to -3 dBFS, with short edge fades on one-shots. No new synthesized layers.
-Runtime volumes: explosion -27 dB; container -28 dB; footstep -34 dB; joint -38 dB.
+trimmed to -3 dBFS (the cannon launch peaks at -2.6 dBFS), with short edge fades on one-shots. No new synthesized layers.
+Explosion events use -27 dB, with the existing +10 dB for H06 projectile impacts.
+The H06 cannon launch uses -16 dB and the container landing uses -28 dB.
 SOURCES.json preserves original pages, preview URLs and source SHA-256 hashes.

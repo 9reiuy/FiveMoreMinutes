@@ -44,6 +44,7 @@ var floor_contact_lift := 0.0
 var ground_surface_height := 0.0
 var lowest_visible_pixel := 0.0
 var lit_material: ShaderMaterial
+## Area-specific prop lighting, shadow layers and power cuts. Character colour is owned by the capture.
 var office_linear_lighting := false
 var office_power_cut := false
 var smoke_silhouette := false
@@ -523,7 +524,11 @@ func configure(source: Node2D, viewport: SubViewport, root: Node2D,
 			"occlusion_cutout_enabled",
 			_should_receive_occlusion_cutout()
 		)
-		lit_material.set_shader_parameter("office_linear_lighting", office_linear_lighting)
+		# Character art has the same colour space in every room. Existing lit props
+		# outside the office still use their authored light response.
+		var actor_capture := _cached_is_player or _cached_is_enemy or source_paths.has(^"CharacterVisual")
+		lit_material.set_shader_parameter("legacy_prop_response", not actor_capture and not office_linear_lighting)
+		lit_material.set_shader_parameter("hdr_capture", render_viewport.use_hdr_2d)
 		actor_sprite.material_override = lit_material
 		if office_power_cut:
 			actor_sprite.set_instance_shader_parameter(&"office_power_cut", true)
@@ -692,6 +697,8 @@ func _create_character_layers() -> void:
 			viewport.size = render_viewport.size * 2
 		viewport.transparent_bg = true
 		viewport.disable_3d = true
+		if layer_name == "Weapon":
+			viewport.use_hdr_2d = render_viewport.use_hdr_2d
 		viewport.handle_input_locally = false
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(viewport)

@@ -1,10 +1,9 @@
 extends Node3D
 ## Stable visual API. Gameplay hazards/audio remain in their existing owners.
-const BURST := preload("res://scripts/dream/explosion_stylized_burst_3d.gd")
 const GLOW := preload("res://scripts/dream/explosion_camera_glow.gd")
 const AIR := preload("res://scripts/dream/explosion_airwave.gd")
 const LIMIT := 8
-const DURATION := 2.8
+var burst_duration := 2.8
 var bursts: Array[Dictionary] = []
 var pool: Array[Node3D] = []
 var rejected := 0
@@ -18,10 +17,13 @@ var glow_camera: WeakRef
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless": return
 	for i in LIMIT:
-		var node := BURST.new()
-		node.name = "StylizedBurst_%d" % i
+		var node := _make_burst()
+		node.name = "ExplosionBurst_%d" % i
 		add_child(node)
 		pool.append(node)
+
+func _make_burst() -> Node3D:
+	return load("res://scripts/dream/explosion_stylized_burst_3d.gd").new()
 
 func set_surface_context(height: float, marks: bool = true) -> void:
 	if not is_finite(height): return
@@ -79,7 +81,7 @@ func advance(delta: float, wind: Vector3) -> void:
 	for i in range(bursts.size() - 1, -1, -1):
 		var burst: Dictionary = bursts[i]
 		burst.age += delta
-		if float(burst.age) >= DURATION:
+		if float(burst.age) >= burst_duration:
 			if not pool.is_empty(): pool[int(burst.slot)].retire()
 			bursts.remove_at(i)
 			continue

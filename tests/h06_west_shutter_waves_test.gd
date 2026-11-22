@@ -1,6 +1,6 @@
 extends "res://tests/h06_hangar_crew_test.gd"
 const OUT:="res://.runtime/h06_shutter_cycle_20261117"
-const ENCOUNTER:=preload("res://scripts/testing/h06_chapter/west_shutter_encounter.gd")
+const ENCOUNTER:=preload("res://scripts/levels/chapter_01/west_shutter_encounter.gd")
 var metrics:FileAccess
 var maximum_step:=0.0
 var runway_error:=0.0

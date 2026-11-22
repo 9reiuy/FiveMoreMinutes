@@ -5,7 +5,7 @@ func _init() -> void:
 
 func _run() -> void:
 	print("=== TESTING DREAM TIME CONTROLLER SLOW-MO ===")
-	var scene = load("res://scenes/testing/MegastructureWhitebox.tscn").instantiate()
+	var scene = load("res://scenes/levels/prologue/level_01/MaintenanceCorridorWorld.tscn").instantiate()
 	root.add_child(scene)
 
 	for i in range(5):

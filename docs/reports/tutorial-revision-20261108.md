@@ -1,6 +1,6 @@
 # 电视教程修订与无光黑场
 
-在 `E:\GameProjects\FiveMinuteMore` 当前 `wip/linux-migrate-20261018` 工作树实现，HEAD 为 `3b456f30bbe885d9c90b451bba9ed09af70bb8ec`。独立入口仍是 `Run_Tutorial.cmd`，正常游戏继续跳过教程；已验收的独立 `0-1` 不加入游戏。保留工作树中其他会话的修改，本轮未提交或部署，画面等待用户复核。
+在 `E:\GameProjects\FiveMinuteMore` 当前 `wip/linux-migrate-20261018` 工作树实现，HEAD 为 `3b456f30bbe885d9c90b451bba9ed09af70bb8ec`。独立入口仍是 `教学关卡.cmd`，正常游戏继续跳过教程；已验收的独立 `0-1` 不加入游戏。保留工作树中其他会话的修改，本轮未提交或部署，画面等待用户复核。
 
 ## 本轮行为
 

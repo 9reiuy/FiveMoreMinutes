@@ -62,7 +62,7 @@ func _run() -> void:
 	var graphics: Array=terminal._rows()
 	check(graphics.size()==2 and graphics.all(func(row):return row[0]!=&"palette_enabled"),"Phone graphics menu has only pixelation and shadow quality")
 	terminal.free();settings.queue_free()
-	var display: Node=load("res://scenes/testing/TutorialMaintenanceDisplay.tscn").instantiate()
+	var display: Node=load("res://scenes/levels/tutorial/Tutorial.tscn").instantiate()
 	root.add_child(display);current_scene=display
 	for frame in 12:await process_frame
 	var world: Node3D=display.world

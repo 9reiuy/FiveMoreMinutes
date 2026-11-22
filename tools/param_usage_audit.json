@@ -1694,7 +1694,7 @@
    ]
   },
   {
-   "file": "scripts/dream/dream_3d_tutorial_room.gd",
+   "file": "scripts/levels/tutorial/tutorial_world.gd",
    "line": 456,
    "code": "camera_aim_offset = camera_aim_offset.lerp(Vector3(target_pixels.x / CELL_PIXELS, 0.0, target_pixels.y / CELL_",
    "nums": [
@@ -1702,7 +1702,7 @@
    ]
   },
   {
-   "file": "scripts/dream/dream_3d_tutorial_room.gd",
+   "file": "scripts/levels/tutorial/tutorial_world.gd",
    "line": 465,
    "code": "dialogue_weight = clampf(float(dialogue_camera.call(\"get_dialogue_weight\")), 0.0, 1.0)",
    "nums": [
@@ -1711,7 +1711,7 @@
    ]
   },
   {
-   "file": "scripts/dream/dream_3d_tutorial_room.gd",
+   "file": "scripts/levels/tutorial/tutorial_world.gd",
    "line": 472,
    "code": "camera_3d.fov = authoritative_camera_fov * lerpf(1.0, dialogue_zoom, dialogue_weight)",
    "nums": [
@@ -1719,7 +1719,7 @@
    ]
   },
   {
-   "file": "scripts/dream/dream_3d_tutorial_room.gd",
+   "file": "scripts/levels/tutorial/tutorial_world.gd",
    "line": 474,
    "code": "camera_3d.size = authoritative_camera_size * GAMEPLAY_CAMERA_SIZE_MULTIPLIER * lerpf(1.0, dialogue_zoom, dialo",
    "nums": [
@@ -6603,19 +6603,19 @@
    "value": "18.0"
   },
   {
-   "file": "scenes/dream/Dream3D_TutorialRoom.tscn",
+   "file": "scenes/levels/tutorial/TutorialWorld.tscn",
    "line": 21,
    "name": "glow_strength",
    "value": "0.75"
   },
   {
-   "file": "scenes/dream/Dream3D_TutorialRoom.tscn",
+   "file": "scenes/levels/tutorial/TutorialWorld.tscn",
    "line": 122,
    "name": "offset_right",
    "value": "128.0"
   },
   {
-   "file": "scenes/dream/Dream3D_TutorialRoom.tscn",
+   "file": "scenes/levels/tutorial/TutorialWorld.tscn",
    "line": 123,
    "name": "offset_bottom",
    "value": "18.0"

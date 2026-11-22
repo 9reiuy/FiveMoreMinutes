@@ -1,14 +1,14 @@
 extends "res://tests/forklift_driving_test.gd"
 ## Exercise the normal 1-2 entrance, real bullets, the shared VFX and streamed driving.
 
-const CHAPTER := preload("res://scripts/testing/h06_chapter/chapter_world.gd")
-const PLAN := preload("res://scripts/testing/h06_chapter/chapter_layout.gd")
+const CHAPTER := preload("res://scripts/levels/chapter_01/chapter_world.gd")
+const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const PROJECTILE := preload("res://scenes/entities/basic_projectile.tscn")
 
 
 func enter_chapter(checkpoint: int, vehicle: Dictionary = {}) -> void:
 	set_meta(CHAPTER.RETRY_KEY, {"checkpoint": checkpoint, "forklift": vehicle})
-	check(change_scene_to_file("res://scenes/testing/H06ChapterWhiteboxLab.tscn") == OK, "chapter scene loads")
+	check(change_scene_to_file("res://scenes/levels/chapter_01/Chapter1.tscn") == OK, "chapter scene loads")
 	await scene_changed
 	await frames(6)
 	verify_audio()
@@ -177,6 +177,12 @@ func run() -> void:
 	check(is_instance_valid(lift) and lift.active and lift.hp == 300.0
 		and lift.global_position.distance_to(PLAN.FORKLIFT_START * 32.0) < 0.01,
 		"one 300-HP forklift waits beside the 1-2 entrance")
+	var dock_wrecks: Array = world.blockout.floor_root.get_children().filter(func(child: Node) -> bool:
+		var model := child as MiniForklift3D
+		return model != null and PLAN.LOWER.receiving.has_point(Vector2(model.position.x, model.position.z)))
+	check(dock_wrecks.size() == 1 and dock_wrecks[0].scale.is_equal_approx(lift.visual.scale)
+		and absf(dock_wrecks[0].basis.y.normalized().y) < .001 and dock_wrecks[0].has_node("WreckWarningLamp"),
+		"the receiving dock wreck keeps its full vehicle scale, side-resting pose and warning lamp")
 	check_follow_camera("1-2 west")
 	place_feet(PLAN.FORKLIFT_START + Vector2(-1.2, 0.0))
 	await frames(3)

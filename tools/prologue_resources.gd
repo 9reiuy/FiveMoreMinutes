@@ -1,7 +1,7 @@
 extends SceneTree
 ## Read-only dependency audit for the standalone chapter export.
 
-var pending: Array[String] = ["res://scenes/standalone/PrologueDemo.tscn"]
+var pending: Array[String] = ["res://scenes/levels/prologue/PrologueStandalone.tscn"]
 var seen: Dictionary = {}
 var missing: Array[String] = []
 var unresolved_literals: Array[String] = []

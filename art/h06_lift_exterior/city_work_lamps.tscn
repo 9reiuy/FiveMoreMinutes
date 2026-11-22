@@ -1,0 +1,140 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://art/Dream/CC0/QuaterniusSciFiStandard/Prop_Light_Wide.scn" id="housing"]
+[ext_resource type="Shader" path="res://shaders/dream3d/office_fixture_fog.gdshader" id="fog"]
+[ext_resource type="Shader" path="res://shaders/dream3d/office_fixture_optics.gdshader" id="halation"]
+
+[sub_resource type="ShaderMaterial" id="lit_air"]
+shader = ExtResource("fog")
+shader_parameter/density = 0.037
+
+[sub_resource type="ShaderMaterial" id="cool_halo"]
+shader = ExtResource("halation")
+shader_parameter/fixture_tint = Color(0.77, 0.85, 0.89, 1)
+shader_parameter/half_length = 0.83
+shader_parameter/luminous_gain = 0.52
+
+[sub_resource type="ShaderMaterial" id="warm_halo"]
+shader = ExtResource("halation")
+shader_parameter/fixture_tint = Color(1, 0.76, 0.54, 1)
+shader_parameter/half_length = 0.83
+shader_parameter/luminous_gain = 0.48
+
+[sub_resource type="StandardMaterial3D" id="bracket_metal"]
+albedo_color = Color(0.15, 0.17, 0.17, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="bracket"]
+material = SubResource("bracket_metal")
+size = Vector3(1.85, 0.42, 0.92)
+
+[sub_resource type="StandardMaterial3D" id="cool_diffuser"]
+albedo_color = Color(0.65, 0.74, 0.78, 1)
+roughness = 0.84
+emission_enabled = true
+emission = Color(0.77, 0.85, 0.89, 1)
+emission_energy_multiplier = 2.7
+
+[sub_resource type="StandardMaterial3D" id="warm_diffuser"]
+albedo_color = Color(0.85, 0.70, 0.53, 1)
+roughness = 0.84
+emission_enabled = true
+emission = Color(1, 0.76, 0.54, 1)
+emission_energy_multiplier = 2.7
+
+[sub_resource type="BoxMesh" id="diffuser"]
+size = Vector3(1.63, 0.20, 0.08)
+
+[sub_resource type="QuadMesh" id="halo"]
+size = Vector2(2, 2)
+
+[node name="CityWorkLamps" type="Node3D"]
+
+[node name="VentilationTower" type="Node3D" parent="."]
+position = Vector3(-10, -36, -208.74)
+rotation = Vector3(0, 0.279253, 0)
+
+[node name="Bracket" type="MeshInstance3D" parent="VentilationTower"]
+position = Vector3(0, 0, 0.38)
+mesh = SubResource("bracket")
+
+[node name="Housing" parent="VentilationTower" instance=ExtResource("housing")]
+position = Vector3(0.88, 0, 0.84)
+rotation = Vector3(-1.570796, 0, 0)
+scale = Vector3(1.34, 1, 1)
+
+[node name="Diffuser" type="MeshInstance3D" parent="VentilationTower"]
+position = Vector3(0, 0, 0.98)
+cast_shadow = 0
+mesh = SubResource("diffuser")
+material_override = SubResource("cool_diffuser")
+
+[node name="Halo" type="MeshInstance3D" parent="VentilationTower"]
+position = Vector3(0, 0, 1.04)
+cast_shadow = 0
+ignore_occlusion_culling = true
+extra_cull_margin = 2.0
+mesh = SubResource("halo")
+material_override = SubResource("cool_halo")
+
+[node name="Downlight" type="SpotLight3D" parent="VentilationTower"]
+position = Vector3(0, -0.23, 1.25)
+rotation = Vector3(-1.204277, 3.141593, 0)
+light_color = Color(0.77, 0.85, 0.89, 1)
+light_energy = 7.0
+light_volumetric_fog_energy = 2.5
+shadow_enabled = true
+spot_range = 34.0
+spot_attenuation = 0.88
+spot_angle = 37.0
+spot_angle_attenuation = 1.1
+
+[node name="LitAir" type="FogVolume" parent="VentilationTower"]
+position = Vector3(0, -9.0, 8.4)
+size = Vector3(24, 23, 29)
+material = SubResource("lit_air")
+
+[node name="FreightOffices" type="Node3D" parent="."]
+position = Vector3(48, -26, -206.98)
+rotation = Vector3(0, -0.279253, 0)
+
+[node name="Bracket" type="MeshInstance3D" parent="FreightOffices"]
+position = Vector3(0, 0, 0.38)
+mesh = SubResource("bracket")
+
+[node name="Housing" parent="FreightOffices" instance=ExtResource("housing")]
+position = Vector3(0.88, 0, 0.84)
+rotation = Vector3(-1.570796, 0, 0)
+scale = Vector3(1.34, 1, 1)
+
+[node name="Diffuser" type="MeshInstance3D" parent="FreightOffices"]
+position = Vector3(0, 0, 0.98)
+cast_shadow = 0
+mesh = SubResource("diffuser")
+material_override = SubResource("warm_diffuser")
+
+[node name="Halo" type="MeshInstance3D" parent="FreightOffices"]
+position = Vector3(0, 0, 1.04)
+cast_shadow = 0
+ignore_occlusion_culling = true
+extra_cull_margin = 2.0
+mesh = SubResource("halo")
+material_override = SubResource("warm_halo")
+
+[node name="Downlight" type="SpotLight3D" parent="FreightOffices"]
+position = Vector3(0, -0.23, 1.25)
+rotation = Vector3(-1.204277, 3.141593, 0)
+light_color = Color(1, 0.76, 0.54, 1)
+light_energy = 6.3
+light_volumetric_fog_energy = 2.5
+shadow_enabled = true
+spot_range = 34.0
+spot_attenuation = 0.88
+spot_angle = 37.0
+spot_angle_attenuation = 1.1
+
+[node name="LitAir" type="FogVolume" parent="FreightOffices"]
+position = Vector3(0, -9.0, 8.4)
+size = Vector3(24, 23, 29)
+material = SubResource("lit_air")
+

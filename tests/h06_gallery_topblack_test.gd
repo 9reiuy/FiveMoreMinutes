@@ -1,5 +1,5 @@
 extends "res://tests/h06_hangar_crew_test.gd"
-const CAPS := preload("res://scripts/testing/h06_chapter/gallery_top_black.gd")
+const CAPS := preload("res://scripts/levels/chapter_01/gallery_top_black.gd")
 var collecting:=false
 var last_usec:=0
 var raw:Array[float]=[]

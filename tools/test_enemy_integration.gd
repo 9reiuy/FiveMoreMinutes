@@ -5,7 +5,7 @@ func _init():
 
 func _run():
 	print("--- TESTING ENEMY AND PROJECTILE INTEGRATION ---")
-	var scene = load("res://scenes/testing/MegastructureWhitebox.tscn").instantiate()
+	var scene = load("res://scenes/levels/prologue/level_01/MaintenanceCorridorWorld.tscn").instantiate()
 	root.add_child(scene)
 	
 	for i in range(10):

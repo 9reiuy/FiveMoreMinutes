@@ -13,10 +13,10 @@
 
 ### 1. 教程关（`tutorial_guide.png` / `tutorial_range.png`）：空旷如仓库、地面死黑、两侧墙爆亮、背景发紫发亮
 1. **致命的顶灯自遮挡 Bug（导致地面死黑、两侧墙爆亮）**：
-   - 在 [dream_3d_tutorial_room.gd](../../scripts/dream/dream_3d_tutorial_room.gd#L258-L270) 中，`CeilingFixture_%d` 灯具盒（`BoxMesh`，尺寸 `2.8 × 0.08 × 0.42`，位置 `y = 2.86`，底面在 `y = 2.82`）**未关闭阴影投射（默认 `cast_shadow = ON`）**；而 `CeilingSpot_%d`（`SpotLight3D`）被放置在 `pos + Vector3(0, -0.02, 0)` 即 `y = 2.84`（**嵌在不透明灯具盒内部**），且 [dream_night_lighting.gd](../../scripts/dream/dream_night_lighting.gd#L101) 开启了 `spot.shadow_enabled = true`。
+   - 在 [tutorial_world.gd](../../scripts/levels/tutorial/tutorial_world.gd#L258-L270) 中，`CeilingFixture_%d` 灯具盒（`BoxMesh`，尺寸 `2.8 × 0.08 × 0.42`，位置 `y = 2.86`，底面在 `y = 2.82`）**未关闭阴影投射（默认 `cast_shadow = ON`）**；而 `CeilingSpot_%d`（`SpotLight3D`）被放置在 `pos + Vector3(0, -0.02, 0)` 即 `y = 2.84`（**嵌在不透明灯具盒内部**），且 [dream_night_lighting.gd](../../scripts/dream/dream_night_lighting.gd#L101) 开启了 `spot.shadow_enabled = true`。
    - 结果：顶灯向下的主光锥被自身的 `BoxMesh` 底面完全挡死，在地面投下覆盖全场的巨型黑影；光线只能从 `0.04m` 厚的灯盒侧面窄缝平射出去，把左右两侧 `3m` 高的实心墙上半截照得惨白刺眼。
 2. **14m × 26m（364m²）单体大仓库 + 0° 正向隧道视角**：
-   - [Dream3D_TutorialRoom.tscn](../../scenes/dream/Dream3D_TutorialRoom.tscn) 采用 `0°` 透视俯冲视角（Camera 在 `(0, 12, 12)`，`fov = 40`），且未像正式地牢 [Dream3D_RandomDungeon.tscn](../../scenes/dream/Dream3D_RandomDungeon.tscn#L21) 那样旋转 `45°` 构筑等轴测剖面空间。
+   - [TutorialWorld.tscn](../../scenes/levels/tutorial/TutorialWorld.tscn) 采用 `0°` 透视俯冲视角（Camera 在 `(0, 12, 12)`，`fov = 40`），且未像正式地牢 [Dream3D_RandomDungeon.tscn](../../scenes/dream/Dream3D_RandomDungeon.tscn#L21) 那样旋转 `45°` 构筑等轴测剖面空间。
    - 整个教程关是一个 `14 × 26` 的巨型长方体盒子，仅靠 4 块无贴图纯色 `BoxMesh` 矮挡板（`Divider18Left/Right`、`Divider10Left/Right`）假装分区，中间 70% 地面空无一物。
    - 左右两侧墙（`WestWall`、`EastWall`）未启用剖墙（`set_cutaway_mode` 仅对 `SouthWall` 调用），导致两堵 3 米高墙像隧道一样夹在画面两侧。
 3. **墙外背景颜色过亮（蓝紫色死区）**：
@@ -37,9 +37,9 @@
 2. **家具与地面/墙面明度糊成一团**：
    - 卧室与办公室中，家具明度（`0.30–0.45`）与地面（`0.39–0.47`）、墙面（`0.38–0.48`）几乎处于同一灰阶区间，导致床、书桌、衣柜、工作台全部融进灰蓝色背景里，体积感极差。
 
-### 4. 演出与玩法反馈（`chapter_panel.gd` / `chapter_tutorial.gd` / `chapter_run.gd`）：生硬简陋
+### 4. 演出与玩法反馈（`chapter_panel.gd` / `tutorial_flow.gd` / `chapter_run.gd`）：生硬简陋
 1. **全屏大红框打断节奏**：[chapter_panel.gd](../../scripts/story/chapter_panel.gd#L38-L41) 的 `command()` 每次触发（“答案在上层”、“肃清阻碍”、“校准通过”）都直接生成一个 `640×360` 的纯红 `ColorRect("a51c30")` 糊满全屏并锁死玩家移动，极其粗糙。
-2. **教程木桩靶毫无机械/受击反馈**：[chapter_tutorial.gd](../../scripts/story/chapter_tutorial.gd#L82) 每帧强制 `range_dummy.set_physics_process(false)`，靶子既无靶道底座/受击闪白抖动/护甲条反馈，也没有射击工位的弹药/校准状态指示。
+2. **教程木桩靶毫无机械/受击反馈**：[tutorial_flow.gd](../../scripts/levels/tutorial/tutorial_flow.gd#L82) 每帧强制 `range_dummy.set_physics_process(false)`，靶子既无靶道底座/受击闪白抖动/护甲条反馈，也没有射击工位的弹药/校准状态指示。
 3. **休息层与 Boss 战缺乏演出张力**：休息层只是弹窗三选一；4F Boss（`报废宿主 01`）仅在半血时换一把步枪，缺少 Boss 房封锁灯光切换（琥珀/警报红墙灯）、阶段预警演出与场地掩体破坏/压迫感。
 
 ---
@@ -51,7 +51,7 @@
 **目标**：废除“14×26 空旷大仓库 + 0° 隧道视角 + 亮紫背景 + 纯色矮挡板”，将教程关重做为**紧凑、有真实建筑隔断与门洞、45° 等轴测剖面视角、墙外纯黑消光**的三段式地下校准设施。
 
 #### 1. 视角、剖墙与墙外暗场消光（必改）
-- **文件**：[Dream3D_TutorialRoom.tscn](../../scenes/dream/Dream3D_TutorialRoom.tscn)、[dream_3d_tutorial_room.gd](../../scripts/dream/dream_3d_tutorial_room.gd)、[dream_night_lighting.gd](../../scripts/dream/dream_night_lighting.gd)
+- **文件**：[TutorialWorld.tscn](../../scenes/levels/tutorial/TutorialWorld.tscn)、[tutorial_world.gd](../../scripts/levels/tutorial/tutorial_world.gd)、[dream_night_lighting.gd](../../scripts/dream/dream_night_lighting.gd)
 - **镜头与旋转对齐正式关卡**：
   - 将教程关 3D 容器或相机角度改为与正式关卡一致的 **等轴测三面体构图**（建筑旋转 `30°~45°` 或等价斜向相机轴向，`fov = 35°`，平滑跟随玩家 `position_smoothing`），严禁再用固定不动的 `(0, 12, 12)` 0° 隧道俯冲镜头试图一眼塞下 26 米长的走廊。
   - **修复顶灯自遮挡 Bug**：所有 `CeilingFixture_*` / 灯具网格必须显式设置 `cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF`，且 `SpotLight3D` 位置必须位于灯具底面以下至少 `0.06m`（例如灯具在 `y = 2.88`，光源在 `y = 2.78`），彻底消除灯盒遮挡地面造成的全黑死影。
@@ -60,7 +60,7 @@
     - 为前景/右侧遮挡视线的墙体启用 `set_cutaway_mode(..., true)`，保留低矮剖面墙基（配深色顶面封边条 Wall Cap），仅让北墙/西墙保持全高受光。
 
 #### 2. 空间布局重做：从 364m² 空仓库改为“三室两门”紧凑序列（总面积缩减约 55%）
-- **文件**：[chapter_tutorial_layout.tscn](../../scenes/story/chapter_tutorial_layout.tscn)、[dream_3d_tutorial_room.gd](../../scripts/dream/dream_3d_tutorial_room.gd)、[chapter_tutorial.gd](../../scripts/story/chapter_tutorial.gd)
+- **文件**：[tutorial_layout.tscn](../../scenes/levels/tutorial/tutorial_layout.tscn)、[tutorial_world.gd](../../scripts/levels/tutorial/tutorial_world.gd)、[tutorial_flow.gd](../../scripts/levels/tutorial/tutorial_flow.gd)
 - 删除原有的 `14 × 26` 单一大框及 `Divider18*`、`Divider10*`、`RouteMark*` 等纯色 `BoxMesh` 占位块，改为 **3 个尺寸紧凑、有真实内墙（带门框/玻璃观察窗）分隔的独立功能空间**：
   1. **Zone A — 报到与神经校准登记室（南区，约 `8m × 6.5m`）**：
      - 玩家出生在南侧入口缓冲垫上；左侧为档案柜与长椅等候区，右侧为 L 型登记服务台（配台灯、终端机、地面导引地毯），引导者站在登记台内侧偏旁预留交互位。
@@ -141,7 +141,7 @@
 
 **目标**：消除全屏红框打断、死板木桩与单调交互，提升教程、战斗、休息层与 Boss 战的沉浸式演出与操作爽快感。
 
-- **文件**：[chapter_panel.gd](../../scripts/story/chapter_panel.gd)、[chapter_tutorial.gd](../../scripts/story/chapter_tutorial.gd)、[chapter_run.gd](../../scripts/story/chapter_run.gd)、[chapter_wake_room.gd](../../scripts/story/chapter_wake_room.gd)
+- **文件**：[chapter_panel.gd](../../scripts/story/chapter_panel.gd)、[tutorial_flow.gd](../../scripts/levels/tutorial/tutorial_flow.gd)、[chapter_run.gd](../../scripts/story/chapter_run.gd)、[chapter_wake_room.gd](../../scripts/story/chapter_wake_room.gd)
 1. **重构 `chapter_panel.gd` 的 `command()` 演出（废除全屏纯红 `ColorRect` 遮挡）**：
    - 将 `command(text)` 改为 **带 CRT 扫描线/微弱色差抖动的横向战术指令横幅（高度约 `56~68px`，位于屏幕中上方，上下带细金属/故障警戒线与左端系统代号前缀如 `[VLNK::DIRECTIVE]`）**，背景半透明深暗红/黑底，伴随短促指令音效；
    - 非阻塞或仅极短停顿（`<= 0.35s`），不再用一整块不透明红布糊满 `640×360` 屏幕并长时间剥夺玩家控制。

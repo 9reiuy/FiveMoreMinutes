@@ -1,5 +1,5 @@
 extends SceneTree
-const MOTION := preload("res://scripts/testing/h06_chapter/crawler_motion.gd")
+const MOTION := preload("res://scripts/levels/chapter_01/crawler_motion.gd")
 const HOST := preload("res://tests/support/h06_crawler_motion_host.gd")
 var checks: Array[Dictionary] = []
 var motion: MOTION

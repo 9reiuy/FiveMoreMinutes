@@ -42,8 +42,8 @@
 | 高粗糙度哑光 | 共用。办公家具、电梯及对应场景材质 | [office_style_materials.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/office_style_materials.gd)、[elevator_reference_art.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/elevator_reference_art.gd) |
 | 地面磨砂亮斑 | 共用。已配置反光的地板；强度依房型及材质变化 | [floor_reflections.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/floor_reflections.gd)、[floor_reflection_surface.gdshaderinc](E:/GameProjects/FiveMinuteMore/shaders/dream3d/floor_reflection_surface.gdshaderinc) |
 | 地面模糊倒影 | 共用。办公共享地面反射；部分独立关卡采用自己的反射方案 | [floor_reflections.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/floor_reflections.gd)、[floor_reflection_surface.gdshaderinc](E:/GameProjects/FiveMinuteMore/shaders/dream3d/floor_reflection_surface.gdshaderinc) |
-| 屏幕空间反射 | 场景。维修区等使用独立环境配置的场景 | [maintenance_environment.gd](E:/GameProjects/FiveMinuteMore/scripts/testing/maintenance_environment.gd) |
-| 屏幕空间环境遮蔽 | 场景。维修区独立环境配置 | [maintenance_environment.gd](E:/GameProjects/FiveMinuteMore/scripts/testing/maintenance_environment.gd) |
+| 屏幕空间反射 | 场景。维修区等使用独立环境配置的场景 | [maintenance_environment.gd](E:/GameProjects/FiveMinuteMore/scripts/levels/prologue/level_01/maintenance_environment.gd) |
+| 屏幕空间环境遮蔽 | 场景。维修区独立环境配置 | [maintenance_environment.gd](E:/GameProjects/FiveMinuteMore/scripts/levels/prologue/level_01/maintenance_environment.gd) |
 | 自发光 | 共用。按材质配置；血迹与信号灯各有自己的发光逻辑 | [blood_lit_carrier_common.gdshaderinc](E:/GameProjects/FiveMinuteMore/shaders/dream3d/blood_lit_carrier_common.gdshaderinc)、[office_light_optics.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/office_light_optics.gd) |
 | 真实动态投影 | 共用。共享3D灯光、角色影子及阴影品质设置 | [office_shadow_manager.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/office_shadow_manager.gd)、[actor_volume_shadow.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/actor_volume_shadow.gd) |
 | 接触阴影 | 共用。相应办公或接待区材质 | [office_contact_shadow.gdshader](E:/GameProjects/FiveMinuteMore/shaders/dream3d/office_contact_shadow.gdshader)、[reception_contact_shadow.gdshader](E:/GameProjects/FiveMinuteMore/shaders/dream3d/reception_contact_shadow.gdshader) |
@@ -148,7 +148,7 @@
 | 外围楼群软裁切 | 共用。当前办公室外围城市与房间可见性规则 | [depth_shape_city.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/city/depth_shape_city.gd)、[dream_3d_room_visibility.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/dream_3d_room_visibility.gd) |
 | 城市纵深层次 | 共用。正式办公室窗外城市 | [depth_shape_city.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/city/depth_shape_city.gd)、[depth_shape_source.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/city/depth_shape_source.gd) |
 | 广告牌辉光 | 场景。正式窗外城市中的广告部件 | [depth_shape_city.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/city/depth_shape_city.gd) |
-| 门顶通行指示灯 | 场景。教程房间门与对应训练关卡 | [training_gate.gd](E:/GameProjects/FiveMinuteMore/scripts/story/training_gate.gd)、[chapter_tutorial.gd](E:/GameProjects/FiveMinuteMore/scripts/story/chapter_tutorial.gd) |
+| 门顶通行指示灯 | 场景。教程房间门与对应训练关卡 | [training_gate.gd](E:/GameProjects/FiveMinuteMore/scripts/story/training_gate.gd)、[tutorial_flow.gd](E:/GameProjects/FiveMinuteMore/scripts/levels/tutorial/tutorial_flow.gd) |
 
 ## 界面与场景演出
 
@@ -173,12 +173,12 @@
 | 全屏短提示卡 | 条件。共享接口及独立提示样例；正式入口需要显式请求 | [fullscreen_player_cue.gd](E:/GameProjects/FiveMinuteMore/scripts/ui/fullscreen_player_cue.gd)、[dream_3d_run_interface.gd](E:/GameProjects/FiveMinuteMore/scripts/dream/dream_3d_run_interface.gd) |
 | 对话框渐显与渐隐 | 共用。使用成长式对话框的角色交谈 | [growing_dialogue_bubble.gd](E:/GameProjects/FiveMinuteMore/scripts/ui/dialogue/growing_dialogue_bubble.gd)、[dream_dialogue_controller.gd](E:/GameProjects/FiveMinuteMore/scripts/ui/dialogue/dream_dialogue_controller.gd) |
 | 简短交互提示 | 共用。共享世界交互及对应章节 | [compact_interaction_prompt.gd](E:/GameProjects/FiveMinuteMore/scripts/ui/compact_interaction_prompt.gd)、[context_hint.gd](E:/GameProjects/FiveMinuteMore/scripts/story/context_hint.gd) |
-| 列车运行与交会 | 场景。0-6独立列车关卡 | [train_chapter.gd](E:/GameProjects/FiveMinuteMore/scripts/testing/metro_station/train_chapter.gd)、[train_chapter_consist.gd](E:/GameProjects/FiveMinuteMore/scripts/testing/metro_station/train_chapter_consist.gd) |
+| 列车运行与交会 | 场景。0-6独立列车关卡 | [train_chapter.gd](E:/GameProjects/FiveMinuteMore/scripts/levels/prologue/metro/train_chapter.gd)、[train_chapter_consist.gd](E:/GameProjects/FiveMinuteMore/scripts/levels/prologue/metro/train_chapter_consist.gd) |
 | 回血序列帧 | 条件。接入角色治疗表现的恢复行为 | [heal_effect.gd](E:/GameProjects/FiveMinuteMore/scripts/entities/heal_effect.gd)、[dream_player.gd](E:/GameProjects/FiveMinuteMore/scripts/entities/dream_player.gd) |
 | 冷却进度环 | 场景。对应HUD的冲刺／闪避冷却图标，按该入口HUD显示配置呈现 | [dash_cooldown_icon.gdshader](E:/GameProjects/FiveMinuteMore/shaders/dash_cooldown_icon.gdshader)、[dream_hud.tscn](E:/GameProjects/FiveMinuteMore/scenes/ui/dream_hud.tscn) |
 | 武器准心与开火回弹 | 共用。共享战斗准心 | [crosshair.gd](E:/GameProjects/FiveMinuteMore/scripts/ui/crosshair.gd) |
-| 深色半透明提示框 | 场景。已接入教程阶段引导；移动／鼠标镜头、空格翻滚、E拾取、右键丢弃四组提示，各组首次出现约3秒 | [tutorial_control_hint.gd](E:/GameProjects/FiveMinuteMore/scripts/ui/tutorial_control_hint.gd)、[tutorial_control_hint.gdshader](E:/GameProjects/FiveMinuteMore/shaders/ui/tutorial_control_hint.gdshader)、[chapter_tutorial.gd](E:/GameProjects/FiveMinuteMore/scripts/story/chapter_tutorial.gd) |
-| 列车定时脱轨 | 场景。当前0-6列车关新增演出；按实际时间推进，每20秒处理下一节车厢 | [train_derailment.gd](E:/GameProjects/FiveMinuteMore/scripts/testing/metro_station/train_derailment.gd)、[train_chapter.gd](E:/GameProjects/FiveMinuteMore/scripts/testing/metro_station/train_chapter.gd) |
+| 深色半透明提示框 | 场景。已接入教程阶段引导；移动／鼠标镜头、空格翻滚、E拾取、右键丢弃四组提示，各组首次出现约3秒 | [tutorial_control_hint.gd](E:/GameProjects/FiveMinuteMore/scripts/ui/tutorial_control_hint.gd)、[tutorial_control_hint.gdshader](E:/GameProjects/FiveMinuteMore/shaders/ui/tutorial_control_hint.gdshader)、[tutorial_flow.gd](E:/GameProjects/FiveMinuteMore/scripts/levels/tutorial/tutorial_flow.gd) |
+| 列车定时脱轨 | 场景。当前0-6列车关新增演出；按实际时间推进，每20秒处理下一节车厢 | [train_derailment.gd](E:/GameProjects/FiveMinuteMore/scripts/levels/prologue/metro/train_derailment.gd)、[train_chapter.gd](E:/GameProjects/FiveMinuteMore/scripts/levels/prologue/metro/train_chapter.gd) |
 
 ## 声音反馈
 

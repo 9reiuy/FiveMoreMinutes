@@ -1,6 +1,6 @@
 extends SceneTree
-const PATTERNS := preload("res://scripts/testing/h06_chapter/crawler_attacks.gd")
-const PLAN := preload("res://scripts/testing/h06_chapter/chapter_layout.gd")
+const PATTERNS := preload("res://scripts/levels/chapter_01/crawler_attacks.gd")
+const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 var checks: Array[Dictionary]=[]
 var evidence := ""
 var lab: Control
@@ -142,17 +142,17 @@ func run() -> void:
 	display=current_scene.presentation
 	world=display.world
 	check(direct_deck.get_ref()==null and world.stage==world.Stage.APPROACH and world.boss==null and world.blockout.inclined_lift.is_docked,"9 starts on the lower landing beside the docked deck")
-	check(world.blockout.evacuation!=null and world.blockout.evacuation.actors.size()==7,"boarding replay includes the seven logistics evacuees")
+	check(world.blockout.evacuation!=null and world.blockout.evacuation.actors.size()==6,"boarding replay includes the six logistics evacuees")
 	for i in 18:await physics_frame
 	check(not world.blockout.closed.boarding and world.blockout.inclined_lift.is_docked,"replay waits until the player boards")
 	world.player.set_scripted_locomotion(Vector2.UP,3.3*32.)
-	for i in 660:
-		if not world.blockout.inclined_lift.is_docked:world.player.clear_scripted_locomotion()
+	for i in 1200:
+		if not is_instance_valid(world.boarding) and not world.blockout.inclined_lift.is_docked:world.player.clear_scripted_locomotion()
 		if world.stage==world.Stage.BOSS:break
 		await physics_frame
 	check(world.stage==world.Stage.BOSS and world.boss.attacks!=null and not world.boss.attacks.fx.shield.is_shield_active(),"replay follows combat takeover with the full-health shield inactive")
 	check(world.blockout.evacuation.crushed and world.blockout.evacuation.actors.all(func(actor: EmployeeEnemy):return actor.dead),
-		"replayed touchdown resolves the seven scripted casualties")
+		"replayed touchdown resolves the six scripted casualties")
 	var platform: Node3D = world.blockout.inclined_lift
 	world.forklift_restore_state = {"visit":PLAN.Visit.ARENA,"position":PLAN.BOSS_MARK+Vector2(4,-4.65),"height":0.0,"heading":0.0}
 	world.blockout._build_forklift()
@@ -172,10 +172,64 @@ func run() -> void:
 	world.boss.take_damage(10000.)
 	check(world.stage==world.Stage.EXIT and platform.travel==platform.Travel.ARRIVING
 		and not world.blockout.gates.has("lift"),"defeating H06 continues the active ride into the upper stop")
-	for i in 320:
+	var ride_limit := ceili((platform.ARRIVAL_TIME+platform.EXTERIOR_CRUISE+platform.EXTERIOR_BRAKE+1.0)*Engine.physics_ticks_per_second)
+	var exterior_start_tick := -1
+	var clear_city_ticks := 0
+	var entering_tick := -1
+	var reveal_tick := -1
+	var closing_tick := -1
+	var black_tick := -1
+	var track_braces: Array[Node] = platform.exterior.city.get_node("TracksideBraces").get_children()
+	var braces_seen: Array[Node3D] = []
+	var first_plate_age := -1.0
+	var distance_to_plate := 0.0
+	var held_shaft_cruise := true
+	var moving_until_covered := true
+	var cut_inside_pillar := false
+	var left_the_shaft := false
+	for i in ride_limit:
+		if platform.travel == platform.Travel.ARRIVING:
+			held_shaft_cruise = held_shaft_cruise and is_equal_approx(platform.speed, platform.CRUISE_SPEED)
+			if platform.pillar.visible and first_plate_age < 0.0:
+				entering_tick = Engine.get_physics_frames()
+				first_plate_age = platform.travel_age
+				distance_to_plate = platform.distance - travel_before
+			left_the_shaft = left_the_shaft or platform.pillar.visible
+			moving_until_covered = moving_until_covered and platform.speed > 0.0
+		if platform.exterior.active and exterior_start_tick < 0:
+			exterior_start_tick = Engine.get_physics_frames()
+			cut_inside_pillar = platform.pillar.visible and absf(float(platform.pillar.face.get_shader_parameter(&"travel"))) < 0.05
+		if platform.exterior.active and not platform.pillar.visible:
+			clear_city_ticks += 1
+			if reveal_tick < 0: reveal_tick = Engine.get_physics_frames()
+			for brace: Node3D in track_braces:
+				if brace in braces_seen or not brace.is_visible_in_tree(): continue
+				if world.camera_3d.global_position.distance_to(brace.global_position) < 0.30 and world.camera_3d.is_position_in_frustum(brace.global_position):
+					braces_seen.append(brace)
+			moving_until_covered = moving_until_covered and platform.speed > 0.0
+		elif reveal_tick >= 0 and platform.pillar.visible:
+			if closing_tick < 0: closing_tick = Engine.get_physics_frames()
+			if black_tick < 0 and is_equal_approx(float(platform.pillar.face.get_shader_parameter(&"shadow")), 1.0):
+				black_tick = Engine.get_physics_frames()
 		if world.stage==world.Stage.DONE:break
 		await physics_frame
 	process_frame.disconnect(sample)
+	check(held_shaft_cruise and first_plate_age >= 5.0 and first_plate_age < 5.05
+		and absf(distance_to_plate - first_plate_age * platform.CRUISE_SPEED) < 0.1,
+		"H06 defeat keeps full shaft speed for five visible seconds and through the plate crossing")
+	check(exterior_start_tick >= 0 and Engine.get_physics_frames() - exterior_start_tick >= 30 * Engine.physics_ticks_per_second,
+		"the outdoor ascent alone lasts at least thirty seconds before the car stops")
+	check(left_the_shaft and cut_inside_pillar and moving_until_covered,
+		"the moving shaft cuts to the city only behind the passing foreground pillar")
+	check(entering_tick >= 0 and reveal_tick > entering_tick and reveal_tick - entering_tick <= ceili(0.35 * Engine.physics_ticks_per_second),
+		"the whole entrance pillar crosses the lens in under 350 ms")
+	check(braces_seen.size() == 4, "the attached camera passes four distinct trackside supports during the city shot")
+	check(closing_tick >= 0 and black_tick > closing_tick and black_tick - closing_tick <= ceili(0.21 * Engine.physics_ticks_per_second),
+		"the closing support reaches solid black in one quick pass")
+	check(clear_city_ticks >= 30 * Engine.physics_ticks_per_second and platform.exterior.city.has_node("StreetMist/NightTransit/ArcologyLowerStation"),
+		"the city plays for at least thirty seconds between the two full-frame wipes")
+	check(platform.pillar.visible and is_equal_approx(float(platform.pillar.face.get_shader_parameter(&"shadow")), 1.0),
+		"the second pillar covers the whole window in black at the final stop")
 	check(world.stage==world.Stage.DONE and platform.travel==platform.Travel.UPPER and platform.distance>travel_before+1.
 		and world._feet().distance_to(feet_before)<.02,"upward replay keeps the character at the same place on the deck and comes to a stop")
 	check(truck.driver==world.player and is_zero_approx(truck.floor_height)

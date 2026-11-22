@@ -33,7 +33,9 @@ func _process(delta: float) -> void:
 			model.position+=Vector3(.35*t,-2.2*t*t,0)
 		else:model.position.y+=.08*sin(t*PI)
 		if t>=1.0:burst()
-	elif elapsed-tumble>=2.6:queue_free()
+	elif elapsed-tumble >= 2.6:
+		if not is_instance_valid(elemental) or elemental.get_parent() != self or elemental.explosion.bursts.is_empty():
+			queue_free()
 
 func burst() -> void:
 	if burst_started or not is_instance_valid(model):return

@@ -4,7 +4,7 @@
 
 ## 使用
 
-双击工程根目录 `Run_H06_Boss_Test.cmd`。直接加载实际电梯大厅、玩家和H06，不经过前面的关卡、追逐或跳落出场。背景音乐关闭，常规音效保留；独立用户目录为 `.runtime/h06_boss_test/user_data`，不修改主游戏存档或音量。
+双击工程根目录 `第一章-1-5-H06首领测试.cmd`。直接加载实际电梯大厅、玩家和H06，不经过前面的关卡、追逐或跳落出场。背景音乐关闭，常规音效保留；独立用户目录为 `.runtime/h06_boss_test/user_data`，不修改主游戏存档或音量。
 
 | 操作 | 行为 |
 |---|---|
@@ -54,7 +54,7 @@ Godot4.7.1、Forward+／Vulkan、RTX5070Ti、1280×720。后台自动检查启�
 
 ## 修改范围
 
-- 新入口及3个场景：`Run_H06_Boss_Test.cmd`、`H06BossAttackLab.tscn`、`H06BossAttackDisplay.tscn`、`H06BossAttackWorld.tscn`。
+- 新入口及3个场景：`第一章-1-5-H06首领测试.cmd`、`H06BossAttackLab.tscn`、`H06BossAttackDisplay.tscn`、`H06BossAttackWorld.tscn`。
 - 新脚本：`boss_lab_display.gd`、`boss_lab_world.gd`；复用已有 `lab_player.gd` 的独立免伤能力。
 - 新Shader：`shaders/dream3d/h06_attack_warning.gdshader`；`crawler_attack_effects.gd`与`crawler_attacks.gd`接入呈现和蓄力进度。
 - 共享启动器只增加`h06boss`选项及独立目录；现有选项与入口映射保留。

@@ -4,7 +4,7 @@ func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var scene = load("res://scenes/testing/MegastructureWhitebox.tscn").instantiate()
+	var scene = load("res://scenes/levels/prologue/level_01/MaintenanceCorridorWorld.tscn").instantiate()
 	root.add_child(scene)
 
 	var enemy_root = scene.get_node("GameplayCanvas/GameplayWorld/EnemyRoot")

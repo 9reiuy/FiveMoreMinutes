@@ -1,0 +1,767 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/station_letters.gdshader" id="letters"]
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/city_inversion.gdshader" id="inversion"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/transfer_house.res" id="station"]
+[ext_resource type="Material" path="res://art/h06_lift_exterior/building_night.tres" id="occupied"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/pump_building.res" id="pump"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/vent_manifold.res" id="exhaust"]
+[ext_resource type="Texture2D" path="res://art/h06_lift_exterior/freight-letters.res" id="freight"]
+[ext_resource type="Texture2D" path="res://art/h06_lift_exterior/service-blade.res" id="service"]
+[ext_resource type="Texture2D" path="res://art/h06_lift_exterior/dispatch-windows.res" id="windows"]
+[ext_resource type="Shader" path="res://shaders/dream3d/office_fixture_fog.gdshader" id="lamp_air"]
+[ext_resource type="Shader" path="res://shaders/dream3d/office_fixture_optics.gdshader" id="lens"]
+
+[sub_resource type="StandardMaterial3D" id="gantry"]
+albedo_color = Color(0.19, 0.224, 0.24, 1)
+roughness = 0.79
+metallic_specular = 0.17
+
+[sub_resource type="StandardMaterial3D" id="hood"]
+albedo_color = Color(0.22, 0.26, 0.28, 1)
+roughness = 0.79
+metallic_specular = 0.17
+
+[sub_resource type="StandardMaterial3D" id="dark_casting"]
+albedo_color = Color(0.11, 0.146, 0.165, 1)
+roughness = 0.79
+metallic_specular = 0.17
+
+[sub_resource type="StandardMaterial3D" id="frost"]
+albedo_color = Color(0.31, 0.41, 0.42, 1)
+roughness = 0.79
+metallic_specular = 0.17
+emission_enabled = true
+emission = Color(0.65, 0.91, 0.95, 1)
+emission_energy_multiplier = 2.85
+
+[sub_resource type="StandardMaterial3D" id="dim_frost"]
+albedo_color = Color(0.23, 0.31, 0.33, 1)
+roughness = 0.79
+metallic_specular = 0.17
+emission_enabled = true
+emission = Color(0.45, 0.68, 0.76, 1)
+emission_energy_multiplier = 0.72
+
+[sub_resource type="StandardMaterial3D" id="concourse_glass"]
+albedo_color = Color(0.17, 0.248, 0.3, 1)
+roughness = 0.79
+metallic_specular = 0.17
+emission_enabled = true
+emission = Color(0.48, 0.72, 0.83, 1)
+emission_energy_multiplier = 0.29
+
+[sub_resource type="StandardMaterial3D" id="aperture"]
+albedo_color = Color(0.24, 0.33, 0.39, 1)
+roughness = 0.79
+metallic_specular = 0.17
+emission_enabled = true
+emission = Color(0.59, 0.85, 0.95, 1)
+emission_energy_multiplier = 1.72
+
+[sub_resource type="StandardMaterial3D" id="phosphor"]
+albedo_color = Color(0.23, 0.32, 0.32, 1)
+roughness = 0.79
+metallic_specular = 0.17
+emission_enabled = true
+emission = Color(0.73, 0.88, 0.79, 1)
+emission_energy_multiplier = 1.35
+
+[sub_resource type="StandardMaterial3D" id="ochre"]
+albedo_color = Color(0.27, 0.2, 0.14, 1)
+roughness = 0.79
+metallic_specular = 0.17
+emission_enabled = true
+emission = Color(0.92, 0.51, 0.29, 1)
+emission_energy_multiplier = 1.0
+
+[sub_resource type="StandardMaterial3D" id="marker"]
+albedo_color = Color(0.31, 0.12, 0.08, 1)
+roughness = 0.79
+metallic_specular = 0.17
+emission_enabled = true
+emission = Color(0.95, 0.29, 0.17, 1)
+emission_energy_multiplier = 2.8
+
+[sub_resource type="BoxMesh" id="stock"]
+size = Vector3(1,1,1)
+
+[sub_resource type="QuadMesh" id="diffusion"]
+size = Vector2(2,2)
+
+[sub_resource type="ShaderMaterial" id="FreightLettering"]
+shader = ExtResource("letters")
+shader_parameter/tubing = ExtResource("freight")
+shader_parameter/cool_lamp = Color(0.68, 0.94, 0.95, 1)
+shader_parameter/warm_lamp = Color(0.91, 0.33, 0.235, 1)
+shader_parameter/cool_drive = 3.0
+shader_parameter/warm_drive = 2.25
+
+[sub_resource type="ShaderMaterial" id="ServiceLettering"]
+shader = ExtResource("letters")
+shader_parameter/tubing = ExtResource("service")
+shader_parameter/cool_lamp = Color(0.52, 0.73, 0.77, 1)
+shader_parameter/warm_lamp = Color(0.71, 0.41, 0.28, 1)
+shader_parameter/cool_drive = 0.55
+shader_parameter/warm_drive = 0.64
+
+[sub_resource type="ShaderMaterial" id="LitGlazing"]
+shader = ExtResource("letters")
+shader_parameter/tubing = ExtResource("windows")
+shader_parameter/cool_lamp = Color(0.65, 0.91, 1, 1)
+shader_parameter/warm_lamp = Color(0.99, 0.64, 0.39, 1)
+shader_parameter/cool_drive = 2.6
+shader_parameter/warm_drive = 1.12
+
+[sub_resource type="ShaderMaterial" id="StreetCrossing"]
+shader = ExtResource("inversion")
+shader_parameter/extinction = 0.0075
+shader_parameter/radiance = Vector3(0.13335, 0.16328, 0.31232)
+shader_parameter/district_light = 583.0
+shader_parameter/wind_offset = 0.23
+
+[sub_resource type="ShaderMaterial" id="FreightValley"]
+shader = ExtResource("inversion")
+shader_parameter/extinction = 0.0048
+shader_parameter/radiance = Vector3(0.1491, 0.17368, 0.32249)
+shader_parameter/district_light = 655.0
+shader_parameter/wind_offset = 1.76
+
+[sub_resource type="ShaderMaterial" id="UpperCloud"]
+shader = ExtResource("inversion")
+shader_parameter/extinction = 0.0045
+shader_parameter/radiance = Vector3(0.16065, 0.19344, 0.33909)
+shader_parameter/district_light = 731.0
+shader_parameter/wind_offset = 3.27
+
+[sub_resource type="ShaderMaterial" id="MistAtWindows"]
+shader = ExtResource("lamp_air")
+shader_parameter/density = 0.034
+
+[sub_resource type="QuadMesh" id="FreightTerminalFreightLettering5"]
+material = SubResource("FreightLettering")
+size = Vector2(43, 7)
+
+[sub_resource type="ShaderMaterial" id="FreightMarque"]
+shader = ExtResource("lens")
+shader_parameter/fixture_tint = Color(0.59, 0.84, 0.92, 1)
+shader_parameter/half_length = 1.47
+shader_parameter/luminous_gain = 0.59
+
+[sub_resource type="QuadMesh" id="SignalCrownLitGlazing13"]
+material = SubResource("LitGlazing")
+size = Vector2(14.52, 3.4)
+
+[sub_resource type="ShaderMaterial" id="ControlWindows"]
+shader = ExtResource("lens")
+shader_parameter/fixture_tint = Color(0.63, 0.89, 0.99, 1)
+shader_parameter/half_length = 2.65
+shader_parameter/luminous_gain = 0.75
+
+[sub_resource type="ShaderMaterial" id="GalleryLights"]
+shader = ExtResource("lens")
+shader_parameter/fixture_tint = Color(0.69, 0.9, 0.99, 1)
+shader_parameter/half_length = 1.04
+shader_parameter/luminous_gain = 0.81
+
+[sub_resource type="QuadMesh" id="ServiceBladeServiceLettering22"]
+material = SubResource("ServiceLettering")
+size = Vector2(3.38, 11.12)
+
+[sub_resource type="ShaderMaterial" id="DistantLamp"]
+shader = ExtResource("lens")
+shader_parameter/fixture_tint = Color(0.66, 0.81, 0.93, 1)
+shader_parameter/half_length = 2.2
+shader_parameter/luminous_gain = 0.32
+
+[sub_resource type="MultiMesh" id="FreightTerminaldark_casting"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(43.9, 0, 0, 0, 0, 7.4, 0, 0, 0, 0, 0.85, 1.35)
+
+[sub_resource type="MultiMesh" id="FreightTerminalhood"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(45.1, 0, 0, 0, 0, 0.51, 0, 3.9, 0, 0, 2.18, 1.32)
+
+[sub_resource type="MultiMesh" id="FreightTerminalgantry"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 15
+buffer = PackedFloat32Array(44, 0, 0, 0, 0, 0.47, 0, -3.9, 0, 0, 2.2, 1.68, 0.28, 0, 0, -19.8, 0, 3.8, 0, -3.2, 0, 0, 1.5, 0.4, 0.25, 0, 0, -19.8, 0, 1.55, -0.213175, -4.475, 0, 2.53, 0.130601, 1.285, 0.28, 0, 0, -10.2, 0, 3.8, 0, -3.2, 0, 0, 1.5, 0.4, 0.25, 0, 0, -10.2, 0, 1.55, -0.213175, -4.475, 0, 2.53, 0.130601, 1.285, 0.28, 0, 0, 0, 0, 3.8, 0, -3.2, 0, 0, 1.5, 0.4, 0.25, 0, 0, 0, 0, 1.55, -0.213175, -4.475, 0, 2.53, 0.130601, 1.285, 0.28, 0, 0, 10.2, 0, 3.8, 0, -3.2, 0, 0, 1.5, 0.4, 0.25, 0, 0, 10.2, 0, 1.55, -0.213175, -4.475, 0, 2.53, 0.130601, 1.285, 0.28, 0, 0, 19.8, 0, 3.8, 0, -3.2, 0, 0, 1.5, 0.4, 0.25, 0, 0, 19.8, 0, 1.55, -0.213175, -4.475, 0, 2.53, 0.130601, 1.285, 11, 0, 0, -13, 0, 2.4, 0, -14.1, 0, 0, 0.96, 0.79, 6.2, 0, 0, 4.2, 0, 2.4, 0, -14.1, 0, 0, 0.96, 0.79, 5.5, 0, 0, 12.7, 0, 2.4, 0, -14.1, 0, 0, 0.96, 0.79, 0.23, 0, 0, -19.6, 0, 4.7, 0, 6.15, 0, 0, 0.27, 0.7)
+
+[sub_resource type="MultiMesh" id="FreightTerminaldim_frost"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 13
+buffer = PackedFloat32Array(1.62, 0, 0, -19.7, 0, 0.26, 0, -7.4, 0, 0, 0.23, 0.55, 1.62, 0, 0, -19.7, 0, 0.26, 0, -9, 0, 0, 0.23, 0.55, 1.62, 0, 0, -19.7, 0, 0.26, 0, -10.6, 0, 0, 0.23, 0.55, 1.62, 0, 0, -16.7, 0, 0.26, 0, -7.4, 0, 0, 0.23, 0.55, 1.62, 0, 0, -16.7, 0, 0.26, 0, -9, 0, 0, 0.23, 0.55, 1.62, 0, 0, -16.7, 0, 0.26, 0, -10.6, 0, 0, 0.23, 0.55, 1.62, 0, 0, -13.7, 0, 0.26, 0, -7.4, 0, 0, 0.23, 0.55, 1.62, 0, 0, -13.7, 0, 0.26, 0, -9, 0, 0, 0.23, 0.55, 1.62, 0, 0, -13.7, 0, 0.26, 0, -10.6, 0, 0, 0.23, 0.55, 8.4, 0, 0, -13, 0, 0.28, 0, -13.68, 0, 0, 0.12, 1.45, 4.368, 0, 0, 4.2, 0, 0.28, 0, -13.68, 0, 0, 0.12, 1.45, 3.78, 0, 0, 12.7, 0, 0.28, 0, -13.68, 0, 0, 0.12, 1.45, 6.2, 0, 0, 15.8, 0, 0.14, 0, -4.15, 0, 0, 0.16, 2.48)
+
+[sub_resource type="MultiMesh" id="FreightTerminalconcourse_glass"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 3
+buffer = PackedFloat32Array(10, 0, 0, -13, 0, 1.7, 0, -14.2, 0, 0, 0.14, 1.32, 5.2, 0, 0, 4.2, 0, 1.7, 0, -14.2, 0, 0, 0.14, 1.32, 4.5, 0, 0, 12.7, 0, 1.7, 0, -14.2, 0, 0, 0.14, 1.32)
+
+[sub_resource type="MultiMesh" id="FreightTerminalmarker"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(0.36, 0, 0, -19.6, 0, 0.25, 0, 8.58, 0, 0, 0.36, 0.7)
+
+[sub_resource type="MultiMesh" id="NorthRelaygantry"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 6
+buffer = PackedFloat32Array(0.373538, 2.279, 0.006425, -1.5105, -0.069778, 12.2, 0.034395, 6.1, 0, -1.247, 0.348247, 0.8265, 0.187109, 3.414, 0.008787, -0.678, -0.095342, 6.7, 0.017245, 4.55, 0, -0.696, 0.209106, 0.957, 0.374457, -2.107, -0.005969, 1.3965, 0.06467, 12.2, 0.034564, 6.1, -0, -1.247, 0.348238, 0.8265, 0.199475, -2.205, -0.020321, 1.1025, 0.065648, 6.7, 0.061748, 4.55, -0, -2.2962, 0.199685, 0.1569, 0.38, 0, 0, 0, 0, 12.2, -0.057437, 6.1, 0, 2.0296, 0.345255, -1.3452, 0.207161, -1.113, 0.012847, -0.5565, 0.034413, 6.7, -0.077334, 4.55, -0, 2.733, 0.194819, -0.7575)
+
+[sub_resource type="MultiMesh" id="NorthRelaydark_casting"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(5.9, 0, 0, 0, 0, 0.52, 0, 0.26, 0, 0, 4.25, -0.06)
+
+[sub_resource type="MultiMesh" id="NorthRelaymarker"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(0.53, 0, 0, 0, 0, 0.63, 0, 29.2, 0, 0, 0.53, 0)
+
+[sub_resource type="MultiMesh" id="SignalCrowngantry"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 13
+buffer = PackedFloat32Array(0.43, 0, 0, -5.1, 0, 2.87, 0, 1.4, 0, 0, 4.9, 0, 0, 0, 0.27, -5.1, 0.249198, 2.7, -0, 1.5, -0.127673, 5.27, 0, -0.045, 0.43, 0, 0, 5.1, 0, 2.87, 0, 1.4, 0, 0, 4.9, 0, 0, 0, 0.27, 5.1, 0.249198, 2.7, -0, 1.5, -0.127673, 5.27, 0, -0.045, 15.7, 0, 0, 0, 0, 0.58, 0, 3, 0, 0, 6.95, 0, 0.25, 0, 0, -7.11, 0, 3.45, 0, 5.18, 0, 0, 0.29, 3.07, 0.25, 0, 0, 6.97, 0, 3.45, 0, 5.18, 0, 0, 0.29, 3.07, 0.24, 0, 0, 4.65, 0, 10.5, 0, 12.25, 0, 0, 0.24, -0.96, 0.126697, 1.95, -0.004872, 3.675, -0.046615, 5.3, -0.013243, 10.85, 0, 0.5, 0.159377, -1.21, 1.91, 0, 0, -6.5, 0, 0.26, 0, -1.18, 0, 0, 1.91, 5.37, 1.91, 0, 0, -6.5, 0, 0.26, 0, -6.9, 0, 0, 1.91, 5.37, 1.91, 0, 0, -6.5, 0, 0.26, 0, -12.5, 0, 0, 1.91, 5.37, 1.91, 0, 0, -6.5, 0, 0.26, 0, -20.8, 0, 0, 1.91, 5.37)
+
+[sub_resource type="MultiMesh" id="SignalCrowndark_casting"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 2
+buffer = PackedFloat32Array(14.7, 0, 0, 0, 0, 3.48, 0, 5.17, 0, 0, 0.57, 2.76, 1.48, 0, 0, -6.5, 0, 22, 0, -10.7, 0, 0, 2.05, 5)
+
+[sub_resource type="MultiMesh" id="SignalCrownhood"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(15.65, 0, 0, 0, 0, 0.43, 0, 7.12, 0, 0, 1.75, 2.86)
+
+[sub_resource type="MultiMesh" id="SignalCrownfrost"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(9, 0, 0, -2.6, 0, 0.17, 0, 6.81, 0, 0, 0.13, 3.55)
+
+[sub_resource type="MultiMesh" id="SignalCrownochre"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(0.41, 0, 0, 4.65, 0, 0.28, 0, 17.51, 0, 0, 0.41, -0.96)
+
+[sub_resource type="MultiMesh" id="SignalCrownconcourse_glass"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 3
+buffer = PackedFloat32Array(1.12, 0, 0, -6.43, 0, 5.7, 0, -3.62, 0, 0, 0.13, 6.08, 1.12, 0, 0, -6.43, 0, 2.48, 0, -9.14, 0, 0, 0.13, 6.08, 1.12, 0, 0, -6.43, 0, 3.17, 0, -18.27, 0, 0, 0.13, 6.08)
+
+[sub_resource type="MultiMesh" id="SignalCrowndim_frost"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 3
+buffer = PackedFloat32Array(0.105, 0, 0, -6.85, 0, 5.073, 0, -3.62, 0, 0, 0.07, 6.18, 0.105, 0, 0, -6.85, 0, 2.2072, 0, -9.14, 0, 0, 0.07, 6.18, 0.105, 0, 0, -6.85, 0, 2.8213, 0, -18.27, 0, 0, 0.07, 6.18)
+
+[sub_resource type="MultiMesh" id="FreightExchangedark_casting"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 8
+buffer = PackedFloat32Array(0.564447, 0, -0.484898, -6.025, 0, 11.85, 0, 0, 1.4573, 0, 0.187813, 0.81, 1.63392, 0, -0.275599, -4.95, 0, 11.85, 0, 0, 1.0212, 0, 0.440959, 2.02, 2.188481, 0, -0.141933, -3.075, 0, 11.85, 0, 0, 0.620918, 0, 0.500255, 2.825, 2.439932, 0, -0.030282, -0.8, 0, 11.85, 0, 0, 0.142329, 0, 0.519118, 3.2, 2.419763, 0, 0.056471, 1.59, 0, 11.85, 0, 0, -0.264344, 0, 0.516925, 3.14, 1.947493, 0, 0.181185, 3.735, 0, 11.85, 0, 0, -0.723937, 0, 0.487414, 2.655, 1.31069, 0, 0.333509, 5.33, 0, 11.85, 0, 0, -1.095655, 0, 0.398964, 1.765, 0.217308, 0, 0.511247, 6.075, 0, 11.85, 0, 0, -1.169327, 0, 0.09501, 0.665)
+
+[sub_resource type="MultiMesh" id="FreightExchangehood"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 40
+buffer = PackedFloat32Array(0.564447, 0, -0.885872, -6.08095, 0, 0.53, 0, 6.15, 1.4573, 0, 0.343119, 0.831671, 0.566253, 0, -0.522198, -6.416649, 0, 0.19, 0, -5.55, 1.461962, 0, 0.20226, 0.961695, 0.566253, 0, -0.522198, -6.416649, 0, 0.19, 0, -2.66, 1.461962, 0, 0.20226, 0.961695, 0.566253, 0, -0.522198, -6.416649, 0, 0.19, 0, 1.12, 1.461962, 0, 0.20226, 0.961695, 0.566253, 0, -0.522198, -6.416649, 0, 0.19, 0, 4, 1.461962, 0, 0.20226, 0.961695, 1.63392, 0, -0.503499, -4.9818, 0, 0.53, 0, 6.15, 1.0212, 0, 0.805598, 2.07088, 1.63816, 0, -0.296799, -5.1726, 0, 0.19, 0, -5.55, 1.02385, 0, 0.474879, 2.376159, 1.63816, 0, -0.296799, -5.1726, 0, 0.19, 0, -2.66, 1.02385, 0, 0.474879, 2.376159, 1.63816, 0, -0.296799, -5.1726, 0, 0.19, 0, 1.12, 1.02385, 0, 0.474879, 2.376159, 1.63816, 0, -0.296799, -5.1726, 0, 0.19, 0, 4, 1.02385, 0, 0.474879, 2.376159, 2.188481, 0, -0.2593, -3.091377, 0, 0.53, 0, 6.15, 0.620918, 0, 0.913927, 2.882722, 2.193291, 0, -0.152851, -3.189638, 0, 0.19, 0, -5.55, 0.622283, 0, 0.538736, 3.229052, 2.193291, 0, -0.152851, -3.189638, 0, 0.19, 0, -2.66, 0.622283, 0, 0.538736, 3.229052, 2.193291, 0, -0.152851, -3.189638, 0, 0.19, 0, 1.12, 0.622283, 0, 0.538736, 3.229052, 2.193291, 0, -0.152851, -3.189638, 0, 0.19, 0, 4, 0.622283, 0, 0.538736, 3.229052, 2.439932, 0, -0.055323, -0.803494, 0, 0.53, 0, 6.15, 0.142329, 0, 0.948388, 3.259898, 2.444924, 0, -0.032611, -0.824458, 0, 0.19, 0, -5.55, 0.142621, 0, 0.55905, 3.619287, 2.444924, 0, -0.032611, -0.824458, 0, 0.19, 0, -2.66, 0.142621, 0, 0.55905, 3.619287, 2.444924, 0, -0.032611, -0.824458, 0, 0.19, 0, 1.12, 0.142621, 0, 0.55905, 3.619287, 2.444924, 0, -0.032611, -0.824458, 0, 0.19, 0, 4, 0.142621, 0, 0.55905, 3.619287, 2.419763, 0, 0.103168, 1.596516, 0, 0.53, 0, 6.15, -0.264344, 0, 0.944382, 3.199645, 2.424734, 0, 0.060815, 1.635611, 0, 0.19, 0, -5.55, -0.264887, 0, 0.556688, 3.557516, 2.424734, 0, 0.060815, 1.635611, 0, 0.19, 0, -2.66, -0.264887, 0, 0.556688, 3.557516, 2.424734, 0, 0.060815, 1.635611, 0, 0.19, 0, 1.12, -0.264887, 0, 0.556688, 3.557516, 2.424734, 0, 0.060815, 1.635611, 0, 0.19, 0, 4, -0.264887, 0, 0.556688, 3.557516, 1.947493, 0, 0.331011, 3.755906, 0, 0.53, 0, 6.15, -0.723937, 0, 0.890467, 2.71124, 1.95218, 0, 0.195122, 3.881342, 0, 0.19, 0, -5.55, -0.725679, 0, 0.524907, 3.04868, 1.95218, 0, 0.195122, 3.881342, 0, 0.19, 0, -2.66, -0.725679, 0, 0.524907, 3.04868, 1.95218, 0, 0.195122, 3.881342, 0, 0.19, 0, 1.12, -0.725679, 0, 0.524907, 3.04868, 1.95218, 0, 0.195122, 3.881342, 0, 0.19, 0, 4, -0.725679, 0, 0.524907, 3.04868, 1.31069, 0, 0.609295, 5.368482, 0, 0.53, 0, 6.15, -1.095655, 0, 0.728876, 1.811034, 1.314526, 0, 0.359163, 5.599372, 0, 0.19, 0, -5.55, -1.098861, 0, 0.429653, 2.08724, 1.314526, 0, 0.359163, 5.599372, 0, 0.19, 0, -2.66, -1.098861, 0, 0.429653, 2.08724, 1.314526, 0, 0.359163, 5.599372, 0, 0.19, 0, 1.12, -1.098861, 0, 0.429653, 2.08724, 1.314526, 0, 0.359163, 5.599372, 0, 0.19, 0, 4, -1.098861, 0, 0.429653, 2.08724, 0.217308, 0, 0.934008, 6.13399, 0, 0.53, 0, 6.15, -1.169327, 0, 0.173577, 0.675963, 0.218222, 0, 0.550573, 6.48793, 0, 0.19, 0, -5.55, -1.174242, 0, 0.102319, 0.741739, 0.218222, 0, 0.550573, 6.48793, 0, 0.19, 0, -2.66, -1.174242, 0, 0.102319, 0.741739, 0.218222, 0, 0.550573, 6.48793, 0, 0.19, 0, 1.12, -1.174242, 0, 0.102319, 0.741739, 0.218222, 0, 0.550573, 6.48793, 0, 0.19, 0, 4, -1.174242, 0, 0.102319, 0.741739)
+
+[sub_resource type="MultiMesh" id="FreightExchangegantry"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 10
+buffer = PackedFloat32Array(0.564447, 0, -0.960472, -6.04365, 0, 0.52, 0, -6.08, 1.4573, 0, 0.372014, 0.817224, 1.63392, 0, -0.545899, -4.9606, 0, 0.52, 0, -6.08, 1.0212, 0, 0.873438, 2.03696, 2.188481, 0, -0.281136, -3.080459, 0, 0.52, 0, -6.08, 0.620918, 0, 0.99089, 2.844241, 2.439932, 0, -0.059981, -0.801165, 0, 0.52, 0, -6.08, 0.142329, 0, 1.028252, 3.219966, 2.419763, 0, 0.111856, 1.592172, 0, 0.52, 0, -6.08, -0.264344, 0, 1.023908, 3.159882, 1.947493, 0, 0.358886, 3.741969, 0, 0.52, 0, -6.08, -0.723937, 0, 0.965454, 2.673747, 1.31069, 0, 0.660604, 5.342827, 0, 0.52, 0, -6.08, -1.095655, 0, 0.790255, 1.780345, 0.217308, 0, 1.012661, 6.094663, 0, 0.52, 0, -6.08, -1.169327, 0, 0.188194, 0.668654, 0.27, 0, 0, -4, 0, 2.44, -0.183848, -7.38, 0, 2.44, 0.183848, 1.36, 0.27, 0, 0, 3.7, 0, 2.44, -0.183848, -7.38, 0, 2.44, 0.183848, 1.36)
+
+[sub_resource type="MultiMesh" id="FreightExchangeconcourse_glass"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 40
+buffer = PackedFloat32Array(0.5192, 0, -0.09325, -6.299154, 0, 0.38, 0, -4.6, 1.34048, 0, 0.036118, 0.916186, 0.5192, 0, -0.09325, -6.299154, 0, 0.38, 0, -3.53, 1.34048, 0, 0.036118, 0.916186, 0.5192, 0, -0.09325, -6.299154, 0, 0.38, 0, -1.84, 1.34048, 0, 0.036118, 0.916186, 0.5192, 0, -0.09325, -6.299154, 0, 0.38, 0, -0.8, 1.34048, 0, 0.036118, 0.916186, 0.5192, 0, -0.09325, -6.299154, 0, 0.54, 0, 0.24, 1.34048, 0, 0.036118, 0.916186, 0.5192, 0, -0.09325, -6.299154, 0, 0.38, 0, 1.98, 1.34048, 0, 0.036118, 0.916186, 0.5192, 0, -0.09325, -6.299154, 0, 0.38, 0, 2.98, 1.34048, 0, 0.036118, 0.916186, 0.5192, 0, -0.09325, -6.299154, 0, 0.38, 0, 4.76, 1.34048, 0, 0.036118, 0.916186, 1.5104, 0, -0.053, -5.10582, 0, 0.38, 0, -3.53, 0.944, 0, 0.0848, 2.269312, 1.5104, 0, -0.053, -5.10582, 0, 0.38, 0, -1.84, 0.944, 0, 0.0848, 2.269312, 1.5104, 0, -0.053, -5.10582, 0, 0.38, 0, -0.8, 0.944, 0, 0.0848, 2.269312, 1.5104, 0, -0.053, -5.10582, 0, 0.54, 0, 0.24, 0.944, 0, 0.0848, 2.269312, 1.5104, 0, -0.053, -5.10582, 0, 0.38, 0, 2.98, 0.944, 0, 0.0848, 2.269312, 1.5104, 0, -0.053, -5.10582, 0, 0.38, 0, 4.76, 0.944, 0, 0.0848, 2.269312, 2.0296, 0, -0.027295, -3.155247, 0, 0.38, 0, -3.53, 0.57584, 0, 0.096203, 3.107836, 2.0296, 0, -0.027295, -3.155247, 0, 0.38, 0, 4.76, 0.57584, 0, 0.096203, 3.107836, 2.2656, 0, -0.005823, -0.817121, 0, 0.38, 0, -3.53, 0.13216, 0, 0.09983, 3.493501, 2.2656, 0, -0.005823, -0.817121, 0, 0.38, 0, 4.76, 0.13216, 0, 0.09983, 3.493501, 2.24672, 0, 0.01086, 1.621928, 0, 0.38, 0, -4.6, -0.24544, 0, 0.099409, 3.432261, 2.24672, 0, 0.01086, 1.621928, 0, 0.38, 0, -3.53, -0.24544, 0, 0.099409, 3.432261, 2.24672, 0, 0.01086, 1.621928, 0, 0.38, 0, 1.98, -0.24544, 0, 0.099409, 3.432261, 2.24672, 0, 0.01086, 1.621928, 0, 0.38, 0, 4.76, -0.24544, 0, 0.099409, 3.432261, 1.80304, 0, 0.034843, 3.837439, 0, 0.38, 0, -4.6, -0.67024, 0, 0.093733, 2.930576, 1.80304, 0, 0.034843, 3.837439, 0, 0.38, 0, -3.53, -0.67024, 0, 0.093733, 2.930576, 1.80304, 0, 0.034843, 3.837439, 0, 0.38, 0, -1.84, -0.67024, 0, 0.093733, 2.930576, 1.80304, 0, 0.034843, 3.837439, 0, 0.38, 0, -0.8, -0.67024, 0, 0.093733, 2.930576, 1.80304, 0, 0.034843, 3.837439, 0, 0.54, 0, 0.24, -0.67024, 0, 0.093733, 2.930576, 1.80304, 0, 0.034843, 3.837439, 0, 0.38, 0, 1.98, -0.67024, 0, 0.093733, 2.930576, 1.80304, 0, 0.034843, 3.837439, 0, 0.38, 0, 2.98, -0.67024, 0, 0.093733, 2.930576, 1.80304, 0, 0.034843, 3.837439, 0, 0.38, 0, 4.76, -0.67024, 0, 0.093733, 2.930576, 1.20832, 0, 0.064136, 5.518561, 0, 0.38, 0, -4.6, -1.01008, 0, 0.076724, 1.990568, 1.20832, 0, 0.064136, 5.518561, 0, 0.38, 0, -1.84, -1.01008, 0, 0.076724, 1.990568, 1.20832, 0, 0.064136, 5.518561, 0, 0.54, 0, 0.24, -1.01008, 0, 0.076724, 1.990568, 1.20832, 0, 0.064136, 5.518561, 0, 0.38, 0, 1.98, -1.01008, 0, 0.076724, 1.990568, 1.20832, 0, 0.064136, 5.518561, 0, 0.38, 0, 4.76, -1.01008, 0, 0.076724, 1.990568, 0.19824, 0, 0.098317, 6.364051, 0, 0.38, 0, -4.6, -1.06672, 0, 0.018271, 0.718717, 0.19824, 0, 0.098317, 6.364051, 0, 0.38, 0, -1.84, -1.06672, 0, 0.018271, 0.718717, 0.19824, 0, 0.098317, 6.364051, 0, 0.54, 0, 0.24, -1.06672, 0, 0.018271, 0.718717, 0.19824, 0, 0.098317, 6.364051, 0, 0.38, 0, 1.98, -1.06672, 0, 0.018271, 0.718717, 0.19824, 0, 0.098317, 6.364051, 0, 0.38, 0, 4.76, -1.06672, 0, 0.018271, 0.718717)
+
+[sub_resource type="MultiMesh" id="FreightExchangephosphor"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 6
+buffer = PackedFloat32Array(1.5104, 0, -0.053, -5.10582, 0, 0.38, 0, -4.6, 0.944, 0, 0.0848, 2.269312, 1.5104, 0, -0.053, -5.10582, 0, 0.38, 0, 1.98, 0.944, 0, 0.0848, 2.269312, 2.0296, 0, -0.027295, -3.155247, 0, 0.38, 0, -4.6, 0.57584, 0, 0.096203, 3.107836, 2.0296, 0, -0.027295, -3.155247, 0, 0.38, 0, 1.98, 0.57584, 0, 0.096203, 3.107836, 2.2656, 0, -0.005823, -0.817121, 0, 0.38, 0, -4.6, 0.13216, 0, 0.09983, 3.493501, 2.2656, 0, -0.005823, -0.817121, 0, 0.38, 0, 1.98, 0.13216, 0, 0.09983, 3.493501)
+
+[sub_resource type="MultiMesh" id="FreightExchangeaperture"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 12
+buffer = PackedFloat32Array(2.0296, 0, -0.027295, -3.155247, 0, 0.38, 0, -1.84, 0.57584, 0, 0.096203, 3.107836, 2.0296, 0, -0.027295, -3.155247, 0, 0.38, 0, -0.8, 0.57584, 0, 0.096203, 3.107836, 2.0296, 0, -0.027295, -3.155247, 0, 0.54, 0, 0.24, 0.57584, 0, 0.096203, 3.107836, 2.0296, 0, -0.027295, -3.155247, 0, 0.38, 0, 2.98, 0.57584, 0, 0.096203, 3.107836, 2.2656, 0, -0.005823, -0.817121, 0, 0.38, 0, -1.84, 0.13216, 0, 0.09983, 3.493501, 2.2656, 0, -0.005823, -0.817121, 0, 0.38, 0, -0.8, 0.13216, 0, 0.09983, 3.493501, 2.2656, 0, -0.005823, -0.817121, 0, 0.54, 0, 0.24, 0.13216, 0, 0.09983, 3.493501, 2.2656, 0, -0.005823, -0.817121, 0, 0.38, 0, 2.98, 0.13216, 0, 0.09983, 3.493501, 2.24672, 0, 0.01086, 1.621928, 0, 0.38, 0, -1.84, -0.24544, 0, 0.099409, 3.432261, 2.24672, 0, 0.01086, 1.621928, 0, 0.38, 0, -0.8, -0.24544, 0, 0.099409, 3.432261, 2.24672, 0, 0.01086, 1.621928, 0, 0.54, 0, 0.24, -0.24544, 0, 0.099409, 3.432261, 2.24672, 0, 0.01086, 1.621928, 0, 0.38, 0, 2.98, -0.24544, 0, 0.099409, 3.432261)
+
+[sub_resource type="MultiMesh" id="ServiceBladegantry"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 2
+buffer = PackedFloat32Array(0.46, 0, 0, 0, 0, 0.48, 0, -4.55, 0, 0, 2.07, 0.67, 0.46, 0, 0, 0, 0, 0.48, 0, 4.55, 0, 0, 2.07, 0.67)
+
+[sub_resource type="MultiMesh" id="ServiceBladedark_casting"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(3.54, 0, 0, 0, 0, 11.38, 0, 0, 0, 0, 0.46, 1.63)
+
+[sub_resource type="MultiMesh" id="ServiceBladehood"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(3.79, 0, 0, 0, 0, 0.24, 0, 5.78, 0, 0, 0.78, 1.65)
+
+[sub_resource type="MultiMesh" id="DispatchGallerygantry"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 4
+buffer = PackedFloat32Array(5.4, 0, 0, -10.9, 0, 0.83, 0, 0, 0, 0, 1.34, 0.49, 8.5, 0, 0, -2.7, 0, 0.83, 0, 0, 0, 0, 1.34, 0.49, 4, 0, 0, 6.7, 0, 0.83, 0, 0, 0, 0, 1.34, 0.49, 3.1, 0, 0, 12.5, 0, 0.83, 0, 0, 0, 0, 1.34, 0.49)
+
+[sub_resource type="MultiMesh" id="DispatchGalleryaperture"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 4
+buffer = PackedFloat32Array(5.076, 0, 0, -10.9, 0, 0.67, 0, -0.04, 0, 0, 0.15, 1.19, 7.99, 0, 0, -2.7, 0, 0.67, 0, -0.04, 0, 0, 0.15, 1.19, 3.76, 0, 0, 6.7, 0, 0.67, 0, -0.04, 0, 0, 0.15, 1.19, 2.914, 0, 0, 12.5, 0, 0.67, 0, -0.04, 0, 0, 0.15, 1.19)
+
+[sub_resource type="MultiMesh" id="DispatchGalleryconcourse_glass"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 8
+buffer = PackedFloat32Array(0.79, 0, 0, 10.7, 0, 1.88, 0, 2.7, 0, 0, 0.25, 1.16, 0.79, 0, 0, 10.7, 0, 1.88, 0, -0.5, 0, 0, 0.25, 1.16, 0.79, 0, 0, 10.7, 0, 1.88, 0, -3.7, 0, 0, 0.25, 1.16, 0.79, 0, 0, 10.7, 0, 1.88, 0, -6.9, 0, 0, 0.25, 1.16, 0.79, 0, 0, 10.7, 0, 1.88, 0, -10.1, 0, 0, 0.25, 1.16, 0.79, 0, 0, 10.7, 0, 1.88, 0, -13.3, 0, 0, 0.25, 1.16, 0.79, 0, 0, 10.7, 0, 1.88, 0, -16.5, 0, 0, 0.25, 1.16, 0.79, 0, 0, 10.7, 0, 1.88, 0, -19.7, 0, 0, 0.25, 1.16)
+
+[sub_resource type="MultiMesh" id="ArcologyLowerStationhood"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 3
+buffer = PackedFloat32Array(48.7, 0, 0, -2.4, 0, 1.04, 0, 6.8, 0, 0, 1.68, 4.37, 0.69, 0, 0, -23.4, 0, 15, 0, 5, 0, 0, 0.85, 4.94, 0.69, 0, 0, 20.4, 0, 15, 0, 5, 0, 0, 0.85, 4.94)
+
+[sub_resource type="MultiMesh" id="ArcologyLowerStationdark_casting"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 5
+buffer = PackedFloat32Array(7.39, 0, 0, -20.2, 0, 3.28, 0, 4.64, 0, 0, 1.35, 4.15, 6.29, 0, 0, -12.5, 0, 3.28, 0, 4.64, 0, 0, 1.35, 4.15, 11.39, 0, 0, -2.1, 0, 3.28, 0, 4.64, 0, 0, 1.35, 4.15, 8.39, 0, 0, 8.5, 0, 3.28, 0, 4.64, 0, 0, 1.35, 4.15, 4.69, 0, 0, 16.6, 0, 3.28, 0, 4.64, 0, 0, 1.35, 4.15)
+
+[sub_resource type="MultiMesh" id="ArcologyLowerStationaperture"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 5
+buffer = PackedFloat32Array(6.8, 0, 0, -20.2, 0, 1.62, 0, 5.15, 0, 0, 0.2, 4.89, 5.7, 0, 0, -12.5, 0, 1.62, 0, 5.15, 0, 0, 0.2, 4.89, 10.8, 0, 0, -2.1, 0, 1.62, 0, 5.15, 0, 0, 0.2, 4.89, 7.8, 0, 0, 8.5, 0, 1.62, 0, 5.15, 0, 0, 0.2, 4.89, 4.1, 0, 0, 16.6, 0, 1.62, 0, 5.15, 0, 0, 0.2, 4.89)
+
+[sub_resource type="MultiMesh" id="ArcologyLowerStationdim_frost"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 5
+buffer = PackedFloat32Array(6.12, 0, 0, -20.2, 0, 0.43, 0, 3.46, 0, 0, 0.17, 4.89, 5.13, 0, 0, -12.5, 0, 0.43, 0, 3.46, 0, 0, 0.17, 4.89, 9.72, 0, 0, -2.1, 0, 0.43, 0, 3.46, 0, 0, 0.17, 4.89, 7.02, 0, 0, 8.5, 0, 0.43, 0, 3.46, 0, 0, 0.17, 4.89, 3.69, 0, 0, 16.6, 0, 0.43, 0, 3.46, 0, 0, 0.17, 4.89)
+
+[sub_resource type="MultiMesh" id="ArcologyLowerStationmarker"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 2
+buffer = PackedFloat32Array(0.64, 0, 0, -23.4, 0, 0.32, 0, 12.53, 0, 0, 0.64, 4.94, 0.64, 0, 0, 20.4, 0, 0.32, 0, 12.53, 0, 0, 0.64, 4.94)
+
+[sub_resource type="MultiMesh" id="ArcologyUpperStationdark_casting"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 3
+buffer = PackedFloat32Array(17.8, 0, 0, -20.3, 0, 3.85, 0, 8, 0, 0, 1.91, 3.03, 12, 0, 0, -1.8, 0, 3.85, 0, 8, 0, 0, 1.91, 3.03, 9.7, 0, 0, 12.9, 0, 3.85, 0, 8, 0, 0, 1.91, 3.03)
+
+[sub_resource type="MultiMesh" id="ArcologyUpperStationochre"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 3
+buffer = PackedFloat32Array(16.8, 0, 0, -20.3, 0, 1.85, 0, 8.24, 0, 0, 0.28, 4.08, 11, 0, 0, -1.8, 0, 1.85, 0, 8.24, 0, 0, 0.28, 4.08, 8.7, 0, 0, 12.9, 0, 1.85, 0, 8.24, 0, 0, 0.28, 4.08)
+
+[sub_resource type="MultiMesh" id="ArcologyUpperStationdim_frost"]
+transform_format = 1
+mesh = SubResource("stock")
+instance_count = 1
+buffer = PackedFloat32Array(7.38, 0, 0, 9.1, 0, 1.12, 0, 4.58, 0, 0, 0.23, 3.98)
+
+[node name="NightTransit" type="Node3D"]
+
+[node name="HarbourChannel" type="FogVolume" parent="."]
+position = Vector3(15, -43, -289)
+rotation = Vector3(0, -0.541052, 0)
+size = Vector3(159, 94, 145)
+material = SubResource("StreetCrossing")
+
+[node name="InterchangeRain" type="FogVolume" parent="."]
+position = Vector3(96, -4, -610)
+rotation = Vector3(0, 0.401426, 0)
+size = Vector3(538, 169, 238)
+material = SubResource("FreightValley")
+
+[node name="CrownInversion" type="FogVolume" parent="."]
+position = Vector3(167, 91, -937)
+rotation = Vector3(0, -0.226893, 0)
+size = Vector3(1420, 168, 347)
+material = SubResource("UpperCloud")
+
+[node name="FreightTerminal" type="Node3D" parent="."]
+position = Vector3(-30, -9.5, -493.07)
+rotation = Vector3(0, -0.122173, 0)
+
+[node name="FreightLettering" type="MeshInstance3D" parent="FreightTerminal"]
+position = Vector3(0, 0, 1.81)
+rotation = Vector3(0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("FreightTerminalFreightLettering5")
+
+[node name="FreightMarque" type="MeshInstance3D" parent="FreightTerminal"]
+position = Vector3(-17.6, 0.15, 1.95)
+mesh = SubResource("diffusion")
+material_override = SubResource("FreightMarque")
+extra_cull_margin = 3.0
+cast_shadow = 0
+
+[node name="LettersOnConcrete" type="OmniLight3D" parent="FreightTerminal"]
+position = Vector3(-7, 0.1, 4.1)
+light_color = Color(0.96, 0.42, 0.28, 1)
+light_energy = 4.5
+light_volumetric_fog_energy = 2.0
+omni_range = 21
+omni_attenuation = 1.1
+
+[node name="AirAtSign" type="FogVolume" parent="FreightTerminal"]
+position = Vector3(-2, -2, 6)
+rotation = Vector3(0, 0, 0)
+size = Vector3(59, 28, 22)
+material = SubResource("MistAtWindows")
+
+[node name="NorthRelay" type="Node3D" parent="."]
+position = Vector3(-14.42, 13.84, -512.15)
+rotation = Vector3(0, -0.122173, 0)
+
+[node name="SignalCrown" type="Node3D" parent="."]
+position = Vector3(24, -31.98, -222.2)
+rotation = Vector3(0, -0.10472, 0)
+
+[node name="ControlAnnex" type="MeshInstance3D" parent="SignalCrown"]
+position = Vector3(0, 3.15, -0.26)
+rotation = Vector3(0, 0, 0)
+scale = Vector3(13.6, 5.25, 5.68)
+mesh = ExtResource("pump")
+material_override = ExtResource("occupied")
+cast_shadow = 0
+instance_shader_parameters/variation = 18.0
+instance_shader_parameters/office = 0.15
+
+[node name="VentStacks" type="MeshInstance3D" parent="SignalCrown"]
+position = Vector3(-2.4, 7.86, -0.5)
+rotation = Vector3(0, 0.139626, 0)
+scale = Vector3(4.75, 3.95, 2.6)
+mesh = ExtResource("exhaust")
+material_override = ExtResource("occupied")
+cast_shadow = 0
+instance_shader_parameters/variation = 12.0
+instance_shader_parameters/office = 0.15
+
+[node name="LitGlazing" type="MeshInstance3D" parent="SignalCrown"]
+position = Vector3(0, 5.17, 3.055)
+rotation = Vector3(0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("SignalCrownLitGlazing13")
+
+[node name="ControlWindows" type="MeshInstance3D" parent="SignalCrown"]
+position = Vector3(-2.4, 6.8, 3.75)
+mesh = SubResource("diffusion")
+material_override = SubResource("ControlWindows")
+extra_cull_margin = 3.0
+cast_shadow = 0
+
+[node name="CabinDownlight" type="SpotLight3D" parent="SignalCrown"]
+position = Vector3(-2.4, 6.6, 3.77)
+rotation = Vector3(-1.151917, 2.722714, 0)
+light_color = Color(0.61, 0.86, 1, 1)
+light_energy = 9.0
+light_volumetric_fog_energy = 3.8
+spot_range = 42.0
+spot_angle = 34.0
+spot_angle_attenuation = 1.3
+spot_attenuation = 1.04
+shadow_enabled = true
+
+[node name="AirAtCabin" type="FogVolume" parent="SignalCrown"]
+position = Vector3(0, -1.4, 9)
+rotation = Vector3(0, 0, 0)
+size = Vector3(29, 25, 26)
+material = SubResource("MistAtWindows")
+
+[node name="FreightExchange" type="Node3D" parent="."]
+position = Vector3(64, -25, -202.29)
+rotation = Vector3(0, -0.279253, 0)
+
+[node name="CanopyWash" type="SpotLight3D" parent="FreightExchange"]
+position = Vector3(-2, 5.91, 3.47)
+rotation = Vector3(-1.239184, 2.583087, 0)
+light_color = Color(0.61, 0.86, 0.98, 1)
+light_energy = 7.4
+light_volumetric_fog_energy = 3.7
+spot_range = 34.0
+spot_angle = 36.0
+spot_angle_attenuation = 1.3
+spot_attenuation = 1.04
+shadow_enabled = true
+
+[node name="ReturnAir" type="FogVolume" parent="FreightExchange"]
+position = Vector3(-2, -2, 8)
+rotation = Vector3(0, 0, 0)
+size = Vector3(27, 29, 27)
+material = SubResource("MistAtWindows")
+
+[node name="GalleryLights" type="MeshInstance3D" parent="FreightExchange"]
+position = Vector3(-1.25, 0.24, 3.62)
+mesh = SubResource("diffusion")
+material_override = SubResource("GalleryLights")
+extra_cull_margin = 3.0
+cast_shadow = 0
+
+[node name="ServiceBlade" type="Node3D" parent="."]
+position = Vector3(45.3, -25.4, -99.06)
+rotation = Vector3(0, 0.314159, 0)
+
+[node name="ServiceLettering" type="MeshInstance3D" parent="ServiceBlade"]
+position = Vector3(0, 0, 1.875)
+rotation = Vector3(0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("ServiceBladeServiceLettering22")
+
+[node name="DispatchGallery" type="Node3D" parent="."]
+position = Vector3(313, 56.5, -807)
+rotation = Vector3(0, 0.139626, 0)
+
+[node name="DispatchBounce" type="OmniLight3D" parent="DispatchGallery"]
+position = Vector3(5, 0.6, 3.4)
+light_color = Color(0.51, 0.73, 0.92, 1)
+light_energy = 4.8
+light_volumetric_fog_energy = 2.55
+omni_range = 36
+omni_attenuation = 1.1
+
+[node name="DistantLamp" type="MeshInstance3D" parent="DispatchGallery"]
+position = Vector3(-1.4, 0, 1.41)
+mesh = SubResource("diffusion")
+material_override = SubResource("DistantLamp")
+extra_cull_margin = 3.0
+cast_shadow = 0
+
+[node name="ArcologyLowerStation" type="Node3D" parent="."]
+position = Vector3(-62, 106.45, -1204)
+rotation = Vector3(0, -0.453786, 0)
+
+[node name="TransferHall" type="MeshInstance3D" parent="ArcologyLowerStation"]
+position = Vector3(-2.4, 0, -0.3)
+rotation = Vector3(0, 0, 0)
+scale = Vector3(48.4, 9.35, 8.1)
+mesh = ExtResource("station")
+material_override = ExtResource("occupied")
+cast_shadow = 0
+instance_shader_parameters/variation = 71.0
+instance_shader_parameters/office = 0.15
+
+[node name="ArcologyUpperStation" type="Node3D" parent="."]
+position = Vector3(107, 196.12, -1150.75)
+rotation = Vector3(0, -0.453786, 0)
+
+[node name="HighLevelDepot" type="MeshInstance3D" parent="ArcologyUpperStation"]
+position = Vector3(-4.8, 0, -1.2)
+rotation = Vector3(0, 0, 0)
+scale = Vector3(57, 14, 8.04)
+mesh = ExtResource("pump")
+material_override = ExtResource("occupied")
+cast_shadow = 0
+instance_shader_parameters/variation = 24.0
+instance_shader_parameters/office = 0.15
+
+[node name="dark_casting" type="MultiMeshInstance3D" parent="FreightTerminal"]
+multimesh = SubResource("FreightTerminaldark_casting")
+material_override = SubResource("dark_casting")
+cast_shadow = 0
+
+[node name="hood" type="MultiMeshInstance3D" parent="FreightTerminal"]
+multimesh = SubResource("FreightTerminalhood")
+material_override = SubResource("hood")
+cast_shadow = 0
+
+[node name="gantry" type="MultiMeshInstance3D" parent="FreightTerminal"]
+multimesh = SubResource("FreightTerminalgantry")
+material_override = SubResource("gantry")
+cast_shadow = 0
+
+[node name="dim_frost" type="MultiMeshInstance3D" parent="FreightTerminal"]
+multimesh = SubResource("FreightTerminaldim_frost")
+material_override = SubResource("dim_frost")
+cast_shadow = 0
+
+[node name="concourse_glass" type="MultiMeshInstance3D" parent="FreightTerminal"]
+multimesh = SubResource("FreightTerminalconcourse_glass")
+material_override = SubResource("concourse_glass")
+cast_shadow = 0
+
+[node name="marker" type="MultiMeshInstance3D" parent="FreightTerminal"]
+multimesh = SubResource("FreightTerminalmarker")
+material_override = SubResource("marker")
+cast_shadow = 0
+
+[node name="gantry" type="MultiMeshInstance3D" parent="NorthRelay"]
+multimesh = SubResource("NorthRelaygantry")
+material_override = SubResource("gantry")
+cast_shadow = 0
+
+[node name="dark_casting" type="MultiMeshInstance3D" parent="NorthRelay"]
+multimesh = SubResource("NorthRelaydark_casting")
+material_override = SubResource("dark_casting")
+cast_shadow = 0
+
+[node name="marker" type="MultiMeshInstance3D" parent="NorthRelay"]
+multimesh = SubResource("NorthRelaymarker")
+material_override = SubResource("marker")
+cast_shadow = 0
+
+[node name="gantry" type="MultiMeshInstance3D" parent="SignalCrown"]
+multimesh = SubResource("SignalCrowngantry")
+material_override = SubResource("gantry")
+cast_shadow = 0
+
+[node name="dark_casting" type="MultiMeshInstance3D" parent="SignalCrown"]
+multimesh = SubResource("SignalCrowndark_casting")
+material_override = SubResource("dark_casting")
+cast_shadow = 0
+
+[node name="hood" type="MultiMeshInstance3D" parent="SignalCrown"]
+multimesh = SubResource("SignalCrownhood")
+material_override = SubResource("hood")
+cast_shadow = 0
+
+[node name="frost" type="MultiMeshInstance3D" parent="SignalCrown"]
+multimesh = SubResource("SignalCrownfrost")
+material_override = SubResource("frost")
+cast_shadow = 0
+
+[node name="ochre" type="MultiMeshInstance3D" parent="SignalCrown"]
+multimesh = SubResource("SignalCrownochre")
+material_override = SubResource("ochre")
+cast_shadow = 0
+
+[node name="concourse_glass" type="MultiMeshInstance3D" parent="SignalCrown"]
+multimesh = SubResource("SignalCrownconcourse_glass")
+material_override = SubResource("concourse_glass")
+cast_shadow = 0
+
+[node name="dim_frost" type="MultiMeshInstance3D" parent="SignalCrown"]
+multimesh = SubResource("SignalCrowndim_frost")
+material_override = SubResource("dim_frost")
+cast_shadow = 0
+
+[node name="dark_casting" type="MultiMeshInstance3D" parent="FreightExchange"]
+multimesh = SubResource("FreightExchangedark_casting")
+material_override = SubResource("dark_casting")
+cast_shadow = 0
+
+[node name="hood" type="MultiMeshInstance3D" parent="FreightExchange"]
+multimesh = SubResource("FreightExchangehood")
+material_override = SubResource("hood")
+cast_shadow = 0
+
+[node name="gantry" type="MultiMeshInstance3D" parent="FreightExchange"]
+multimesh = SubResource("FreightExchangegantry")
+material_override = SubResource("gantry")
+cast_shadow = 0
+
+[node name="concourse_glass" type="MultiMeshInstance3D" parent="FreightExchange"]
+multimesh = SubResource("FreightExchangeconcourse_glass")
+material_override = SubResource("concourse_glass")
+cast_shadow = 0
+
+[node name="phosphor" type="MultiMeshInstance3D" parent="FreightExchange"]
+multimesh = SubResource("FreightExchangephosphor")
+material_override = SubResource("phosphor")
+cast_shadow = 0
+
+[node name="aperture" type="MultiMeshInstance3D" parent="FreightExchange"]
+multimesh = SubResource("FreightExchangeaperture")
+material_override = SubResource("aperture")
+cast_shadow = 0
+
+[node name="gantry" type="MultiMeshInstance3D" parent="ServiceBlade"]
+multimesh = SubResource("ServiceBladegantry")
+material_override = SubResource("gantry")
+cast_shadow = 0
+
+[node name="dark_casting" type="MultiMeshInstance3D" parent="ServiceBlade"]
+multimesh = SubResource("ServiceBladedark_casting")
+material_override = SubResource("dark_casting")
+cast_shadow = 0
+
+[node name="hood" type="MultiMeshInstance3D" parent="ServiceBlade"]
+multimesh = SubResource("ServiceBladehood")
+material_override = SubResource("hood")
+cast_shadow = 0
+
+[node name="gantry" type="MultiMeshInstance3D" parent="DispatchGallery"]
+multimesh = SubResource("DispatchGallerygantry")
+material_override = SubResource("gantry")
+cast_shadow = 0
+
+[node name="aperture" type="MultiMeshInstance3D" parent="DispatchGallery"]
+multimesh = SubResource("DispatchGalleryaperture")
+material_override = SubResource("aperture")
+cast_shadow = 0
+
+[node name="concourse_glass" type="MultiMeshInstance3D" parent="DispatchGallery"]
+multimesh = SubResource("DispatchGalleryconcourse_glass")
+material_override = SubResource("concourse_glass")
+cast_shadow = 0
+
+[node name="hood" type="MultiMeshInstance3D" parent="ArcologyLowerStation"]
+multimesh = SubResource("ArcologyLowerStationhood")
+material_override = SubResource("hood")
+cast_shadow = 0
+
+[node name="dark_casting" type="MultiMeshInstance3D" parent="ArcologyLowerStation"]
+multimesh = SubResource("ArcologyLowerStationdark_casting")
+material_override = SubResource("dark_casting")
+cast_shadow = 0
+
+[node name="aperture" type="MultiMeshInstance3D" parent="ArcologyLowerStation"]
+multimesh = SubResource("ArcologyLowerStationaperture")
+material_override = SubResource("aperture")
+cast_shadow = 0
+
+[node name="dim_frost" type="MultiMeshInstance3D" parent="ArcologyLowerStation"]
+multimesh = SubResource("ArcologyLowerStationdim_frost")
+material_override = SubResource("dim_frost")
+cast_shadow = 0
+
+[node name="marker" type="MultiMeshInstance3D" parent="ArcologyLowerStation"]
+multimesh = SubResource("ArcologyLowerStationmarker")
+material_override = SubResource("marker")
+cast_shadow = 0
+
+[node name="dark_casting" type="MultiMeshInstance3D" parent="ArcologyUpperStation"]
+multimesh = SubResource("ArcologyUpperStationdark_casting")
+material_override = SubResource("dark_casting")
+cast_shadow = 0
+
+[node name="ochre" type="MultiMeshInstance3D" parent="ArcologyUpperStation"]
+multimesh = SubResource("ArcologyUpperStationochre")
+material_override = SubResource("ochre")
+cast_shadow = 0
+
+[node name="dim_frost" type="MultiMeshInstance3D" parent="ArcologyUpperStation"]
+multimesh = SubResource("ArcologyUpperStationdim_frost")
+material_override = SubResource("dim_frost")
+cast_shadow = 0

@@ -46,6 +46,7 @@ const MAST_PIVOT := Vector3(0.79, 0.34, 0.0)
 
 static var _cached_meshes: Dictionary = {}
 static var _cached_textures: Dictionary = {}
+static var _cached_wreck_finishes: Dictionary = {}
 
 
 class MeshBuilder extends RefCounted:
@@ -228,6 +229,59 @@ static func get_footprint_rect() -> Rect2:
 	return Rect2(CHASSIS_MIN_X, -OUTER_WIDTH * 0.5, TOTAL_LENGTH, OUTER_WIDTH)
 
 
+static func make_abandoned(slot: Rect2, floor_y: float, heading: float, left_side: bool) -> MiniForklift3D:
+	var wreck := new() as MiniForklift3D
+	var pose := Basis(Vector3.UP, heading) * Basis(Vector3.RIGHT, -PI * 0.5 if left_side else PI * 0.5)
+	var bounds := wreck.body_mesh_instance.get_aabb().merge(wreck.windshield_mesh_instance.get_aabb())
+	for pivot in wreck.drive_wheels:
+		var wheel := pivot.get_child(0) as MeshInstance3D
+		bounds = bounds.merge(pivot.transform * (wheel.transform * wheel.get_aabb()))
+	bounds = Transform3D(pose, Vector3.ZERO) * bounds
+	# Settle the side of the chassis on the deck and fit the existing obstacle slot.
+	var fit := (slot.size - Vector2.ONE * 0.06) / Vector2(bounds.size.x, bounds.size.z)
+	var scale_factor := minf(1.0, minf(fit.x, fit.y))
+	var center := slot.get_center()
+	var support := Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
+	wreck.transform = Transform3D(pose.scaled(Vector3.ONE * scale_factor),
+		Vector3(center.x, floor_y + 0.012, center.y) - support * scale_factor)
+	var finishes := _wreck_finishes()
+	for surface in wreck.body_mesh_instance.mesh.get_surface_count():
+		var original := wreck.body_mesh_instance.mesh.surface_get_material(surface)
+		if finishes.has(original):
+			wreck.body_mesh_instance.set_surface_override_material(surface, finishes[original])
+	# The surviving emergency lens is on the exposed side of the counterweight.
+	var lamp := MeshInstance3D.new()
+	lamp.name = "WreckWarningLamp"
+	var lens := BoxMesh.new()
+	lens.size = Vector3(.37, .145, .043) * MODEL_SCALE
+	lamp.mesh = lens
+	lamp.position = Vector3(-.55, .48, .628 if left_side else -.628) * MODEL_SCALE
+	lamp.material_override = finishes[_cached_meshes.finishes.cyan]
+	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wreck.add_child(lamp)
+	return wreck
+
+
+static func _wreck_finishes() -> Dictionary:
+	if not _cached_wreck_finishes.is_empty():
+		return _cached_wreck_finishes
+	var paint: Dictionary = _cached_meshes.finishes
+	for key in ["orange", "orange_dark", "side_243_l", "side_243_r", "mast_plate"]:
+		var original: StandardMaterial3D = paint[key]
+		var worn := original.duplicate() as StandardMaterial3D
+		worn.albedo_color = original.albedo_color.lerp(Color("494036"), 0.64)
+		worn.roughness = 0.86
+		_cached_wreck_finishes[original] = worn
+	var warning := paint.cyan.duplicate() as StandardMaterial3D
+	warning.albedo_color = Color("ef3b33")
+	warning.emission = Color("ff3027")
+	warning.emission_energy_multiplier = 2.65
+	warning.roughness = 0.48
+	_cached_wreck_finishes[paint.cyan] = warning
+	_cached_wreck_finishes[paint.amber] = warning
+	return _cached_wreck_finishes
+
+
 static func _get_or_build_meshes() -> Dictionary:
 	if not _cached_meshes.is_empty():
 		return _cached_meshes
@@ -245,6 +299,7 @@ static func _get_or_build_meshes() -> Dictionary:
 		"opaque": opaque.bake(),
 		"glass": glass_builder.bake(),
 		"wheels": _build_drive_wheels(mats),
+		"finishes": mats,
 	}
 	return _cached_meshes
 

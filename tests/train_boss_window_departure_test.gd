@@ -1,6 +1,6 @@
 extends SceneTree
 ## Actual 0-6 world: window trigger, inside-car contact, timed curved departure.
-const TRAIN := preload("res://scripts/testing/metro_station/train_chapter.gd")
+const TRAIN := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
 var display: Control
 var world: Node3D
 var train: TRAIN
@@ -65,10 +65,24 @@ func run() -> void:
 	preload("res://tests/support/background_gpu.gd").start(self)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--artifact-dir="):output=arg.trim_prefix("--artifact-dir=")
-	display=load("res://scenes/testing/LinkedMaintenanceGarageDisplay.tscn").instantiate()
+	display=load("res://scenes/levels/prologue/Prologue.tscn").instantiate()
 	root.add_child(display)
 	current_scene=display
 	world=display.world
+	world._begin_train_preparation()
+	var prepared_art: TRAIN.ART = world._prepared_train.art
+	while not prepared_art.preparation_complete():
+		prepared_art.prepare_step()
+	check(world._train == null and not prepared_art.root.is_visible_in_tree(), "Prepared train stays hidden before boarding")
+	var prepared_solids: Node2D = prepared_art.player_train._solids
+	check(prepared_solids.get_child_count() > 0 and prepared_solids.get_children().all(func(body: Node) -> bool:
+		return body is StaticBody2D and body.collision_layer == 0), "Prepared train collision stays inactive before boarding")
+	var prepared_root_ref: WeakRef = weakref(prepared_art.root)
+	var prepared_solids_ref: WeakRef = weakref(prepared_solids)
+	world.regenerate(world.seed)
+	await ticks(5)
+	check(world._prepared_train == null and prepared_root_ref.get_ref() == null and prepared_solids_ref.get_ref() == null,
+		"Restart releases the unboarded train and its inactive collision")
 	await world.begin_train_chapter(true)
 	if not AudioServer.is_bus_mute(0):
 		AudioServer.set_bus_mute(0,true)

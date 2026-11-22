@@ -16,7 +16,7 @@
 
 ## 验证与证据
 
-Godot 4.7.1、Forward+/Vulkan、RTX 5070 Ti、私有静音 WASAPI，后台真实 GPU 绘制。`tests/interactive_gas_whitebox_test.gd` 在 640×360 和 1280×720 世界视口下各通过 34 项检查，输出画幅均为 1280×720。
+Godot 4.7.1、Forward+/Vulkan、RTX 5070 Ti、私有静音 WASAPI，后台真实 GPU 绘制。`tests/interactive_gas_lab_test.gd` 在 640×360 和 1280×720 世界视口下各通过 34 项检查，输出画幅均为 1280×720。
 
 覆盖实际弹道、走动、现有飞扑翻滚、烟道回填、实体内零密度、有限速度／密度、完整重建与资源释放；新增 V 键互斥切换、GPU 空密度输入让烟团消失、逐灯画面变化与前景不透明遮挡检查。前景中心开／关烟团的 RGB 最大误差两种模式均为 0。
 

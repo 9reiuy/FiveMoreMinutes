@@ -1,0 +1,153 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://art/preview/portrait_bedroom/level_bedroom.glb" id="1_art"]
+[ext_resource type="PackedScene" path="res://scenes/entities/dream_player.tscn" id="2_actor"]
+[ext_resource type="PackedScene" path="res://scenes/dream/3d/ActorDepthBridge3D.tscn" id="7_bridge"]
+[ext_resource type="PackedScene" path="res://scenes/ui/melatonin_interaction.tscn" id="3_medicine"]
+[ext_resource type="Script" path="res://scripts/preview/portrait_bedroom_medicine.gd" id="8_hands"]
+[ext_resource type="Script" path="res://scripts/preview/level_bedroom.gd" id="4_room"]
+[ext_resource type="Script" path="res://scripts/preview/level_bedroom_controls.gd" id="5_controls"]
+[ext_resource type="Shader" path="res://shaders/preview/bedroom_dusk_window.gdshader" id="6_sky"]
+
+[sub_resource type="Environment" id="Dusk"]
+background_mode = 1
+background_color = Color(0,0,0,1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55,0.53,0.71,1)
+ambient_light_energy = 0.28
+ambient_light_sky_contribution = 0.0
+reflected_light_source = 1
+tonemap_mode = 0
+ssao_enabled = true
+ssao_radius = 0.31
+ssao_intensity = 1.45
+ssao_light_affect = 0.13
+glow_enabled = true
+glow_intensity = 0.36
+glow_bloom = 0.0
+glow_hdr_threshold = 1.05
+
+[sub_resource type="ShaderMaterial" id="Street"]
+shader = ExtResource("6_sky")
+
+[sub_resource type="QuadMesh" id="Outside"]
+size = Vector2(3.40,1.67)
+material = SubResource("Street")
+
+[sub_resource type="StandardMaterial3D" id="BlindLinen"]
+albedo_color = Color(0.57,0.53,0.43,1)
+roughness = 0.94
+
+[sub_resource type="BoxMesh" id="Blind"]
+size = Vector3(3.33,1.566,0.027)
+material = SubResource("BlindLinen")
+
+[sub_resource type="BoxShape3D" id="BodyPick"]
+size = Vector3(0.57,0.86,0.075)
+
+[node name="LevelBedroom" type="Node3D" groups=["dream_world"]]
+script = ExtResource("4_room")
+
+[node name="Room" parent="." instance=ExtResource("1_art")]
+
+[node name="WindowView" type="MeshInstance3D" parent="."]
+position = Vector3(2.30,1.625,-2.705)
+cast_shadow = 0
+mesh = SubResource("Outside")
+
+[node name="Shade" type="MeshInstance3D" parent="."]
+visible = false
+position = Vector3(2.30,2.40,-2.487)
+mesh = SubResource("Blind")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Dusk")
+
+[node name="WindowLight" type="SpotLight3D" parent="."]
+position = Vector3(2.91,2.30,-3.73)
+light_color = Color(0.49,0.71,1,1)
+light_energy = 4.7
+light_size = 0.62
+light_specular = 0.26
+shadow_enabled = true
+shadow_bias = 0.016
+shadow_normal_bias = 0.42
+spot_range = 9.2
+spot_angle = 63.0
+spot_attenuation = 0.72
+
+[node name="WindowFill" type="SpotLight3D" parent="."]
+position = Vector3(1.51,1.81,-2.99)
+light_color = Color(0.60,0.76,1,1)
+light_energy = 2.9
+light_size = 0.31
+light_specular = 0.13
+shadow_enabled = true
+shadow_bias = 0.018
+spot_range = 6.7
+spot_angle = 62.0
+spot_attenuation = 0.75
+
+[node name="ComputerBounce" type="OmniLight3D" parent="."]
+position = Vector3(-1.275,1.17,-1.71)
+light_color = Color(0.63,0.86,1,1)
+light_energy = 0.86
+light_size = 0.18
+light_specular = 0.14
+shadow_enabled = true
+omni_range = 2.60
+
+[node name="HallBounce" type="OmniLight3D" parent="."]
+position = Vector3(-2.00,1.20,1.20)
+light_color = Color(1,0.94,0.88,1)
+light_energy = 1.75
+light_size = 0.51
+light_specular = 0.04
+omni_range = 4.45
+
+[node name="WardrobeBounce" type="SpotLight3D" parent="."]
+position = Vector3(-0.53,2.15,1.28)
+light_color = Color(0.57,0.65,0.94,1)
+light_energy = 1.15
+light_size = 0.45
+light_specular = 0.1
+shadow_enabled = true
+spot_range = 6.1
+spot_angle = 56.0
+spot_attenuation = 0.80
+
+[node name="MedicineView" type="Marker3D" parent="."]
+position = Vector3(-0.12,1.34,-0.99)
+
+[node name="GameplayCanvas" type="CanvasLayer" parent="."]
+
+[node name="GameplayWorld" type="Node2D" parent="GameplayCanvas"]
+
+[node name="Solids" type="Node2D" parent="GameplayCanvas/GameplayWorld"]
+
+[node name="DreamPlayer" parent="GameplayCanvas/GameplayWorld" instance=ExtResource("2_actor")]
+
+[node name="PlayerDepthVisual3D" parent="." instance=ExtResource("7_bridge")]
+
+[node name="CharacterPick" type="StaticBody3D" parent="."]
+collision_layer = 262144
+collision_mask = 0
+metadata/bedroom_action = "bedroom_chr"
+
+[node name="Shape" type="CollisionShape3D" parent="CharacterPick"]
+position = Vector3(0,0.15,0)
+shape = SubResource("BodyPick")
+
+[node name="PortraitCamera" type="Camera3D" parent="."]
+position = Vector3(0,1.23,13.4)
+current = true
+fov = 28.6
+near = 0.10
+far = 64.0
+
+[node name="BedroomInteraction" type="Node" parent="."]
+script = ExtResource("5_controls")
+
+[node name="MedicineInput" parent="BedroomInteraction" instance=ExtResource("3_medicine")]
+script = ExtResource("8_hands")
+show_instructions = false

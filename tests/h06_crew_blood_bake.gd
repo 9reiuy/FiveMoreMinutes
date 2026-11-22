@@ -24,7 +24,7 @@ func run() -> void:
 		mask.save_png(evidence.path_join("mask-%02d.png"%count))
 		count+=1
 	data+="]\n"
-	FileAccess.open("res://scripts/testing/h06_chapter/hangar_crew_blood_data.gd",FileAccess.WRITE).store_string(data)
+	FileAccess.open("res://scripts/levels/chapter_01/hangar_crew_blood_data.gd",FileAccess.WRITE).store_string(data)
 	FileAccess.open(folder.path_join("source.json"),FileAccess.WRITE).store_string(JSON.stringify({"source":"BlackBloodEffect.setup_drag_smear + pixel_blood_drag + exact ground-mask compaction","layout":"hangar_crew.gd LONG_TRAILS / SCATTERED","height":0.045,"stamp_count":count,"stamps":rows},"\t"))
 	world._place_feet(Vector2(3.4,1.5))
 	await frames(30)

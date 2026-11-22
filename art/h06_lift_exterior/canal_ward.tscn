@@ -1,0 +1,412 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/operations_block.res" id="operations_block"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/paired_offices.res" id="paired_offices"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/production_hall.res" id="production_hall"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/pump_building.res" id="pump_building"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/stairwell_block.res" id="stairwell_block"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/terrace_offices.res" id="terrace_offices"]
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/transfer_house.res" id="transfer_house"]
+[ext_resource type="Material" path="res://art/h06_lift_exterior/building_night.tres" id="coat"]
+
+[sub_resource type="BoxMesh" id="footing"]
+
+[sub_resource type="StandardMaterial3D" id="concrete"]
+albedo_color = Color(0.13, 0.14, 0.14, 1)
+roughness = 0.95
+
+[node name="CanalWard" type="Node3D"]
+
+[node name="StairwellBlock1" type="MeshInstance3D" parent="."]
+position = Vector3(45, -91.0000, -568)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(17, 28, 12)
+mesh = ExtResource("stairwell_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 12.00
+instance_shader_parameters/office = 0.76
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="ProductionHall2" type="MeshInstance3D" parent="."]
+position = Vector3(79, -91.0000, -564)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(32, 17, 16)
+mesh = ExtResource("production_hall")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 15.31
+instance_shader_parameters/office = 0.4
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="OperationsBlock3" type="MeshInstance3D" parent="."]
+position = Vector3(119, -91.0000, -576)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(20, 22, 12)
+mesh = ExtResource("operations_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 18.62
+instance_shader_parameters/office = 0.66
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="TransferHouse4" type="MeshInstance3D" parent="."]
+position = Vector3(154, -91.0000, -568)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(17, 30, 12)
+mesh = ExtResource("transfer_house")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 21.93
+instance_shader_parameters/office = 0.46
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="TerraceOffices9" type="MeshInstance3D" parent="."]
+position = Vector3(51, -92.2158, -775)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(28, 55, 23)
+mesh = ExtResource("terrace_offices")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 38.48
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="TerraceOffices9Foundation" type="MeshInstance3D" parent="."]
+position = Vector3(51, -94.8679, -775)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(27.832, 5.304, 22.862)
+mesh = SubResource("footing")
+material_override = SubResource("concrete")
+cast_shadow = 0
+
+[node name="OperationsBlock10" type="MeshInstance3D" parent="."]
+position = Vector3(86, -91.6632, -772)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(26, 31, 22)
+mesh = ExtResource("operations_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 41.79
+instance_shader_parameters/office = 0.6
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="OperationsBlock10Foundation" type="MeshInstance3D" parent="."]
+position = Vector3(86, -94.2047, -772)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(25.844, 5.083, 21.868)
+mesh = SubResource("footing")
+material_override = SubResource("concrete")
+cast_shadow = 0
+
+[node name="StairwellBlock11" type="MeshInstance3D" parent="."]
+position = Vector3(123, -92.5474, -778)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(22, 43, 26)
+mesh = ExtResource("stairwell_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 45.10
+instance_shader_parameters/office = 0.75
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="StairwellBlock11Foundation" type="MeshInstance3D" parent="."]
+position = Vector3(123, -95.5311, -778)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(21.868, 5.967, 25.844)
+mesh = SubResource("footing")
+material_override = SubResource("concrete")
+cast_shadow = 0
+
+[node name="ProductionHall12" type="MeshInstance3D" parent="."]
+position = Vector3(153, -91.7737, -771)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(28, 20, 19)
+mesh = ExtResource("production_hall")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 48.41
+instance_shader_parameters/office = 0.4
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="ProductionHall12Foundation" type="MeshInstance3D" parent="."]
+position = Vector3(153, -93.9837, -771)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(27.832, 4.420, 18.886)
+mesh = SubResource("footing")
+material_override = SubResource("concrete")
+cast_shadow = 0
+
+[node name="ProductionHall13" type="MeshInstance3D" parent="."]
+position = Vector3(94, -102.4947, -820)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(35, 25, 20)
+mesh = ExtResource("production_hall")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 51.72
+instance_shader_parameters/office = 0.49
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="ProductionHall13Foundation" type="MeshInstance3D" parent="."]
+position = Vector3(94, -104.8153, -820)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(34.790, 4.641, 19.880)
+mesh = SubResource("footing")
+material_override = SubResource("concrete")
+cast_shadow = 0
+
+[node name="PairedOffices14" type="MeshInstance3D" parent="."]
+position = Vector3(32, -104.5947, -831)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(25, 56, 23)
+mesh = ExtResource("paired_offices")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 55.03
+instance_shader_parameters/office = 0.68
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="PairedOffices14Foundation" type="MeshInstance3D" parent="."]
+position = Vector3(32, -107.2468, -831)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(24.850, 5.304, 22.862)
+mesh = SubResource("footing")
+material_override = SubResource("concrete")
+cast_shadow = 0
+
+[node name="OperationsBlock15" type="MeshInstance3D" parent="."]
+position = Vector3(141, -103.3789, -827)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(23, 35, 26)
+mesh = ExtResource("operations_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 58.34
+instance_shader_parameters/office = 0.59
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="OperationsBlock15Foundation" type="MeshInstance3D" parent="."]
+position = Vector3(141, -106.3626, -827)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(22.862, 5.967, 25.844)
+mesh = SubResource("footing")
+material_override = SubResource("concrete")
+cast_shadow = 0
+
+[node name="TerraceOffices16" type="MeshInstance3D" parent="."]
+position = Vector3(16, -112.0000, -882)
+rotation = Vector3(0, 0.05236, 0)
+scale = Vector3(25, 53, 23)
+mesh = ExtResource("terrace_offices")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 61.65
+instance_shader_parameters/office = 0.78
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="ProductionHall17" type="MeshInstance3D" parent="."]
+position = Vector3(61, -112.0000, -871)
+rotation = Vector3(0, 0.05236, 0)
+scale = Vector3(39, 23, 22)
+mesh = ExtResource("production_hall")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 64.96
+instance_shader_parameters/office = 0.41
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="StairwellBlock18" type="MeshInstance3D" parent="."]
+position = Vector3(105, -112.0000, -892)
+rotation = Vector3(0, 0.05236, 0)
+scale = Vector3(22, 52, 24)
+mesh = ExtResource("stairwell_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 68.27
+instance_shader_parameters/office = 0.71
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="OperationsBlock19" type="MeshInstance3D" parent="."]
+position = Vector3(145, -112.0000, -864)
+rotation = Vector3(0, 0.05236, 0)
+scale = Vector3(29, 40, 20)
+mesh = ExtResource("operations_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 71.58
+instance_shader_parameters/office = 0.64
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="TransferHouse20" type="MeshInstance3D" parent="."]
+position = Vector3(181, -112.0000, -875)
+rotation = Vector3(0, 0.05236, 0)
+scale = Vector3(18, 34, 21)
+mesh = ExtResource("transfer_house")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 74.89
+instance_shader_parameters/office = 0.48
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="ProductionHall21" type="MeshInstance3D" parent="."]
+position = Vector3(35, -91.0000, -593)
+rotation = Vector3(0, 0.01745, 0)
+scale = Vector3(28, 18, 17)
+mesh = ExtResource("production_hall")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 78.20
+instance_shader_parameters/office = 0.52
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="PumpBuilding22" type="MeshInstance3D" parent="."]
+position = Vector3(91, -91.0000, -603)
+rotation = Vector3(0, 0.01745, 0)
+scale = Vector3(22, 19, 16)
+mesh = ExtResource("pump_building")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 81.51
+instance_shader_parameters/office = 0.47
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="PairedOffices23" type="MeshInstance3D" parent="."]
+position = Vector3(41, -91.0000, -634)
+rotation = Vector3(0, -0.05236, 0)
+scale = Vector3(24, 39, 23)
+mesh = ExtResource("paired_offices")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 84.82
+instance_shader_parameters/office = 0.74
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="StairwellBlock24" type="MeshInstance3D" parent="."]
+position = Vector3(77, -91.0000, -634)
+rotation = Vector3(0, -0.05236, 0)
+scale = Vector3(18, 33, 23)
+mesh = ExtResource("stairwell_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 88.13
+instance_shader_parameters/office = 0.8
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="OperationsBlock25" type="MeshInstance3D" parent="."]
+position = Vector3(113, -91.0000, -626)
+rotation = Vector3(0, -0.05236, 0)
+scale = Vector3(24, 28, 19)
+mesh = ExtResource("operations_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 91.44
+instance_shader_parameters/office = 0.64
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="ProductionHall26" type="MeshInstance3D" parent="."]
+position = Vector3(151, -91.0000, -629)
+rotation = Vector3(0, -0.05236, 0)
+scale = Vector3(32, 17, 25)
+mesh = ExtResource("production_hall")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 94.75
+instance_shader_parameters/office = 0.48
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="TerraceOffices27" type="MeshInstance3D" parent="."]
+position = Vector3(77, -91.0000, -689)
+rotation = Vector3(0, 0.05236, 0)
+scale = Vector3(29, 57, 24)
+mesh = ExtResource("terrace_offices")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 98.06
+instance_shader_parameters/office = 0.83
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="OperationsBlock28" type="MeshInstance3D" parent="."]
+position = Vector3(28, -91.0000, -693)
+rotation = Vector3(0, 0.05236, 0)
+scale = Vector3(26, 29, 21)
+mesh = ExtResource("operations_block")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 101.37
+instance_shader_parameters/office = 0.63
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="TransferHouse29" type="MeshInstance3D" parent="."]
+position = Vector3(105, -91.0000, -690)
+rotation = Vector3(0, 0.05236, 0)
+scale = Vector3(18, 27, 22)
+mesh = ExtResource("transfer_house")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 104.68
+instance_shader_parameters/office = 0.55
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19
+
+[node name="ProductionHall30" type="MeshInstance3D" parent="."]
+position = Vector3(58, -91.0000, -733)
+rotation = Vector3(0, 0.00000, 0)
+scale = Vector3(31, 19, 17)
+mesh = ExtResource("production_hall")
+material_override = ExtResource("coat")
+cast_shadow = 0
+instance_shader_parameters/variation = 107.99
+instance_shader_parameters/office = 0.44
+instance_shader_parameters/floor_height = 3.25
+instance_shader_parameters/haze_depth = 0.18
+instance_shader_parameters/roof_bounce = 0.19

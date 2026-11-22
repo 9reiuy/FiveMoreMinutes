@@ -1,6 +1,6 @@
 extends "res://tests/h06_hangar_crew_test.gd"
-const PREPARATION := preload("res://scripts/testing/h06_chapter/stream_render_preparation.gd")
-const MATERIALS := preload("res://scripts/testing/h06_chapter/h06_materials.gd")
+const PREPARATION := preload("res://scripts/levels/chapter_01/stream_render_preparation.gd")
+const MATERIALS := preload("res://scripts/levels/chapter_01/h06_materials.gd")
 var receipts:Array[Dictionary]=[]
 
 func open_frozen(save:int, optimized:bool) -> void:

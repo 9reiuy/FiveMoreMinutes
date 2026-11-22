@@ -19,6 +19,7 @@ const SUNSHADE_RETRACTED_ALPHA := 0.35
 const SUNSHADE_HOVER_BRIGHTNESS := 1.25
 
 @export var config: DemoConfig
+@export var play_room_ambience := true
 @onready var phone: Control = $PhoneLayer/BedroomPhone
 @onready var melatonin_ui: Control = $PhoneLayer/MelatoninInteraction
 @onready var confirmation_dialog: BedroomConfirmationDialog = $PhoneLayer/ConfirmationDialog
@@ -85,7 +86,8 @@ const COMPUTER_DARK_TEXTURE := preload("res://art/Badroom/bedroom_computer_dark.
 
 
 func _ready() -> void:
-	SFX.play_bedroom_music(false, get_instance_id())
+	if play_room_ambience:
+		SFX.play_bedroom_music(false, get_instance_id())
 	current_minutes = config.bedroom_start_minutes
 	bed_image = bed_sprite.texture.get_image()
 	bottle_image = bottle_sprite.texture.get_image()
@@ -141,7 +143,8 @@ func _ready() -> void:
 		phone.set_external_ui_enabled(true)
 	status_hud.bind_state(persistent_state)
 	status_hud.set_stress(int(persistent_state.get("stress_value", config.stress_default)))
-	weather.configure(str(persistent_state.get("daily_weather_type", "overcast")))
+	if play_room_ambience:
+		weather.configure(str(persistent_state.get("daily_weather_type", "overcast")))
 	melatonin_ui.completed.connect(_on_melatonin_completed)
 	melatonin_ui.cancelled.connect(_on_melatonin_cancelled)
 	confirmation_dialog.action_requested.connect(_on_dialogue_action_requested)
@@ -159,8 +162,9 @@ func _exit_tree() -> void:
 	ambient_modulate.visible = false
 	computer_screen_light.visible = false
 	bedroom_chr_glow_timer.stop()
-	SFX.stop_music(config.music_fade_duration, get_instance_id())
-	SFX.stop_weather_ambience(config.ambience_fade_duration)
+	if play_room_ambience:
+		SFX.stop_music(config.music_fade_duration, get_instance_id())
+		SFX.stop_weather_ambience(config.ambience_fade_duration)
 
 
 func _on_shared_phone_open_requested(page: StringName) -> void:
@@ -370,6 +374,8 @@ func _refresh_sunshade_hover_visual() -> void:
 
 
 func _apply_sunshade_ambient() -> void:
+	if not play_room_ambience:
+		return
 	if not bool(persistent_state.get("sunshade_purchased", false)):
 		SFX.set_weather_volume_multiplier(1.0)
 		return

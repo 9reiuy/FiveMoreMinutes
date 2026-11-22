@@ -1,6 +1,6 @@
 extends "res://tests/h06_hangar_crew_test.gd"
 const OUT:="res://.runtime/h06_glass_staff_20261117"
-const WINDOWS:=preload("res://scripts/testing/h06_chapter/observation_window.gd")
+const WINDOWS:=preload("res://scripts/levels/chapter_01/observation_window.gd")
 const OLD_STAFF:=preload("res://art/Dream/enemy/Employee_men_32x32.png")
 const OLD_TECH:=preload("res://art/Dream/enemy/npc1.png")
 var timings:Array[Dictionary]=[]

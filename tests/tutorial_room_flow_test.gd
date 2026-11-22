@@ -1,7 +1,7 @@
 extends Node
 ## Save-routing and one-shot exit contract; real-input lessons run separately.
 const MAIN=preload("res://scripts/app/main.gd")
-const ROOM=preload("res://scenes/dream/Dream3D_TutorialRoom.tscn")
+const ROOM=preload("res://scenes/levels/tutorial/TutorialWorld.tscn")
 var failures: Array[String]=[]
 var checks:=0
 func _ready() -> void:call_deferred("run")

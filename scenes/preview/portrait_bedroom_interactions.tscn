@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/bedroom/bedroom.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/preview/portrait_bedroom_controls.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/preview/portrait_bedroom_medicine.gd" id="3"]
+
+[node name="BedroomInteraction" instance=ExtResource("1")]
+script = ExtResource("2")
+play_room_ambience = false
+
+[node name="Layout" parent="." index="0"]
+visible = false
+
+[node name="WeatherBackLayer" parent="Layout" index="1"]
+anchor_right = 0.0
+anchor_bottom = 0.0
+
+[node name="MelatoninInteraction" parent="PhoneLayer" index="2"]
+script = ExtResource("3")

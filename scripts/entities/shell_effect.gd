@@ -1,6 +1,8 @@
 class_name DreamShellEffect
 extends Node2D
 
+const SFX := preload("res://scripts/audio/sfx_manager.gd")
+
 var ground_velocity := Vector2.ZERO
 var height := 0.0
 var vertical_velocity := 0.0
@@ -33,12 +35,15 @@ func _process(delta: float) -> void:
 		return
 	global_position += ground_velocity * delta
 	ground_velocity = ground_velocity.move_toward(Vector2.ZERO, 54.0 * delta)
+	var was_airborne := height > 0.0
 	height = maxf(0.0, height + vertical_velocity * delta)
 	vertical_velocity -= fake_gravity * delta
 	if height <= 0.0 and vertical_velocity < 0.0:
 		height = 0.0
 		vertical_velocity = 0.0
 		ground_velocity = ground_velocity.move_toward(Vector2.ZERO, 150.0 * delta)
+		if was_airborne:
+			_play_landing_sound()
 	shell_sprite.position.y = -height
 	shell_sprite.rotation += rotation_velocity * delta
 	if height <= 0.0 and ground_velocity.length_squared() < 4.0 and absf(rotation_velocity) < 1.0:
@@ -51,4 +56,12 @@ func _process(delta: float) -> void:
 				var bridge: Variant = bridge_ref.get_ref()
 				if bridge != null and is_instance_valid(bridge) and bridge.has_method("freeze_static_visual"):
 					bridge.call("freeze_static_visual")
+
+
+func _play_landing_sound() -> void:
+	var world := get_parent()
+	while world != null and not world.is_in_group(&"dream_world"):
+		world = world.get_parent()
+	if world != null and world.has_method(&"get_gameplay_world_position"):
+		SFX.play_world_sfx_3d(&"shell_land", world.get_gameplay_world_position(global_position, 0.1), 0.0, SFX.ACTION_FOLEY_DISTANCE)
 

@@ -1,5 +1,5 @@
 extends SceneTree
-const TRAIN := preload("res://scripts/testing/metro_station/train_chapter.gd")
+const TRAIN := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
 var display: Control
 var world: Node3D
 var output := ""
@@ -212,7 +212,7 @@ func run() -> void:
 		return
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--artifact-dir="): output = argument.trim_prefix("--artifact-dir=")
-	display = load("res://scenes/testing/LinkedMaintenanceGarageDisplay.tscn").instantiate()
+	display = load("res://scenes/levels/prologue/Prologue.tscn").instantiate()
 	root.add_child(display)
 	current_scene = display
 	world = display.world

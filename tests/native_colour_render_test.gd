@@ -54,7 +54,7 @@ func _run() -> void:
 	check(flame.r>.98 and absf(flame.g-.960784)<.02 and absf(flame.b-.698039)<.02,"Reserved combat fire code still resolves to its authored warm colour")
 	view.queue_free()
 	for frame in 4:await process_frame
-	var display: Node=load("res://scenes/testing/TutorialMaintenanceDisplay.tscn").instantiate();root.add_child(display);current_scene=display
+	var display: Node=load("res://scenes/levels/tutorial/Tutorial.tscn").instantiate();root.add_child(display);current_scene=display
 	for frame in 20:await process_frame
 	var world: Node3D=display.world
 	var training: Node=world.get_node("ChapterTraining")

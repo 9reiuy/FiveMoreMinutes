@@ -1,7 +1,8 @@
 shader_type spatial;
-render_mode unshaded, cull_back, blend_mix, depth_draw_never, shadows_disabled;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
 
 uniform float field_time = 0.0;
+uniform float top_open_y = 0.54;
 // Each impact stores its sphere direction and start time.
 uniform vec4 impacts[4];
 varying vec3 unit_position;
@@ -31,7 +32,8 @@ void vertex() {
 
 void fragment() {
 	vec3 surface = normalize(unit_position);
-	float edge = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	if (surface.y >= top_open_y || surface.y <= -0.36) { discard; }
+	float edge = 1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 	float rim = smoothstep(0.43, 0.96, edge);
 	vec3 flow = surface * vec3(4.3, 5.8, 4.3) + vec3(field_time * 0.24, -field_time * 0.33, 2.0);
 	float billow = cloud(flow);
@@ -40,6 +42,8 @@ void fragment() {
 	float belt_distance = abs(surface.y - 0.13 + (billow - 0.5) * 0.034);
 	float belt_width = max(0.008, fwidth(surface.y) * 0.72);
 	float belt = 1.0 - smoothstep(belt_width, belt_width + 0.015, belt_distance);
+	float lip_distance = top_open_y - surface.y;
+	float lip = (1.0 - smoothstep(0.012, 0.055, lip_distance)) * smoothstep(0.0, 0.012, lip_distance);
 
 	float waves = 0.0;
 	float flashes = 0.0;
@@ -59,17 +63,16 @@ void fragment() {
 	waves = min(waves, 1.4);
 	flashes = min(flashes, 1.35);
 
-	// Expose the rear vent and let the field dissolve into the deck.
-	float aperture = smoothstep(-0.89, -0.71, surface.z);
 	float base = smoothstep(-0.36, -0.26, surface.y);
 	float charge = smoothstep(0.0, 0.22, field_time);
+	float face = FRONT_FACING ? 1.0 : 0.64;
 	float plasma = rim * (0.22 + veins * 1.9) + veins * 0.055;
 	vec3 blue = vec3(0.018, 0.23, 0.95);
 	vec3 electric = vec3(0.18, 0.70, 1.0);
 	ALBEDO = mix(blue, electric, rim * 0.55 + veins * 0.20);
 	EMISSION = blue * (0.08 + plasma * 1.45)
-		+ electric * (rim * 0.46 + belt * (0.55 + rim * 1.04) + waves * 2.5)
+		+ electric * (rim * 0.46 + belt * (0.55 + rim * 1.04) + lip * 0.86 + waves * 2.5)
 		+ vec3(0.95, 1.20, 1.55) * flashes * 5.8;
-	ALPHA = aperture * base * charge * min(0.83, 0.018 + plasma * 0.32
-		+ belt * (0.13 + rim * 0.22) + waves * 0.54 + flashes * 0.66);
+	ALPHA = face * base * charge * min(0.83, 0.018 + plasma * 0.32
+		+ belt * (0.13 + rim * 0.22) + lip * 0.26 + waves * 0.54 + flashes * 0.66);
 }

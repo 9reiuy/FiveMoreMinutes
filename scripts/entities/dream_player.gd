@@ -62,6 +62,7 @@ signal health_changed(current: float, maximum: float)
 signal died
 signal dash_state_changed(remaining: float, total: float, active: bool, charges: int, maximum_charges: int)
 signal weapon_fired(recoil_multiplier: float)
+signal empty_fire_attempted
 ## Narrow event for the player-driven time controller.  Unlike weapon_fired,
 ## this is emitted only for a successful firearm attack, after the weapon's
 ## normal fire authority has spawned its projectile(s).
@@ -277,7 +278,6 @@ var dissociation_ready := false
 var dissociation_revive_health := 30.0
 var dissociation_invulnerability_seconds := 3.0
 
-var feedback_audio: AudioStreamPlayer
 var visual_home_position := Vector2(0, -18.25)
 var character_visual_scale := 1.0
 var character_facing_back := false
@@ -291,6 +291,7 @@ var walk_visual_bounce := 0.0
 ## 所以该序号变化即代表这一步踩了下去。暂停、冲刺、死亡等分支会把相位
 ## 清零，那时必须同步清回 -1，否则重新起步会丢掉第一声脚步。
 var last_footstep_phase_index := -1
+var _footstep_surface_at: Callable
 var front_part_textures: Dictionary = {}
 var back_part_textures: Dictionary = {}
 var player_head_left_frames: Array[Texture2D] = []
@@ -404,6 +405,10 @@ const HEAL_EFFECT_THROTTLE_MSEC := 700
 
 func configure_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades: Dictionary = {}) -> void:
 	_cancel_punch()
+	if has_meta(&"no_reload_weapon_lock"):
+		remove_meta(&"no_reload_weapon_lock")
+	if has_meta(&"tutorial_manual_reload"):
+		remove_meta(&"tutorial_manual_reload")
 	runtime_config = config
 	runtime_permanent_upgrades = permanent_upgrades.duplicate(true)
 	weapon_id = DreamGunAtlas.sanitize_weapon_id(weapon_id)
@@ -574,6 +579,10 @@ func equip_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades: Dic
 	_cancel_punch()
 	_cancel_melee_visual()
 	_set_weapon_activity(false)
+	if has_meta(&"no_reload_weapon_lock"):
+		remove_meta(&"no_reload_weapon_lock")
+	if has_meta(&"tutorial_manual_reload"):
+		remove_meta(&"tutorial_manual_reload")
 
 	runtime_config = config
 	runtime_permanent_upgrades = permanent_upgrades.duplicate(true)
@@ -767,6 +776,10 @@ func _commit_throw_aim() -> void:
 	end_throw_aim()
 	var throw_data := take_active_weapon_for_throw()
 	if not throw_data.is_empty():
+		if has_meta(&"no_reload_weapon_lock"):
+			remove_meta(&"no_reload_weapon_lock")
+		if has_meta(&"tutorial_manual_reload"):
+			remove_meta(&"tutorial_manual_reload")
 		weapon_drop_requested.emit(throw_data)
 
 
@@ -944,6 +957,7 @@ func get_weapon_skin_index(weapon_id: String = selected_weapon_id) -> int:
 func switch_weapon_slot(direction: int = 1) -> bool:
 	if dead:
 		return false
+	var was_empty_handed := selected_weapon_id.is_empty()
 	_cancel_punch()
 	_cancel_throw_aim()
 	var categories: Array[StringName] = [
@@ -967,6 +981,8 @@ func switch_weapon_slot(direction: int = 1) -> bool:
 		weapon_name_time_left = 0.0
 	else:
 		_show_weapon_name()
+		if was_empty_handed and selected_weapon_id == "basic":
+			SFX.play_event(&"pistol_draw")
 	active_weapon_changed.emit(selected_weapon_id)
 	return true
 
@@ -1036,6 +1052,17 @@ func is_dash_hunger_disabled() -> bool:
 	return dash_disabled_by_hunger
 
 
+func _enter_tree() -> void:
+	# Bind the owning floor, even when a previous or preview world shares the tree.
+	_footstep_surface_at = Callable()
+	var ancestor := get_parent()
+	while ancestor != null:
+		if ancestor.has_method(&"get_player_footstep_event"):
+			_footstep_surface_at = Callable(ancestor, &"get_player_footstep_event")
+			break
+		ancestor = ancestor.get_parent()
+
+
 func _ready() -> void:
 	# Direct Player instances (tests/tutorial previews) must use the same action
 	# authority as Main and both Dream world roots.
@@ -1074,10 +1101,6 @@ func _ready() -> void:
 		mp5_weapon.weapon_fired.connect(_on_weapon_fired)
 
 	configure_weapon("basic", CONFIG)
-
-	feedback_audio = AudioStreamPlayer.new()
-	feedback_audio.bus = &"Characters"
-	add_child(feedback_audio)
 
 	tactical_preview_overlay = TACTICAL_GHOST_PREVIEW_SCRIPT.new()
 	tactical_preview_overlay.name = "TacticalGhostPreview"
@@ -1595,11 +1618,6 @@ func _update_player_blink(delta: float) -> void:
 		player_blink_phase = 0
 		_set_player_head_frame(0)
 		player_blink_time_left = _get_next_blink_delay()
-
-
-func configure_feedback_audio(config: DemoConfig) -> void:
-	feedback_audio.stream = TextBlipFactory.create(config)
-	feedback_audio.volume_db = -14.0
 
 
 ## Resolve the active 3D camera's screen axes at the Player's current point
@@ -2220,6 +2238,7 @@ func _apply_kick_hits() -> void:
 
 	_kick_handled.clear()
 
+	var carton_sounded := false
 	for hit in hits:
 		var target_node := hit.get("collider") as Node
 
@@ -2255,12 +2274,15 @@ func _apply_kick_hits() -> void:
 			):
 				continue
 			if target_node.has_method(&"apply_player_kick_impulse"):
-				target_node.call(
+				var took_kick := bool(target_node.call(
 					&"apply_player_kick_impulse",
 					kick_direction,
 					runtime_config.get_kick_knockback_force(),
 					global_position
-				)
+				))
+				if took_kick and not carton_sounded and preload("res://scripts/dream/office_furniture_catalog.gd").resolved_kind(target_node) == "box":
+					SFX.play_event(&"carton_kick")
+					carton_sounded = true
 			elif target_node.has_method("apply_combat_impulse"):
 				target_node.apply_combat_impulse(
 					kick_direction,
@@ -2289,7 +2311,13 @@ func _play_footsteps_for_gait() -> void:
 	if phase_index == last_footstep_phase_index:
 		return
 	last_footstep_phase_index = phase_index
-	SFX.play_event(&"footstep")
+	if vault_active:
+		return
+	var event := &"footstep"
+	if _footstep_surface_at.is_valid() and is_instance_valid(body_collision):
+		event = _footstep_surface_at.call(body_collision.global_position)
+	if event != &"":
+		SFX.play_event(event)
 
 
 ## Presentation axes only. Gameplay aim, hit rays and weapon markers stay in
@@ -3894,6 +3922,7 @@ func _update_vault(delta: float) -> void:
 	heal_overlay.rotation = vault_visual_rotation
 	if progress >= 1.0:
 		_finish_vault()
+		SFX.play_event(&"vault_land")
 
 
 func _apply_vault_visual_state() -> void:
@@ -4537,6 +4566,8 @@ func _update_dash(delta: float) -> void:
 	dash_segment_elapsed = minf(dash_segment_elapsed, dash_segment_duration)
 	if progress >= 1.0:
 		if dash_vault_segment_obstacle != null and is_instance_valid(dash_vault_segment_obstacle):
+			if dash_vault_segment_obstacle.is_in_group(&"pushable_prop"):
+				SFX.play_event(&"vault_land")
 			remove_collision_exception_with(dash_vault_segment_obstacle)
 			dash_vault_exceptions.erase(dash_vault_segment_obstacle)
 		dash_vault_segment_obstacle = null
@@ -4672,7 +4703,6 @@ func receive_damage(
 		shield_visual.set_shield_active(false)
 		shield_break_left = 0.45
 
-		_play_feedback()
 
 		skill_state_changed.emit(
 			has_shield,
@@ -4712,7 +4742,6 @@ func receive_damage(
 		revive_flash_left = 0.9
 
 		_apply_heal_feedback()
-		_play_feedback()
 
 		health_changed.emit(
 			current_health,
@@ -5112,7 +5141,6 @@ func start_pit_recovery(landing_position: Vector2, launch_direction: Vector2 = V
 
 func _handle_airborne_collisions() -> void:
 	var combined_normal := Vector2.ZERO
-	var hit_pushable_prop := false
 
 	for index in range(
 		get_slide_collision_count()
@@ -5138,7 +5166,6 @@ func _handle_airborne_collisions() -> void:
 				* external_knockback_velocity.length()
 				* 0.55
 			)
-			hit_pushable_prop = true
 
 		combined_normal += normal
 
@@ -5152,7 +5179,6 @@ func _handle_airborne_collisions() -> void:
 			)
 
 	if combined_normal.length_squared() > 0.001:
-		SFX.play_event(&"furniture_impact" if hit_pushable_prop else &"wall_impact")
 		external_knockback_velocity = (
 			external_knockback_velocity.bounce(
 				combined_normal.normalized()
@@ -5163,7 +5189,7 @@ func _handle_airborne_collisions() -> void:
 
 func _apply_secondary_collision_damage(amount: float) -> void:
 	# 击飞恢复周期内（Airborne/Down/GetUp/站起后保护）撞墙不再扣 HP；
-	# 墙体反弹/音效等表现不受影响（只拒绝伤害结算）。
+	# 墙体反弹仍正常结算。
 	if dead or amount <= 0.0 or _is_knock_recovery_protected():
 		return
 
@@ -5421,12 +5447,6 @@ func enable_dissociation(config: DemoConfig) -> void:
 	)
 
 
-func _play_feedback() -> void:
-	if feedback_audio.stream != null:
-		feedback_audio.stop()
-		feedback_audio.play()
-
-
 func set_attacking_enabled(enabled: bool, keep_weapon_pose := false) -> void:
 	if not enabled:
 		_cancel_punch()
@@ -5645,6 +5665,10 @@ func is_weapon_empty_for_attack() -> bool:
 	)
 
 
+func notify_empty_fire_attempted() -> void:
+	empty_fire_attempted.emit()
+
+
 func _ensure_ammo_state(weapon_id: String) -> void:
 	if (
 		not weapon_uses_ammo(weapon_id)
@@ -5661,6 +5685,8 @@ func _ensure_ammo_state(weapon_id: String) -> void:
 
 
 func _start_reload(weapon_id: String) -> bool:
+	if bool(get_meta(&"no_reload_weapon_lock", false)):
+		return false
 	_ensure_ammo_state(
 		weapon_id
 	)

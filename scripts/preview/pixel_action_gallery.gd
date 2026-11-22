@@ -1,0 +1,196 @@
+extends Node3D
+## Standalone rehearsal. The three actors are the same scene used by level directors.
+const ACTOR := preload("res://scripts/story/pixel_actor_performance.gd")
+const CAST := preload("res://scenes/story/pixel_actor.tscn")
+const BASIC := {
+	&"stand": "站立", &"idle": "待机", &"walk": "走路", &"run": "跑步",
+	&"sit_down": "坐下", &"sit": "坐姿", &"stand_up": "起身", &"jump": "原地起跳",
+}
+const SCENE_ACTIONS := {
+	&"stomp": "跺脚", &"mock": "嘲笑", &"shiver": "害怕发抖",
+	&"cover_head": "蹲下抱头", &"uncover": "松手起身",
+	&"wave": "招手", &"gun_breathe": "持枪呼吸", &"gun_ready_up": "枪口朝上预备",
+	&"signal": "示意过来", &"rear": "回身", &"ride": "稳住身体", &"relief": "松一口气",
+	&"flinch": "受惊", &"contact": "侧倒", &"rest": "倒地停留", &"wait": "等候",
+}
+const SEATING := [&"sit_down", &"sit", &"stand_up"]
+const SPACING := 1.72
+var actors: Array[ACTOR] = []
+var seats: Array[Node3D] = []
+var contact_marks: Array[MeshInstance3D] = []
+var picker := OptionButton.new()
+var wardrobe := OptionButton.new()
+var turn := Button.new()
+var catalogue: Array = []
+var marks: Array[float] = []
+var selected: StringName = &"idle"
+var direction := -1
+var heading := 0
+
+func _ready() -> void:
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 3.35
+	add_child(camera)
+	camera.position = Vector3(0, 2.55, 7)
+	camera.look_at(Vector3(0, 0.58, 0))
+	camera.make_current()
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color("252f32")
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color("cbd5d6")
+	env.environment.ambient_light_energy = 0.64
+	add_child(env)
+	var key := DirectionalLight3D.new()
+	add_child(key)
+	key.rotation_degrees = Vector3(-58,-24,0)
+	key.light_color = Color("fff1dc")
+	key.light_energy = 0.83
+	key.shadow_enabled = true
+	var ground := _material("485256")
+	var line := _material("536064")
+	_box(self, Vector3(0,-0.11,0), Vector3(28,0.2,12), ground)
+	for i in range(-14,15): _box(self,Vector3(i*0.68,-0.006,0),Vector3(0.012,0.005,12),line)
+	for i in range(-6,7): _box(self,Vector3(0,-0.006,i*0.7),Vector3(28,0.005,0.012),line)
+	var seat_top := _material("655849")
+	var rail := _material("414447")
+	var contact := CylinderMesh.new()
+	contact.top_radius = 1
+	contact.bottom_radius = 1
+	contact.radial_segments = 16
+	contact.rings = 0
+	contact.height = 0.002
+	contact.material = _material("394247")
+	for i in 3:
+		var actor := CAST.instantiate() as ACTOR
+		actor.skin = i as ACTOR.Costume
+		actor.style = [ACTOR.Style.STEADY, ACTOR.Style.BRISK, ACTOR.Style.GUIDE][i]
+		add_child(actor)
+		actors.append(actor)
+		marks.append((i - 1) * SPACING)
+		var shadow := MeshInstance3D.new()
+		shadow.mesh = contact
+		shadow.scale = Vector3(0.25,1,0.105)
+		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(shadow)
+		contact_marks.append(shadow)
+		var seat := Node3D.new()
+		add_child(seat)
+		_box(seat,Vector3(0,0.108,0.0),Vector3(0.44,0.045,0.27),seat_top)
+		for leg_x in [-0.18,0.18]:
+			for leg_z in [-0.06,0.16]:
+				_box(seat,Vector3(leg_x,0.054,leg_z-0.05),Vector3(0.035,0.106,0.035),rail)
+		seats.append(seat)
+	_make_controls()
+	select_action(&"idle")
+
+func _material(colour: String) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(colour)
+	m.roughness = 1.0
+	m.metallic_specular = 0.0
+	return m
+
+func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> void:
+	var body := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = size
+	body.mesh = shape
+	body.material_override = material
+	parent.add_child(body)
+	body.position = at
+
+func _make_controls() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var panel := PanelContainer.new()
+	layer.add_child(panel)
+	panel.position = Vector2(12,10)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color("20292c")
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: panel_style.set_content_margin(side,4.0)
+	panel.add_theme_stylebox_override("panel",panel_style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",6)
+	panel.add_child(row)
+	var item := Label.new()
+	item.text = "  动作库"
+	row.add_child(item)
+	row.add_child(picker)
+	for group: Dictionary in [BASIC, SCENE_ACTIONS]:
+		picker.add_separator("基础动作" if group.has(&"walk") else "演出动作")
+		for action_name: StringName in group:
+			catalogue.append(action_name)
+			picker.add_item(group[action_name])
+			picker.set_item_metadata(picker.item_count-1, action_name)
+	picker.item_selected.connect(func(index: int): select_action(picker.get_item_metadata(index)))
+	row.add_child(wardrobe)
+	for label in ["三人对照", "黄帽工人", "白衣同事 A", "白衣同事 B"]: wardrobe.add_item(label)
+	wardrobe.item_selected.connect(func(_index: int): select_action(selected))
+	row.add_child(turn)
+	turn.text = "转身"
+	turn.pressed.connect(func(): heading = (heading + 1) % 4; _apply_heading())
+	var replay := Button.new()
+	replay.text = "重播"
+	row.add_child(replay)
+	replay.pressed.connect(func(): select_action(selected))
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is not InputEventKey or not event.pressed or event.echo: return
+	var offset := -1 if event.keycode == KEY_LEFT else (1 if event.keycode == KEY_RIGHT else 0)
+	if offset:
+		select_action(catalogue[posmod(catalogue.find(selected) + offset, catalogue.size())])
+		get_viewport().set_input_as_handled()
+
+func _place_cast() -> void:
+	for i in actors.size():
+		marks[i] = (i - 1) * SPACING if wardrobe.selected == 0 else 0.0
+		actors[i].visible = wardrobe.selected == 0 or wardrobe.selected == i+1
+		actors[i].position = Vector3(marks[i],0,0)
+		seats[i].position = Vector3(marks[i]+0.08,0,-0.24)
+		seats[i].visible = actors[i].visible and selected in SEATING
+
+func _apply_heading() -> void:
+	direction = -1 if heading in [0,3] else 1
+	for actor in actors:
+		actor.face_right = direction > 0
+		actor.face_away = heading >= 2
+		actor.travel_direction = Vector3.RIGHT * direction if selected in [&"walk",&"run"] else Vector3.ZERO
+
+func select_action(clip: StringName) -> void:
+	var armed := [&"gun_breathe", &"gun_ready_up"]
+	var carry_prop := clip != selected and clip in armed and selected in armed
+	selected = clip
+	for i in picker.item_count:
+		if picker.get_item_metadata(i) == clip: picker.select(i)
+	if carry_prop:
+		for actor in actors:
+			actor.play(clip)
+		return
+	heading = 0
+	_place_cast()
+	_apply_heading()
+	for actor in actors:
+		actor.reset_pose()
+		if clip == &"stand_up":
+			actor.play(&"sit")
+			actor.advance(0.0)
+		if clip == &"contact":
+			actor.fall_to(actor.global_position + Vector3(-0.22,0,0), -1.48)
+		else:
+			actor.play(clip)
+
+func _process(_delta: float) -> void:
+	for i in actors.size():
+		contact_marks[i].scale.x = 0.25 * (1.0 - 0.035 * actors[i].air_pixels) if selected == &"jump" else 0.25
+		contact_marks[i].visible = actors[i].visible
+		contact_marks[i].position = actors[i].position + Vector3(0,0.002,-0.02)
+	if selected not in [&"walk",&"run"] or actors.is_empty(): return
+	if (actors[0].position.x - marks[0]) * direction > 0.50:
+		if heading >= 2:
+			heading = 2 if direction < 0 else 3
+		else:
+			heading = 1 if direction < 0 else 0
+		_apply_heading()

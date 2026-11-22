@@ -10,6 +10,8 @@ uniform float overall_alpha = 1.0;
 uniform float fire_envelope = 1.0;
 uniform float smoke_envelope = 1.0;
 uniform bool comic_enabled = true;
+uniform float hot_glow_gain = 0.0;
+uniform float smoke_light_gain = 1.0;
 
 vec3 authored(vec3 rgb) {
 	return mix(rgb/12.92,pow((rgb+vec3(.055))/1.055,vec3(2.4)),step(vec3(.04045),rgb));
@@ -66,7 +68,7 @@ void fragment() {
 		float alpha=1.0-exp(-(soot*4.4+burning*1.25)*stride);
 		float obscured=source_field(clamp(uv+key*.08,vec3(0.0),vec3(1.0))).r;
 		float light=.18+.82*exp(-obscured*3.8);
-		vec3 smoke=authored(vec3(.29,.30,.30))*light;
+		vec3 smoke=authored(vec3(.29,.30,.30))*light*smoke_light_gain;
 		// Source heat lights adjacent soot; there is no normal-mapped shell.
 		smoke+=authored(vec3(.65,.30,.08))*min(heat,.25)*.5;
 		float fiery=burning/(burning+soot*5.0+.001);
@@ -98,6 +100,11 @@ void fragment() {
 		color*=1.0-dots*((1.0-fiery)*.16+fiery*shadow_screen*.32);
 	}
 	ALBEDO=color;
+	if (hot_glow_gain > 0.0) {
+		float mean_heat = heat_weight / max(fire_weight, .001);
+		float highlight = smoothstep(.65, 2.50, mean_heat) * smoothstep(.34, .84, fiery);
+		ALBEDO += color * vec3(1.0, .72, .38) * (hot_glow_gain * highlight);
+	}
 	// Keep gas translucency and source erosion. No opaque surface or hull.
 	ALPHA=opacity*overall_alpha;
 }

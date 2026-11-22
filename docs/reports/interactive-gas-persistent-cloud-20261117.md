@@ -17,7 +17,7 @@
 
 ## 实机与功能验证
 
-最终原生测试：Godot 4.7.1、Forward+／Vulkan、RTX 5070 Ti、私有静音 WASAPI；引擎 PID 57996，退出 0。`tests/interactive_gas_whitebox_test.gd` **41 项通过，0 项失败**。第一轮发现的静置画面差异保留在 `cloud_interaction.log`；最终以 `cloud_final.log` 为准。
+最终原生测试：Godot 4.7.1、Forward+／Vulkan、RTX 5070 Ti、私有静音 WASAPI；引擎 PID 57996，退出 0。`tests/interactive_gas_lab_test.gd` **41 项通过，0 项失败**。第一轮发现的静置画面差异保留在 `cloud_interaction.log`；最终以 `cloud_final.log` 为准。
 
 - 单个静置雾团使用 0.5 秒的加速周期，连续 16 次实际 Camera 图像完全一致；没有周期性跳位、生长或溶解。清空其密度后画面消失，恢复密度后同一雾团恢复到逐字节相同的图像，因此不是冻结绘制冒充稳定。
 - 给同一雾团输入流场后，中心由 X=5 移至 X=5.9058；停止扰动后回拢至 X=5.4594；显式重置后回到 X=5。

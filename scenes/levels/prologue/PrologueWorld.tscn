@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/prologue/level_01/MaintenanceCorridorWorld.tscn" id="1_maintenance"]
+[ext_resource type="Script" path="res://scripts/levels/prologue/prologue_world.gd" id="2_linked"]
+
+[node name="PrologueWorld" instance=ExtResource("1_maintenance")]
+script = ExtResource("2_linked")
+start_in_tutorial = true
+metadata/level_id = "Tutorial → 0-1 → 0-2 → 0-3 → 0-4 → 0-5 → 0-6"

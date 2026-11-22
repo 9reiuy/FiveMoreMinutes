@@ -1,6 +1,6 @@
 extends SceneTree
 
-const TUTORIAL_SCENE: PackedScene = preload("res://scenes/dream/Dream3D_TutorialRoom.tscn")
+const TUTORIAL_SCENE: PackedScene = preload("res://scenes/levels/tutorial/TutorialWorld.tscn")
 const CELL_PIXELS := 32.0
 
 func _initialize() -> void:

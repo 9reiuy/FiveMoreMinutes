@@ -93,16 +93,17 @@ func contracts() -> void:
 	effects.explode(Vector3(0, 3.2, 0), 1.65)
 	if native:
 		var burst: Node3D = backend.pool[0]
-		check(absf(backend.to_local(burst.cracks.global_position).y - 2.775) < .001, "Elevated ground survives visual strength scaling")
-		var anchored: Vector3 = burst.cracks.global_position
+		check(burst._puff_material.shader == burst.CEL_SHADER, "Production uses the pixel fire and smoke artwork")
+		check(absf(backend.to_local(burst._ring.global_position).y - 2.785) < .001, "Elevated ground survives visual strength scaling")
+		var anchored: Vector3 = burst._ring.global_position
 		backend.advance(.1, Vector3(4, 0, 0))
 		backend.upload()
-		check(burst.cracks.global_position.is_equal_approx(anchored), "Ground crack stays anchored while smoke drifts")
+		check(burst._ring.global_position.is_equal_approx(anchored) and burst._pressure_smoke.global_position.is_equal_approx(anchored), "Ground rings and pressure smoke stay anchored while the plume drifts")
 	controller.clear()
 	backend.set_surface_context(-.12, false)
 	effects.explode(Vector3(0, .53, 0), 1.5)
 	effects.step(.2)
-	if native: check(not backend.pool[0].cracks.visible, "Coupling context suppresses unsupported ground cracks")
+	if native: check(not backend.pool[0]._ring.visible and not backend.pool[0]._pressure_smoke.visible, "Coupling context suppresses unsupported ground effects")
 	controller.clear()
 	backend.explicit_surface = false
 	check(effects.lights.size() == 4 and backend.find_children("*", "Light3D", true, false).is_empty(), "No new explosion light budget")

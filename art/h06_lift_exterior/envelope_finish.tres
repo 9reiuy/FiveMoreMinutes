@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/arcology_facade.gdshader" id="cladding"]
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/envelope_surfaces.res" id="scans"]
+
+[resource]
+shader = ExtResource("cladding")
+shader_parameter/scans = ExtResource("scans")
+

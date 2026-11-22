@@ -1,6 +1,6 @@
 extends "res://tests/h06_hangar_crew_test.gd"
 const OUT:="res://.runtime/h06_scientist_choice_20261117"
-const ESCAPE:=preload("res://scripts/testing/h06_chapter/hangar_crew_escape.gd")
+const ESCAPE:=preload("res://scripts/levels/chapter_01/hangar_crew_escape.gd")
 var timings:Array[Dictionary]=[]
 var blocked_paths:Array[Dictionary]=[]
 var greatest_step:=0.0

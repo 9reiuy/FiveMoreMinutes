@@ -1,5 +1,5 @@
 extends "res://tests/h06_crawler_chapter_test.gd"
-const PATTERNS := preload("res://scripts/testing/h06_chapter/crawler_attacks.gd")
+const PATTERNS := preload("res://scripts/levels/chapter_01/crawler_attacks.gd")
 const PLAYER_SHOT := preload("res://scenes/entities/basic_projectile.tscn")
 const RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
 var director: PATTERNS
@@ -52,6 +52,61 @@ func shot_at(from: Vector2, at: Vector2) -> WeakRef:
 	shot.max_penetrations = 3
 	shot.penetration_chance = 1.0
 	return weakref(shot)
+
+func facing_error() -> float:
+	var bearing := director.origin().direction_to(director.player_at())
+	return absf(director._forward(director.motion.model.rotation.y).angle_to(bearing))
+
+func check_footwork() -> void:
+	reset_case(PLAN.BOSS_MARK + Vector2.DOWN * 7.6)
+	await tick(45)
+	check(absf(director.origin().x-PLAN.BOSS_MARK.x) > 1. and facing_error() < deg_to_rad(12.),
+		"H06 travels sideways on its feet with the player in front")
+
+	reset_case(PLAN.BOSS_MARK + Vector2.DOWN * 3.6)
+	director.stomp_cooldown = 4.
+	await tick(36)
+	check(director.origin().y < PLAN.BOSS_MARK.y-.65 and facing_error() < deg_to_rad(16.),
+		"inside the firing distance a recovering foot backs away while the nose tracks the player")
+
+	reset_case(PLAN.BOSS_MARK + Vector2.DOWN * 7.2)
+	var max_angle := 0.
+	for frame in 156:
+		var bearing := Vector2.DOWN.rotated(2.55 * frame / 155.)
+		world._place_feet(PLAN.BOSS_MARK + bearing * 7.2)
+		await tick()
+		max_angle = maxf(max_angle, facing_error())
+	check(max_angle < deg_to_rad(55.), "a runner circling 146 degrees cannot walk around an idle chassis to its tail")
+	print("H06_ORBIT_MAX_ANGLE ", rad_to_deg(max_angle))
+
+	reset_case(PLAN.BOSS_MARK - Vector2(.7,6.8))
+	director.next_attack = PATTERNS.Attack.CHARGE
+	director.wait = 0.
+	await tick()
+	check(director.state==PATTERNS.State.REST and facing_error()>deg_to_rad(135.),
+		"a sudden rear flank earns a real opening and the crawler starts turning before announcing its charge")
+	for i in 125:
+		await tick()
+		if director.state==PATTERNS.State.ACTIVE: break
+	var locked := director.heading
+	var yaw_at_launch := director.motion.model.rotation.y
+	check(director.state==PATTERNS.State.ACTIVE and director._forward(yaw_at_launch).dot(locked)>.80,
+		"a forward charge does not launch tail first after a flank")
+	world._place_feet(director.origin() - locked.orthogonal()*6.)
+	await tick(6)
+	check(director.heading.is_equal_approx(locked),"crossing the announced charge leaves its lane locked")
+
+	reset_case()
+	director.orbit_side = 1.
+	var deck := director._arena_inset(PLAN.CRAWLER_RADIUS)
+	var edge := PLAN.BOSS_MARK
+	var outward := Vector2.DOWN.orthogonal().x
+	edge.x = deck.end.x-.18 if outward>0. else deck.position.x+.18
+	director.motion.teleport(Vector3(edge.x,0.,edge.y),0.)
+	world._place_feet(edge+Vector2.DOWN*7.6)
+	await tick(55)
+	check(director.orbit_side<0. and (edge.x-director.origin().x)*outward>1. and deck.has_point(director.origin()),
+		"the crawler reverses the arc before the rail and continues back onto the deck")
 
 func check_barrage() -> void:
 	var arena := PLAN.ARENA_DECK
@@ -107,6 +162,7 @@ func run() -> void:
 	wall.name="CannonTestWall"
 	wall.collision_layer=4
 	wall.collision_mask=0
+	wall.set_meta(&"shot_height_pixels",2.4*MOTION.PIXELS)
 	wall.position=(PLAN.BOSS_MARK+Vector2(0,6.))*32
 	var collision:=CollisionShape2D.new()
 	var box:=RectangleShape2D.new()
@@ -119,11 +175,15 @@ func run() -> void:
 	var before_shot := director.origin()
 	director.begin(PATTERNS.Attack.CANNON)
 	var recoil:=false
+	var muzzle_lit := false
 	for i in 180:
 		await tick()
+		if director.fx.flash_light.visible:
+			muzzle_lit = muzzle_lit or director.fx.flash_light.global_position.distance_to(director.rig.cannon_muzzle())<1.3
 		recoil=recoil or director.rig.barrel.position.z<director.rig.barrel_rest.z-.10
 		if director.state==PATTERNS.State.RECOVER:break
 	check(events(&"cannon_fired").size()==1 and recoil,"cannon firing drives the actual imported barrel backward and recovers")
+	check(muzzle_lit,"the cannon pulse lights the world around the recoiling muzzle")
 	var body_kick := (before_shot-director.origin()).dot(director.shell_direction)
 	check(body_kick>.30 and body_kick<.91 and director.motion.position.distance_to(director.origin()*MOTION.PIXELS)<.01,"the cannon kicks the real collision body backward with its mesh")
 	print("H06_CANNON_KICK_METRES ",body_kick)
@@ -172,6 +232,7 @@ func run() -> void:
 	var max_body_shift := 0.
 	var has_active_warning := false
 	var seen_open_emitter := false
+	var cover_lit := false
 	var beam_matches_sweep := true
 	var charge_start := 0.
 	var charge_end := INF
@@ -197,9 +258,12 @@ func run() -> void:
 		if was_active:
 			angular_steps.append(director.spin_progress-previous)
 			has_active_warning = has_active_warning or director.fx.lane.visible
-			charge_cleared = charge_cleared and not director.fx.charge_streams.visible and not director.fx.charge_light.visible
+			charge_cleared = charge_cleared and not director.fx.charge_streams.visible and not director.fx.charge_ports.visible
 			if director.fx.beam.visible:
-				seen_open_emitter = seen_open_emitter or (director.rig.lid_open>.99 and director.fx.core.visible)
+				var endpoint: OmniLight3D = world.blockout.inclined_lift._laser_wall_lights[0]
+				if endpoint.visible and endpoint.light_cull_mask==1:
+					cover_lit = cover_lit or absf(endpoint.position.z-PLAN.BOSS_MARK.y-5.48)<.09
+				seen_open_emitter = seen_open_emitter or (director.rig.lid_open>.99 and director.fx.core.visible and director.fx.charge_light.visible)
 				var laser_axis := director.fx.beam.basis.y.normalized()
 				var angle := atan2(laser_axis.x,laser_axis.z)
 				beam_matches_sweep = beam_matches_sweep and absf(angle_difference(angle,initial_yaw+director.spin_progress))<.02
@@ -211,8 +275,23 @@ func run() -> void:
 	check(seen_open_emitter and beam_matches_sweep and max_body_shift<.01 and max_body_yaw<.01,"canopy opens and the actual beam rotates with the chassis held in place")
 	print("H06_SINGLE_SWEEP ",spins," yaw drift=",max_body_yaw," shift=",max_body_shift)
 	check(not has_active_warning,"ground range is hidden throughout the active laser rotation")
+	check(cover_lit,"the sweep lights the near face of tall cover where the beam stops")
 	check(world.player.current_health==1000,"laser stops at the wall and cannot damage the player behind it")
-	check(not director.fx.beam.visible and not director.fx.lane.visible,"laser and ground warning disappear after the attack")
+	check(not director.fx.beam.visible and not director.fx.lane.visible and not director.fx.charge_light.visible,
+		"laser, pool of light and ground warning disappear after the attack")
+	reset_case()
+	director.begin(PATTERNS.Attack.CHARGE)
+	await finish(120)
+	var steel_hits := events(&"charge_wall_impact")
+	check(steel_hits.size()==1 and steel_hits[0].data.force>.35 and steel_hits[0].data.force<=1.
+		and is_equal_approx(steel_hits[0].data.force,steel_hits[0].data.speed/14.) and (steel_hits[0].data.normal as Vector2).y<-.9
+		and absf((steel_hits[0].data.at as Vector2).y-PLAN.BOSS_MARK.y-5.8)<.09,
+		"a head-on ram strikes the near steel surface once with its measured normal")
+	check(director.ram_force>.35 and world.blockout.inclined_lift._shudder_duration>0.,
+		"the planted legs compress and the elevator responds to the same impact")
+	await tick(16)
+	check(is_zero_approx(director.ram_force) and not director.fx.flash_light.visible,
+		"the chassis settles and the brief contact light fades")
 	wall.queue_free()
 	await frames(3)
 	if record_laser:
@@ -290,6 +369,16 @@ func run() -> void:
 	check(director.charge_distance>4.0,"rush covers real ground at substantially more than the idle walking pace")
 	check(events(&"charge_started").size()==1 and events(&"charge_started")[0].data.time-events(&"windup")[0].data.time<=.524,"charge starts in approximately half a second")
 	await photograph("charge-contact")
+	var lane_start := PLAN.BOSS_MARK-Vector2(7.,0.)
+	reset_case(lane_start+Vector2(11.,0.))
+	director.motion.teleport(Vector3(lane_start.x,0.,lane_start.y),PI*.5)
+	director.begin(PATTERNS.Attack.CHARGE)
+	while director.state==PATTERNS.State.WINDUP: await tick()
+	world._place_feet(lane_start+Vector2(8.,6.))
+	await finish(140)
+	var misses := events(&"charge_finished")
+	check(misses.size()==1 and not misses[0].data.blocked and events(&"charge_wall_impact").is_empty()
+		and not director.fx.flash_light.visible,"dodging an open-lane charge makes no steel impact at its range limit")
 	reset_case(PLAN.BOSS_MARK+Vector2(2.8,3.2))
 	await tick(2)
 	check(director.attack==PATTERNS.Attack.STOMP and director.state==PATTERNS.State.WINDUP,"getting close during a ready period triggers a single-foot stomp")
@@ -300,9 +389,7 @@ func run() -> void:
 		if director.stomp_leg>=0:
 			lifted = maxf(lifted,world.crawler_motion.gait.legs[director.stomp_leg].ankle.global_position.y)
 	check(lifted>.7 and events(&"stomp_impact").size()==1 and world.player.current_health<1000,"selected foot visibly lifts, plants and damages at its actual contact point")
-	reset_case(PLAN.BOSS_MARK+Vector2(0,9.1))
-	await tick(27)
-	check(absf(director.origin().x-38)>.35 and absf(world.blockout.mech.rotation.y)<.07,"regular movement includes a real sideways step with the original facing")
+	await check_footwork()
 	reset_case(PLAN.BOSS_MARK+Vector2(0,9.1))
 	world.player.critical_chance=0.0
 	var boss_hp: float=world.boss.current_health
@@ -354,9 +441,11 @@ func run() -> void:
 		world._update_camera_and_actor_projection(1./60)
 		await physics_frame
 	armored_hp=world.boss.current_health
-	shot_at(rear,PLAN.BOSS_MARK)
+	var blocked_rear := shot_at(rear,PLAN.BOSS_MARK)
 	await frames(25)
-	check(is_equal_approx(world.boss.current_health,armored_hp-9.) and events(&"shield_block").size()==1,"phase two rear weak point remains unshielded and takes full damage")
+	check(blocked_rear.get_ref()==null and is_equal_approx(world.boss.current_health,armored_hp-.9)
+		and events(&"shield_block").size()==2 and shield.impacts[1].z<-.85,
+		"an active shield now covers the rear and responds with a rear impact ripple")
 	world._place_feet(front+Vector2(0,.1))
 	for i in 24:
 		world._frame_encounter(world._feet(),1./60,null)
@@ -371,9 +460,9 @@ func run() -> void:
 		if record_shield:
 			await RenderingServer.frame_post_draw
 			shield_frames.append(display.world_viewport.get_texture().get_image())
-	check(events(&"shield_block").size()==3 and shield.next_impact==3
-		and shield.impacts[1].x*shield.impacts[2].x<0.
-		and absf(shield.impacts[1].w-shield.impacts[2].w)<.17,
+	check(events(&"shield_block").size()==4 and shield.next_impact==0
+		and shield.impacts[2].x*shield.impacts[3].x<0.
+		and absf(shield.impacts[2].w-shield.impacts[3].w)<.17,
 		"two real hits retain separate simultaneous ripples on opposite sides of the field")
 	var open_height := 0.
 	var six_beams := false

@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/building_night.gdshader" id="night"]
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/city_paint.res" id="paint"]
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/city_grain.res" id="grain"]
+
+[resource]
+shader = ExtResource("night")
+shader_parameter/city_paint = ExtResource("paint")
+shader_parameter/city_grain = ExtResource("grain")
+

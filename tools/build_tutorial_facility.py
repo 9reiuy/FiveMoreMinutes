@@ -4,7 +4,7 @@ ROOT=Path(__file__).resolve().parents[1]
 ROOMS=[(1,18,8,6),(1,8,8,10),(1,2,8,6),(10,2,3,22),(9,20,1,3),(9,12,1,3),(9,4,1,3)]
 def main():
     lines=['[gd_scene format=3]']
-    for key,path,typ in [('wall','scenes/dream/3d/WallStraight3D.tscn','PackedScene'),('gate','scripts/story/training_gate.gd','Script'),('equipment','scripts/dream/props/maintenance_fixture.gd','Script'),('television','scripts/story/tutorial_tv_station.gd','Script'),('mannequin','art/Dream/enemy/Human body model.png','Texture2D')]:
+    for key,path,typ in [('wall','scenes/dream/3d/WallStraight3D.tscn','PackedScene'),('gate','scripts/story/training_gate.gd','Script'),('equipment','scripts/dream/props/maintenance_fixture.gd','Script'),('television','scripts/levels/tutorial/tutorial_tv_station.gd','Script'),('mannequin','art/Dream/enemy/Human body model.png','Texture2D')]:
         lines.append(f'[ext_resource type="{typ}" path="res://{path}" id="{key}"]')
     materials={'wall':(.27,.31,.37),'cap':(.30,.36,.40),'top_black':(0,0,0),'rubber':(.105,.14,.17),'amber':(.58,.36,.12),'teal':(.20,.48,.45),'metal':(.24,.32,.35),'glass':(.17,.31,.35)}
     for key,c in materials.items():
@@ -96,6 +96,6 @@ def main():
     for z in [10.2,11.2]:
         box('ObservationGlass'+str(z),'Movement',(8.44,1.66,z),(.035,.72,.86),'glass')
         for y in [1.27,2.05]: box('ObservationTrim'+str(z)+str(y),'Movement',(8.40,y,z),(.09,.06,.94),'cap')
-    (ROOT/'scenes/story/chapter_tutorial_layout.tscn').write_text('\n\n'.join(lines+nodes)+'\n',encoding='utf-8')
+    (ROOT/'scenes/levels/tutorial/tutorial_layout.tscn').write_text('\n\n'.join(lines+nodes)+'\n',encoding='utf-8')
     print('FACILITY editable rooms=',len(ROOMS),'floor cells=',len(cells))
 if __name__=='__main__': main()

@@ -1,7 +1,7 @@
 extends Node
 ## Runs only in the separate validation-feature export, never the playable ZIP.
 
-const TRAIN := preload("res://scripts/testing/metro_station/train_chapter.gd")
+const TRAIN := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
 var app: Control
 var world: Node3D
 var player: CharacterBody2D
@@ -159,7 +159,7 @@ func run(owner: Control) -> void:
 	player = world.player
 	player.dash_invulnerability_left = 600.0
 	check(not OS.has_feature("editor") and not OS.is_debug_build(), "The actual Windows release template is running")
-	check(OS.has_feature("prologue_demo") and app.scene_file_path == "res://scenes/standalone/PrologueDemo.tscn", "The exported main scene is the independent six-level chapter")
+	check(OS.has_feature("prologue_demo") and app.scene_file_path == "res://scenes/levels/prologue/PrologueStandalone.tscn", "The exported main scene is the independent six-level chapter")
 	check(not app.display.selective_enabled, "The packaged game defaults to native resolution")
 	check(RenderingServer.get_current_rendering_method() == "forward_plus", "The package keeps Forward+")
 	mark("0-1")

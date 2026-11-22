@@ -5,6 +5,18 @@ const MAX_HP:=20.0
 const SPEED:=560.0
 const MAX_BOUNCES:=7
 const PERF=preload("res://scripts/app/performance_markers.gd")
+const SFX := preload("res://scripts/audio/sfx_manager.gd")
+const JET_SOUND := preload("res://sfx/action_foley/extinguisher_jet.res")
+const BOUNCE_SOUNDS := [
+	preload("res://sfx/action_foley/cylinder_hit_1.res"),
+	preload("res://sfx/action_foley/cylinder_hit_3.res"),
+	preload("res://sfx/action_foley/cylinder_hit_2.res"),
+]
+const MIN_BOUNCE_SOUND_INTERVAL := 0.085
+var jet_voice: AudioStreamPlayer3D
+var last_bounce_sound_age := -1.0
+var next_bounce_sound := 0
+@onready var sfx_manager := get_node("/root/SFXManager")
 var world: Node3D
 var controller: Node3D
 var hp:=MAX_HP
@@ -54,9 +66,22 @@ func take_damage(amount: float,direction:=Vector2.ZERO,_force:=1.0) -> void:
 	emission_stopped=false
 	velocity=(direction.normalized() if direction.length_squared()>.001 else inward)*SPEED
 	gas_source_id=controller.discharge(global_position)
+	jet_voice = AudioStreamPlayer3D.new()
+	jet_voice.name = "PressureJet"
+	jet_voice.stream = JET_SOUND
+	jet_voice.bus = &"Environment"
+	jet_voice.volume_db = -8.0
+	jet_voice.max_distance = 48.0
+	jet_voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	jet_voice.pitch_scale = sfx_manager.current_gameplay_audio_pitch
+	visual.add_child(jet_voice)
+	jet_voice.play()
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(world) or world.floor_transition_in_progress:return
+	if not is_instance_valid(world):return
+	if world.floor_transition_in_progress:
+		if jet_voice != null and jet_voice.playing: jet_voice.stop()
+		return
 	semantic_check_left-=delta
 	if semantic_check_left<=0:
 		semantic_check_left=.25
@@ -72,6 +97,11 @@ func advance_flight(delta: float) -> void:
 	if not flying:return
 	flight_age+=delta
 	if flight_age>=5.0:stop_flight();return
+	if jet_voice != null:
+		jet_voice.pitch_scale = sfx_manager.current_gameplay_audio_pitch
+		# A restored floor can resume a flight after the 3D voice left the tree.
+		if not jet_voice.playing:
+			jet_voice.play(float(JET_SOUND.loop_begin) / JET_SOUND.mix_rate)
 	gas_emit_left-=delta
 	if not emission_stopped and gas_emit_left<=0.0:
 		gas_emit_left=.035
@@ -95,7 +125,9 @@ func bounce(normal: Vector2) -> void:
 	bounces+=1
 	if not emission_stopped:
 		emission_stopped=true
+		_stop_jet_audio()
 		PERF.event(self,"extinguisher_emission_stopped",{"source":gas_source_id,"bounces":bounces})
+	_play_bounce_audio()
 	PERF.event(self,"extinguisher_bounce",{"bounces":bounces,"x":global_position.x,"y":global_position.y})
 	if bounces>=MAX_BOUNCES:stop_flight();return
 	velocity=velocity.bounce(normal).normalized()*SPEED
@@ -104,8 +136,27 @@ func stop_flight() -> void:
 	PERF.event(self,"extinguisher_stopped",{"age":flight_age,"bounces":bounces})
 	flying=false
 	emission_stopped=true
+	_stop_jet_audio()
 	velocity=Vector2.ZERO
 	contacts.clear()
+
+func _stop_jet_audio() -> void:
+	if jet_voice == null: return
+	jet_voice.stop()
+	jet_voice.queue_free()
+	jet_voice = null
+
+func _play_bounce_audio() -> void:
+	var spacing := flight_age - last_bounce_sound_age
+	if spacing < MIN_BOUNCE_SOUND_INTERVAL: return
+	var trim_db := -2.1 * log(float(bounces)) / log(2.0) - maxf(0.0, 0.19 - spacing) * 31.0
+	var point: Vector3 = world.get_gameplay_world_position(global_position, 0.38)
+	SFX.play_world_sfx_3d(&"extinguisher_bounce", point, trim_db, 48.0, BOUNCE_SOUNDS[next_bounce_sound])
+	last_bounce_sound_age = flight_age
+	next_bounce_sound = (next_bounce_sound + 1) % BOUNCE_SOUNDS.size()
+
+func _exit_tree() -> void:
+	if is_instance_valid(jet_voice): jet_voice.stop()
 
 func _hit_enemies(from: Vector2,to: Vector2) -> void:
 	var shape:=CapsuleShape2D.new()
@@ -154,6 +205,7 @@ func set_smoke_silhouette(enabled: bool) -> void:
 	else:mesh.material_overlay=null
 
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_DISABLED and is_instance_valid(jet_voice): jet_voice.stop()
 	# Floor rollback reparents the gameplay owner without deleting it. Only
 	# actual deletion may retire its separately floor-owned visual.
 	if what==NOTIFICATION_PREDELETE and is_instance_valid(visual):visual.queue_free()

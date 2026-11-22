@@ -1,4 +1,4 @@
-extends "res://scripts/testing/parking_garage_display.gd"
+extends "res://scripts/levels/prologue/level_02/parking_garage_display.gd"
 ## The vehicle review opens the same authored garage layout.
 
 

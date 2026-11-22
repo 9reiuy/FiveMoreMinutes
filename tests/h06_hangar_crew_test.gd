@@ -1,8 +1,8 @@
 extends SceneTree
-const WORLD := "res://scenes/testing/H06ChapterWhitebox.tscn"
+const WORLD := "res://scenes/levels/chapter_01/Chapter1World.tscn"
 const PREVIEW := "res://scenes/dream/preview/SelectivePixelPreview.tscn"
-const CHAPTER := preload("res://scripts/testing/h06_chapter/chapter_world.gd")
-const PLAN := preload("res://scripts/testing/h06_chapter/chapter_layout.gd")
+const CHAPTER := preload("res://scripts/levels/chapter_01/chapter_world.gd")
+const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 var world: Node3D
 var display: Control
 var checks: Array[Dictionary] = []

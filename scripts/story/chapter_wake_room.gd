@@ -37,6 +37,17 @@ var wake_camera_weight := 0.
 var wake_hint: Control
 var sleeping_pose: Node2D
 var authored_cutout := preload("res://scripts/dream/authored_occlusion_cutout.gd").new()
+const FOOTPRINT := preload("res://scripts/audio/footstep_surface_bounds.gd")
+@onready var _boards := FOOTPRINT.footprint(self, $Floor)
+@onready var _landing_boards := FOOTPRINT.footprint(self, $EntryLanding)
+@onready var _rug := FOOTPRINT.footprint(self, $Furniture/Rug/PixelAsset)
+
+func get_player_footstep_event(feet: Vector2) -> StringName:
+	var point := feet / 32.0
+	if not _rug.has_point(point) and (_boards.has_point(point) or _landing_boards.has_point(point)):
+		return &"footstep_wood"
+	return &"footstep"
+
 func _enter_tree() -> void:
 	add_to_group(&"dream_world")
 	set_meta(&"story_bedroom",true)

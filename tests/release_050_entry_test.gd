@@ -36,7 +36,7 @@ func _run() -> void:
 	var world: Node = screen.get("world") if screen.has_method("set_selective_enabled") else screen
 	check(is_instance_valid(world) and world.scene_file_path == "res://scenes/dream/Dream3D_ReceptionRoom.tscn", "real story entry retains reception")
 	check(not bool(main.persistent_day_state.tutorial_completed), "skip does not mark tutorial completed")
-	check(ResourceLoader.exists("res://scenes/dream/Dream3D_TutorialRoom.tscn"), "tutorial resource retained")
+	check(ResourceLoader.exists("res://scenes/levels/tutorial/TutorialWorld.tscn"), "tutorial resource retained")
 	var config = load("res://resources/demo_config.tres")
 	check(config.game_version_text == "V0.5.0", "menu configuration is 0.5.0")
 	check(config.save_compatibility_version == "V0.4.7", "release bump keeps existing save compatibility")

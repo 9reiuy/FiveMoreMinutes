@@ -56,6 +56,7 @@ for source, name in [
     ("assets/fonts/boutique_bitmap/OFL-9x9.txt", "BoutiqueBitmap9x9-OFL.txt"),
     ("assets/fonts/boutique_bitmap/OFL-7x7.txt", "BoutiqueBitmap7x7-OFL.txt"),
     ("assets/fonts/fusion_pixel/OFL.txt", "FusionPixel-OFL.txt"),
+    ("assets/fonts/noto_serif_sc/OFL.txt", "NotoSerifSC-OFL.txt"),
     ("art/Dream/office_lowpoly/kenney/License.txt", "Kenney-Furniture.txt"),
     ("art/preview/screen_wall/cc0/Kenney-LICENSE.txt", "Kenney-ScreenWall.txt"),
     ("art/Dream/ReceptionLobby/keith333_red_carpet/ATTRIBUTION.txt", "RedCarpet-Attribution.txt"),

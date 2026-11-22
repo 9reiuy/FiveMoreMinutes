@@ -85,7 +85,7 @@
 
 ## 文件与整合状态
 
-- 教程：`scripts/story/chapter_tutorial.gd`、`scripts/dream/dream_3d_tutorial_room.gd`、`scenes/story/chapter_tutorial_layout.tscn`。
+- 教程：`scripts/levels/tutorial/tutorial_flow.gd`、`scripts/levels/tutorial/tutorial_world.gd`、`scenes/levels/tutorial/tutorial_layout.tscn`。
 - 局部提示/安全演出：`scripts/story/context_hint.gd`、`chapter_panel.gd`、`chapter_run.gd`；共享角色仅增加教程实例元数据控制的换弹/借枪限制，默认正式行为不变。
 - 卧室：`scenes/story/chapter_bedroom.tscn`、`chapter_wake_room.gd`、`shaders/story/sleeping_self.gdshader`。
 - 笔记/章节：`chapter_archive.gd`、`chapter_one_state.gd`、`chapter_one.gd`、`chapter_coast.gd`、`scripts/ui/computer_overlay.gd`。

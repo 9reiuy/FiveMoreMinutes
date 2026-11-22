@@ -3,12 +3,13 @@ extends Node
 const OPENING_SCENE := preload("res://scenes/ui/opening.tscn")
 const MAIN_MENU_SCENE := preload("res://scenes/ui/main_menu.tscn")
 const BEDROOM_SCENE := preload("res://scenes/bedroom/bedroom.tscn")
-const TUTORIAL_SCENE := preload("res://scenes/dream/Dream3D_TutorialRoom.tscn")
-# Temporary release gate: keep the tutorial and save flag intact for restoration.
+const TUTORIAL_SCENE := preload("res://scenes/levels/tutorial/TutorialWorld.tscn")
+# The older bedroom-only save format has its own standalone training room.
 const STORY_TUTORIAL_ENABLED := false
+const PROLOGUE_SCENE := preload("res://scenes/levels/prologue/PrologueWorld.tscn")
 const RECEPTION_SCENE := preload("res://scenes/dream/Dream3D_ReceptionRoom.tscn")
 const DREAM_SCENE := preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
-const H06_CHAPTER_SCENE := preload("res://scenes/testing/H06ChapterWhitebox.tscn")
+const H06_CHAPTER_SCENE := preload("res://scenes/levels/chapter_01/Chapter1World.tscn")
 const SELECTIVE_PIXEL_SCENE := preload("res://scenes/dream/preview/SelectivePixelPreview.tscn")
 const RESULTS_SCENE := preload("res://scenes/ui/results.tscn")
 const CONFIG := preload("res://resources/demo_config.tres")
@@ -349,6 +350,9 @@ func _reset_state_to_bedroom_start() -> void:
 
 func _restore_day_start_snapshot() -> void:
 	if chapter_one.enabled():
+		if is_instance_valid(_supported_dream_world) and _supported_dream_world.has_method("story_checkpoint_snapshot"):
+			if chapter_one.remember_h06(_supported_dream_world.story_checkpoint_snapshot()):
+				return
 		_save_progress()
 		return
 	persistent_day_state = day_start_snapshot.restore(persistent_day_state)
@@ -441,15 +445,20 @@ func _show_tutorial(weapon_id: String) -> void:
 	var tutorial := TUTORIAL_SCENE.instantiate()
 	if tutorial.has_method("configure_tutorial"):
 		tutorial.call("configure_tutorial", weapon_id, persistent_day_state)
-	if chapter_one.enabled(): chapter_one.prepare_tutorial(tutorial)
 	tutorial.connect("tutorial_finished", Callable(self, "_on_tutorial_finished").bind(weapon_id), CONNECT_ONE_SHOT)
 	_transition_to(tutorial, 0.65)
 
 
+func _show_prologue() -> void:
+	var prologue := PROLOGUE_SCENE.instantiate()
+	prologue.story_mode = true
+	prologue.story_checkpoint = chapter_one.state.get("prologue_checkpoint", {}).duplicate(true)
+	prologue.story_checkpoint_reached.connect(chapter_one.prologue_checkpoint_reached)
+	prologue.train_chapter_completed.connect(chapter_one.finish_level.bind(prologue, "prologue_exit"), CONNECT_ONE_SHOT)
+	_transition_to(prologue)
+
+
 func _on_tutorial_finished(weapon_id: String) -> void:
-	if chapter_one.enabled():
-		chapter_one.tutorial_finished()
-		return
 	if bool(persistent_day_state.get("tutorial_completed", false)):
 		return
 	# Completion is committed only after the authored exit sequence.  Mirror the
@@ -520,6 +529,8 @@ func _show_dream(weapon_id: String, from_reception: bool = false) -> void:
 		if chapter_one.enabled(): chapter_one.prepare_world(dream)
 		if use_h06_chapter:
 			dream.set_meta(&"story_retry_handler", Callable(self, "_retry_chapter_one_dream"))
+			dream.set_meta(&"story_checkpoint", chapter_one.state.get("h06_checkpoint", {}).duplicate(true))
+			dream.story_checkpoint_reached.connect(chapter_one.remember_h06)
 		dream.profile_changed.connect(_on_dream_profile_changed)
 		dream.dream_finished.connect(_show_results)
 		_transition_to_dream(dream)
@@ -677,7 +688,7 @@ func _active_pixelation_screen() -> Node:
 
 
 func _is_supported_dream_world(screen: Node) -> bool:
-	return screen is Node3D and screen.scene_file_path in [TUTORIAL_SCENE.resource_path, DREAM_SCENE.resource_path, H06_CHAPTER_SCENE.resource_path, RECEPTION_SCENE.resource_path,"res://scenes/story/chapter_bedroom.tscn"]
+	return screen is Node3D and screen.scene_file_path in [PROLOGUE_SCENE.resource_path, TUTORIAL_SCENE.resource_path, DREAM_SCENE.resource_path, H06_CHAPTER_SCENE.resource_path, RECEPTION_SCENE.resource_path,"res://scenes/story/chapter_bedroom.tscn"]
 
 
 func _open_pause_menu() -> void:
@@ -898,17 +909,22 @@ func _run_dream_transition(dream: Node, duration: float) -> void:
 		tween.tween_property(fade, "color:a", 1.0, duration)
 		await tween.finished
 
+	var prepare_rendering := dream.has_method("begin_firearm_render_preparation")
+	var generation_end := 0.35 if prepare_rendering else 1.0
+	var generation_progress := Callable()
+	var preparation_progress := Callable()
 	if loading_overlay != null:
-		loading_overlay.show_loading("正在构建梦境宅邸...")
+		loading_overlay.show_loading()
 		if dream.has_signal("generation_progress"):
-			dream.generation_progress.connect(func(ratio: float, msg: String):
-				if loading_overlay != null:
-					loading_overlay.set_progress(ratio, msg)
-			)
+			generation_progress = func(ratio: float, _detail: String) -> void:
+				loading_overlay.set_progress(ratio * generation_end)
+			dream.generation_progress.connect(generation_progress)
+		preparation_progress = func(ratio: float, _detail: String) -> void:
+			loading_overlay.set_progress(lerpf(generation_end, 1.0, ratio))
 		await preload("res://scripts/ui/pixel_transition.gd").present(get_tree(),2)
 
 	scene_container.process_mode=previous_mode
-	var prepare_rendering: bool=dream.has_method("begin_firearm_render_preparation")
+	var loading_succeeded := true
 	var was_paused:=get_tree().paused
 	var prep_report: Dictionary={}
 	if prepare_rendering:
@@ -919,10 +935,9 @@ func _run_dream_transition(dream: Node, duration: float) -> void:
 	if prepare_rendering:
 		for frame in 2: await get_tree().process_frame
 		if is_instance_valid(dream) and dream.is_inside_tree():
-			if loading_overlay!=null: loading_overlay.set_progress(0.98,"正在准备战斗光效...")
 			# Same transaction as reception and cross-floor elevators. Its receipt
 			# requires actual rendered work, cleanup and the current floor token.
-			prep_report = await preload("res://scripts/dream/elevator_render_readiness.gd").run(get_tree(),dream)
+			prep_report = await preload("res://scripts/dream/elevator_render_readiness.gd").run(get_tree(),dream,preparation_progress)
 		PauseManager.release_pause(PauseManager.LOADING_PREP)
 		if was_paused:
 			get_tree().paused=true
@@ -930,6 +945,7 @@ func _run_dream_transition(dream: Node, duration: float) -> void:
 			PauseManager.refresh_pause_state()
 		if is_instance_valid(dream) and dream.is_inside_tree():
 			if not bool(dream.call("finish_loading_render_preparation")):
+				loading_succeeded = false
 				# No old screen survives _set_screen. Return to a usable menu rather
 				# than revealing an unprepared floor or stranding locked controls.
 				var failure_report: Dictionary = dream.last_firearm_render_preparation.duplicate()
@@ -938,10 +954,14 @@ func _run_dream_transition(dream: Node, duration: float) -> void:
 				set_meta(&"last_elevator_preparation_failure", failure_report)
 				_show_main_menu()
 
+	if is_instance_valid(dream) and generation_progress.is_valid() and dream.generation_progress.is_connected(generation_progress):
+		dream.generation_progress.disconnect(generation_progress)
 	if loading_overlay != null:
-		loading_overlay.set_progress(1.0, "神经同步完成")
-		await preload("res://scripts/ui/pixel_transition.gd").present(get_tree())
-		await loading_overlay.hide_loading()
+		var completed := loading_succeeded and is_instance_valid(dream) and dream.is_inside_tree()
+		if completed:
+			loading_overlay.set_progress(1.0)
+			await preload("res://scripts/ui/pixel_transition.gd").present(get_tree())
+		await loading_overlay.hide_loading(completed)
 
 	if transition_director != null:
 		await transition_director.reveal(duration * 1.2)

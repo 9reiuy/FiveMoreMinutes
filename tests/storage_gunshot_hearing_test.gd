@@ -1,6 +1,6 @@
 extends SceneTree
 ## Real 0-3 geometry, actors, physical service door and production sound event.
-const WORLD := preload("res://scenes/testing/LinkedMaintenanceGarage.tscn")
+const WORLD := preload("res://scenes/levels/prologue/PrologueWorld.tscn")
 var world: Node3D
 var checks := 0
 var failures: Array[String] = []

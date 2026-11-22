@@ -2,7 +2,7 @@ extends SceneTree
 ## Bake the same approved geometry and face textures used by the formal office.
 const CATALOG=preload("res://scripts/dream/office_furniture_catalog.gd")
 const FACES=preload("res://scripts/dream/preview/furniture_face_textures.gd")
-const OUT="res://scenes/story/tutorial_props/"
+const OUT="res://scenes/levels/tutorial/props/"
 func _initialize() -> void: call_deferred("build")
 func build() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)

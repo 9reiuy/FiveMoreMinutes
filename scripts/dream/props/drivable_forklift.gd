@@ -9,6 +9,7 @@ const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const CONTACT_RESPONSE := preload("res://scripts/dream/props/forklift_contact_response.gd")
 const DRIVE_AUDIO := preload("res://scripts/dream/props/forklift_drive_audio.gd")
 const BOOST_WIND := preload("res://scripts/dream/props/forklift_boost_wind.gd")
+const BOARDING_OUTLINE := preload("res://scripts/dream/props/forklift_boarding_outline.gd")
 const PIXELS_PER_METRE := 32.0
 const VEHICLE_LAYER := 4 | (1 << 6)
 const FORWARD_SPEED := 10.5
@@ -49,7 +50,6 @@ var _travel_direction := Vector2.ZERO
 var boost_left := 0.0
 var boost_recharge := 0.0
 var active := false
-var exit_blocked := false
 var floor_support: Callable
 var max_hp := MAX_HP
 var hp := MAX_HP
@@ -67,6 +67,7 @@ var _impact_pitch := 0.0
 var _spark_cooldown := 0.0
 var drive_audio: DRIVE_AUDIO
 var boost_wind: BOOST_WIND
+var boarding_outline: BOARDING_OUTLINE
 
 
 func configure(owner_world: Node3D, model: MODEL, height := 0.0) -> void:
@@ -100,6 +101,7 @@ func configure(owner_world: Node3D, model: MODEL, height := 0.0) -> void:
 	visual.add_child(drive_audio)
 	boost_wind = BOOST_WIND.new()
 	visual.add_child(boost_wind)
+	boarding_outline = BOARDING_OUTLINE.new(visual)
 
 
 func _add_box(rect: Rect2) -> void:
@@ -114,6 +116,7 @@ func _add_box(rect: Rect2) -> void:
 
 func set_active(enabled: bool) -> void:
 	if not enabled:
+		if boarding_outline != null: boarding_outline.set_highlighted(false)
 		_release_driver()
 	active = enabled
 	collision_layer = VEHICLE_LAYER if enabled and not destroyed else 0
@@ -181,6 +184,7 @@ func take_damage(amount: float, _direction := Vector2.ZERO, _force_multiplier :=
 	health_changed.emit(hp, max_hp)
 	if hp == 0.0:
 		destroyed = true
+		boarding_outline.set_highlighted(false)
 		if is_instance_valid(boost_wind): boost_wind.clear()
 		call_deferred("_explode")
 
@@ -205,6 +209,7 @@ func save_state() -> Dictionary:
 
 func restore_state(state: Dictionary) -> void:
 	reset_motion()
+	boarding_outline.set_highlighted(false)
 	hp = clampf(float(state.get("hp", MAX_HP)), 0.0, MAX_HP)
 	destroyed = hp <= 0.0 or bool(state.get("destroyed", false))
 	smoking = not destroyed and hp <= SMOKE_HEALTH
@@ -226,10 +231,13 @@ func can_board(candidate: PLAYER) -> bool:
 		or candidate.knockback_recovery_left > 0.0 or candidate.external_knockback_left > 0.0 \
 		or is_instance_valid(candidate.mounted_vehicle):
 		return false
-	var feet := candidate.body_collision.global_position
-	if feet.distance_to(_seat_position()) > BOARD_DISTANCE * PIXELS_PER_METRE:
+	if not is_instance_valid(candidate.body_collision):
 		return false
-	var ray := PhysicsRayQueryParameters2D.create(feet, _seat_position(), candidate.collision_mask,
+	var feet := candidate.body_collision.global_position
+	var seat := _seat_position()
+	if feet.distance_to(seat) > BOARD_DISTANCE * PIXELS_PER_METRE:
+		return false
+	var ray := PhysicsRayQueryParameters2D.create(feet, seat, candidate.collision_mask,
 		[get_rid(), candidate.get_rid()])
 	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
 
@@ -237,6 +245,7 @@ func can_board(candidate: PLAYER) -> bool:
 func board(candidate: PLAYER) -> bool:
 	if not can_board(candidate):
 		return false
+	boarding_outline.set_highlighted(false)
 	# The display can reparent the world into its real 3D viewport after build.
 	# Prime that final pipeline once rather than at the first solid collision.
 	if world.has_method("_firearm_fx"):
@@ -262,7 +271,6 @@ func board(candidate: PLAYER) -> bool:
 	driver.get_node("Shadow").hide()
 	visual.set_driver_onboard(true)
 	add_collision_exception_with(driver)
-	exit_blocked = false
 	_sync_driver()
 	return true
 
@@ -272,7 +280,6 @@ func try_exit() -> bool:
 		return false
 	var exit := _find_exit()
 	if not exit.is_finite():
-		exit_blocked = true
 		return false
 	var passenger := driver
 	_release_driver()
@@ -403,6 +410,7 @@ func _physics_process(delta: float) -> void:
 			var exhaust := visual.to_global(Vector3(-0.63, 0.86, 0.0))
 			damage_effects.effects.emit_smoke(damage_effects.effects.to_local(exhaust), 3, 0.60)
 	if not is_instance_valid(driver):
+		boarding_outline.set_highlighted(can_board(world.get("player") as PLAYER))
 		if is_instance_valid(drive_audio): drive_audio.stop_all()
 		if is_instance_valid(boost_wind): boost_wind.clear()
 		return
@@ -484,8 +492,6 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		_travel_direction = forward
 	var distance := (global_position - before).dot(get_forward_direction()) / PIXELS_PER_METRE
-	if absf(distance) > 0.001:
-		exit_blocked = false
 	if world.has_method("get_vehicle_floor_height"):
 		var front := global_transform * (Vector2(MODEL.FRONT_AXLE.x, 0.0) * MODEL.MODEL_SCALE * PIXELS_PER_METRE)
 		var rear := global_transform * (Vector2(MODEL.REAR_AXLE.x, 0.0) * MODEL.MODEL_SCALE * PIXELS_PER_METRE)
@@ -555,14 +561,7 @@ func _sync_driver() -> void:
 		bridge.show()
 
 
-func get_control_hint(candidate: PLAYER) -> String:
-	if is_instance_valid(driver):
-		if exit_blocked:
-			return "下车位置被挡住　·　移到空地后按 E 下车"
-		return "叉车 %d/300　W/S 行驶　A/D 转向　空格 手刹漂移　Shift 加速　E 下车" % ceili(hp)
-	return "E　驾驶叉车" if can_board(candidate) else ""
-
-
 func _exit_tree() -> void:
+	if boarding_outline != null: boarding_outline.set_highlighted(false)
 	if not _transferring:
 		_release_driver()

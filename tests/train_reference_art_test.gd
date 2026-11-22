@@ -1,9 +1,9 @@
 extends SceneTree
-const ART := preload("res://scripts/testing/metro_station/train_reference_art.gd")
+const ART := preload("res://scripts/levels/prologue/metro/train_reference_art.gd")
 const ASSET := preload("res://art/Dream/MetroStation/LowerHarbor.scn")
-const CONSIST := preload("res://scripts/testing/metro_station/train_chapter_consist.gd")
+const CONSIST := preload("res://scripts/levels/prologue/metro/train_chapter_consist.gd")
 const CUTOUT := preload("res://scripts/dream/authored_occlusion_cutout.gd")
-const CLIP := preload("res://scripts/testing/metro_station/metro_station_clip.gd")
+const CLIP := preload("res://scripts/levels/prologue/metro/metro_station_clip.gd")
 var output: String
 var checks := 0
 var failures: Array[String] = []

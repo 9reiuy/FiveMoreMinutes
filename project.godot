@@ -18,7 +18,7 @@ run/max_fps=60
 config/name.prologue_demo="FiveMinuteMore Prologue"
 config/use_custom_user_dir.prologue_demo=true
 config/custom_user_dir_name.prologue_demo="FiveMinuteMorePrologue"
-run/main_scene.prologue_demo="res://scenes/standalone/PrologueDemo.tscn"
+run/main_scene.prologue_demo="res://scenes/levels/prologue/PrologueStandalone.tscn"
 
 [autoload]
 

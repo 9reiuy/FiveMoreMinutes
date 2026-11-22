@@ -2,8 +2,8 @@ extends "res://tests/forklift_driving_test.gd"
 const HELMET := preload("res://scripts/entities/safety_helmet.gd")
 const ENGINEER := preload("res://scenes/entities/engineer_enemy.tscn")
 const WORKER := preload("res://scripts/entities/engineer_enemy.gd")
-const CHAPTER := preload("res://scripts/testing/h06_chapter/chapter_world.gd")
-const PLAN := preload("res://scripts/testing/h06_chapter/chapter_layout.gd")
+const CHAPTER := preload("res://scripts/levels/chapter_01/chapter_world.gd")
+const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const PROJECTILE := preload("res://scenes/entities/basic_projectile.tscn")
 
 
@@ -193,7 +193,7 @@ func chapter_camera() -> void:
 	lab.queue_free()
 	await frames(4)
 	set_meta(CHAPTER.RETRY_KEY, {"checkpoint": CHAPTER.Save.GUARD})
-	check(change_scene_to_file("res://scenes/testing/H06ChapterWhiteboxLab.tscn") == OK, "chapter camera entry loads")
+	check(change_scene_to_file("res://scenes/levels/chapter_01/Chapter1.tscn") == OK, "chapter camera entry loads")
 	await scene_changed
 	await frames(8)
 	verify_audio()
@@ -295,7 +295,7 @@ func run() -> void:
 	lab.queue_free()
 	await frames(4)
 	set_meta(CHAPTER.RETRY_KEY, {"checkpoint": CHAPTER.Save.GUARD})
-	check(change_scene_to_file("res://scenes/testing/H06ChapterWhiteboxLab.tscn") == OK, "normal chapter entry loads")
+	check(change_scene_to_file("res://scenes/levels/chapter_01/Chapter1.tscn") == OK, "normal chapter entry loads")
 	await scene_changed
 	await frames(6)
 	verify_audio()

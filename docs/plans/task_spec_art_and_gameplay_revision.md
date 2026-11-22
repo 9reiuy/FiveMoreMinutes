@@ -106,7 +106,7 @@
 1. `AmmoCrate0~2`与`Bin`实际指向`plant.tscn`。批准资源来源检查通过，不等于用途正确。这是明确语义错配。
 2. 引导者与玩家主路径共用x=6.5；引导者没有独立身体碰撞。当前Camera中出现相邻头部重叠，交谈提示贴在人物轮廓处；提示描边为2px。
 3. `DashCabinet`位于中央通路，亮白地面条与人物、提示争夺注意；不能单纯移走所有物件，须明确哪些是练习掩体、哪些是引导。
-4. `chapter_panel.status`已隐藏，`chapter_tutorial.gd`仍把全部阶段说明写给它。红海观察后的E返回说明、部分休息层文字也使用此入口。功能可触发不代表新玩家能发现。
+4. `chapter_panel.status`已隐藏，`tutorial_flow.gd`仍把全部阶段说明写给它。红海观察后的E返回说明、部分休息层文字也使用此入口。功能可触发不代表新玩家能发现。
 
 ### 制作要求
 
@@ -124,7 +124,7 @@
 - 全程不看开发日志、不恢复旧HUD，也能发现移动、冲刺、交谈、拾取、换弹、出口与红海返回操作。
 - 用实际Camera提交“接近→停步→离开”正常速度记录；节点计数只能辅助，不能代替观察。
 
-候选文件：`scripts/dream/dream_3d_tutorial_room.gd`、`scenes/dream/Dream3D_TutorialRoom.tscn`、`scenes/story/chapter_tutorial_layout.tscn`、`scripts/story/chapter_tutorial.gd`、`chapter_panel.gd`、`chapter_coast.gd`。增加资源语义断言与提示锚点检查。
+候选文件：`scripts/levels/tutorial/tutorial_world.gd`、`scenes/levels/tutorial/TutorialWorld.tscn`、`scenes/levels/tutorial/tutorial_layout.tscn`、`scripts/levels/tutorial/tutorial_flow.gd`、`chapter_panel.gd`、`chapter_coast.gd`。增加资源语义断言与提示锚点检查。
 
 ## 6. TASK-02：原创逐面像素资产精修
 
@@ -192,7 +192,7 @@
 
 完成标准：新玩家不读外部说明可以完成；自动化还需验证错误方向冲刺、提前冲刺、漏弹、提前击杀、自动换弹、死亡/重试、手机/暂停恢复、出口重复交互。保持原正式枪械和普通楼层不变。
 
-候选文件：`scripts/story/chapter_tutorial.gd`、`scenes/story/chapter_tutorial_layout.tscn`、`scripts/dream/dream_3d_tutorial_room.gd`、现有音频事件及教程专用状态。测试不允许通过直接赋值阶段代替学习动作。
+候选文件：`scripts/levels/tutorial/tutorial_flow.gd`、`scenes/levels/tutorial/tutorial_layout.tscn`、`scripts/levels/tutorial/tutorial_world.gd`、现有音频事件及教程专用状态。测试不允许通过直接赋值阶段代替学习动作。
 
 ## 9. TASK-05：信号笔记与唤醒演出
 

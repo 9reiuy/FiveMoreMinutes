@@ -7,6 +7,7 @@ static var _pickup_group_cache_frame: int = -1
 
 const DREAM_GUN_ATLAS := preload("res://scripts/data/dream_gun_atlas.gd")
 const CONFIG := preload("res://resources/demo_config.tres")
+const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const PICKUP_SHINE_SHADER := preload("res://shaders/world_weapon_pickup_shine.gdshader")
 ## Shared throw-flight constants. The Player trajectory predictor reads the
 ## same values consumed by the real pickup flight instead of inventing a
@@ -114,6 +115,12 @@ func _dream_world() -> Node:
 		return _cached_dream_world
 	if not is_inside_tree():
 		return null
+	var ancestor := get_parent()
+	while ancestor != null:
+		if ancestor.is_in_group(&"dream_world"):
+			_cached_dream_world = ancestor
+			return ancestor
+		ancestor = ancestor.get_parent()
 	_cached_dream_world = get_tree().get_first_node_in_group(&"dream_world")
 	return _cached_dream_world
 
@@ -319,6 +326,9 @@ func _physics_process(delta: float) -> void:
 		visual_height = maxf(visual_height, throw_fake_height)
 		if throw_fake_height <= 0.0:
 			throw_fake_vertical_velocity = 0.0
+			var world := _dream_world()
+			if world != null and world.has_method(&"get_gameplay_world_position"):
+				SFX.play_world_sfx_3d(&"weapon_land", world.get_gameplay_world_position(global_position, 0.1))
 			# Horizontal motion may have settled before the visual arc lands.
 			# Keep the weapon-vs-weapon exception until this exact landing point;
 			# the ground collision policy is restored only after the visual arc lands.

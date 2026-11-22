@@ -12,6 +12,8 @@ var extras: WeakRef
 var elapsed := 0.0
 var enabled := true
 var old_rugs: Array[WeakRef]=[]
+var rug_bounds_by_room := {}
+const WOOD_FLOORS := ["conference", "manager", "lounge"]
 var plant_rooms: Dictionary={}
 var production_mode := false
 static var floor_texture_cache: Dictionary={}
@@ -128,9 +130,20 @@ ALBEDO = mix(review_floor_authored / 12.92,
 #endif
 """.strip_edges())
 
+func _floor_key(room: Dictionary) -> String:
+	if String(room.get("room_type","")) == "corridor": return "corridor"
+	return STYLE.key(room) if production_mode else String(room.get("sample_key","corridor"))
+
+func footstep_event_at(point: Vector2) -> StringName:
+	var id := int(world.room_cells.get(Vector2i(point.round()), -1))
+	if not enabled or id < 0 or id >= world.rooms.size(): return &"footstep"
+	var rug: Rect2 = rug_bounds_by_room.get(id, Rect2())
+	if not rug.has_point(point) and _floor_key(world.rooms[id]) in WOOD_FLOORS:
+		return &"footstep_wood"
+	return &"footstep"
+
 func floor_material(room: Dictionary) -> Material:
-	var key := STYLE.key(room) if production_mode else String(room.get("sample_key","corridor"))
-	if String(room.get("room_type",""))=="corridor": key="corridor"
+	var key := _floor_key(room)
 	var variant := posmod((str(world.active_seed)+key).hash(),3)
 	var cache_key := key+str(variant)
 	if not materials.has(cache_key):
@@ -215,7 +228,7 @@ static func _rug_texture(key: String, size: Vector2i, canonical: Vector2i, color
 
 static func floor_image(key: String, variant: int) -> Image:
 	if key=="office": return _carpet_planks(variant)
-	if key in ["conference","manager","lounge"]: return _wood_planks(key,variant)
+	if key in WOOD_FLOORS: return _wood_planks(key,variant)
 	if key=="reception": return _marble(variant)
 	if key=="corridor": return _terrazzo(variant)
 	if key=="restroom": return _restroom_tiles(variant)
@@ -415,6 +428,7 @@ func set_mode(value: bool) -> void:
 
 func _build_rugs() -> void:
 	plant_rooms.clear()
+	rug_bounds_by_room.clear()
 	var root := Node3D.new(); root.name="TextureReviewRugs"; world.floor_root.add_child(root); extras=weakref(root)
 	# Hide prior seat patches on this floor, avoiding stacked planes.
 	old_rugs.clear()
@@ -453,6 +467,7 @@ func _build_rugs() -> void:
 		var mesh := MeshInstance3D.new(); var plane := PlaneMesh.new(); plane.size=size; mesh.mesh=plane
 		mesh.material_override=_material_from_textures(texture); mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.position=Vector3(center.x,.012,center.y); mesh.name="ReviewRug_"+key
+		rug_bounds_by_room[int(room.id)] = Rect2(center - size * .5, size)
 		root.add_child(mesh)
 	root.visible=enabled
 

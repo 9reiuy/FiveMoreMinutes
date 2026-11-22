@@ -1,0 +1,32 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://c3x1o55u43iro"]
+
+[ext_resource type="Shader" uid="uid://cxkxfnwfflctp" path="res://shaders/ui/level01_throw_print.gdshader" id="1"]
+[ext_resource type="Texture2D" uid="uid://c3wq7py1bsaw5" path="res://art/ui/level01_throw_print.png" id="2"]
+[ext_resource type="Script" uid="uid://dkgu2haqujf2t" path="res://scripts/ui/fullscreen_cue_print_style.gd" id="3"]
+[ext_resource type="FontFile" uid="uid://cjhbj3w2ytowf" path="res://assets/fonts/noto_serif_sc/NotoSerifSC-Variable.ttf" id="4"]
+
+[sub_resource type="FontVariation" id="FontVariation_red"]
+base_font = ExtResource("4")
+variation_opentype = {
+"weight": 820.0
+}
+
+[sub_resource type="FontVariation" id="FontVariation_white"]
+base_font = ExtResource("4")
+variation_opentype = {
+"weight": 680.0
+}
+spacing_glyph = 12
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/paper_texture = ExtResource("2")
+shader_parameter/strength = 1.0
+shader_parameter/flash = 0.0
+shader_parameter/red_slant = 0.058
+shader_parameter/red_opacity_over_white = 0.7
+shader_parameter/ink_warp = 1.0
+shader_parameter/rgb_spread = 3.8
+script = ExtResource("3")
+red_font = SubResource("FontVariation_red")
+white_font = SubResource("FontVariation_white")

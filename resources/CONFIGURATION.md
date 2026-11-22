@@ -250,7 +250,6 @@
 | `melatonin_consume_vignette_alpha` | 0.48 | 0–0.9 | 服药动作末段暗角强度 |
 | `melatonin_consume_pre_swallow_pause` | 0.18 s | 0–2 s | 药片落入手中后、抬手前的停顿 |
 | `melatonin_consume_end_pause` | 0.3 s | 0–2 s | 吞咽确认后返回卧室前的停顿 |
-| `melatonin_swallow_sound_volume_db` | -16 dB | -60–0 dB | 临时8-bit吞咽确认音量 |
 
 Tab菜单内容由当前单局技能状态和角色/武器运行时数值即时生成，不维护第二套属性数据。手机应用位置使用统一2列×2行网格公式，主页上半区不包含应用点击区。
 

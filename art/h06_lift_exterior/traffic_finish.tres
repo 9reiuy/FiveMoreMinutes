@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/civilian_panels.res" id="panels"]
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/hover_finish.gdshader" id="coachwork"]
+
+[resource]
+shader = ExtResource("coachwork")
+shader_parameter/coachwork = ExtResource("panels")
+

@@ -1,0 +1,39 @@
+[gd_resource type="Environment" format=3 uid="uid://cq1p6oqpftfev"]
+
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/night_air.gdshader" id="sky_shader"]
+
+[sub_resource type="ShaderMaterial" id="air"]
+shader = ExtResource("sky_shader")
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("air")
+radiance_size = 0
+
+[resource]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.48, 0.61, 0.70, 1)
+ambient_light_energy = 0.072
+reflected_light_source = 1
+glow_enabled = true
+glow_intensity = 0.14
+glow_bloom = 0.06
+glow_hdr_threshold = 0.92
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.0
+volumetric_fog_anisotropy = 0.16
+volumetric_fog_emission_energy = 0.0
+volumetric_fog_gi_inject = 0.0
+volumetric_fog_length = 1280.0
+volumetric_fog_ambient_inject = 0.0
+volumetric_fog_sky_affect = 0.85
+volumetric_fog_temporal_reprojection_enabled = false
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.295, 0.365, 0.427, 1)
+fog_light_energy = 0.98
+fog_depth_begin = 123.0
+fog_depth_end = 2510.0
+fog_depth_curve = 0.97
+fog_sky_affect = 0.0

@@ -1,7 +1,7 @@
 # 教程电视以雪花声替换说话音效
 
 已在现有教程关接入用户选定的电视雪花声，停用教程电视原来的逐字提示音。
-原入口仍为 `Run_Tutorial.cmd`，重新打开即可试听。
+原入口仍为 `教学关卡.cmd`，重新打开即可试听。
 
 ## 当前行为
 
@@ -43,8 +43,8 @@ WASAPI 探针捕获说话段 RMS **−44.07 dBFS**、峰值 **−31.37 dBFS**；
 复用 `E:/GameProjects/FiveMinuteMore`，分支 `wip/linux-migrate-20261018`，
 HEAD `3b456f30bbe885d9c90b451bba9ed09af70bb8ec`。已有工作树改动保留，未提交或合并。
 
-- `scripts/story/tutorial_tv_speech_audio.gd`：教程独立的低音量播放器和短淡入淡出。
-- `scripts/dream/dream_3d_tutorial_room.gd`：读取原对白/呼叫状态、通电和开屏状态，停用旧逐字音。
+- `scripts/levels/tutorial/tutorial_tv_speech_audio.gd`：教程独立的低音量播放器和短淡入淡出。
+- `scripts/levels/tutorial/tutorial_world.gd`：读取原对白/呼叫状态、通电和开屏状态，停用旧逐字音。
 - `tests/test_tutorial_dialogue_integration.gd`：扩展现有对白检查。
 - `sfx/preview/SCREEN_WALL_AUDIO_SOURCES.md`：增加教程复用与时序说明。
 - 本报告；临时音频探针和启动器保存在证据目录。

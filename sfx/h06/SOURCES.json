@@ -205,5 +205,470 @@
     "frames": 5376,
     "loop": false,
     "pcm_sha256": "687decc37e41018da32f244da30ddbb074330e8b4a4a93c1bce692e876de2a5d"
+  },
+  {
+    "title": "Downtown LA, Little Tokyo, late night semi distant traffic.wav",
+    "author": "janbezouska",
+    "page": "https://freesound.org/people/janbezouska/sounds/330427/",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_format": "Publisher stereo HQ MP3 preview",
+    "source_sha256": "9f174e75723676046b9384610b2bec10f8be200fba539bea023887ca35705116",
+    "resource": "city_rooftops.res",
+    "source_slice_seconds": [
+      [
+        42,
+        84
+      ],
+      [
+        108,
+        150
+      ]
+    ],
+    "edit": "Two distant perspectives from the fourth-floor night recording, distance EQ, two slow traffic swells and a two-second wrap crossfade.",
+    "frames": 1920000,
+    "loop": true
+  },
+  {
+    "title": "Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav",
+    "author": "Nox_Sound",
+    "page": "https://freesound.org/people/Nox_Sound/sounds/495390/",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_format": "Publisher stereo HQ MP3 preview",
+    "source_sha256": "2b00c696b8028a79084cf54a120d12840241d05963d89fa21cc8b83b5c6a9230",
+    "resource": "girder_gate.res",
+    "source_slice_seconds": [
+      6.285,
+      6.714
+    ],
+    "edit": "Single recorded jacket pass, played at 0.78x; low-mid air, soft attack/release and camera-relative stereo.",
+    "frames": 26400,
+    "loop": false,
+    "asset_url": "https://cdn.freesound.org/previews/495/495390_9250976-hq.mp3"
+  },
+  {
+    "title": "Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav",
+    "author": "Nox_Sound",
+    "page": "https://freesound.org/people/Nox_Sound/sounds/495390/",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_format": "Publisher stereo HQ MP3 preview",
+    "source_sha256": "2b00c696b8028a79084cf54a120d12840241d05963d89fa21cc8b83b5c6a9230",
+    "resource": "girder_west.res",
+    "source_slice_seconds": [
+      1.4701,
+      1.8445
+    ],
+    "edit": "Single recorded jacket pass, played at 0.96x; low-mid air, soft attack/release and camera-relative stereo.",
+    "frames": 18720,
+    "loop": false,
+    "asset_url": "https://cdn.freesound.org/previews/495/495390_9250976-hq.mp3"
+  },
+  {
+    "title": "Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav",
+    "author": "Nox_Sound",
+    "page": "https://freesound.org/people/Nox_Sound/sounds/495390/",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_format": "Publisher stereo HQ MP3 preview",
+    "source_sha256": "2b00c696b8028a79084cf54a120d12840241d05963d89fa21cc8b83b5c6a9230",
+    "resource": "girder_splice.res",
+    "source_slice_seconds": [
+      0.0664,
+      0.4402
+    ],
+    "edit": "Single recorded jacket pass, played at 0.84x; low-mid air, soft attack/release and camera-relative stereo.",
+    "frames": 21360,
+    "loop": false,
+    "asset_url": "https://cdn.freesound.org/previews/495/495390_9250976-hq.mp3"
+  },
+  {
+    "title": "Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav",
+    "author": "Nox_Sound",
+    "page": "https://freesound.org/people/Nox_Sound/sounds/495390/",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_format": "Publisher stereo HQ MP3 preview",
+    "source_sha256": "2b00c696b8028a79084cf54a120d12840241d05963d89fa21cc8b83b5c6a9230",
+    "resource": "girder_east.res",
+    "source_slice_seconds": [
+      2.8385,
+      3.1957
+    ],
+    "edit": "Single recorded jacket pass, played at 0.94x; low-mid air, soft attack/release and camera-relative stereo.",
+    "frames": 18240,
+    "loop": false,
+    "asset_url": "https://cdn.freesound.org/previews/495/495390_9250976-hq.mp3"
+  },
+  {
+    "title": "Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav",
+    "author": "Nox_Sound",
+    "page": "https://freesound.org/people/Nox_Sound/sounds/495390/",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_format": "Publisher stereo HQ MP3 preview",
+    "source_sha256": "2b00c696b8028a79084cf54a120d12840241d05963d89fa21cc8b83b5c6a9230",
+    "resource": "girder_rake.res",
+    "source_slice_seconds": [
+      5.1786,
+      5.5559
+    ],
+    "edit": "Single recorded jacket pass, played at 0.77x; low-mid air, soft attack/release and camera-relative stereo.",
+    "frames": 23520,
+    "loop": false,
+    "asset_url": "https://cdn.freesound.org/previews/495/495390_9250976-hq.mp3"
+  },
+  {
+    "title": "Metal Plate Hit 5",
+    "author": "loganzsound",
+    "page": "https://freesound.org/people/loganzsound/sounds/784156/",
+    "license": "CC0 1.0",
+    "asset_url": "https://cdn.freesound.org/previews/784/784156_16682330-hq.mp3",
+    "source_sha256": "ea4e70c0dee3afa9755ddbbf8ce0682f5ae4c737c68710826d8094b1b6b77a72",
+    "source_slice_seconds": [
+      0,
+      0.10318
+    ],
+    "speed": 0.77,
+    "source_format": "Publisher HQ MP3 previews, edited as mono 48 kHz PCM",
+    "resource": "freight_steel_step_1.res",
+    "layers": [
+      {
+        "title": "Metal Plate Hit 5",
+        "author": "loganzsound",
+        "page": "https://freesound.org/people/loganzsound/sounds/784156/",
+        "license": "CC0 1.0",
+        "asset_url": "https://cdn.freesound.org/previews/784/784156_16682330-hq.mp3",
+        "source_sha256": "ea4e70c0dee3afa9755ddbbf8ce0682f5ae4c737c68710826d8094b1b6b77a72",
+        "source_slice_seconds": [
+          0,
+          0.10318
+        ],
+        "speed": 0.77
+      },
+      {
+        "title": "Bong1.wav",
+        "author": "BMacZero",
+        "page": "https://freesound.org/people/BMacZero/sounds/96133/",
+        "license": "CC0 1.0",
+        "asset_url": "https://cdn.freesound.org/previews/96/96133_1554918-hq.mp3",
+        "source_sha256": "e0740aed2fcd2892e6017fb0f03e357945f902ff6a0850fa879d6682a407d316",
+        "source_slice_seconds": [
+          0.027,
+          0.136975
+        ],
+        "speed": 0.83
+      },
+      {
+        "title": "Metal Hit",
+        "author": "NachtmahrTV",
+        "page": "https://freesound.org/people/NachtmahrTV/sounds/556708/",
+        "license": "CC0 1.0",
+        "asset_url": "https://cdn.freesound.org/previews/556/556708_5620304-hq.mp3",
+        "source_sha256": "d23c6e64d8eea0a8a9a562dd28383bf723a54cd9291a514349cef04c27fc48a4",
+        "source_slice_seconds": [
+          0.4345,
+          0.54802
+        ],
+        "speed": 0.86
+      }
+    ],
+    "edit": "Two distinct steel-on-steel contacts and a struck-plate body, pitched down per layer, damped and faded within one tripod gait interval.",
+    "frames": 6432,
+    "loop": false,
+    "pcm_sha256": "c80f0674ba73a0a19b29c22409589a8a3d75e8e3db1c024feee204167527fadc"
+  },
+  {
+    "title": "Bong1.wav",
+    "author": "BMacZero",
+    "page": "https://freesound.org/people/BMacZero/sounds/96133/",
+    "license": "CC0 1.0",
+    "asset_url": "https://cdn.freesound.org/previews/96/96133_1554918-hq.mp3",
+    "source_sha256": "e0740aed2fcd2892e6017fb0f03e357945f902ff6a0850fa879d6682a407d316",
+    "source_slice_seconds": [
+      0.0274,
+      0.13152
+    ],
+    "speed": 0.76,
+    "source_format": "Publisher HQ MP3 previews, edited as mono 48 kHz PCM",
+    "resource": "freight_steel_step_2.res",
+    "layers": [
+      {
+        "title": "Bong1.wav",
+        "author": "BMacZero",
+        "page": "https://freesound.org/people/BMacZero/sounds/96133/",
+        "license": "CC0 1.0",
+        "asset_url": "https://cdn.freesound.org/previews/96/96133_1554918-hq.mp3",
+        "source_sha256": "e0740aed2fcd2892e6017fb0f03e357945f902ff6a0850fa879d6682a407d316",
+        "source_slice_seconds": [
+          0.0274,
+          0.13152
+        ],
+        "speed": 0.76
+      },
+      {
+        "title": "Metal Plate Hit 5",
+        "author": "loganzsound",
+        "page": "https://freesound.org/people/loganzsound/sounds/784156/",
+        "license": "CC0 1.0",
+        "asset_url": "https://cdn.freesound.org/previews/784/784156_16682330-hq.mp3",
+        "source_sha256": "ea4e70c0dee3afa9755ddbbf8ce0682f5ae4c737c68710826d8094b1b6b77a72",
+        "source_slice_seconds": [
+          0.0005,
+          0.116355
+        ],
+        "speed": 0.85
+      },
+      {
+        "title": "Metal Hit",
+        "author": "NachtmahrTV",
+        "page": "https://freesound.org/people/NachtmahrTV/sounds/556708/",
+        "license": "CC0 1.0",
+        "asset_url": "https://cdn.freesound.org/previews/556/556708_5620304-hq.mp3",
+        "source_sha256": "d23c6e64d8eea0a8a9a562dd28383bf723a54cd9291a514349cef04c27fc48a4",
+        "source_slice_seconds": [
+          0.869,
+          0.97469
+        ],
+        "speed": 0.78
+      }
+    ],
+    "edit": "Two distinct steel-on-steel contacts and a struck-plate body, pitched down per layer, damped and faded within one tripod gait interval.",
+    "frames": 6576,
+    "loop": false,
+    "pcm_sha256": "12dd8a401383196eb9afa363ff990ebf7acf503d8dc46c6123844fbcfaf5a11d"
+  },
+  {
+    "title": "Big stereo metal hit",
+    "author": "LPA134",
+    "page": "https://freesound.org/people/LPA134/sounds/329515/",
+    "license": "CC0 1.0",
+    "source_sha256": "35d7f46ca7c82c62fa804cc7c219c56b916008b0dbd0d2f7abb1a26b0d4a873a",
+    "source_slice_seconds": [
+      0,
+      0.3698
+    ],
+    "speed": 0.86,
+    "delay": 0,
+    "resource": "freight_gate_strike.res",
+    "layers": [
+      {
+        "title": "Big stereo metal hit",
+        "author": "LPA134",
+        "page": "https://freesound.org/people/LPA134/sounds/329515/",
+        "license": "CC0 1.0",
+        "source_sha256": "35d7f46ca7c82c62fa804cc7c219c56b916008b0dbd0d2f7abb1a26b0d4a873a",
+        "source_slice_seconds": [
+          0,
+          0.3698
+        ],
+        "speed": 0.86,
+        "delay": 0
+      },
+      {
+        "title": "Metal Hit",
+        "author": "NachtmahrTV",
+        "page": "https://freesound.org/people/NachtmahrTV/sounds/556708/",
+        "license": "CC0 1.0",
+        "source_sha256": "d23c6e64d8eea0a8a9a562dd28383bf723a54cd9291a514349cef04c27fc48a4",
+        "source_slice_seconds": [
+          0.434,
+          0.5764
+        ],
+        "speed": 0.89,
+        "delay": 0.004
+      },
+      {
+        "title": "Metal Plate Hit 5",
+        "author": "loganzsound",
+        "page": "https://freesound.org/people/loganzsound/sounds/784156/",
+        "license": "CC0 1.0",
+        "source_sha256": "ea4e70c0dee3afa9755ddbbf8ce0682f5ae4c737c68710826d8094b1b6b77a72",
+        "source_slice_seconds": [
+          0,
+          0.05904
+        ],
+        "speed": 0.72,
+        "delay": 0.002
+      },
+      {
+        "title": "Bending Metal",
+        "author": "NachtmahrTV",
+        "page": "https://freesound.org/people/NachtmahrTV/sounds/556714/",
+        "license": "CC0 1.0",
+        "source_sha256": "e3120c2e9cde983a7cd83d936d627fb6094e2c7599c43e970a58b8e1277f12ad",
+        "source_slice_seconds": [
+          0.58,
+          0.8996
+        ],
+        "speed": 0.94,
+        "delay": 0.046
+      }
+    ],
+    "source_format": "Existing licensed recording edits, mono 48 kHz PCM",
+    "edit": "Layered gate contact, flex and release, synchronized as one shot at the physical collision.",
+    "frames": 23040,
+    "loop": false,
+    "pcm_sha256": "4c4fe2c9d440c104a6d698992fd2ec336a92ca8b5e95560609fd4974debd6111"
+  },
+  {
+    "title": "Metal Hit",
+    "author": "NachtmahrTV",
+    "page": "https://freesound.org/people/NachtmahrTV/sounds/556708/",
+    "license": "CC0 1.0",
+    "source_sha256": "d23c6e64d8eea0a8a9a562dd28383bf723a54cd9291a514349cef04c27fc48a4",
+    "source_slice_seconds": [
+      0.659,
+      0.8517
+    ],
+    "speed": 0.82,
+    "delay": 0,
+    "resource": "freight_gate_buckle.res",
+    "layers": [
+      {
+        "title": "Metal Hit",
+        "author": "NachtmahrTV",
+        "page": "https://freesound.org/people/NachtmahrTV/sounds/556708/",
+        "license": "CC0 1.0",
+        "source_sha256": "d23c6e64d8eea0a8a9a562dd28383bf723a54cd9291a514349cef04c27fc48a4",
+        "source_slice_seconds": [
+          0.659,
+          0.8517
+        ],
+        "speed": 0.82,
+        "delay": 0
+      },
+      {
+        "title": "Big stereo metal hit",
+        "author": "LPA134",
+        "page": "https://freesound.org/people/LPA134/sounds/329515/",
+        "license": "CC0 1.0",
+        "source_sha256": "35d7f46ca7c82c62fa804cc7c219c56b916008b0dbd0d2f7abb1a26b0d4a873a",
+        "source_slice_seconds": [
+          0,
+          0.3774
+        ],
+        "speed": 0.74,
+        "delay": 0.002
+      },
+      {
+        "title": "Metal Plate Hit 5",
+        "author": "loganzsound",
+        "page": "https://freesound.org/people/loganzsound/sounds/784156/",
+        "license": "CC0 1.0",
+        "source_sha256": "ea4e70c0dee3afa9755ddbbf8ce0682f5ae4c737c68710826d8094b1b6b77a72",
+        "source_slice_seconds": [
+          0,
+          0.052
+        ],
+        "speed": 0.8,
+        "delay": 0
+      },
+      {
+        "title": "Bending Metal",
+        "author": "NachtmahrTV",
+        "page": "https://freesound.org/people/NachtmahrTV/sounds/556714/",
+        "license": "CC0 1.0",
+        "source_sha256": "e3120c2e9cde983a7cd83d936d627fb6094e2c7599c43e970a58b8e1277f12ad",
+        "source_slice_seconds": [
+          0.742,
+          1.162
+        ],
+        "speed": 0.84,
+        "delay": 0.058
+      }
+    ],
+    "source_format": "Existing licensed recording edits, mono 48 kHz PCM",
+    "edit": "Layered gate contact, flex and release, synchronized as one shot at the physical collision.",
+    "frames": 30720,
+    "loop": false,
+    "pcm_sha256": "bf37ef9b64f991d2eb9aa83a580e644685918358f6f33196e0ae4ae354a7e5fe"
+  },
+  {
+    "title": "Big stereo metal hit",
+    "author": "LPA134",
+    "page": "https://freesound.org/people/LPA134/sounds/329515/",
+    "license": "CC0 1.0",
+    "source_sha256": "35d7f46ca7c82c62fa804cc7c219c56b916008b0dbd0d2f7abb1a26b0d4a873a",
+    "source_slice_seconds": [
+      0,
+      0.429
+    ],
+    "speed": 0.78,
+    "delay": 0,
+    "resource": "freight_gate_breach.res",
+    "layers": [
+      {
+        "title": "Big stereo metal hit",
+        "author": "LPA134",
+        "page": "https://freesound.org/people/LPA134/sounds/329515/",
+        "license": "CC0 1.0",
+        "source_sha256": "35d7f46ca7c82c62fa804cc7c219c56b916008b0dbd0d2f7abb1a26b0d4a873a",
+        "source_slice_seconds": [
+          0,
+          0.429
+        ],
+        "speed": 0.78,
+        "delay": 0
+      },
+      {
+        "title": "Metal Hit",
+        "author": "NachtmahrTV",
+        "page": "https://freesound.org/people/NachtmahrTV/sounds/556708/",
+        "license": "CC0 1.0",
+        "source_sha256": "d23c6e64d8eea0a8a9a562dd28383bf723a54cd9291a514349cef04c27fc48a4",
+        "source_slice_seconds": [
+          0.867,
+          1.0802
+        ],
+        "speed": 0.82,
+        "delay": 0
+      },
+      {
+        "title": "Bending Metal",
+        "author": "NachtmahrTV",
+        "page": "https://freesound.org/people/NachtmahrTV/sounds/556714/",
+        "license": "CC0 1.0",
+        "source_sha256": "e3120c2e9cde983a7cd83d936d627fb6094e2c7599c43e970a58b8e1277f12ad",
+        "source_slice_seconds": [
+          0.985,
+          1.3546
+        ],
+        "speed": 0.84,
+        "delay": 0.039
+      },
+      {
+        "title": "Dropping sheet metal",
+        "author": "SamsterBirdies",
+        "page": "https://freesound.org/people/SamsterBirdies/sounds/587442/",
+        "license": "CC0 1.0",
+        "source_sha256": "78e0316be4bb9e4f316d8e9ce4bf123bf7c6a0b6e3ec39940ed4db69bc14406e",
+        "source_slice_seconds": [
+          5.087,
+          5.5435
+        ],
+        "speed": 0.83,
+        "delay": 0.15
+      },
+      {
+        "title": "Fall 2 sheet steel bars #3",
+        "author": "Joseph Sardin",
+        "page": "https://bigsoundbank.com/fall-2-sheet-steel-bars-3-s1778.html",
+        "license": "CC0 1.0",
+        "source_sha256": "cd02e5abbca7d756fbfc30a0604ed089a03fe19bc5db7e5ddcb20ca11790992a",
+        "source_slice_seconds": [
+          0.089,
+          0.3372
+        ],
+        "speed": 0.73,
+        "delay": 0.47
+      }
+    ],
+    "source_format": "Existing licensed recording edits, mono 48 kHz PCM",
+    "edit": "Layered gate contact, flex and release, synchronized as one shot at the physical collision.",
+    "frames": 45120,
+    "loop": false,
+    "pcm_sha256": "a8a35bfd06afc9f3608e398052841cac38e640af206d1a67ce3cecc30bad47c0"
   }
 ]

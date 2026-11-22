@@ -26,7 +26,7 @@ func _run() -> void:
 	var original_scale := root.content_scale_size
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Master"), true)
 	var wrapper_script: Script = load("res://scripts/dream/preview/selective_pixel_preview.gd")
-	for scene_path in ["res://scenes/dream/Dream3D_RandomDungeon.tscn", "res://scenes/dream/Dream3D_TutorialRoom.tscn"]:
+	for scene_path in ["res://scenes/dream/Dream3D_RandomDungeon.tscn", "res://scenes/levels/tutorial/TutorialWorld.tscn"]:
 		settings.values["pixelation_enabled"] = false
 		var external_world: Node3D = (load(scene_path) as PackedScene).instantiate()
 		if scene_path.contains("RandomDungeon"):

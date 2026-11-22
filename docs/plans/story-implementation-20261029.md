@@ -195,7 +195,7 @@ flowchart LR
 | scripts/story/chapter_one_state.gd | 版本化第一章阶段、楼层角色、占卜／Build／线索与完成事件幂等检查 |
 | scripts/story/chapter_one.gd | Main路由、现有存档提交、恢复锚点、日历与叫醒一起保存 |
 | scenes/story/chapter_bedroom.tscn / chapter_wake_room.gd | 可编辑俯视卧室、真实走动、电脑、原服药UI、躺床与F叫醒 |
-| scenes/story/chapter_tutorial_layout.tscn / chapter_tutorial.gd | 准备区、移动区、射击区；观察真实移动、冲刺、交流、拾枪、开火、换弹和击倒 |
+| scenes/levels/tutorial/tutorial_layout.tscn / tutorial_flow.gd | 准备区、移动区、射击区；观察真实移动、冲刺、交流、拾枪、开火、换弹和击倒 |
 | scripts/story/chapter_run.gd / chapter_tarot.gd | 正式办公室目标、一次Build、章节卡片加成、宿主Boss与真实返程轿厢 |
 | scripts/story/chapter_coast.gd | 复用原红海，遮月窗口观察第一段S（三个点）、退出与继续恢复 |
 | scripts/story/chapter_archive.gd | 首晚已有匿名加密档案；本章无法解密，不提前展示后续真相 |

@@ -1,5 +1,5 @@
 extends "res://tests/h06_crawler_chapter_test.gd"
-const PATTERNS := preload("res://scripts/testing/h06_chapter/crawler_attacks.gd")
+const PATTERNS := preload("res://scripts/levels/chapter_01/crawler_attacks.gd")
 var enabled := true
 var sampling := false
 var sim_age := 0.
@@ -84,7 +84,7 @@ func run() -> void:
 		check(attack_events.filter(func(row:Dictionary):return row.kind==&"barrage_row_impact").size()>=3,"the matched run includes all three landed waves of the barrage")
 	if phase_probe and enabled:
 		check(completed.count(&"burst")==1,"the combat sample crosses half health and renders the one-time six-way laser")
-		check(attack_events.filter(func(row: Dictionary):return row.kind==&"cargo_warning").size()==2
+		check(attack_events.filter(func(row: Dictionary):return row.kind==&"cargo_warning").size()>=2
 			and attack_events.any(func(row: Dictionary):return row.kind==&"cargo_broken"),
 			"the combat sample includes both real crane drops and at least one shattering event")
 	check(not world.player.dead and AudioServer.is_bus_mute(0),"load sample retains the real actor and private mute throughout")

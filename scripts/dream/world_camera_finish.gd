@@ -84,6 +84,7 @@ func sync() -> void:
 	var air: Node = camera.get_node_or_null(NodePath(String(AIR.HOST_NAME))) if is_instance_valid(camera) else null
 	if air != null: air.publish(material)
 	else: material.set_shader_parameter("air_count", 0)
+	material.set_shader_parameter("blast_exposure", air.pixel_impact().z if air != null else 0.0)
 	var strength := 0.0
 	var owner := damage_owner()
 	if owner != null and float(owner.age) < float(owner.SHOCK_SECONDS):

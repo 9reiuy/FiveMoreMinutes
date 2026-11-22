@@ -9,6 +9,7 @@ uniform bool vignette_enabled = true;
 uniform float base_strength = 0.16;
 uniform float vignette_strength = 0.24;
 uniform float shock_strength = 0.0;
+uniform float blast_exposure = 0.0;
 uniform float distort_strength = 1.0;
 uniform float phase = 0.0;
 uniform vec2 hit_center = vec2(0.5);
@@ -35,5 +36,6 @@ void fragment() {
 	// damage retains its original darkening without adding the two.
 	float vignette = vignette_enabled ? vignette_strength * smoothstep(0.55, 1.35, radial) : 0.0;
 	source.rgb *= 1.0 - max(vignette, 0.52 * edge * shock_strength);
+	source.rgb = mix(source.rgb, vec3(1.0, .974, .93), blast_exposure);
 	COLOR = source;
 }

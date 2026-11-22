@@ -24,7 +24,7 @@
 
 ## 实机验证
 
-`tests/interactive_gas_whitebox_test.gd` 在默认 640×360 世界视口下通过 30 项检查；关闭像素化的 1280×720 世界视口也通过相同 30 项检查。输出均为 1280×720，使用 Godot 4.7.1、Forward+/Vulkan、RTX 5070 Ti，私有静音 WASAPI 配置与真实后台 GPU 绘制。
+`tests/interactive_gas_lab_test.gd` 在默认 640×360 世界视口下通过 30 项检查；关闭像素化的 1280×720 世界视口也通过相同 30 项检查。输出均为 1280×720，使用 Godot 4.7.1、Forward+/Vulkan、RTX 5070 Ti，私有静音 WASAPI 配置与真实后台 GPU 绘制。
 
 覆盖 GPU 有限性、实体内零密度、真实子弹输入、走动、飞扑翻滚、回填、完整重建与纹理释放；新增逐灯画面差异和前景遮挡画面检查。前景绿色遮挡板中心在开／关雾时 RGB 最大误差为 0；两个侧灯单独关闭时均引起可测的雾体画面变化。
 
@@ -59,6 +59,6 @@
 - `scripts/testing/interactive_gas_gpu.gd`：只读障碍物纹理供显示使用，与原有 GPU 状态一起解绑释放。
 - `shaders/testing/interactive_gas.glsl`：浓度、自然流动和躯干高度的扰动权重。
 - `shaders/testing/interactive_gas_fog.gdshader`：相机视线积分、密度遮光及深度截断。
-- `tests/interactive_gas_whitebox_test.gd`：30 项实际验证和显示层坐标转换。
+- `tests/interactive_gas_lab_test.gd`：30 项实际验证和显示层坐标转换。
 
 保留共享工作树其他改动；未提交 Git。

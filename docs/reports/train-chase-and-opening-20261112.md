@@ -35,10 +35,10 @@
 ## 主要代码
 
 - `scripts/ui/fullscreen_player_cue.gd`：区分请求与实际呈现，首次绘制后计时，取消与替换隔离。
-- `scripts/testing/megastructure_whitebox.gd`：加载安全的开场准备、可见后 3 秒、首杀结束。
+- `scripts/levels/prologue/level_01/maintenance_world.gd`：加载安全的开场准备、可见后 3 秒、首杀结束。
 - `scripts/app/game_input_actions.gd`、`project.godot`：Shift/T 清空绑定。
-- `scripts/testing/metro_station/train_chapter.gd`：第三节触发、演出暂停附近战斗、固定窗位追车和车头收尾。
-- `scripts/testing/metro_station/train_chapter_consist.gd`：列车及碰撞同步前移、拆出原车厢。
-- `scripts/testing/metro_station/train_derailment.gd`：20 秒倒计时、爆炸脱轨、地面与内容清理。
-- `scripts/testing/linked_maintenance_garage.gd`：阻止已退休车厢的延迟掉落重新出现。
+- `scripts/levels/prologue/metro/train_chapter.gd`：第三节触发、演出暂停附近战斗、固定窗位追车和车头收尾。
+- `scripts/levels/prologue/metro/train_chapter_consist.gd`：列车及碰撞同步前移、拆出原车厢。
+- `scripts/levels/prologue/metro/train_derailment.gd`：20 秒倒计时、爆炸脱轨、地面与内容清理。
+- `scripts/levels/prologue/prologue_world.gd`：阻止已退休车厢的延迟掉落重新出现。
 - `tests/train_chase_derailment_test.gd` 及三个短提示回归脚本：上述定向检查。

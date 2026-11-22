@@ -95,9 +95,6 @@ func _trigger_thunder() -> void:
 	flash_phase = 1
 	flash_timer = 0.0
 	lightning_path = _generate_lightning_path()
-	# 雷声音效可由配置关闭（闪电视觉保留）。
-	if config.weather_thunder_sfx_enabled:
-		SFX.play_event(&"thunder")
 
 
 func _update_flash(delta: float) -> void:

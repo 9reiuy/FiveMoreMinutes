@@ -1,5 +1,5 @@
 extends "res://tests/h06_hangar_crew_test.gd"
-const MOTION := preload("res://scripts/testing/h06_chapter/crawler_motion.gd")
+const MOTION := preload("res://scripts/levels/chapter_01/crawler_motion.gd")
 const BOSS_MARK_3D := Vector3(PLAN.BOSS_MARK.x,0.,PLAN.BOSS_MARK.y)
 var captures: Array[Dictionary] = []
 var route: Array[Dictionary] = []

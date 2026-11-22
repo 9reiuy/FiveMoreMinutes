@@ -95,7 +95,7 @@ func stages(mode: int) -> void:
 	await capture("mode_%d_baseline" % mode)
 	blast()
 	var age := 0.0
-	for time: float in [.02, .07, .14, .24, .36, .50, .75, 1.25, 1.9, 2.9]:
+	for time: float in [.02, .07, .14, .24, .36, .50, .75, 1.25, 1.9, 2.9, 3.7]:
 		while age + .00001 < time:
 			var delta := minf(1.0 / 60.0, time - age)
 			effects.step(delta)

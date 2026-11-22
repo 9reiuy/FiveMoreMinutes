@@ -1,0 +1,193 @@
+[
+  {
+    "level": "0-1",
+    "title": "Air vent (looped)",
+    "page": "https://freesound.org/people/lfyaudio/sounds/848969/",
+    "author": "lfyaudio",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/848/848969_14122564-hq.mp3",
+    "source_sha256": "3b98142cc2a83a47448ec4584a8b787bfd7ce8a10f06f565c82d6125c9b32f53",
+    "source_slice_seconds": [
+      109.0,
+      121.0
+    ],
+    "resource": "level_0_1.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "874da7db97cbe2bc8dbba77724632d9ab4190dcaf16d9d6e6e47ca73907806b7",
+    "loudness_lufs": -27.11,
+    "edit": "highpass=f=32; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  },
+  {
+    "level": "0-2",
+    "title": "Parking Garage - General Ambiance / Roomtone",
+    "page": "https://freesound.org/people/sndadv/sounds/187286/",
+    "author": "sndadv",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/187/187286_1533080-hq.mp3",
+    "source_sha256": "a5f7189de85b2bd14377a008d7b9a2fb604f96fd4017fca9a3dadec03f625096",
+    "source_slice_seconds": [
+      7.0,
+      19.0
+    ],
+    "resource": "level_0_2.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "337bce3ae201636a544b5f3db1b8b205481e3ffcd34cfd83612b2a35c73e6406",
+    "loudness_lufs": -27.2,
+    "edit": "highpass=f=32; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis.",
+    "attribution": "\"Parking Garage - General Ambiance / Roomtone\" by sndadv, https://freesound.org/people/sndadv/sounds/187286/ CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Adapted as a cropped, filtered, level-adjusted loop."
+  },
+  {
+    "level": "0-3",
+    "title": "Industrial Ambience",
+    "page": "https://freesound.org/people/Janosch-JR/sounds/634330/",
+    "author": "Janosch-JR",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/634/634330_7367578-hq.mp3",
+    "source_sha256": "f6ca37ac30abe1df8671edef1bf198d1c28959c66a459bb5d44cb15e2b8855c4",
+    "source_slice_seconds": [
+      130.0,
+      142.0
+    ],
+    "resource": "level_0_3.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "d3f4f9e16e2e3e11515790677255ea0c93b69b5a26529f5d931c84c76e22b939",
+    "loudness_lufs": -26.96,
+    "edit": "highpass=f=32; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  },
+  {
+    "level": "0-4",
+    "title": "City ambience, pedestrian subway, inside, 20m from entrance, night",
+    "page": "https://freesound.org/people/be_a_hero_not_a_patriot/sounds/332784/",
+    "author": "be_a_hero_not_a_patriot",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/332/332784_5804919-hq.mp3",
+    "source_sha256": "a8a6bb275e3c2f996c281216f20fcced51b4d312cad8488446ab72bd8044a04b",
+    "source_slice_seconds": [
+      60.0,
+      72.0
+    ],
+    "resource": "level_0_4.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "ced58324ce17d5e35ae50ec3f6c294761ea39560349bbaba123afd5821c75e80",
+    "loudness_lufs": -27.04,
+    "edit": "highpass=f=32,lowpass=f=1700; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  },
+  {
+    "level": "0-5",
+    "title": "Loud Fan at Rotterdam Blaak Trainstation.aif",
+    "page": "https://freesound.org/people/RutgerMuller/sounds/115137/",
+    "author": "RutgerMuller",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/115/115137_179538-hq.mp3",
+    "source_sha256": "27c2c3fb1e4dba8a011ff01831090c8ab9d1ff2a7348339316ddc1db04a96ec4",
+    "source_slice_seconds": [
+      24.0,
+      36.0
+    ],
+    "resource": "level_0_5.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "622fee0fec0adb8d4e367345f5050e6dfa93753e5aacc223dc7772257901a471",
+    "loudness_lufs": -33.15,
+    "edit": "highpass=f=50,lowpass=f=1950; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  },
+  {
+    "level": "0-6",
+    "title": "Car Air Vent.wav",
+    "page": "https://freesound.org/people/RutgerMuller/sounds/50901/",
+    "author": "RutgerMuller",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/50/50901_179538-hq.mp3",
+    "source_sha256": "467f866e08b7a32d267cb2a6b618a90106cea7570e676137fc48ca3df612c318",
+    "source_slice_seconds": [
+      2.17,
+      5.31
+    ],
+    "resource": "level_0_6.res",
+    "loop_length_seconds": 2.71,
+    "encoded_sha256": "9c3cca6785b592f021a416d2ca74c3ec67284058b19804e1bdf0947dc0aa6658",
+    "loudness_lufs": -33.17,
+    "edit": "highpass=f=50,lowpass=f=1100; 0.43s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  },
+  {
+    "level": "1-1",
+    "title": "Room Tone, Sci Fi, Large Hall",
+    "page": "https://freesound.org/people/Kinoton/sounds/353159/",
+    "author": "Kinoton",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/353/353159_2247456-hq.mp3",
+    "source_sha256": "5dd03f074678ac63233b3a5d900bb9a8639221d54c2cfc139e6785bd65784d0a",
+    "source_slice_seconds": [
+      62.0,
+      74.0
+    ],
+    "resource": "level_1_1.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "707e92637b0e5bb06c53304fd07c3c203585fbb25464fec7edd714e7c49879e3",
+    "loudness_lufs": -27.13,
+    "edit": "highpass=f=32; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  },
+  {
+    "level": "1-2",
+    "title": "Factory Ambience",
+    "page": "https://freesound.org/people/JWS24/sounds/790753/",
+    "author": "JWS24",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/790/790753_15616799-hq.mp3",
+    "source_sha256": "a8125b4c2802c74410a88eb32ed924269299a655d1328bd159ddb036b02ddb8e",
+    "source_slice_seconds": [
+      32.0,
+      44.0
+    ],
+    "resource": "level_1_2.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "d830f7e0849654f1852bcb2823e8d350b58bd61c0b68230654d0ebb0c9a0abd6",
+    "loudness_lufs": -27.2,
+    "edit": "highpass=f=32; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  },
+  {
+    "level": "1-3",
+    "title": "AMBUndr_Subterranean Howling Wind Loop_KOLBYR_FREE SOUNDS",
+    "page": "https://freesound.org/people/KolbyRFX/sounds/852822/",
+    "author": "KolbyRFX",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/852/852822_18763192-hq.mp3",
+    "source_sha256": "6fcf6dfb8f91cdd67d5277ecb8100398dedfe02635ed8809a89747b580b664a4",
+    "source_slice_seconds": [
+      197.0,
+      209.0
+    ],
+    "resource": "level_1_3.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "d73276c6f24f8b51316db91b083ecc0d29ba01d3f558230a8df22dd1d97768c2",
+    "loudness_lufs": -27.2,
+    "edit": "highpass=f=32; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  },
+  {
+    "level": "1-4",
+    "title": "Empty Office Space Room Tone with Aircon SFX",
+    "page": "https://freesound.org/people/Soup_UnderScore/sounds/708021/",
+    "author": "Soup_UnderScore",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "first_party_preview": "https://cdn.freesound.org/previews/708/708021_14714083-hq.mp3",
+    "source_sha256": "e4950b900e3b0b259f56286795e4f7ea643ac1a2b81e873128ae151fc47c09e4",
+    "source_slice_seconds": [
+      55.0,
+      67.0
+    ],
+    "resource": "level_1_4.res",
+    "loop_length_seconds": 11.1,
+    "encoded_sha256": "0fc7e75d3fe895fad23352ecacd2f72141f27d052f987daca62a4adf163ac1ed",
+    "loudness_lufs": -28.49,
+    "edit": "highpass=f=32; 0.9s wrap crossfade, level adjusted and encoded as stereo Vorbis."
+  }
+]

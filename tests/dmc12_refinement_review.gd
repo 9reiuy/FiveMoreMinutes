@@ -1,6 +1,6 @@
 extends SceneTree
 ## The real 0-1 Camera and lighting, plus labelled close Camera inspection.
-const EGG := preload("res://scripts/testing/level01_easter_layout.gd")
+const EGG := preload("res://scripts/levels/prologue/level_01/level01_easter_layout.gd")
 var display: Control
 var world: Node3D
 var output := ""
@@ -90,7 +90,7 @@ func run() -> void:
 		return
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--artifact-dir="): output = argument.trim_prefix("--artifact-dir=")
-	display = load("res://scenes/testing/LinkedMaintenanceGarageDisplay.tscn").instantiate()
+	display = load("res://scenes/levels/prologue/Prologue.tscn").instantiate()
 	root.add_child(display)
 	current_scene = display
 	world = display.world

@@ -1,6 +1,7 @@
 extends Node
 ## Runtime adapter for the 3D Dream HUD, card, save state and combat flow.
 const PLAYER_CUE = preload("res://scenes/ui/fullscreen_player_cue.tscn")
+const PRINT_STYLE := preload("res://scripts/ui/fullscreen_cue_print_style.gd")
 const SAVE = preload("res://scripts/app/game_save_store.gd")
 const CONFIG = preload("res://resources/demo_config.tres")
 const SFX = preload("res://scripts/audio/sfx_manager.gd")
@@ -71,7 +72,6 @@ func configure(owner_world: Node3D, ui: CanvasLayer, cursor: Control) -> void:
 		profile.defeated_boss_ids = []
 	player.configure_weapon(player.selected_weapon_id, world.config, world.permanent_upgrades)
 	player.configure_profile_stats(int(profile.character_hp_cells), false)
-	player.configure_feedback_audio(CONFIG)
 	hud = preload("res://scenes/ui/dream_hud.tscn").instantiate()
 	ui.add_child(hud)
 	hud.set_health_motion_source(player)
@@ -158,7 +158,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if restart_in_progress:
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("skill_menu") and not player.dead:
+	var intro_locked: bool = is_instance_valid(world) and world.has_method("is_intro_input_locked") and bool(world.call("is_intro_input_locked"))
+	if event.is_action_pressed("skill_menu") and not player.dead and not intro_locked:
 		if card.visible and not card.is_closing():
 			_close_card()
 		else:
@@ -423,7 +424,7 @@ func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func play_player_cue(message: String, seconds: float = -1.0) -> bool:
+func play_player_cue(message: String, seconds: float = -1.0, artwork: PRINT_STYLE = null, red_message: String = "") -> bool:
 	if message.strip_edges().is_empty() or not _player_cue_allowed() or not is_instance_valid(ui_layer):
 		return false
 	# The presentation wrapper promotes the existing HUD to the root viewport.
@@ -434,7 +435,7 @@ func play_player_cue(message: String, seconds: float = -1.0) -> bool:
 		player_cue = PLAYER_CUE.instantiate()
 		player_cue.custom_viewport = get_tree().root
 		ui_layer.get_parent().add_child(player_cue)
-	return player_cue.play_cue(message, seconds)
+	return player_cue.play_cue(message, seconds, artwork, red_message)
 
 
 func cancel_player_cue() -> void:

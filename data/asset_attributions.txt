@@ -1,5 +1,10 @@
 FiveMinuteMore - third-party material credits
 
+Noto Serif SC variable font for the opening title card
+Copyright 2017-2024 Adobe. Distributed by Google Fonts under SIL OFL 1.1.
+https://github.com/google/fonts/tree/main/ofl/notoserifsc
+License: assets/fonts/noto_serif_sc/OFL.txt
+
 Carpet Texture - Red - Seamless Texture with normalmap
 by Keith333
 https://opengameart.org/content/carpet-texture-red-seamless-texture-with-normalmap
@@ -92,3 +97,9 @@ https://creativecommons.org/publicdomain/zero/1.0/
 Exploding washing machine. The blast from 9.05s to 10.40s.
 https://freesound.org/people/anderlk/sounds/618489/
 Played when a carriage explodes and leaves the rail. The parking van crash is unchanged.
+
+0-2 garage ambience
+"Parking Garage - General Ambiance / Roomtone" by sndadv, Freesound 187286, CC BY 4.0.
+https://freesound.org/people/sndadv/sounds/187286/
+https://creativecommons.org/licenses/by/4.0/
+Adapted as a cropped, filtered, level-adjusted loop with a crossfade at the seam.

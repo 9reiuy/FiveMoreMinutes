@@ -149,7 +149,7 @@ func run() -> void:
 	var tutorial: Node
 	for _i in range(600):
 		await frames(1)
-		if is_instance_valid(main._supported_dream_world) and main._supported_dream_world.scene_file_path == "res://scenes/dream/Dream3D_TutorialRoom.tscn" and not main.transition_running:
+		if is_instance_valid(main._supported_dream_world) and main._supported_dream_world.scene_file_path == "res://scenes/levels/tutorial/TutorialWorld.tscn" and not main.transition_running:
 			tutorial = main._supported_dream_world
 			break
 	check(is_instance_valid(tutorial), "formal Main opens the tutorial scene")

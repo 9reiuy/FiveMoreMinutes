@@ -1,7 +1,7 @@
 extends "res://tests/h06_hangar_crew_entry_test.gd"
-const PATTERNS := preload("res://scripts/testing/h06_chapter/crawler_attacks.gd")
-const EVACUATION := preload("res://scripts/testing/h06_chapter/evacuation_scene.gd")
-const CARGO := preload("res://scripts/testing/h06_chapter/crawler_cargo.gd")
+const PATTERNS := preload("res://scripts/levels/chapter_01/crawler_attacks.gd")
+const EVACUATION := preload("res://scripts/levels/chapter_01/evacuation_scene.gd")
+const CARGO := preload("res://scripts/levels/chapter_01/crawler_cargo.gd")
 var attack_events: Array[Dictionary] = []
 var ride_frames: Array[int] = []
 var ride_images: Array[Image] = []
@@ -41,11 +41,14 @@ func capture_lift_caption(crew: EVACUATION) -> void:
 
 func rehearse_staff_evacuation(staff: EVACUATION, record: bool) -> void:
 	var running_lines: Array[bool] = []
+	var in_sight: Array[bool] = []
 	staff.spoke.connect(func(index: int, line: String):
 		staff_lines.append(line)
+		in_sight.append(staff._in_view(index) and world._feet().distance_to(staff.actors[index].position/32.)<=10.5)
 		running_lines.append((staff.actors[index].position/32.).distance_to(EVACUATION.STAFF_ROUTES[index][0])>.15))
 	var photographed: Array[int] = []
-	var observed_speaker := -1
+	var route := [Vector2(44.5,31.1),Vector2(44.6,26.7),Vector2(44.55,24.5),Vector2(40.8,22.4),Vector2(39.2,19.7),Vector2(38.1,15.3),Vector2(38.,12.8)]
+	var waypoint := 0
 	var near_entrance := 0
 	for path in staff.paths:
 		if path.get_point_position(0).distance_to(PLAN.PASSAGES[PLAN.Visit.FREIGHT].at)<6.0:
@@ -61,8 +64,14 @@ func rehearse_staff_evacuation(staff: EVACUATION, record: bool) -> void:
 			var feet := path.sample_baked(i*.18)
 			for obstacle: Rect2 in world.blockout.fixture_barriers:
 				paths_clear = paths_clear and not obstacle.grow(.14).has_point(feet)
-	for i in 550:
+	for i in 900:
 		if staff.escaped==staff.actors.size(): break
+		if waypoint<route.size():
+			var offset: Vector2 = route[waypoint]-world._feet()
+			world.player.set_scripted_locomotion(offset.normalized(),4.45*32.)
+			if offset.length()<.35: waypoint+=1
+		else:
+			world.player.clear_scripted_locomotion()
 		await physics_frame
 		for index in staff.actors.size():
 			var actor := staff.actors[index]
@@ -70,45 +79,38 @@ func rehearse_staff_evacuation(staff: EVACUATION, record: bool) -> void:
 				var start: Vector2 = EVACUATION.STAFF_ROUTES[index][0]
 				if actor.position.distance_to(start*32.)>1.:
 					blinking_runners[index] = true
-		if record and staff.speaker>=0 and staff.speaker!=observed_speaker:
-			observed_speaker = staff.speaker
-			# View each local bark with the regular game camera from its work area.
-			if observed_speaker>0:
-				world._place_feet(staff.actors[observed_speaker].position/32.+Vector2(1.6,2.3))
 		if record and staff.bubble.visible and staff.bubble.modulate.a>.74 and staff.speaker not in photographed:
 			photographed.append(staff.speaker)
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(evidence.path_join("staff-bark-%d.png"%photographed[-1]))
-	check(staff_lines==EVACUATION.STAFF_LINES and running_lines.size()==4
-		and running_lines.all(func(moving: bool):return moving),"all four requested lines are spoken by different running staff")
+	world.player.clear_scripted_locomotion()
+	check(staff.has_guided and "走这里" in staff_lines and staff_lines.size()>=2
+		and staff_lines.size()==staff.heard_lines.size() and in_sight.all(func(v:bool):return v)
+		and running_lines.all(func(moving: bool):return moving),"only nearby visible evacuees speak, the torch guide directs the runner and no line repeats")
 	check(paths_clear and staff.escaped==7,"all seven staff safely run around the fixtures to the real north exit")
 	check(blinking_runners.size()==7,"all seven runners show an authored closed-eye frame during a glance back")
 
 func rehearse_lift_motion(crew: EVACUATION, record: bool) -> void:
 	var closed_heads := {}
 	var reopened_heads := {}
-	var pose_after_speech: Array[Transform2D] = []
-	var movement_after_speech := false
-	var blink_after_speech := false
+	var rear_views := {}
+	var first_pose: Array[Vector4] = []
+	var moved := {}
 	for tick in 300:
 		await physics_frame
-		var finished_speaking := crew.next_line==EVACUATION.LIFT_LINES.size() and crew.speaker<0
-		var poses: Array[Vector2] = []
-		for index in crew.actors.size():
-			var actor := crew.actors[index]
-			var copies: Array[Node2D] = crew.bridges[index].clone_roots
-			var head := copies[0].get_node(^"BodyPivot/Head") as Sprite2D
-			if head.texture==actor.enemy_head_frames[2]:
+		var poses: Array[Vector4] = []
+		for index in crew.performances.size():
+			var performer := crew.performances[index]
+			if performer.eye_cell == 3:
+				rear_views[index] = true
+			elif performer.eye_cell == 2:
 				closed_heads[index] = true
-				blink_after_speech = blink_after_speech or finished_speaking
-			elif closed_heads.has(index) and head.texture==actor.enemy_head_frames[0]:
+			elif closed_heads.has(index) and performer.eye_cell == 0:
 				reopened_heads[index] = true
-			poses.append(actor.right_hand.position-actor.right_hand_base_position)
-		if finished_speaking:
-			var current: Array[Transform2D] = []
-			for actor in crew.actors: current.append(actor.body_pivot.transform)
-			if pose_after_speech.is_empty(): pose_after_speech = current
-			else: movement_after_speech = movement_after_speech or current!=pose_after_speech
+			poses.append(performer.glove_centres)
+			if not first_pose.is_empty() and first_pose[index].distance_to(performer.glove_centres) > 0.4:
+				moved[index] = true
+		if first_pose.is_empty(): first_pose = poses
 		if record:
 			await capture_lift_caption(crew)
 			if tick<102 and tick%3==0:
@@ -117,15 +119,15 @@ func rehearse_lift_motion(crew: EVACUATION, record: bool) -> void:
 				lift_pose_ticks.append(Engine.get_physics_frames())
 		if tick==10:
 			var unique := {}
-			for pose in poses: unique[pose.round()] = true
+			for pose in poses: unique[pose.snapped(Vector4.ONE * 0.1)] = true
 			check(unique.size()>=6,"the lift actors show distinct readable gestures")
-	check(closed_heads.size()==7 and reopened_heads.size()==7,
-		"all seven captured lift characters close and reopen their eyes")
-	check(blink_after_speech and movement_after_speech and crew.is_processing(),
-		"independent blinks and gestures continue after the last subtitle while the lift waits")
+	check(rear_views.size() == 2 and rear_views.has(3) and rear_views.has(5) and closed_heads.size() == 4 and reopened_heads.size() == 4,
+		"four front-facing workers blink and reopen while two show their registered rear silhouettes")
+	check(moved.size() == 6 and crew.is_processing() and crew.next_line==0 and not crew.bubble.visible,
+		"the six crew keep gesturing while docked and save all three lines for boarding")
 
 func run() -> void:
-	create_timer(120,true,false,true).timeout.connect(func():push_error("H06_PATTERN_ENTRY_TIMEOUT");quit(2))
+	create_timer(140,true,false,true).timeout.connect(func():push_error("H06_PATTERN_ENTRY_TIMEOUT");quit(2))
 	evidence=OS.get_environment("FORKLIFT_EVIDENCE")
 	preload("res://tests/support/background_gpu.gd").start(self)
 	await enter(CHAPTER.Save.CROSS_DOCK)
@@ -151,10 +153,12 @@ func run() -> void:
 	check(world.blockout.visit==PLAN.Visit.ARENA and world.blockout.inclined_lift!=null,"walking the real staff passage enters the inclined cargo shaft")
 	if world.blockout.inclined_lift==null:quit(1);return
 	var evacuees: EVACUATION = world.blockout.evacuation
-	check(is_instance_valid(evacuees) and evacuees.actors.size()==7
-		and evacuees.actors.all(func(actor: EmployeeEnemy):
-			return not actor.dead and (actor.position/32.).distance_to(PLAN.BOSS_MARK)<2.65),
-		"the same seven staff designs gather within H06's landing footprint on the deck")
+	var on_marks := is_instance_valid(evacuees) and evacuees.actors.size() == 6
+	if on_marks:
+		for i in 6:
+			var actor := evacuees.actors[i]
+			on_marks = on_marks and not actor.dead and (actor.position/32.).distance_to(PLAN.BOSS_MARK + EVACUATION.DECK_OFFSETS[i]) < 0.01
+	check(on_marks, "six logistics employees wait at their individual deck marks")
 	if not is_instance_valid(evacuees): quit(1); return
 	evacuees.spoke.connect(func(_index: int,line: String):lift_lines.append(line))
 	var platform = world.blockout.inclined_lift
@@ -171,12 +175,22 @@ func run() -> void:
 	var bridge: Node3D = platform.lower_landing
 	var grate := bridge.get_node("BoardingGrating") as MeshInstance3D
 	var grate_bounds := grate.transform*grate.get_aabb()
-	var thresholds := bridge.find_children("BridgeThreshold*","MeshInstance3D",false,false)
+	var truss := bridge.get_node("BoardingTrusses") as MeshInstance3D
+	var truss_bounds := truss.transform*truss.get_aabb()
 	check(PLAN.ARENA_BRIDGE.size.y>=16. and is_equal_approx(PLAN.ARENA_BRIDGE.end.y,PLAN.LOWER.arena_link.position.y)
 		and is_equal_approx(PLAN.ARENA_BRIDGE.position.y,PLAN.ARENA_DECK.end.y)
-		and grate_bounds.size.z>16. and is_zero_approx(grate_bounds.end.y) and thresholds.size()==2
-		and bridge.has_node("BoardingTrusses") and not platform.has_node("BoardingForegroundTopBlack"),
+		and is_equal_approx(grate_bounds.position.z,PLAN.LIFT_ENTRY.y+.23) and is_zero_approx(grate_bounds.end.y)
+		and bridge.has_node("BridgeThresholdAtDeck") and not platform.has_node("BoardingForegroundTopBlack"),
 		"the grated bridge reaches the staff exit and the deck at the same walking height")
+	var approach_camera: Camera3D = world.camera_3d
+	var approach_rect := approach_camera.get_viewport().get_visible_rect()
+	var foreground := Vector2(approach_rect.get_center().x,approach_rect.end.y-2.)
+	var eye := bridge.to_local(approach_camera.project_ray_origin(foreground))
+	var ray := bridge.global_basis.inverse()*approach_camera.project_ray_normal(foreground)
+	var tail_hit := eye-ray*(eye.y/ray.y)
+	check(ray.y<0. and tail_hit.z>PLAN.ARENA_BRIDGE.end.y
+		and minf(grate_bounds.end.z,truss_bounds.end.z)>tail_hit.z+.50,
+		"the bridge grating and trusses continue past the bottom of the ordinary entrance camera")
 	var gap := PLAN.GATES.boarding as Rect2
 	check(is_equal_approx(gap.size.x,PLAN.ARENA_BRIDGE.size.x) and platform.has_node("OpenDeckFrame")
 		and platform.has_node("PlatformGuardrails") and not platform.get_node("DockSafetyRail").visible,
@@ -199,7 +213,7 @@ func run() -> void:
 	world.player.set_scripted_locomotion(Vector2.UP,3.3*32)
 	var crossed_dock_edge := false
 	for i in 160:
-		if not platform.is_docked:break
+		if world.blockout.closed.boarding:break
 		var before: Vector2 = world._feet()
 		await physics_frame
 		longest_entry_step = maxf(longest_entry_step,before.distance_to(world._feet()))
@@ -211,21 +225,35 @@ func run() -> void:
 			if i%4==0: await record_ride_frame()
 	world.player.clear_scripted_locomotion()
 	check(crossed_dock_edge and longest_entry_step<.15,"walking across the region boundary and deck seam never skips the player's feet forward")
-	check(platform.travel==platform.Travel.ASCENDING and world.stage==CHAPTER.Stage.APPROACH and world.blockout.closed.boarding
-		and PLAN.ARENA_DECK.has_point(world._feet()),"boarding immediately starts ascent and closes the real edge behind the player")
-	var foot_on_boarding: Vector2 = world._feet()
+	check(platform.is_docked and world.stage==CHAPTER.Stage.APPROACH and world.blockout.closed.boarding
+		and PLAN.ARENA_DECK.has_point(world._feet()),"boarding closes the safety rail while the lift stays docked")
+	var boarding_frame := Engine.get_physics_frames()
+	var physics_rate := Engine.physics_ticks_per_second
+	var stayed_docked := true
+	for i in ceili(CHAPTER.CARGO_BOARDING.DEPARTURE*physics_rate)+3:
+		if not platform.is_docked:break
+		stayed_docked = (stayed_docked and is_zero_approx(platform.speed) and is_zero_approx(platform.distance)
+			and is_zero_approx(platform.deck_vertical_offset) and not platform.travel_audio.playing)
+		await physics_frame
+	var departure_delay := float(Engine.get_physics_frames()-boarding_frame)/physics_rate
+	check(stayed_docked and platform.travel==platform.Travel.ASCENDING and world.stage==CHAPTER.Stage.APPROACH
+		and absf(departure_delay-CHAPTER.CARGO_BOARDING.DEPARTURE)<=2.1/physics_rate,
+		"boarding holds the lift still and quiet for %.2f seconds before the actual ascent"%departure_delay)
+	var foot_on_boarding: Vector2 = CHAPTER.CARGO_BOARDING.MARK
 	var wall_bay: Node3D = platform.shaft_bays[6]
 	var outer_wall := wall_bay.get_node("OuterShaftWallWest") as MeshInstance3D
 	var wall_joint := wall_bay.get_node("OuterWallJointCoverWest") as MeshInstance3D
 	var west_guide := wall_bay.get_node("CentralInclinedGuideway/WestRail") as Node3D
 	var east_guide := wall_bay.get_node("CentralInclinedGuideway/EastRail") as Node3D
 	var services := wall_bay.get_node("CentralInclinedGuideway/GuidewayServices") as Node3D
+	var wall_slide := wall_bay.get_node("CentralInclinedGuideway/WallSlideRails") as MeshInstance3D
 	var wall_finish := outer_wall.get_active_material(1) as ShaderMaterial
 	var before := wall_bay.global_position
 	var outer_before := outer_wall.global_position
 	var joint_before := wall_joint.global_position
 	var guide_before := west_guide.global_position
 	var services_before := services.global_position
+	var wall_slide_before := wall_slide.global_position
 	var bridge_before := bridge.global_position
 	var travel_before: float = platform.distance
 	var shudder_peaks: Array[Vector2] = [Vector2.ZERO,Vector2.ZERO]
@@ -248,8 +276,8 @@ func run() -> void:
 	check(shudder_peaks[0].x>.09 and shudder_peaks[0].y>.025 and is_zero_approx(platform.deck_vertical_offset),
 		"boarding produces a brief elevator shudder and the deck settles back into its ride")
 	check(wall_bay.global_position.y<before.y-.40 and wall_bay.global_position.z>before.z+.55
-		and world._feet().distance_to(foot_on_boarding)<.03 and world.player.movement_enabled,
-		"real wall modules descend along the track while the player remains on the controllable deck")
+		and world._feet().distance_to(CHAPTER.CARGO_BOARDING.MARK)<.10 and not world.player.movement_enabled,
+		"wall modules descend as Rei reaches her foreground mark during the shot")
 	var travel_delta: float = platform.distance-travel_before
 	var shaft_drift := Vector3(0,-travel_delta*platform.GUIDE_GRADE,travel_delta)
 	check((outer_wall.global_position-outer_before).is_equal_approx(shaft_drift)
@@ -270,6 +298,31 @@ func run() -> void:
 		"both outer sides are moving bay walls with no stationary shell or end wall")
 	var next_bay: Node3D = platform.shaft_bays[7]
 	var next_wall := next_bay.get_node("OuterShaftWallWest") as MeshInstance3D
+	var bed := wall_bay.get_node("CentralInclinedGuideway/ShaftSteelBed") as MeshInstance3D
+	var next_bed := next_bay.get_node("CentralInclinedGuideway/ShaftSteelBed") as MeshInstance3D
+	var bed_mesh := bed.mesh as PlaneMesh
+	var bed_end := Vector3(0.,0.,bed_mesh.size.y*.5)
+	var wall_span: float = PLAN.ARENA_DECK.size.x+2.*platform.WALL_CLEARANCE
+	check(bed_mesh==next_bed.mesh and bed_mesh.material is ShaderMaterial
+		and bed_mesh.size.x>wall_span and bed.position.y<-1.30
+		and bed.to_global(bed_end).is_equal_approx(next_bed.to_global(-bed_end)),
+		"the shared steel backing spans the shaft below the rails and joins the next moving bay")
+	var inspection := wall_bay.get_node("CentralInclinedGuideway/ShaftInspectionGrates") as MeshInstance3D
+	var trunks := conduits.filter(func(node: MeshInstance3D):return node.mesh.top_radius>.50)
+	check(trunks.size()==4 and trunks.all(func(pipe: MeshInstance3D):
+		return absf(pipe.position.x)>platform.RAIL_HALF_GAUGE+2. and pipe.material_override.albedo_texture!=null)
+		and inspection.get_aabb().size.x>25. and inspection.mesh.get_surface_count()>1,
+		"the inclined backing has two banks of wide textured pipes crossed by framed inspection grates")
+	var next_slide := next_bay.get_node("CentralInclinedGuideway/WallSlideRails") as MeshInstance3D
+	var side_guides_aligned := ((wall_slide.global_position-wall_slide_before).is_equal_approx(shaft_drift)
+		and wall_slide.mesh==next_slide.mesh and wall_slide.get_aabb().size.x>=wall_span
+		and wall_slide.to_global(bed_end).is_equal_approx(next_slide.to_global(-bed_end)))
+	for side: String in ["West","East"]:
+		var shoe := platform.get_node(side+"WallGuideShoe") as Node3D
+		var offset := wall_slide.to_local(shoe.global_position)
+		var axis_x: float = -platform.WALL_GUIDE_X if side=="West" else platform.WALL_GUIDE_X
+		side_guides_aligned = side_guides_aligned and Vector2(offset.x-axis_x,offset.y).length()<.01
+	check(side_guides_aligned,"both wall slide rails join across bays and stay lined up with the platform guide shoes")
 	var end_z: float = platform.BAY_LENGTH*.5
 	var wall_corner := Vector3(0,outer_wall.get_aabb().end.y,end_z)
 	var rail_end := Vector3(0,platform.RAIL_HEAD_TOP,Vector2(end_z,end_z*platform.GUIDE_GRADE).length())
@@ -284,6 +337,59 @@ func run() -> void:
 		var track_local := line.to_local(carriage.global_position)
 		return Vector2(track_local.x,track_local.y).length()<.01),
 		"the two central rails stay inside the four carriages beneath the platform")
+	await photograph("02-platform-on-the-move")
+	for i in 240:
+		if world.stage==CHAPTER.Stage.DROP:break
+		await physics_frame
+		if record_ride: await capture_lift_caption(evacuees)
+		if record_ride and i%7==0:
+			await record_ride_frame()
+	var camera: Camera3D = world.camera_3d
+	var from := world.to_global(world.drop_origin)
+	var view := camera.get_viewport().get_visible_rect()
+	check(world.stage==CHAPTER.Stage.DROP and platform.distance>3.
+		and world.crawler_motion.jump==world.CRAWLER_MOTION.Jump.FLIGHT
+		and (camera.is_position_behind(from) or not view.has_point(camera.unproject_position(from))),
+		"H06 enters already airborne from offscreen after actual travel")
+	check(not evacuees.crushed and evacuees.actors.all(func(actor: EmployeeEnemy):return not actor.dead),
+		"all six passengers stay alive while H06 is airborne")
+	var saw_dust := false
+	for i in 330:
+		if world.stage==CHAPTER.Stage.BOSS:break
+		await physics_frame
+		saw_dust = int(world.get_meta(&"h06_landing_smoke_count",0))>0
+		if record_ride and i%(2 if saw_dust else 6)==0:
+			await record_ride_frame()
+		if i==56: await photograph("03-h06-falling")
+	physics_frame.disconnect(sample_shudder)
+	check(world.stage==CHAPTER.Stage.BOSS and is_instance_valid(world.boss),"normal approaching-elevator ambush still lands as an active boss")
+	check(saw_dust and int(world.get_meta(&"h06_landing_smoke_count",0))==1,"ordinary first landing emits its ground-and-feet smoke exactly once")
+	check(lift_lines==EVACUATION.LIFT_LINES and evacuees.crushed
+		and evacuees.actors.all(func(actor: EmployeeEnemy):return actor.dead)
+		and not evacuees.bubble.visible and staff_reference.get_ref()==null,
+		"all three lift lines play and one H06 touchdown drops all six evacuees and dismisses their speech")
+	check(not shook_before_landing[0] and shudder_peaks[1].x>shudder_peaks[0].x*1.6 and shudder_peaks[1].y>.07
+		and is_zero_approx(platform.deck_vertical_offset) and world._feet().distance_to(foot_on_boarding)<.10,
+		"H06 touchdown rocks the deck more strongly than startup and settles before combat, with riders in place")
+	var intro = world.boarding
+	check(not intro.active and world.run_interface.ui_layer.visible and world.player.attacking_enabled,
+		"the shot hands the camera, HUD and attacks back together")
+	check(absf(intro.elapsed-intro.impact_at-CHAPTER.CARGO_BOARDING.HANDOFF)<=2.0/physics_rate,
+		"the combat handoff is anchored to the actual landing")
+	var reaction: AudioStreamWAV = intro.audience.stream
+	var tail: AudioStreamWAV = CHAPTER.CARGO_BOARDING.CONTACT
+	var quiet := PackedByteArray()
+	quiet.resize(tail.data.size()+roundi(CHAPTER.CARGO_BOARDING.SILENCE*48000)*4)
+	check(reaction != null and reaction.stereo and reaction.mix_rate == 48000
+		and tail.stereo and tail.mix_rate == reaction.mix_rate and is_equal_approx(tail.get_length(),1.0/30.0)
+		and tail.data != quiet.slice(0,tail.data.size())
+		and reaction.data.slice(0,quiet.size()) == quiet
+		and reaction.data.slice(quiet.size(),quiet.size()+4096) != quiet.slice(0,4096),
+		"nine 30-fps frames of stereo silence precede the first clap in the runtime audio")
+	check(world.boss.attacks!=null and world.boss.current_health==160,"normal boss starts the live attack director at full health")
+	if world.boss.attacks==null:quit(1);return
+	check(not world.boss.attacks.fx.shield.is_shield_active(),"ordinary chapter battle has no shield at full health")
+	check(platform.speed>1. and world.player.movement_enabled,"the lift still climbs with normal player input after H06 lands")
 	var front_z := PLAN.ARENA_DECK.position.y
 	var rail_height: float = platform.RAIL_HEAD_TOP*Vector2(1.,platform.GUIDE_GRADE).length()
 	var track_probe_z := front_z-1.6
@@ -306,51 +412,25 @@ func run() -> void:
 	check(platform.guide_axis_height(front_z)+rail_height<-.50 and track_screen.y<deck_lip_screen.y-15.
 		and entry_camera.get_viewport().get_visible_rect().has_point(track_screen),
 		"rails clear the platform underside and appear forward of the deck in the actual camera")
-	await photograph("02-platform-on-the-move")
-	for i in 240:
-		if world.stage==CHAPTER.Stage.DROP:break
-		await physics_frame
-		if record_ride: await capture_lift_caption(evacuees)
-		if record_ride and i%7==0:
-			await record_ride_frame()
-	var camera: Camera3D = world.camera_3d
-	var from := world.to_global(world.drop_origin)
-	var view := camera.get_viewport().get_visible_rect()
-	check(world.stage==CHAPTER.Stage.DROP and platform.distance>3.
-		and world.crawler_motion.jump==world.CRAWLER_MOTION.Jump.FLIGHT
-		and (camera.is_position_behind(from) or not view.has_point(camera.unproject_position(from))),
-		"H06 enters already airborne from offscreen after actual travel")
-	check(not evacuees.crushed and evacuees.actors.all(func(actor: EmployeeEnemy):return not actor.dead),
-		"all seven passengers stay alive while H06 is airborne")
-	var saw_dust := false
-	for i in 330:
-		if world.stage==CHAPTER.Stage.BOSS:break
-		await physics_frame
-		saw_dust = int(world.get_meta(&"h06_landing_smoke_count",0))>0
-		if record_ride and i%(2 if saw_dust else 6)==0:
-			await record_ride_frame()
-		if i==56: await photograph("03-h06-falling")
-	physics_frame.disconnect(sample_shudder)
-	check(world.stage==CHAPTER.Stage.BOSS and is_instance_valid(world.boss),"normal approaching-elevator ambush still lands as an active boss")
-	check(saw_dust and int(world.get_meta(&"h06_landing_smoke_count",0))==1,"ordinary first landing emits its ground-and-feet smoke exactly once")
-	check(lift_lines==EVACUATION.LIFT_LINES and evacuees.crushed
-		and evacuees.actors.all(func(actor: EmployeeEnemy):return actor.dead)
-		and not evacuees.bubble.visible and staff_reference.get_ref()==null,
-		"all three lift lines play and one H06 touchdown kills the seven evacuees and dismisses their speech")
-	check(not shook_before_landing[0] and shudder_peaks[1].x>shudder_peaks[0].x*1.6 and shudder_peaks[1].y>.07
-		and is_zero_approx(platform.deck_vertical_offset) and world._feet().distance_to(foot_on_boarding)<.03,
-		"H06 touchdown rocks the deck more strongly than startup and settles before combat, with riders in place")
-	check(world.boss.attacks!=null and world.boss.current_health==160,"normal boss starts the live attack director at full health")
-	if world.boss.attacks==null:quit(1);return
-	check(not world.boss.attacks.fx.shield.is_shield_active(),"ordinary chapter battle has no shield at full health")
-	check(platform.speed>1. and world.player.movement_enabled,"the lift still climbs with normal player input after H06 lands")
+	var cargo: CARGO = world.boss.attacks.cargo
+	cargo.random.seed = 59520
+	var cargo_times: Array[float] = []
+	var cargo_fall_times: Array[float] = []
+	var combat_sounds: Array[StringName] = []
+	root.get_node("SFXManager").sfx_played.connect(func(id: StringName):combat_sounds.append(id))
+	world.boss.attacks.event.connect(func(kind: StringName,data: Dictionary):
+		attack_events.append({"kind":kind,"data":data.duplicate(true)})
+		var encounter_time: float = world.drop_time+world.boss.attacks.elapsed
+		if kind==&"cargo_warning": cargo_times.append(encounter_time)
+		if kind==&"cargo_falling": cargo_fall_times.append(encounter_time))
 	await photograph("05-h06-on-platform")
-	check(evacuees.bridges.all(func(bridge: Node3D):return bool(bridge.get("static_visual_frozen"))),
-		"after the impact animation the seven corpse poses are captured once for the remaining fight")
+	check(evacuees.performances.size() == 6 and evacuees.aftermath_settled
+		and evacuees.performances.all(func(p): return p.settled and p.action == &"rest")
+		and evacuees.bridges.all(func(b): return b.render_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED),
+		"all six bodies hold the registered rest pose without recapturing the separate body parts")
 	world._place_feet(PLAN.LIFT_ENTRY+Vector2(0,-3.))
 	await frames(25)
 	await photograph("06-fight-presentation")
-	world.boss.attacks.event.connect(func(kind:StringName,data:Dictionary):attack_events.append({"kind":kind,"data":data.duplicate(true)}))
 	for i in 420:
 		if attack_events.filter(func(row:Dictionary):return row.kind==&"missile_launched").size()==6:break
 		await frames(1)
@@ -360,17 +440,27 @@ func run() -> void:
 	check(locks.size()==6 and launches.size()==6 and launches[0].data.time<locks[1].data.time,"ordinary attack loop ejects the first missile before showing the second lock")
 	await photograph("normal-missile-salvo")
 	var effects_ref:WeakRef=weakref(world.boss.attacks.fx)
-	var cargo: CARGO = world.boss.attacks.cargo
-	cargo.random.seed = 59520
-	world.boss.take_damage(world.boss.current_health-world.boss.MAX_HEALTH*PATTERNS.SHIELD_HEALTH+.01)
-	check(cargo.released and world.boss.attacks.fx.shield.is_shield_active() and not world.boss.attacks.burst_pending,
-		"the formal fight schedules its two containers alongside the shield at two-thirds health")
-	for i in 450:
-		if world.boss.attacks.state!=PATTERNS.State.STUNNED and cargo.drops.all(func(drop:CARGO.Drop):
+	check(cargo_times.is_empty() and world.boss.current_health==world.boss.MAX_HEALTH
+		and not combat_sounds.has(&"enemy_fire_cue"),
+		"the cannon and missile warnings are silent before the first cargo wave")
+	var warning_photographed := false
+	for i in 1000:
+		if not warning_photographed and cargo_times.size()==2 and cargo_fall_times.is_empty():
+			warning_photographed = true
+			await photograph("normal-cargo-warning")
+		if cargo_times.size()>=2 and world.boss.attacks.state!=PATTERNS.State.STUNNED and cargo.drops.all(func(drop:CARGO.Drop):
 			return drop.phase in [CARGO.Phase.LANDED,CARGO.Phase.BROKEN]):break
 		await physics_frame
-	check(attack_events.filter(func(row:Dictionary):return row.kind==&"cargo_warning").size()==2,
-		"the ordinary moving platform presents both separate container warnings")
+	var first_fall := CARGO.ROUND_INTERVAL+CARGO.SUSPEND_TIME
+	check(cargo_times.size()==2 and cargo_fall_times.size()==2
+		and absf(cargo_fall_times[0]-first_fall)<.04 and absf(cargo_fall_times[1]-first_fall-CARGO.STAGGER)<.04
+		and absf(cargo_fall_times[0]-cargo_times[0]-CARGO.WARNING_LEAD)<.04
+		and absf(cargo_fall_times[1]-cargo_times[1]-CARGO.WARNING_LEAD)<.04
+		and world.boss.current_health==world.boss.MAX_HEALTH,
+		"the normal encounter shows each warning for three seconds before its scheduled fall")
+	world.boss.take_damage(world.boss.current_health-world.boss.MAX_HEALTH*PATTERNS.SHIELD_HEALTH+.01)
+	check(world.boss.attacks.fx.shield.is_shield_active() and not world.boss.attacks.burst_pending,
+		"the formal fight switches on the shield at two-thirds health")
 	world.boss.take_damage(world.boss.current_health-(world.boss.MAX_HEALTH*.5-1.))
 	for i in 480:
 		if world.boss.attacks.burst_used:break
@@ -378,11 +468,14 @@ func run() -> void:
 	check(world.boss.attacks.burst_used and world.boss.attacks.attack==PATTERNS.Attack.BURST and world.boss.attacks.fx.shield.is_shield_active(),"the separate half-health transition starts the rotating beams with the field already active")
 	await photograph("normal-half-health-burst")
 	for i in 1000:
-		if attack_events.filter(func(row:Dictionary):return row.kind==&"barrage_row_fired").size()>=3:break
+		if attack_events.any(func(row: Dictionary):return row.kind==&"burst_complete") and (
+			attack_events.filter(func(row:Dictionary):return row.kind==&"barrage_row_fired").size()>=3):break
 		await physics_frame
 	var six_sweeps := attack_events.filter(func(row:Dictionary):return row.kind==&"burst_complete")
 	check(six_sweeps.size()==1 and is_equal_approx(six_sweeps[0].data.rotation,TAU/6.),"ordinary half-health attack completes the one-time rotating six-beam sweep")
 	check(attack_events.filter(func(row:Dictionary):return row.kind==&"barrage_row_fired").size()>=3,"ordinary cycle reaches the three-row barrage and fires all three waves")
+	check(combat_sounds.count(&"enemy_fire_cue")==cargo_times.size() and combat_sounds.has(&"container_impact"),
+		"the warning cue plays once per crate and never for a boss attack")
 	await photograph("normal-barrage")
 	var foot_on_deck: Vector2 = world._feet()
 	var distance_at_defeat: float = platform.distance
@@ -399,19 +492,73 @@ func run() -> void:
 	check(world._feet().distance_to(foot_on_deck)<.07 and is_zero_approx(world._floor_height_at(world._feet())),
 		"the player's ground alignment is preserved throughout travel")
 	await photograph("07-platform-ascending")
-	for i in 350:
+	for i in ceili((platform.ARRIVAL_TIME + 0.5) * physics_rate):
+		if platform.exterior.active: break
+		await physics_frame
+	check(platform.exterior.active and platform.exterior.axles.size() == 8,
+		"the outside shot starts on the live deck with four twin-wheel bogies")
+	check(not world.blockout.gates["arena"][1].is_visible_in_tree() and not world.room_visibility.cover_root.is_visible_in_tree(),
+		"the boarding gate and indoor floor backing cannot enter the exterior frame")
+	var camera_mount: Transform3D = platform.global_transform.affine_inverse() * world.camera_3d.global_transform
+	var first_height: float = platform.global_position.y
+	var max_contact_error := 0.0
+	var guides: Node3D = platform.exterior.guideway
+	var side_capture: bool = platform.exterior.wall_shoes.size() == 4
+	for i in ceili((platform.EXTERIOR_CRUISE + platform.EXTERIOR_BRAKE + 1.0) * physics_rate):
 		if completion[0]>0:break
 		await physics_frame
+		for index in platform.exterior.wall_shoes.size():
+			var slot: Node3D = guides.get_node("WestWallChannel" if index < 2 else "EastWallChannel")
+			var shoe: Node3D = platform.exterior.wall_shoes[index]
+			var pad: MeshInstance3D = shoe.get_node("CapturedHead")
+			var head: AABB = (slot.global_transform.affine_inverse()*pad.global_transform)*pad.get_aabb()
+			var lower: MeshInstance3D = slot.get_node("LowerRetainer")
+			var upper: MeshInstance3D = slot.get_node("UpperRetainer")
+			var seat: MeshInstance3D = slot.get_node("LowerBed")
+			var lip_top := (lower.transform*lower.get_aabb()).end.y
+			var lip_bottom := (upper.transform*upper.get_aabb()).position.y
+			side_capture = side_capture and minf(absf(head.position.x),absf(head.end.x)) > .19 \
+				and absf(head.position.y-(seat.transform*seat.get_aabb()).end.y) < .003 \
+				and head.position.y < lip_top and head.end.y > lip_bottom
+		for axle: Node3D in platform.exterior.axles:
+			var track: Node3D = platform.exterior.guideway
+			var at: Vector3 = track.to_local(axle.global_position)
+			var divider: float = track.get_node("EastTrack").position.x * .5
+			var head: MeshInstance3D = track.get_node("WestTrack/RunningSurface" if at.x < divider else "EastTrack/RunningSurface")
+			var head_top: Vector3 = track.to_local(head.to_global(Vector3.UP * head.mesh.get_aabb().end.y))
+			max_contact_error = maxf(max_contact_error, Vector2(at.x-head_top.x, at.y-head_top.y-platform.exterior.WHEEL_RADIUS).length())
+	check(max_contact_error < .002 and platform.global_position.y-first_height > 10.,
+		"eight under-deck wheels stay on both recessed tracks for the whole climb")
+	check(side_capture, "both flanks remain captured behind the upper and lower wall retainers from reveal to arrival")
+	var deck := PLAN.ARENA_DECK
+	var centre: Vector3 = guides.to_local(platform.to_global(Vector3(deck.get_center().x, 0, deck.get_center().y)))
+	var lip: MeshInstance3D = guides.get_node("WestBank/CityLip")
+	var inner: MeshInstance3D = guides.get_node("WestBank/BackFace")
+	var west_edge := guides.to_local(inner.to_global(inner.get_aabb().position)).x
+	var east_edge := guides.to_local(lip.to_global(lip.get_aabb().end)).x
+	check(centre.x > 0.0 and centre.x < guides.get_node("EastTrack").position.x
+		and west_edge < centre.x - deck.size.x*.5 and east_edge > centre.x + deck.size.x*.5,
+		"the central tracks carry the deck above a continuous full-width incline")
+	var mist: Node = platform.exterior.city.get_node("StreetMist")
+	var mist_names := ["DistantInversion","MidriseCanyon","FoundrySteam","ServiceCanal","LowerTerraces","ReservoirBase"]
+	check(world.camera_3d.environment.volumetric_fog_enabled and world.camera_3d.environment.volumetric_fog_length >= 330.0
+		and mist_names.all(func(label: String): return mist.get_node_or_null(label) is FogVolume),
+		"the actual exterior camera renders the six authored local banks of volumetric mist")
+	var final_mount: Transform3D = platform.global_transform.affine_inverse() * world.camera_3d.global_transform
+	check(camera_mount.is_equal_approx(final_mount), "the exterior camera follows the car with a fixed mounting")
 	check(world.stage==CHAPTER.Stage.DONE and platform.travel==platform.Travel.UPPER and is_zero_approx(platform.speed)
 		and completion[0]==1,"arriving uphill completes the chapter exactly once without a rear doorway")
 	await photograph("08-platform-upper-arrival")
+	check(evacuees.crushed and evacuees.torch.is_visible_in_tree()
+		and evacuees.torch.position.is_equal_approx(evacuees.torch.rest_at)
+		and evacuees.aftermath_settled,"the dropped flashlight remains lit at the guardrail after the upper stop")
 	var old_body:WeakRef=weakref(world.crawler_motion)
 	var old_platform:WeakRef=weakref(platform)
 	var old_evacuees:WeakRef=weakref(evacuees)
 	await enter(CHAPTER.Save.ENTRANCE)
 	check(old_body.get_ref()==null and world.boss==null and world.get_meta(&"h06_landing_smoke_count",0)==0,"new chapter clears old missiles, smoke counters and boss references")
 	check(old_platform.get_ref()==null,"restarting releases the old deck, gate and ride state")
-	check(old_evacuees.get_ref()==null,"restarting releases the seven bodies and their dialogue")
+	check(old_evacuees.get_ref()==null,"restarting releases the six bodies and their dialogue")
 	check(world.blockout.hangar_crew.actors.size()==3 and world.blockout.wall_root.has_node("GalleryTopBlack"),"new chapter retains the living crew, original gallery and topblack")
 	current_scene.queue_free()
 	await frames(8)
@@ -424,8 +571,12 @@ func run() -> void:
 			lift_pose_images[i].save_png(folder.path_join("%03d.png"%i))
 		FileAccess.open(folder.path_join("ticks.json"),FileAccess.WRITE).store_string(JSON.stringify(lift_pose_ticks))
 	var failures:=checks.filter(func(row:Dictionary):return not row.pass)
-	var ride := {"frame_ticks":ride_frames,"startup_drop":shudder_peaks[0].x,"startup_rebound":shudder_peaks[0].y,
+	var ride := {"frame_ticks":ride_frames,"boarding_delay":departure_delay,"startup_drop":shudder_peaks[0].x,"startup_rebound":shudder_peaks[0].y,
 		"landing_drop":shudder_peaks[1].x,"landing_rebound":shudder_peaks[1].y}
-	FileAccess.open(evidence.path_join("entry-result.json"),FileAccess.WRITE).store_string(JSON.stringify({"pid":OS.get_process_id(),"checks":checks,"events":attack_events,"ride":ride,"staff_lines":staff_lines,"lift_lines":lift_lines,"muted":AudioServer.is_bus_mute(0),"renderer":RenderingServer.get_current_rendering_method(),"audio":AudioServer.get_driver_name()},"\t"))
+	var record := {"pid":OS.get_process_id(),"checks":checks,"events":attack_events,"ride":ride,
+		"cargo_warning_seconds":cargo_times,"cargo_fall_seconds":cargo_fall_times,"combat_sounds":combat_sounds,
+		"staff_lines":staff_lines,"lift_lines":lift_lines,"muted":AudioServer.is_bus_mute(0),
+		"renderer":RenderingServer.get_current_rendering_method(),"audio":AudioServer.get_driver_name()}
+	FileAccess.open(evidence.path_join("entry-result.json"),FileAccess.WRITE).store_string(JSON.stringify(record,"\t"))
 	print("H06_PATTERN_ENTRY checks=",checks.size()," failures=",failures.size())
 	quit(0 if failures.is_empty() else 1)

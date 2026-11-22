@@ -1,6 +1,6 @@
 # 0-6：Boss 车内站位、玻璃触发与两秒转弯
 
-本轮按用户三项反馈修正 `scripts/testing/metro_station/train_chapter.gd`。继续使用原有列车、boss1 立绘、角色与武器、Forward+ / Vulkan 和 1280×720 游戏画面。未导出游戏版本。
+本轮按用户三项反馈修正 `scripts/levels/prologue/metro/train_chapter.gd`。继续使用原有列车、boss1 立绘、角色与武器、Forward+ / Vulkan 和 1280×720 游戏画面。未导出游戏版本。
 
 ## 修正结果
 
@@ -28,7 +28,7 @@
 - Boss 完整位于敌车内并说话：`.runtime/train_boss_fix_20261114/boss-window-20261114-143715/02_speaker_inside_car.png`
 - 弯道退场录像：`.runtime/train_boss_fix_20261114/0-6_boss_window_departure.mp4`
 - 录像为实际 Camera 画面，48 次读回采样按实测时间戳合成 5.07 秒视频，输出 30 fps；未做插帧。截图读回影响采样间隔，不能据此评价普通游戏帧率。
-- 原试玩入口：`Run_0-6.cmd`
+- 原试玩入口：`序章-0-6-末班列车.cmd`
 - 代码与原始结果清单：`.runtime/train_boss_fix_20261114/correction_receipt.json`
 
 验证脚本为 `tests/train_boss_window_departure_test.gd` 与更新后的 `tests/train_chase_derailment_test.gd`。修改前副本保存在 `.runtime/train_boss_fix_20261114/baseline/`，初次失败记录保留，未覆盖成最终成功记录。

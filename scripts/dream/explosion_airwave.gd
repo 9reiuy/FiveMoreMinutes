@@ -31,6 +31,38 @@ func _ready() -> void:
 	motions.resize(LIMIT)
 	set_process(false)
 
+## xy is the kick along the Camera's right/up axes, z is the warm exposure pulse.
+static func impact_at(age: float) -> Vector3:
+	if age < 0.0 or age >= .30: return Vector3.ZERO
+	var tap := 1.0 - smoothstep(.025, .067, age)
+	var impact := smoothstep(.050, .091, age) * (1.0 - smoothstep(.103, .151, age))
+	var rebound := smoothstep(.108, .151, age) * (1.0 - smoothstep(.158, .214, age))
+	var settle := smoothstep(.18, .216, age) * (1.0 - smoothstep(.219, .30, age))
+	var kick := Vector2(-.015, .047) * tap + Vector2(-.173, -.116) * impact
+	kick += Vector2(.074, .048) * rebound + Vector2(-.025, -.016) * settle
+	var exposure := .23 * (1.0 - smoothstep(.019, .096, age)) + .033 * (1.0 - smoothstep(.068, .185, age))
+	return Vector3(kick.x, kick.y, exposure)
+
+func pixel_impact() -> Vector3:
+	var camera := get_parent() as Camera3D
+	if owners.is_empty() or not is_instance_valid(camera) or not camera.is_current(): return Vector3.ZERO
+	var screen := camera.get_viewport().get_visible_rect()
+	var kick := Vector2.ZERO
+	var exposure := 0.0
+	for owner_ref: WeakRef in owners.values():
+		var source := owner_ref.get_ref() as Node3D
+		if not is_instance_valid(source) or not source.has_meta(&"pixel_explosion_feedback"): continue
+		if not source.is_visible_in_tree() or not source.can_process(): continue
+		for burst: Dictionary in source.bursts:
+			if float(burst.age) >= .30: continue
+			var center := source.to_global(Vector3(burst.at) + Vector3.UP * .17)
+			if camera.is_position_behind(center) or not screen.has_point(camera.unproject_position(center)): continue
+			var sample := impact_at(float(burst.age)) * minf(1.0, float(burst.strength) * .75)
+			var candidate := Vector2(sample.x, sample.y)
+			if candidate.length_squared() > kick.length_squared(): kick = candidate
+			exposure = maxf(exposure, sample.z)
+	return Vector3(kick.x, kick.y, exposure)
+
 func publish(material: ShaderMaterial) -> void:
 	var camera := get_parent() as Camera3D
 	var previous_count := count

@@ -19,7 +19,7 @@ func observe(node: Node) -> void:
 
 func on_cue_started(message: String) -> void:
 	starts.append({"message":message, "speed":Engine.time_scale,
-		"genuine_prefired":is_instance_valid(world.opening_projectile) and bool(world.opening_projectile.get_meta(&"whitebox_prefired",false)),
+		"genuine_prefired":is_instance_valid(world.opening_projectile) and bool(world.opening_projectile.get_meta(&"prologue_opening_prefired",false)),
 		"projectile":world.opening_projectile.get_instance_id() if is_instance_valid(world.opening_projectile) else 0,
 		"audio_count":audio_starts.size(), "audio_pitch":root.get_node("SFXManager").players[&"fullscreen_cue"].pitch_scale,
 		"audio_playing":root.get_node("SFXManager").players[&"fullscreen_cue"].playing})
@@ -38,7 +38,7 @@ func run() -> void:
 	node_added.connect(observe)
 	root.get_node("SFXManager").sfx_played.connect(func(event: StringName):
 		if event == &"fullscreen_cue": audio_starts.append(Time.get_ticks_usec()))
-	display = load("res://scenes/testing/MegastructureWhiteboxDisplay.tscn").instantiate()
+	display = load("res://scenes/levels/prologue/level_01/MaintenanceCorridor.tscn").instantiate()
 	root.add_child(display)
 	world = display.world
 	var time: Node = root.get_node("DreamTimeController")
@@ -46,7 +46,7 @@ func run() -> void:
 	var native_direction: Vector2 = shot.direction
 	shot.direction = -native_direction
 	await frames(5)
-	checks["correct_level_and_real_shot"] = world.get_meta(&"level_id")=="0-1" and shot.shooter_instance_id==world.opening_enemy.get_instance_id() and shot.get_meta(&"whitebox_prefired",false)
+	checks["correct_level_and_real_shot"] = world.get_meta(&"level_id")=="0-1" and shot.shooter_instance_id==world.opening_enemy.get_instance_id() and shot.get_meta(&"prologue_opening_prefired",false)
 	checks["no_prompt_for_away_flying_bullet"] = starts.is_empty() and world.run_interface.player_cue==null and not world.opening_throw_cue_shown
 	checks["rejected_away_flying_bullet_stays_silent"] = audio_starts.is_empty()
 	shot.direction = native_direction
@@ -55,7 +55,11 @@ func run() -> void:
 		if not starts.is_empty():break
 	var cue: CanvasLayer = world.run_interface.player_cue
 	checks["automatic_incoming_throw_message"] = starts.size()==1 and starts[0].message=="扔出去" and starts[0].genuine_prefired
-	checks["hud_ready_and_white"] = is_instance_valid(cue) and cue.custom_viewport==root and cue.ink_color==Color.WHITE and cue.glow_color==Color.WHITE
+	checks["root_hud_uses_opening_artwork"] = (
+		is_instance_valid(cue) and cue.custom_viewport == root and not cue.title.visible
+		and cue.backdrop.material.shader.resource_path == "res://shaders/ui/level01_throw_print.gdshader"
+	)
+	checks["opening_copies_live_scene"] = cue.get_node("Cover/SceneCopy").copy_mode == BackBufferCopy.COPY_MODE_VIEWPORT
 	checks["only_success_consumes_trigger"] = world.opening_throw_cue_shown
 	var sound: AudioStreamPlayer = root.get_node("SFXManager").players[&"fullscreen_cue"]
 	checks["opening_uses_selected_second_segment"] = sound.stream.resource_path == "res://sfx/fullscreen_cue/portal_second.res" and sound.bus == &"UI" and sound.max_polyphony == 1
@@ -74,6 +78,7 @@ func run() -> void:
 	if cue.active:await cue.cue_finished
 	await frames(3)
 	checks["first_kill_restores_normal_after_card"] = not cue.cover.visible and not time.is_fullscreen_cue_time_active() and is_equal_approx(Engine.time_scale,1.0)
+	checks["cancel_disables_scene_copy"] = cue.get_node("Cover/SceneCopy").copy_mode == BackBufferCopy.COPY_MODE_DISABLED
 	await frames(8)
 	checks["finished_opening_does_not_replay"] = starts.size()==1
 	checks["actual_restart_succeeds"] = world.restart_current_floor_after_death()
@@ -84,6 +89,7 @@ func run() -> void:
 	if cue.active:await cue.cue_finished
 	await frames(3)
 	checks["natural_card_end_preserves_original_opening_005"] = not time.is_fullscreen_cue_time_active() and time.tactical_planning_active and is_equal_approx(Engine.time_scale,.05)
+	checks["natural_end_disables_scene_copy"] = cue.get_node("Cover/SceneCopy").copy_mode == BackBufferCopy.COPY_MODE_DISABLED
 	await frames(10)
 	checks["no_duplicate_after_natural_completion"] = starts.size()==2
 	world.restart_current_floor_after_death()

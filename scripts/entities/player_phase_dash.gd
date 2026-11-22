@@ -2,6 +2,10 @@ extends Node
 ## Shared movement authority for the fast dash and the dive roll.
 const VISUAL := preload("res://scripts/dream/phase_dash_visual_3d.gd")
 const ROLL_POSE := preload("res://scripts/entities/player_dive_roll_pose.gd")
+const SFX := preload("res://scripts/audio/sfx_manager.gd")
+# The recorded attacks lead the palm and foot poses by about one animation tick.
+const ROLL_BODY_SOUND_TIME := ROLL_POSE.ROLL_DURATION * ROLL_POSE.POSE_END_TICKS[ROLL_POSE.ART.Cel.LOWER] / ROLL_POSE.TOTAL_TICKS
+const ROLL_FEET_SOUND_TIME := ROLL_POSE.ROLL_DURATION * ROLL_POSE.POSE_END_TICKS[ROLL_POSE.ART.Cel.HIP] / ROLL_POSE.TOTAL_TICKS
 const TAIL_DURATION := .24
 var player: CharacterBody2D
 var active := false
@@ -55,7 +59,7 @@ func configure(actor: CharacterBody2D) -> void:
 func _current() -> bool:
 	return is_instance_valid(world) and (floor_token < 0 or int(world.get("_layout_generation"))==floor_token)
 
-func _floor_supported(point: Vector2) -> bool:
+func _floor_supported(point: Vector2, supported_cells: Dictionary[Vector2i, bool] = {}) -> bool:
 	if not player._dash_floor_position_valid(point): return false
 	var shape: CollisionShape2D = player.body_collision
 	var offset := shape.global_position-player.global_position
@@ -71,22 +75,28 @@ func _floor_supported(point: Vector2) -> bool:
 		var high: Vector2i=owner_world._cell_for_gameplay_position(bounds.end)
 		for y in range(low.y,high.y+1):
 			for x in range(low.x,high.x+1):
-				if not player._dash_floor_position_valid(Vector2(x,y)*32.0): return false
+				var cell := Vector2i(x,y)
+				if not supported_cells.has(cell):
+					supported_cells[cell] = player._dash_floor_position_valid(Vector2(cell)*32.0)
+				if not supported_cells[cell]: return false
 	return true
 
-func _supported_travel_distance(start: Vector2, heading: Vector2, distance: float) -> float:
+func _supported_travel_distance(start: Vector2, heading: Vector2, distance: float,
+		supported_cells: Dictionary[Vector2i, bool] = {}) -> float:
 	# Walls/glass can be broken, but missing ground is never phaseable. Check
 	# the whole swept footprint, so a safe island beyond void is not a target.
-	if not _floor_supported(start): return 0.0
+	# Overlapping samples hit the same cells. Reuse their answers for this
+	# sweep only, so a change in the floor is still detected on the next tick.
+	if not _floor_supported(start,supported_cells): return 0.0
 	var safe:=0.0
 	for i in range(1,ceili(distance/2.0)+1):
 		var along:=minf(distance,float(i)*2.0)
-		if not _floor_supported(start+heading*along): break
+		if not _floor_supported(start+heading*along,supported_cells): break
 		safe=along
 	return safe
 
-func _standable(point: Vector2, mask: int) -> bool:
-	if not _floor_supported(point): return false
+func _standable(point: Vector2, mask: int, supported_cells: Dictionary[Vector2i, bool] = {}) -> bool:
+	if not _floor_supported(point,supported_cells): return false
 	var shape: CollisionShape2D=player.body_collision
 	var offset:=shape.global_position-player.global_position
 	query.shape = shape.shape
@@ -98,11 +108,12 @@ func _standable(point: Vector2, mask: int) -> bool:
 func find_landing(start: Vector2, heading: Vector2, distance: float, mask: int) -> Vector2:
 	# Search only the continuous supported part of the path. Physics obstacles
 	# still constrain the final pose; actual wall/glass contact commits later.
-	distance=_supported_travel_distance(start,heading,distance)
+	var supported_cells: Dictionary[Vector2i, bool] = {}
+	distance = _supported_travel_distance(start,heading,distance,supported_cells)
 	var steps := ceili(distance/2.0)
 	for i in range(steps+1):
 		var point := start+heading*maxf(0.0,distance-i*2.0)
-		if _standable(point,mask): return point
+		if _standable(point,mask,supported_cells): return point
 	return Vector2.INF
 
 func _recover_landing(distance: float) -> Vector2:
@@ -187,7 +198,7 @@ func try_start(target_direction: Vector2 = Vector2.ZERO, use_dive_roll: bool = f
 			effect.name = "PlayerPhaseDashVisual"
 			world.floor_root.add_child(effect)
 		effect.begin(world,player,origin,endpoint)
-	preload("res://scripts/audio/sfx_manager.gd").play_event(&"dash")
+	SFX.play_event(&"roll_push" if dive_roll else &"dash")
 	_strike_segment(origin)
 	player._emit_dash_state()
 	return true
@@ -197,6 +208,7 @@ func step(delta: float) -> void:
 	if not _current() or player.dead or not player.movement_enabled or not player.attacking_enabled:
 		cancel()
 		return
+	var previous_elapsed := elapsed
 	elapsed += maxf(delta,0.0)
 	var progress := clampf(elapsed/maxf(player.active_dash_duration,.001),0.0,1.0)
 	var travel_progress := ROLL_POSE.travel_progress(progress) if dive_roll else progress
@@ -206,6 +218,11 @@ func step(delta: float) -> void:
 		endpoint=origin+direction*supported
 		progress=1.0
 		travel_progress = 1.0
+	elif dive_roll:
+		if previous_elapsed < ROLL_FEET_SOUND_TIME and elapsed >= ROLL_FEET_SOUND_TIME:
+			SFX.play_event(&"roll_feet")
+		elif previous_elapsed < ROLL_BODY_SOUND_TIME and elapsed >= ROLL_BODY_SOUND_TIME:
+			SFX.play_event(&"roll_body")
 	player.dash_elapsed = elapsed
 	player.dash_invulnerability_left = maxf(player.active_dash_duration-elapsed,.001)
 	player.global_position = origin.lerp(endpoint, travel_progress)

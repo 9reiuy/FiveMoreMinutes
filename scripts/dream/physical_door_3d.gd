@@ -78,6 +78,7 @@ var right_hinge_joint: HingeJoint3D
 var leaf_width: float = 0.98
 var world_scale: float = DEFAULT_WORLD_SCALE
 var latched: bool = true
+var _push_sound_pending := false
 
 var _anchors: Array[StaticBody3D] = []
 var _leaves: Array[RigidBody3D] = []
@@ -606,6 +607,10 @@ func _physics_process(delta: float) -> void:
 			leaf.angular_velocity.y = 0.0
 			_passive_drive_left[index] = 0.0
 		var angle: float = wrapf(leaf.rotation.y, -PI, PI)
+		if _push_sound_pending and absf(angle) > absf(_last_angles[index]) + 0.0001:
+			_push_sound_pending = false
+			var handle_height := Vector3.UP * (1.1 - door_height * 0.5)
+			SFX.play_world_sfx_3d(&"office_door_push", leaf.to_global(handle_height), 0.0, SFX.ACTION_FOLEY_DISTANCE)
 		max_angle = maxf(max_angle, absf(angle))
 		if absf(omega) > 0.1:
 			any_swing = true
@@ -627,6 +632,7 @@ func _physics_process(delta: float) -> void:
 				break
 		if all_slow:
 			latched = true
+			_push_sound_pending = false
 			for leaf in _leaves:
 				if leaf != null:
 					leaf.freeze = true
@@ -675,6 +681,7 @@ func seal_encounter(value: bool) -> void:
 func set_locked(value: bool) -> void:
 	locked = value
 	if locked:
+		_push_sound_pending = false
 		_passive_drive_left.fill(0.0)
 		for leaf in _leaves:
 			if leaf != null:
@@ -835,6 +842,8 @@ func prepare_enemy_passage(actor_position_2d: Vector2) -> bool:
 		if angle * away_sign >= deg_to_rad(65.0 if count == 2 else 78.0):
 			continue
 		all_clear = false
+		if latched:
+			_push_sound_pending = true
 		latched = false
 		wake_door_physics()
 		leaf.freeze = false
@@ -902,11 +911,14 @@ func apply_door_impact(source: StringName, point: Vector3, direction: Vector3, f
 	# ordinary E push and AI doorway push must never hurt the actor touching it.
 	var combat_source := source in [&"dash", &"kick", &"punch", &"thrown_furniture", &"chair", &"weapon_throw"] or source.begins_with("melee_") or source.begins_with("projectile_") or source.begins_with("thrown_")
 	if combat_source:
+		_push_sound_pending = false
 		_passive_swing[selected_index] = false
 		_passive_drive_left[selected_index] = 0.0
 		_combat_swing_left[selected_index] = 0.65
 		_combat_swing_instigator[selected_index] = instigator_id
 	elif source in [&"player_push", &"enemy_push", &"push"]:
+		if latched:
+			_push_sound_pending = true
 		_passive_swing[selected_index] = true
 		_combat_swing_left[selected_index] = 0.0
 		_combat_swing_instigator[selected_index] = 0

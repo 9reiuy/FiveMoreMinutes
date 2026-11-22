@@ -3,17 +3,19 @@ extends RefCounted
 const VERSION := 1
 const FLOOR_ROLES := ["combat", "combat", "rest", "boss"]
 static func create() -> Dictionary:
-	return {"version":VERSION,"stage":"TUTORIAL","flow_revision":2,"floor":0,"seed":42001,"tutorial":false,
+	return {"version":VERSION,"stage":"TUTORIAL","flow_revision":3,"floor":0,"seed":42001,"tutorial":false,
 		"tarot_id":"","tarot_reversed":false,"build":"","clues":[],"complete":false,
 		"observation_version":1,"observations":[]}
 static func migrate_flow(state: Dictionary) -> bool:
-	if int(state.get("flow_revision",1))>=2: return false
+	var revision := int(state.get("flow_revision",1))
+	if revision >= 3: return false
 	# An old post-coast wake checkpoint must finish in place, without replaying
 	# its already-observed dream or losing the pending calendar transaction.
-	if state.get("stage","")=="WAKE": return false
-	if state.get("stage","")=="BED": state.stage="WAKE"
-	elif state.get("stage","")=="EVENING" and not state.get("tutorial",false): state.stage="TUTORIAL"
-	state.flow_revision=2
+	if revision < 2:
+		if state.get("stage","")=="WAKE": return false
+		if state.get("stage","")=="BED": state.stage="WAKE"
+		elif state.get("stage","")=="EVENING" and not state.get("tutorial",false): state.stage="TUTORIAL"
+	state.flow_revision=3
 	return true
 static func ensure_observations(state: Dictionary) -> void:
 	if not state.get("observations") is Array: state.observations=[]
@@ -29,8 +31,23 @@ static func submit(state: Dictionary,event: String,payload: Dictionary={}) -> bo
 			if stage!="EVENING": return false
 			state.stage="RECEPTION" if state.get("tutorial",false) or int(state.get("flow_revision",1))>=2 else "TUTORIAL"
 		"tutorial":
-			if stage!="TUTORIAL": return false
-			state.tutorial=true; state.stage="EVENING" if int(state.get("flow_revision",1))>=2 else "RECEPTION"
+			var level := int(payload.get("level", 1))
+			if stage != "TUTORIAL" or level < 1 or level > 6: return false
+			state.tutorial = true
+			state.stage = "PROLOGUE"
+			state.prologue_checkpoint = payload.duplicate(true)
+			state.prologue_checkpoint["level"] = level
+		"prologue_room":
+			var level := int(payload.get("level", 0))
+			if stage != "PROLOGUE" or level <= int(state.get("prologue_checkpoint", {}).get("level", 1)) or level > 6:
+				return false
+			state.prologue_checkpoint = payload.duplicate(true)
+		"prologue_exit":
+			if stage != "PROLOGUE" or int(state.get("prologue_checkpoint", {}).get("level", 1)) != 6:
+				return false
+			state.erase("prologue_checkpoint")
+			state.stage = "ASCENT"
+			state.h06_checkpoint = payload.duplicate(true)
 		"tarot":
 			if stage!="RECEPTION" or not str(state.tarot_id).is_empty() or str(payload.get("id","")).is_empty(): return false
 			state.tarot_id=str(payload.id); state.tarot_reversed=bool(payload.get("reversed",false))
@@ -50,8 +67,12 @@ static func submit(state: Dictionary,event: String,payload: Dictionary={}) -> bo
 		"returned":
 			if stage!="RETURN": return false
 			state.stage="WAKE" if int(state.get("flow_revision",1))>=2 else "BED"
+		"h06_checkpoint":
+			if stage not in ["ASCENT","RETURN"]: return false
+			state.h06_checkpoint = payload.duplicate(true)
 		"h06_exit":
 			if stage not in ["ASCENT","RETURN"]: return false
+			state.erase("h06_checkpoint")
 			state.floor=3
 			if str(state.build).is_empty(): state.build="h06"
 			state.stage="WAKE" if int(state.get("flow_revision",1))>=2 else "BED"

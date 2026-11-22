@@ -1,0 +1,180 @@
+{
+	"audio": "Dummy",
+	"checks": [
+		{
+			"label": "the dedicated playable scene opens",
+			"pass": true
+		},
+		{
+			"label": "entry goes directly to the active real H06 arena without chapter travel or drop",
+			"pass": true
+		},
+		{
+			"label": "only the elevator arena is loaded, without the preceding staff and freight regions",
+			"pass": true
+		},
+		{
+			"label": "direct attack practice starts with the fight-ready deck",
+			"pass": true
+		},
+		{
+			"label": "practice defaults to isolated player immunity without campaign persistence",
+			"pass": true
+		},
+		{
+			"label": "practice controls stay compact beside the playable arena",
+			"pass": true
+		},
+		{
+			"label": "clicking the practice panel cannot shoot into the arena",
+			"pass": true
+		},
+		{
+			"label": "F1 hides the entire practice panel",
+			"pass": true
+		},
+		{
+			"label": "practice retains actual boss health and equips a real assault rifle",
+			"pass": true
+		},
+		{
+			"label": "range warnings use ground planes with the soft reference shader",
+			"pass": true
+		},
+		{
+			"label": "number key switches immediately to cannon",
+			"pass": true
+		},
+		{
+			"label": "number key switches immediately to missiles",
+			"pass": true
+		},
+		{
+			"label": "number key switches immediately to slam",
+			"pass": true
+		},
+		{
+			"label": "number key switches immediately to laser",
+			"pass": true
+		},
+		{
+			"label": "number key switches immediately to charge",
+			"pass": true
+		},
+		{
+			"label": "P freezes the boss attack while the practice scene remains interactive",
+			"pass": true
+		},
+		{
+			"label": "P resumes the same attack",
+			"pass": true
+		},
+		{
+			"label": "F2 enables real damage through the original player method",
+			"pass": true
+		},
+		{
+			"label": "F2 restores practice immunity",
+			"pass": true
+		},
+		{
+			"label": "switching during a leap safely restores grounded support and cancels the old attack",
+			"pass": true
+		},
+		{
+			"label": "single attack selection repeats after its normal recovery",
+			"pass": true
+		},
+		{
+			"label": "0 returns to the normal attack cycle",
+			"pass": true
+		},
+		{
+			"label": "6 stages a reachable single-foot stomp in the actual arena",
+			"pass": true
+		},
+		{
+			"label": "7 moves H06 below half health and runs its six-way attack",
+			"pass": true
+		},
+		{
+			"label": "8 opens the three-row barrage practice",
+			"pass": true
+		},
+		{
+			"label": "barrage practice sends real missiles downrange",
+			"pass": true
+		},
+		{
+			"label": "switching practice clears in-flight missiles and their warning rows",
+			"pass": true
+		},
+		{
+			"label": "bright contours retain the requested radius and rectangular damage dimensions",
+			"pass": true
+		},
+		{
+			"label": "clearing an attack removes fill, outlines and halos together",
+			"pass": true
+		},
+		{
+			"label": "F5 releases the old robot and warnings then restarts directly in the boss arena",
+			"pass": true
+		},
+		{
+			"label": "restart restores full health and resets the one-time attack",
+			"pass": true
+		},
+		{
+			"label": "9 starts on the lower landing beside the docked deck",
+			"pass": true
+		},
+		{
+			"label": "boarding replay includes the six logistics evacuees",
+			"pass": true
+		},
+		{
+			"label": "replay waits until the player boards",
+			"pass": true
+		},
+		{
+			"label": "replay follows combat takeover with the full-health shield inactive",
+			"pass": true
+		},
+		{
+			"label": "replayed touchdown resolves the six scripted casualties",
+			"pass": true
+		},
+		{
+			"label": "the player can remain aboard the real forklift when the lift departs",
+			"pass": true
+		},
+		{
+			"label": "defeating H06 continues the active ride into the upper stop",
+			"pass": true
+		},
+		{
+			"label": "the outdoor ascent alone lasts at least thirty seconds before the car stops",
+			"pass": true
+		},
+		{
+			"label": "upward replay keeps the character at the same place on the deck and comes to a stop",
+			"pass": true
+		},
+		{
+			"label": "forklift and mounted player reach the high stop with the seat and floor aligned",
+			"pass": true
+		},
+		{
+			"label": "test entry keeps background music suppressed",
+			"pass": true
+		},
+		{
+			"label": "background run keeps its private audio mute after restarting",
+			"pass": true
+		}
+	],
+	"muted": true,
+	"pid": 724,
+	"renderer": "forward_plus"
+}

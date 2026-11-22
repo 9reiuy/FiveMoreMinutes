@@ -76,7 +76,7 @@ func run() -> void:
 	if not AudioServer.is_bus_mute(0): quit(8); return
 	BACKGROUND.start(self)
 	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
-	lab.presentation_scene_path = "res://scenes/testing/TutorialMaintenanceDisplay.tscn"
+	lab.presentation_scene_path = "res://scenes/levels/tutorial/Tutorial.tscn"
 	root.add_child(lab)
 	await frames(16)
 	if is_instance_valid(lab.panel): lab.panel.hide()
@@ -162,7 +162,7 @@ func run() -> void:
 	# Presentation mode owns the authored display, without random-world UI.
 	lab.presentation.free()
 	await frames(2)
-	lab.presentation = load("res://scenes/testing/TutorialMaintenanceDisplay.tscn").instantiate()
+	lab.presentation = load("res://scenes/levels/tutorial/Tutorial.tscn").instantiate()
 	lab.add_child(lab.presentation)
 	await frames(18)
 	world = lab.presentation.world

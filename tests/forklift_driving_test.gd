@@ -130,16 +130,29 @@ func sample(label: String, driving := false) -> void:
 func driving_checks(label: String, at: Vector2) -> void:
 	park(at)
 	place_feet(at + Vector2(-0.13, 3.0))
-	check(not lift.can_board(world.player), label + " boarding requires proximity to the cab")
+	await frames(2)
+	check(not lift.can_board(world.player) and not lift.boarding_outline.highlighted,
+		label + " the parked truck stays unmarked outside boarding range")
 	place_feet(at + Vector2(-0.13, 1.20))
 	await frames(3)
 	var collision_before: int = world.player.collision_mask
 	var weapon_before: String = world.player.selected_weapon_id
 	var ammo_before: int = world.player.get("current_ammo") if world.player.get("current_ammo") != null else -1
-	check(lift.can_board(world.player), label + " cab can be approached on foot")
+	check(lift.can_board(world.player) and lift.boarding_outline.highlighted,
+		label + " the reachable cab lights its boarding outline")
+	await capture(label + "-boarding-outline")
+	var cab_blocker := block(Rect2(at + Vector2(-0.45, 0.76), Vector2(0.68, 0.08)))
+	await frames(3)
+	check(not lift.can_board(world.player) and not lift.boarding_outline.highlighted,
+		label + " a wall between player and cab suppresses the outline even in range")
+	cab_blocker.queue_free()
+	await frames(3)
+	check(lift.can_board(world.player) and lift.boarding_outline.highlighted,
+		label + " clearing the path restores the outline")
 	await key(KEY_E)
 	await key(KEY_E, false)
-	check(lift.driver == world.player and world.player.mounted_vehicle == lift, label + " E boards through normal input")
+	check(lift.driver == world.player and world.player.mounted_vehicle == lift and not lift.boarding_outline.highlighted,
+		label + " E boards through normal input and clears the outline")
 	check(not world.player.movement_enabled and not world.player.attacking_enabled
 		and not world.player.weapon_root.visible, label + " driving owns movement and stows the equipped gun")
 	check(lift.visual.drive_wheels.size() == 4, label + " original model has four independently turning wheels")
@@ -240,6 +253,12 @@ func driving_checks(label: String, at: Vector2) -> void:
 	check(lift.driver == null and world.player.mounted_vehicle == null
 		and world.player.movement_enabled and world.player.attacking_enabled,
 		label + " E exits and restores movement and combat")
+	check(lift.boarding_outline.highlighted, label + " a reachable cab is marked again after dismount")
+	place_feet(at + Vector2(-0.13, 3.0))
+	await frames(3)
+	check(not lift.boarding_outline.highlighted, label + " leaving the cab removes its outline")
+	place_feet(at + Vector2(-0.13, 1.20))
+	await frames(3)
 	check(world.player.collision_mask == collision_before and world.player.weapon_root.visible
 		and world.player.selected_weapon_id == weapon_before, label + " dismount restores collision and the original weapon")
 	check(not world.player.test_move(world.player.global_transform, Vector2.ZERO, null, 0.04, true),
@@ -303,12 +322,12 @@ func run_lab() -> void:
 
 
 func run_chapter() -> void:
-	var chapter_script := load("res://scripts/testing/h06_chapter/chapter_world.gd")
-	var plan := load("res://scripts/testing/h06_chapter/chapter_layout.gd")
+	var chapter_script := load("res://scripts/levels/chapter_01/chapter_world.gd")
+	var plan := load("res://scripts/levels/chapter_01/chapter_layout.gd")
 	set_meta(chapter_script.RETRY_KEY, {"checkpoint": chapter_script.Save.CROSS_DOCK,
 		"forklift": {"visit": plan.Visit.FREIGHT, "position": Vector2(54.1348, 97.9),
 			"height": 0.0, "heading": 0.0, "hp": 300.0}})
-	check(change_scene_to_file("res://scenes/testing/H06ChapterWhiteboxLab.tscn") == OK,
+	check(change_scene_to_file("res://scenes/levels/chapter_01/Chapter1.tscn") == OK,
 		"normal first-chapter launcher scene loads")
 	await scene_changed
 	await frames(5)
@@ -331,8 +350,8 @@ func run_chapter() -> void:
 		and lift.visual.body_mesh_instance.get_active_material(0) is StandardMaterial3D
 		and world.player_depth_bridge.is_visible_in_tree(),
 		"driving keeps the original roof and body opaque with the driver carrier active")
-	check(world.instruction.text.contains("Shift") and world.instruction.text.contains("下车"),
-		"existing chapter HUD shows the driving controls")
+	check(world.run_interface.ui_layer.get_node_or_null("ChapterObjective") == null,
+		"the chapter HUD stays free of driving instructions while mounted")
 	await capture("chapter-driving")
 	for angle in [PI * 0.5, PI, -PI * 0.5]:
 		park(at, angle)

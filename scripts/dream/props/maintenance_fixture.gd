@@ -1,7 +1,7 @@
 @tool
 extends Node3D
 ## Editable static service equipment using the accepted 0-1 visual factory.
-const MAINTENANCE = preload("res://scripts/testing/maintenance_environment.gd")
+const MAINTENANCE = preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
 @export_enum("pump","case","switchgear","generator") var kind := "case":
 	set(value):
 		kind=value

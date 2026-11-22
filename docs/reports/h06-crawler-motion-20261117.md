@@ -1,6 +1,6 @@
 # H06 六足机甲：碰撞、行走、起跳与落地缓冲
 
-2026-11-17。已默认接入现有第一章；重启原 `Run_Chapter1_H06_Whitebox.cmd` 或主游戏第一章生效。未导出、提交或修改其他工作区。
+2026-11-17。已默认接入现有第一章；重启原 `第一章.cmd` 或主游戏第一章生效。未导出、提交或修改其他工作区。
 
 ## 实现
 
@@ -51,7 +51,7 @@ Main退出仍有此前流式加载报告已记录的ImageTexture／RID shutdown�
 
 ## 文件与证据
 
-- 正式改动：`scripts/testing/h06_chapter/chapter_world.gd`、`crawler_boss.gd`；新增`crawler_motion.gd`、`crawler_gait.gd`。
+- 正式改动：`scripts/levels/chapter_01/chapter_world.gd`、`crawler_boss.gd`；新增`crawler_motion.gd`、`crawler_gait.gd`。
 - 新增检查：`tests/h06_crawler_motion_test.gd`、`h06_crawler_chapter_test.gd`、`h06_crawler_camera_test.gd`、`h06_crawler_lifecycle_test.gd`、`h06_crawler_entry_test.gd`及其小型独立宿主。
 - 开工备份与机甲验收散列：`.runtime/h06_locomotion_20261117/before/`、`source-before.json`、`source-final.json`；同期货运区更新后的组合散列另存`source-shared-final.json`。
 - 实际Camera逐帧：最终取景轮的`walk/`和`jump/`；起跳／落地动画汇总为`.runtime/h06_locomotion_20261117/h06-jump-landing.webp`。仅组合实际游戏Camera帧，没有改材质、光照或画面曝光。

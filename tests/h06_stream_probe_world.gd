@@ -1,4 +1,4 @@
-extends "res://scripts/testing/h06_chapter/chapter_world.gd"
+extends "res://scripts/levels/chapter_01/chapter_world.gd"
 ## Read-only timing wrappers around the exact chapter implementation.
 var timing_sink: Callable
 

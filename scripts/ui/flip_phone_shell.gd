@@ -15,6 +15,7 @@ const REST_ANGLE := -0.035
 const FONT := preload("res://assets/fonts/boutique_bitmap/BoutiqueBitmap9x9_Bold_1.9.ttf")
 const SCREEN_METRES := Vector2(1.48, 2.30)
 const CLOSED_ANGLE := 2.94
+const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const RENDER_SCALE := 2.0
 const RENDER_PADDING := 100.0
 const REST_ROTATION := Vector3(-0.03, 0.06, -0.015)
@@ -468,6 +469,8 @@ func close_phone(animated:bool=true) -> void:
  is_animating=true
  _motion=create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
  _motion.tween_property(_lid,"rotation:x",CLOSED_ANGLE,.23).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+ if _lid.rotation.x < CLOSED_ANGLE - .035:
+  _motion.tween_callback(SFX.play_event.bind(&"phone_lid_close"))
  _motion.chain().tween_property(_stage,"position",Vector3(.30,-4.4,0),.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
  _motion.parallel().tween_property(_stage,"rotation",Vector3(-.23,-.32,-.07),.24)
  _motion.chain().tween_callback(_finish_motion.bind(false))

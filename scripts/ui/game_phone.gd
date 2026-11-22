@@ -81,7 +81,7 @@ func can_open()->bool:
 	if is_instance_valid(pause_menu) and pause_menu.is_open():return false
 	var world:Node3D=_value(_main,&"_supported_dream_world")
 	if is_instance_valid(world):
-		if String(world.scene_file_path).contains("tutorial"):return false
+		if String(world.scene_file_path).contains("tutorial") or (world.has_method("is_tutorial_active") and world.is_tutorial_active()):return false
 		for reason in [&"UPGRADE",&"DIALOGUE",&"MODAL_ANIMATION",&"SKILLS_MENU"]:
 			if _pauses.has_pause_reason(reason):return false
 		var run:Node=_value(world,&"run_interface")

@@ -111,44 +111,60 @@ func _fracture(source: MeshInstance3D, direction: Vector2) -> void:
 	var diagnostic_active:bool=PERF.current(self)!=null
 	var bounds := source.mesh.get_aabb()
 	var is_glass := String(source.name) in ["GlassPane","WindowGlassVisual","ReviewPixelGlass"]
+	for cell: Dictionary in fragment_cells(bounds, is_glass):
+		var diagnostic_started:int=Time.get_ticks_usec() if diagnostic_active else 0
+		var fractured := _cached_slice(source, cell.low, cell.high, cell.side)
+		if diagnostic_active:audit_slice_usec+=Time.get_ticks_usec()-diagnostic_started
+		if fractured.get_surface_count()==0: continue
+		diagnostic_started=Time.get_ticks_usec() if diagnostic_active else 0
+		var middle: Vector2 = (cell.low + cell.high) * .5
+		var pivot := Vector3(middle.x, middle.y, bounds.get_center().z)
+		var piece := Node3D.new()
+		add_child(piece)
+		piece.transform = global_transform.affine_inverse()*source.global_transform*Transform3D(Basis.IDENTITY,pivot)
+		var visual := MeshInstance3D.new()
+		visual.mesh = fractured
+		visual.position = -pivot
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.add_child(visual)
+		if is_glass:
+			var rim := MeshInstance3D.new()
+			var outline_started:int=Time.get_ticks_usec() if diagnostic_active else 0
+			rim.mesh = _cached_outline(fractured)
+			if diagnostic_active:audit_outline_usec+=Time.get_ticks_usec()-outline_started
+			rim.position = -pivot
+			rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			piece.add_child(rim)
+		# Gameplay supplies a map-space push direction for the forward burst.
+		var heading := direction.normalized() if direction.length_squared()>.0001 else Vector2.RIGHT.rotated(random.randf_range(-PI,PI))
+		var scatter := heading.rotated(random.randf_range(-.18,.18))*random.randf_range(4.0,6.0)
+		pieces.append({"node":piece,"visual":visual,"velocity":Vector3(scatter.x,random.randf_range(.2,1.4),scatter.y),"spin":Vector3(random.randf_range(-10,10),random.randf_range(-4,4),random.randf_range(-7,7)),"settled":false,"impact_age":0.0,"crumb_origin":Vector3.ZERO,"crumbs":[]})
+		if diagnostic_active:audit_node_usec+=Time.get_ticks_usec()-diagnostic_started
+
+
+static func fragment_cells(bounds: AABB, is_glass: bool) -> Array[Dictionary]:
 	var columns := 3 if is_glass else 2
 	var rows := 2 if is_glass else 3
 	# Small handles and thin frame bars remain one recognizable piece.
-	if bounds.size.x<.18 or bounds.size.y<.18: columns=1; rows=1
+	if bounds.size.x < .18 or bounds.size.y < .18:
+		columns = 1
+		rows = 1
+	var cells: Array[Dictionary] = []
+	var size := Vector2(bounds.size.x / columns, bounds.size.y / rows)
+	var sides := [-1, 1] if is_glass and columns > 1 else [0]
 	for row in rows:
 		for column in columns:
-			var low := Vector2(bounds.position.x+bounds.size.x*column/columns,bounds.position.y+bounds.size.y*row/rows)
-			var high := low+Vector2(bounds.size.x/columns,bounds.size.y/rows)
-			var sides: Array = [-1,1] if is_glass and columns>1 else [0]
+			var low := Vector2(bounds.position.x + bounds.size.x * column / columns,
+				bounds.position.y + bounds.size.y * row / rows)
 			for side: int in sides:
-				var diagnostic_started:int=Time.get_ticks_usec() if diagnostic_active else 0
-				var fractured := _cached_slice(source,low,high,side)
-				if diagnostic_active:audit_slice_usec+=Time.get_ticks_usec()-diagnostic_started
-				if fractured.get_surface_count()==0: continue
-				diagnostic_started=Time.get_ticks_usec() if diagnostic_active else 0
-				var pivot := Vector3((low.x+high.x)*.5,(low.y+high.y)*.5,bounds.get_center().z)
-				var piece := Node3D.new()
-				add_child(piece)
-				piece.transform = global_transform.affine_inverse()*source.global_transform*Transform3D(Basis.IDENTITY,pivot)
-				var visual := MeshInstance3D.new()
-				visual.mesh = fractured
-				visual.position = -pivot
-				visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				piece.add_child(visual)
-				if is_glass:
-					var rim := MeshInstance3D.new()
-					var outline_started:int=Time.get_ticks_usec() if diagnostic_active else 0
-					rim.mesh = _cached_outline(fractured)
-					if diagnostic_active:audit_outline_usec+=Time.get_ticks_usec()-outline_started
-					rim.position = -pivot
-					rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					piece.add_child(rim)
-				# Gameplay supplies a map-space push direction. Launch every large
-				# fragment forward, including glass, with only a narrow fan of scatter.
-				var heading := direction.normalized() if direction.length_squared()>.0001 else Vector2.RIGHT.rotated(random.randf_range(-PI,PI))
-				var scatter := heading.rotated(random.randf_range(-.18,.18))*random.randf_range(4.0,6.0)
-				pieces.append({"node":piece,"visual":visual,"velocity":Vector3(scatter.x,random.randf_range(.2,1.4),scatter.y),"spin":Vector3(random.randf_range(-10,10),random.randf_range(-4,4),random.randf_range(-7,7)),"settled":false,"impact_age":0.0,"crumb_origin":Vector3.ZERO,"crumbs":[]})
-				if diagnostic_active:audit_node_usec+=Time.get_ticks_usec()-diagnostic_started
+				cells.append({"low": low, "high": low + size, "side": side})
+	return cells
+
+
+func prefill_fragment(source: MeshInstance3D, cell: Dictionary, glass: bool) -> void:
+	var fragment := _cached_slice(source, cell.low, cell.high, cell.side)
+	if glass and fragment.get_surface_count() > 0:
+		_cached_outline(fragment)
 
 func _cached_slice(source: MeshInstance3D, low: Vector2, high: Vector2, diagonal_side: int) -> ArrayMesh:
 	var signature := "%d|%d" % [source.mesh.get_instance_id(), source.material_override.get_instance_id() if source.material_override!=null else 0]
@@ -290,17 +306,8 @@ func _prefill_sources(sources:Array,specs:Dictionary)->void:
 			if not spec.is_empty():spec+="/pane" if pane else "/frame"
 			if spec.is_empty() or specs.has(spec) or specs.size()>=MAX_PREFILL_SPECS:continue
 			specs[spec]=true
-			var bounds:=source.mesh.get_aabb()
-			var columns:=3 if pane else 2
-			var rows:=2 if pane else 3
-			if bounds.size.x<.18 or bounds.size.y<.18:columns=1;rows=1
-			for row in rows:
-				for column in columns:
-					var low:=Vector2(bounds.position.x+bounds.size.x*column/columns,bounds.position.y+bounds.size.y*row/rows)
-					var high:=low+Vector2(bounds.size.x/columns,bounds.size.y/rows)
-					for side:int in ([-1,1] if pane and columns>1 else [0]):
-						var fragment:ArrayMesh=_cached_slice(source,low,high,side)
-						if pane and fragment.get_surface_count()>0:_cached_outline(fragment)
+			for cell: Dictionary in fragment_cells(source.mesh.get_aabb(), pane):
+				prefill_fragment(source, cell, pane)
 
 func _slice_material(source:MeshInstance3D,surface:int)->Material:
 	var material:Material=source.material_override if source.material_override!=null else source.get_surface_override_material(surface)

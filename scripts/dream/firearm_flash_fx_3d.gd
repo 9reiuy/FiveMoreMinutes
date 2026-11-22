@@ -6,8 +6,10 @@ const HOT_LIMIT := 128
 const SMOKE_LIMIT := 80
 const FLASH := 0.0
 const SPARK := 1.0
+const CONTACT_FLASH := 2.0
 const HOT_SHADER := preload("res://shaders/dream3d/firearm_flash_fx.gdshader")
 const SMOKE_SHADER := preload("res://shaders/dream3d/firearm_smoke_fx.gdshader")
+const FLASH_ATLAS := preload("res://art/Dream/VFX/PixelFX/firearm_flashes.png")
 
 
 class Particle:
@@ -55,6 +57,8 @@ func _ready() -> void:
 	quad.size = Vector2.ONE
 	_smoke = _make_batch("Smoke", quad, SMOKE_SHADER, SMOKE_LIMIT, 0)
 	_hot = _make_batch("FlashAndSparks", quad, HOT_SHADER, HOT_LIMIT, 2)
+	_hot.material_override.set_shader_parameter(&"flash_atlas", FLASH_ATLAS)
+	set_pixel_flashes_enabled(true)
 	set_process(false)
 
 
@@ -62,6 +66,10 @@ func configure(camera: Camera3D, main_only_layer: int) -> void:
 	if is_instance_valid(camera) and camera.cull_mask & main_only_layer:
 		_hot.layers = main_only_layer
 		_smoke.layers = main_only_layer
+
+
+func set_pixel_flashes_enabled(enabled: bool) -> void:
+	_hot.material_override.set_shader_parameter(&"pixel_flashes_enabled", enabled)
 
 
 func prewarm(camera: Camera3D) -> void:
@@ -159,7 +167,7 @@ func impact(point: Vector3, normal: Vector3, surface: StringName, strength := 1.
 	flash_size *= size_scale
 	if surface != &"soft":
 		_push(_hot_particles, HOT_LIMIT, Particle.new(start, normal * 0.55, flash_size,
-			0.058, 2.5, 0.0, FLASH, _rng.randf(), 0.80 if surface == &"metal" else 0.58))
+			0.058, 2.5, 0.0, CONTACT_FLASH, _rng.randf(), 0.80 if surface == &"metal" else 0.58))
 	for index in count:
 		var direction := (normal * _rng.randf_range(0.30, 1.0) + side * _rng.randf_range(-1.1, 1.1)
 			+ Vector3.UP * _rng.randf_range(-0.10, 0.74)).normalized()

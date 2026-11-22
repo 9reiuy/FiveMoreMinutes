@@ -27,6 +27,6 @@
 - 爆炸及向后退场录像：`.runtime/train_choreography_fix_20261113/0-6_coupling_retirement.mp4`
 - 并列入场实际画面：`.runtime/train_choreography_fix_20261113/choreography-20261113-150731/01b_parallel_arrival.png`
 - 到站实际画面：`.runtime/train_choreography_fix_20261113/choreography-20261113-150731/04_front_car_arrival.png`
-- 原试玩入口：`Run_0-6.cmd`
+- 原试玩入口：`序章-0-6-末班列车.cmd`
 
-正式改动：`scripts/testing/metro_station/train_chapter.gd`、`scripts/testing/metro_station/train_derailment.gd`；验证脚本：`tests/train_chase_derailment_test.gd`、`tests/explosion_level06_integration_test.gd`。本轮前的文件副本位于 `.runtime/train_choreography_fix_20261113/baseline/`。
+正式改动：`scripts/levels/prologue/metro/train_chapter.gd`、`scripts/levels/prologue/metro/train_derailment.gd`；验证脚本：`tests/train_chase_derailment_test.gd`、`tests/explosion_level06_integration_test.gd`。本轮前的文件副本位于 `.runtime/train_choreography_fix_20261113/baseline/`。

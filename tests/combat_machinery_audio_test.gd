@@ -1,6 +1,7 @@
 extends "res://tests/h06_crawler_cargo_test.gd"
 ## Real arena cargo/rig plus the shared explosion owners and muted native mix.
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
+const CANNON_CUES := [&"h06_cannon_fire", &"explosion", &"wall_break"]
 var played: Array[StringName] = []
 var captured: Array[Dictionary] = []
 var manager: Node
@@ -21,14 +22,17 @@ func stop_global_voices() -> void:
 	for voice: AudioStreamPlayer3D in manager.world_3d_voices:voice.stop()
 
 func event_voice(id: StringName) -> AudioStreamPlayer3D:
+	return stream_voice(SFX.STREAMS[id])
+
+func stream_voice(stream: AudioStream) -> AudioStreamPlayer3D:
 	for voice: AudioStreamPlayer3D in manager.world_3d_voices:
-		if voice.playing and voice.stream==SFX.STREAMS[id]:return voice
+		if voice.playing and voice.stream==stream:return voice
 	return null
 
 func route_voice(voice: AudioStreamPlayer3D) -> void:
 	if tap!=null:voice.bus=&"CombatAudioProbe"
 
-func read_mix(label: String, audible: bool) -> void:
+func read_mix(label: String, audible: bool, ceiling_db: float = -23.0, floor_db: float = -85.0) -> void:
 	if tap==null:return
 	await create_timer(.08,true,false,true).timeout
 	tap.clear_buffer()
@@ -42,8 +46,53 @@ func read_mix(label: String, audible: bool) -> void:
 	var level := {"label":label,"frames":data.size(),"peak_dbfs":linear_to_db(maxf(peak_value,1e-8)),
 		"rms_dbfs":linear_to_db(maxf(sqrt(power/maxf(1.,data.size()*2.)),1e-8))}
 	captured.append(level)
-	check(data.size()>1000 and float(level.peak_dbfs)>-85. and float(level.peak_dbfs)<-23. if audible else peak_value<.00003,
-		label+" has quiet real audio" if audible else label+" is silent in the real mixer")
+	check(data.size()>1000 and float(level.peak_dbfs)>floor_db and float(level.peak_dbfs)<ceiling_db if audible else peak_value<.00003,
+		label+" is within its expected playback range" if audible else label+" is silent in the real mixer")
+
+func verify_cannon_audio() -> void:
+	reset_case()
+	var wall := StaticBody2D.new()
+	wall.collision_layer = 4
+	wall.collision_mask = 0
+	wall.set_meta(&"shot_height_pixels", 2.4 * MOTION.PIXELS)
+	wall.position = (PLAN.BOSS_MARK + Vector2(0, 6.0)) * MOTION.PIXELS
+	var collider := CollisionShape2D.new()
+	var box := RectangleShape2D.new()
+	box.size = Vector2(8.0, 0.4) * MOTION.PIXELS
+	collider.shape = box
+	wall.add_child(collider)
+	world.collision_root.add_child(wall)
+	await frames(2)
+	stop_global_voices()
+	played.clear()
+	check(director.begin(PATTERNS.Attack.CANNON), "the real main cannon enters its windup")
+	for frame in 180:
+		await tick()
+		if not events(&"cannon_fired").is_empty():
+			break
+	var launch := event_voice(&"h06_cannon_fire")
+	var launch_cues := played.filter(func(id: StringName): return id in CANNON_CUES)
+	check(events(&"cannon_fired").size() == 1 and launch != null and launch_cues == [&"h06_cannon_fire"],
+		"the shell leaving the barrel triggers the new launch recording once")
+	if launch != null:
+		route_voice(launch)
+		await read_mix("main cannon launch", true, -16.0)
+	for frame in 180:
+		await tick()
+		if not events(&"cannon_impact").is_empty():
+			break
+	var impact := stream_voice(SFX.EXPLOSION_IMPACT_STREAM)
+	var impact_cues := played.filter(func(id: StringName): return id in CANNON_CUES)
+	print("CANNON_AUDIO launch=", launch_cues, " impact=", impact_cues, " all=", played)
+	check(events(&"cannon_impact").size() == 1 and impact != null and impact_cues == [&"h06_cannon_fire", &"explosion"],
+		"the shell's real swept collision plays one longer explosion on the shared event")
+	if impact != null:
+		check(is_equal_approx(impact.volume_db, manager._volume_for(&"explosion") + world.FREIGHT_EXPLOSION_GAIN_DB), "arena cannon impact uses the freight chase explosion mix")
+		route_voice(impact)
+		await read_mix("main cannon impact", true, -2.0, -24.0)
+	wall.queue_free()
+	stop_global_voices()
+	reset_case()
 
 func run() -> void:
 	create_timer(80.,true,false,true).timeout.connect(func():quit(3))
@@ -62,7 +111,12 @@ func run() -> void:
 	check(SFX.STREAMS[&"explosion"].resource_path=="res://sfx/combat_machinery/explosion.res" and SFX.STREAMS[&"container_impact"].resource_path=="res://sfx/combat_machinery/container_impact.res","both selected impacts are registered independently")
 	check(SFX.STREAMS[&"wall_break"].resource_path=="res://sfx/destruction/wall_break.wav","ordinary wall destruction keeps its existing recording")
 	check(manager._volume_for(&"explosion")==-27. and manager._volume_for(&"container_impact")==-28.,"explosion and container events have quiet authored trims")
-	check(preload("res://scripts/testing/metro_station/train_derailment.gd").CRASH==SFX.STREAMS[&"explosion"],"train coupling explosions use the same selected recording")
+	check(is_equal_approx(SFX.STREAMS[&"explosion"].get_length(), 1.058)
+		and is_equal_approx(SFX.EXPLOSION_IMPACT_STREAM.get_length(), 2.698)
+		and SFX.EXPLOSION_COLLAPSE_STREAM.get_length() > 7.4,
+		"ordinary hits, heavy impacts and structural collapse have progressively longer tails")
+	check(preload("res://scripts/levels/prologue/metro/train_derailment.gd").CRASH == SFX.EXPLOSION_COLLAPSE_STREAM,
+		"train coupling explosions use the full debris tail")
 	if native:
 		AudioServer.add_bus();probe_bus=AudioServer.bus_count-1
 		AudioServer.set_bus_name(probe_bus,&"CombatAudioProbe");AudioServer.set_bus_send(probe_bus,&"Environment")
@@ -81,21 +135,21 @@ func run() -> void:
 	debris.begin(unit_model,false,world);debris.burst()
 	check(played==[&"explosion"],"robot/drone death routes once through the shared new explosion")
 	debris.queue_free();stop_global_voices()
+	await verify_cannon_audio()
 	manager._play_world_sfx_3d(&"wall_break",near)
 	var wall := event_voice(&"wall_break")
 	check(wall!=null and wall.attenuation_model==AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE,"reusing a quiet pooled voice restores ordinary event attenuation")
 	stop_global_voices();played.clear()
 	arm_drops()
 	var first: CARGO.Drop=cargo.drops[0]
-	# The release deliberately aims near H06. Move its real six-leg footprint
-	# away so this case tests floor landing, rather than a hit-and-break stun.
+	# Keep the real crawler footprint away from this drop to check a floor landing.
 	var clear := PLAN.ARENA_DECK.grow(-5.)
 	var far := clear.position
 	for corner: Vector2 in [clear.position,clear.end,Vector2(clear.end.x,clear.position.y),Vector2(clear.position.x,clear.end.y)]:
 		if corner.distance_squared_to(first.rect.get_center())>far.distance_squared_to(first.rect.get_center()):far=corner
 	move_mech(far)
 	world._place_feet(first.rect.get_center()+Vector2(0,4.9))
-	for frame in 200:
+	for frame in ceili((CARGO.WARNING_LEAD+1.)*60.):
 		await tick()
 		if first.phase==CARGO.Phase.LANDED:break
 	check(first.phase==CARGO.Phase.LANDED and (first.body.collision_layer&4)!=0,"the real suspended container reaches the floor and becomes solid cover")
@@ -115,6 +169,7 @@ func run() -> void:
 	var step_voice: AudioStreamPlayer3D=audio.step_voice
 	check(audio.get_parent()==body.model and audio.get_child_count()==1 and step_voice.max_polyphony==1,"the six-legged model owns a single non-overlapping walking voice")
 	check(audio.STEPS.size()==2 and audio.STEPS.all(func(stream: AudioStream): return stream.get_length()<audio.MIN_STEP_INTERVAL),"both short step variants fit within the minimum interval")
+	check(audio.STEEL_STEPS.size()==2 and audio.STEEL_STEPS.all(func(stream: AudioStream): return stream.get_length()<audio.MIN_STEP_INTERVAL),"both steel footfalls finish within the minimum gait interval")
 	check(step_voice.bus==&"Environment" and step_voice.attenuation_model==AudioStreamPlayer3D.ATTENUATION_DISABLED,"crawler voice uses existing sound settings without close-range gain")
 	route_voice(step_voice)
 	await frames(8)
@@ -131,8 +186,8 @@ func run() -> void:
 		await physics_frame
 		if step_voice.playing:
 			used[step_voice.stream.resource_path]=true
-	check(int(body.gait.total_steps)>before+3 and used.size()==2,"rapid actual tripod motion alternates both short impacts")
-	await read_mix("single-voice crawler movement",true)
+	check(int(body.gait.total_steps)>before+3 and used.size()==2 and used.has("res://sfx/h06/freight_steel_step_1.res") and used.has("res://sfx/h06/freight_steel_step_2.res"),"rapid tripod motion on the lift alternates the two approved steel footfalls")
+	await read_mix("single-voice crawler movement",true,-9.0,-40.0)
 	paused=true;await process_frame;await process_frame
 	check(audio.process_mode==Node.PROCESS_MODE_PAUSABLE and (not step_voice.playing or step_voice.stream_paused),"pausing the game suspends the crawler voice")
 	await read_mix("paused crawler",false)

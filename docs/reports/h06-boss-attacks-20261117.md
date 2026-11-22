@@ -1,6 +1,6 @@
 # H06 Boss：武器动画、五种攻击与落地烟雾
 
-2026-11-17。已通过隔离检查并默认接入现有第一章，重启原 `Run_Chapter1_H06_Whitebox.cmd` 或主游戏第一章即可。由当前 Codex 独立实现；未导出、提交或改动原模型资源。
+2026-11-17。已通过隔离检查并默认接入现有第一章，重启原 `第一章.cmd` 或主游戏第一章即可。由当前 Codex 独立实现；未导出、提交或改动原模型资源。
 
 ## 最终行为
 
@@ -16,7 +16,7 @@
 
 ## 文件与所有权
 
-- 新增 `scripts/testing/h06_chapter/crawler_attacks.gd`：攻击状态、真实扫掠、锁定与伤害。
+- 新增 `scripts/levels/chapter_01/crawler_attacks.gd`：攻击状态、真实扫掠、锁定与伤害。
 - 新增 `crawler_weapon_rig.gd`：原GLB炮管、炮塔、导弹仓和腰部转台关节动画。
 - 新增 `crawler_attack_effects.gd`：有界的6枚导弹、6个锁定标记、1枚炮弹及1组激光，和已有粒子模块的接线。
 - `crawler_boss.gd` 默认开启新攻击，保留仅供隔离对照的旧逻辑；死亡／卸载停止攻击。

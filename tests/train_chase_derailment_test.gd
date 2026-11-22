@@ -1,5 +1,5 @@
 extends SceneTree
-const TRAIN := preload("res://scripts/testing/metro_station/train_chapter.gd")
+const TRAIN := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
 const INPUTS := preload("res://scripts/app/game_input_actions.gd")
 const WALK := preload("res://tests/support/world_walk_input.gd")
 var display: Control
@@ -106,7 +106,7 @@ func opening_and_keys() -> void:
 	INPUTS.configure()
 	check(InputMap.action_get_events("dash").is_empty(),"Repeated startup removes a stale Shift binding")
 	node_added.connect(observe_cue)
-	var entry := "res://scenes/testing/LinkedMaintenanceGarageDisplay.tscn" if OS.get_cmdline_user_args().has("--case=linked-opening") else "res://scenes/testing/MegastructureWhiteboxDisplay.tscn"
+	var entry := "res://scenes/levels/prologue/Prologue.tscn" if OS.get_cmdline_user_args().has("--case=linked-opening") else "res://scenes/levels/prologue/level_01/MaintenanceCorridor.tscn"
 	display = load(entry).instantiate()
 	root.add_child(display)
 	current_scene = display
@@ -161,7 +161,7 @@ func opening_and_keys() -> void:
 
 
 func chase_and_derailment() -> void:
-	display = load("res://scenes/testing/LinkedMaintenanceGarageDisplay.tscn").instantiate()
+	display = load("res://scenes/levels/prologue/Prologue.tscn").instantiate()
 	root.add_child(display)
 	current_scene = display
 	world = display.world
@@ -266,7 +266,21 @@ func chase_and_derailment() -> void:
 	await world.begin_train_chapter(true)
 	train = world._train
 	check(train.derailment.next_car == 0 and train.derailment.retired.is_empty(),"Entering again gives all six cars and a new destruction clock")
-	train.derailment.advance(20.0)
+	var cars := train.art.player_train
+	await pose(Vector2(TRAIN.CONSIST.center(0)+5.6,0))
+	train.derailment.advance(17.98-train.derailment.elapsed_real)
+	check(cars._warning_lights[0].all(func(lamp: Node3D):return lamp.visible),"the rear cabin remains fully lit before the two-second warning")
+	train.derailment.advance(1.11)
+	check(cars._warning_lights[0].any(func(lamp: Node3D):return lamp.position.x<0. and not lamp.visible)
+		and cars._warning_lights[0].any(func(lamp: Node3D):return lamp.position.x>0. and lamp.visible)
+		and cars._warning_lights[1].all(func(lamp: Node3D):return lamp.visible) and train.derailment.next_car==0,
+		"the outage travels forward only through the failing car while the onward doorway and floor stay live")
+	await capture("05_tail_warning")
+	train.derailment.cancel_warning()
+	check(cars._warning_lights[0].all(func(lamp: Node3D):return lamp.visible)
+		and is_zero_approx(cars._couplings[0].rotation.z),"starting the coast cancels an unfinished warning on a surviving carriage")
+	train.derailment.advance(0.)
+	train.derailment.advance(20.-train.derailment.elapsed_real)
 	await ticks(3)
 	check(world.player.dead and world.player.last_damage_source == &"train_derailment","Staying in the exploding rear carriage causes a real hazard death")
 	check(world.restart_current_floor_after_death(),"The public death-restart path accepts a derailment death")

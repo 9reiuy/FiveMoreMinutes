@@ -1,7 +1,7 @@
 extends "res://tests/ranged_enemy_lab_test.gd"
 ## Exercise the same encounters through Main's checkpoint and campaign routes.
 
-const CHAPTER := preload("res://scripts/testing/h06_chapter/chapter_world.gd")
+const CHAPTER := preload("res://scripts/levels/chapter_01/chapter_world.gd")
 const WAREHOUSE_LANE := Vector2(-19.2, -29.7) * 32.0
 
 var main: Node

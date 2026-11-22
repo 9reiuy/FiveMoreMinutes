@@ -138,7 +138,7 @@ func _build_terminal() -> void:
 	var shape:=CollisionShape2D.new(); var rect:=RectangleShape2D.new(); rect.size=Vector2(48,27.2); shape.shape=rect; terminal_collision.add_child(shape)
 	world.gameplay_canvas.get_node("GameplayWorld").add_child(terminal_collision)
 	for side in [-1.,1.]:
-		var cabinet: Node3D=load("res://scenes/story/tutorial_props/cabinet.tscn").instantiate(); cabinet.position=Vector3(side*1.5,0,-.15); bay.add_child(cabinet)
+		var cabinet: Node3D=load("res://scenes/levels/tutorial/props/cabinet.tscn").instantiate(); cabinet.position=Vector3(side*1.5,0,-.15); bay.add_child(cabinet)
 		var solid:=CollisionShape2D.new(); var form:=RectangleShape2D.new(); form.size=Vector2(cabinet.get_meta("solid_size"))*32.; solid.shape=form; solid.position=Vector2(side*1.5,-.15)*32.; terminal_collision.add_child(solid)
 	var mat:=MeshInstance3D.new(); var box:=BoxMesh.new(); box.size=Vector3(4.2,.025,1.75); mat.mesh=box
 	mat.position=Vector3(0,.018,1.); mat.material_override=OfficePixelMaterials.make_floor(Color(.11,.16,.18),"rug"); mat.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; bay.add_child(mat)

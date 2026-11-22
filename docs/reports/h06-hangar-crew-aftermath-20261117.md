@@ -13,7 +13,7 @@
 - `hangar_crew_actor.gd` / `hangar_crew_activity.gd`：非战斗角色、工作活动与原有眨眼动画。
 - `hangar_crew.gd`：活动生命周期、分散尸体与拖痕布局。
 - `hangar_crew_blood.gd` / `hangar_crew_blood_data.gd`、`art/Dream/SceneDressing/HangarCrew/`：原血迹遮罩的静态呈现、生成来源及位置数据。
-- `chapter_world.gd`：新增修订默认开启。以上脚本均位于 `scripts/testing/h06_chapter/`。
+- `chapter_world.gd`：新增修订默认开启。以上脚本均位于 `scripts/levels/chapter_01/`。
 - `chapter_art.gd`：门禁判断补充显式 bool 类型，未改变判断逻辑；保留共享工作树同时进行的门禁与布局更新。正式角色渲染器沿用上一轮已接入的剧情角色姿态元数据。
 
 ## 本机验证
@@ -47,4 +47,4 @@ Godot 4.7.1、Forward+ / Vulkan、RTX 5070 Ti、1280×720 实际 Camera；启动
 - `.runtime/screen_flicker_20261116/hangar_crew_transition_baked_20261117/`：配对切换原始记录。
 - `.runtime/screen_flicker_20261116/hangar_crew_activity_final3_20261117/crew-work-preview.webp`：实际相机动作预览。
 
-现有 `Run_Chapter1_H06_Whitebox.cmd` 重启即可生效。本轮未导出、提交或清理共享工作树。
+现有 `第一章.cmd` 重启即可生效。本轮未导出、提交或清理共享工作树。

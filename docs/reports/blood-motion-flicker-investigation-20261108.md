@@ -29,7 +29,7 @@
 
 ## 影响范围
 
-- **0-1：已复现。** `megastructure_whitebox.gd → office_skeleton_world_base.gd → dream_3d_random_dungeon.gd` 继承正式血迹生成、捕获池和材质。
+- **0-1：已复现。** `maintenance_world.gd → office_skeleton_world_base.gd → dream_3d_random_dungeon.gd` 继承正式血迹生成、捕获池和材质。
 - **正式随机办公层：已复现。** 同一材质和捕获流程，当前测试种子42001。
 - **其他复用这套3D血迹的关卡：具有同类风险。** 这是共享采样路径的问题，强弱取决于镜头距离、角度、分辨率和血点尺寸；不能据此宣称所有随机种子、所有区域或每块大血泊都必然闪烁。
 - **当前教程：没有相同的日常触发条件。** 指定训练假人的受伤/死亡逻辑不生成员工血迹，教程世界也没有正式血迹生成API。无血迹的场景不属于这次现象。

@@ -30,6 +30,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
+[node name="SceneCopy" type="BackBufferCopy" parent="Cover"]
+copy_mode = 0
+
 [node name="Vignette" type="ColorRect" parent="Cover"]
 material = SubResource("ShaderMaterial_vignette")
 layout_mode = 1

@@ -5,7 +5,7 @@ func _init() -> void:
 
 func _run() -> void:
 	print("=== RUNNING FULL END-TO-END COMBAT FLOW TEST ===")
-	var scene: Node = load("res://scenes/testing/MegastructureWhitebox.tscn").instantiate()
+	var scene: Node = load("res://scenes/levels/prologue/level_01/MaintenanceCorridorWorld.tscn").instantiate()
 	root.add_child(scene)
 
 	# Dodge bullet by taking one step to the west (X: 160 instead of 192)

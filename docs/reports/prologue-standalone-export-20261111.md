@@ -12,7 +12,7 @@
 
 ## 实现
 
-`PrologueDemo.tscn` 包装现有六关连通显示与共享玩家。自定义导出特性 `prologue_demo` 选择独立入口及 `FiveMinuteMorePrologue` 设置目录。正式主场景仍为 `scenes/app/main.tscn`；已有共享工作树修改均保留。
+`PrologueStandalone.tscn` 包装现有六关连通显示与共享玩家。自定义导出特性 `prologue_demo` 选择独立入口及 `FiveMinuteMorePrologue` 设置目录。正式主场景仍为 `scenes/app/main.tscn`；已有共享工作树修改均保留。
 
 独立入口隐藏调试性能面板，支持 Esc 暂停/设置/退出、F5 从 0-1 重开，以及最终台阶演出后的“再玩一次/退出试玩”。所有关卡使用既有清敌门禁、单向区域切换、旧区域卸载及列车流程。当前关闭全屏像素化的默认值照常生效。
 

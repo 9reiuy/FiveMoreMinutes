@@ -2,8 +2,8 @@ extends SceneTree
 ## Real Camera admission for the project-selected backend, without CLI overrides.
 ## Use --case=campaign or an independent scene key below. No player save is used.
 const SCENES := {
-	"level01":"res://scenes/testing/MegastructureWhiteboxDisplay.tscn",
-	"tutorial":"res://scenes/testing/TutorialMaintenanceDisplay.tscn",
+	"level01":"res://scenes/levels/prologue/level_01/MaintenanceCorridor.tscn",
+	"tutorial":"res://scenes/levels/tutorial/Tutorial.tscn",
 	"lab":"res://scenes/testing/GameTestLab.tscn",
 	"purple":"res://scenes/preview/hellkind_purple_sample.tscn",
 	"visibility":"res://scenes/preview/visibility_light_sample.tscn",

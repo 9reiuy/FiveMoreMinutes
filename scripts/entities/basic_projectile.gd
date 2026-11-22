@@ -925,7 +925,6 @@ func _handle_collision(collider: Node, hit_normal: Vector2 = Vector2.ZERO) -> vo
 			damage_result={"executed":true}
 			if is_instance_valid(world) and world.has_method("_finish_player_hit_feedback"):
 				world._finish_player_hit_feedback(feedback_snapshot,target if is_instance_valid(target) else null,damage_result)
-			if world!=null: world.SFX.play_bullet_enemy_hit()
 		elif world != null:
 			# 保留武器ID供统一战斗反馈分级（霰弹比普通枪击更重）。
 			damage_result = world.resolve_player_hit(

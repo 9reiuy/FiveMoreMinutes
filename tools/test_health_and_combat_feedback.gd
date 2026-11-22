@@ -8,8 +8,8 @@ func _run() -> void:
 	print("=== STARTING FORMAL COMBAT & ENEMY AI TEST     ===")
 	print("==================================================")
 
-	var packed: PackedScene = load("res://scenes/testing/MegastructureWhitebox.tscn")
-	assert(packed != null, "MegastructureWhitebox scene must exist!")
+	var packed: PackedScene = load("res://scenes/levels/prologue/level_01/MaintenanceCorridorWorld.tscn")
+	assert(packed != null, "Maintenance Corridor world scene must exist!")
 	var scene = packed.instantiate()
 	root.add_child(scene)
 

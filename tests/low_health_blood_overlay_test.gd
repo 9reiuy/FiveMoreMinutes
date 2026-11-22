@@ -168,7 +168,7 @@ func run() -> void:
 	check(not is_instance_id_valid(old_overlay_id), "Leaving Main cleanly frees LowHealthBloodOverlay")
 
 	# 3. TutorialRoom integration check.
-	var tutorial: Node3D = load("res://scenes/dream/Dream3D_TutorialRoom.tscn").instantiate()
+	var tutorial: Node3D = load("res://scenes/levels/tutorial/TutorialWorld.tscn").instantiate()
 	root.add_child(tutorial)
 	await frames(12)
 	var tut_ui: Node = tutorial.control_hint.get_parent() if is_instance_valid(tutorial.control_hint) else null

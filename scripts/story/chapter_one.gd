@@ -24,6 +24,8 @@ func commit(event: String,payload: Dictionary={}) -> bool:
 		push_error("Chapter checkpoint could not be saved; state restored.")
 		return false
 	main.day_start_snapshot.set_persistent_value(&"chapter_one",state.duplicate(true))
+	if event == "tutorial":
+		main.day_start_snapshot.set_persistent_value(&"tutorial_completed", true)
 	return true
 func sleep() -> void:
 	if not commit("sleep"):
@@ -40,31 +42,58 @@ func resume() -> void:
 			state.clear(); state.merge(before)
 	match str(state.get("stage","EVENING")):
 		"EVENING","COMPLETE": main._show_bedroom(false)
-		"TUTORIAL": main._show_tutorial("basic")
+		"TUTORIAL","PROLOGUE": main._show_prologue()
 		"RECEPTION": main._show_reception(main._validated_story_weapon_id())
 		"ASCENT","RETURN": main._show_dream(main._validated_story_weapon_id())
 		"BED": show_room(false)
 		"COAST","COAST_READ": show_coast()
 		"WAKE": show_room(true)
-func tutorial_finished() -> void:
-	if commit("tutorial"):
+func prologue_checkpoint_reached(checkpoint: Dictionary) -> void:
+	if state.stage == "TUTORIAL":
+		commit("tutorial", checkpoint)
+	elif state.stage == "PROLOGUE" and checkpoint != state.get("prologue_checkpoint", {}):
+		commit("prologue_room", checkpoint)
+
+func finish_level(world: Node3D, event: String) -> void:
+	if main._supported_dream_world != world:
+		return
+	var equipment := {}
+	if event == "prologue_exit":
+		if state.stage not in ["TUTORIAL", "PROLOGUE"]: return
+		# Recover the latest train checkpoint if a previous autosave failed.
+		prologue_checkpoint_reached(world.story_checkpoint)
+		equipment = world.story_equipment()
+	elif event != "h06_exit" or state.stage not in ["ASCENT", "RETURN"]:
+		return
+	if commit(event, equipment):
 		resume()
+	else:
+		var panel := UI.new()
+		panel.custom_viewport = main.get_viewport()
+		world.add_child(panel)
+		panel.offer("未能保存到站进度", "请重试以继续。", [["retry", "重试"]])
+		panel.choice_selected.connect(func(_id):
+			panel.queue_free()
+			finish_level(world, event), CONNECT_ONE_SHOT)
+
+func remember_h06(checkpoint: Dictionary) -> bool:
+	if state.get("stage", "") not in ["ASCENT", "RETURN"] or state.get("h06_checkpoint", {}) == checkpoint:
+		return false
+	return commit("h06_checkpoint", checkpoint)
 func prepare_world(world: Node3D) -> void:
 	world.set_meta(&"chapter_one",true)
 	if not str(state.tarot_id).is_empty():
 		world.set_meta("has_tarot_card",true); world.set_meta("selected_tarot_card_id",StringName(state.tarot_id)); world.set_meta("selected_tarot_reversed",bool(state.tarot_reversed))
 	if world.has_signal(&"chapter_completed"):
-		if not world.is_connected(&"chapter_completed", Callable(self, &"h06_returned")):
-			world.connect(&"chapter_completed", Callable(self, &"h06_returned"), CONNECT_ONE_SHOT)
+		var on_arrival := finish_level.bind(world, "h06_exit")
+		if not world.is_connected(&"chapter_completed", on_arrival):
+			world.connect(&"chapter_completed", on_arrival, CONNECT_ONE_SHOT)
 		return
 	world.floor_index=int(state.floor)
 	world.base_floor_seed=int(state.seed)
 	world.seed=world._derive_floor_seed(int(state.floor))
 	var adapter:=preload("res://scripts/story/chapter_run.gd").new()
 	adapter.coordinator=self; adapter.name="ChapterOneRun"; world.add_child(adapter)
-func prepare_tutorial(world: Node3D) -> void:
-	if world.has_node("ChapterTraining"): return
-	var training:=preload("res://scripts/story/chapter_tutorial.gd").new(); training.name="ChapterTraining"; world.add_child(training)
 func prepare_reception(room: Node3D) -> void:
 	room.set_meta(&"chapter_one",true)
 	room.set_meta(&"chapter_tarot_taken",not str(state.tarot_id).is_empty())
@@ -111,8 +140,6 @@ func show_coast() -> void:
 	main._transition_to(coast)
 func returned() -> void:
 	if commit("returned"): resume()
-func h06_returned() -> void:
-	if commit("h06_exit"): resume()
 func message(title: String,text: String) -> void:
 	var panel:=UI.new(); main.add_child(panel)
 	panel.offer(title,text,[["close","继续"]]); panel.choice_selected.connect(func(_id): panel.queue_free())

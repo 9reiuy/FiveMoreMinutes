@@ -1,14 +1,28 @@
 [
   {
     "role": "01_explosion",
-    "title": "Explosion, Short, Impact, Break gravel, reverb",
-    "author": "julianmateo_",
-    "url": "https://freesound.org/people/julianmateo_/sounds/522696/",
+    "title": "Explosion and Rubble/Debris",
+    "author": "deleted_user_1887925 (using sounds from DJ Chronos's Rubble pack)",
+    "url": "https://freesound.org/people/deleted_user_1887925/sounds/132929/",
     "license": "CC0 1.0",
-    "preview_url": "https://cdn.freesound.org/previews/522/522696_11584853-hq.mp3",
-    "bytes": 68160,
-    "sha256": "44978b06ca870285ada1c6ffc7b0924535381eb4f7f963a46b8048a8c55c32ea",
-    "selected_preview_filename": "01_explosion.mp3"
+    "preview_url": "https://cdn.freesound.org/previews/132/132929_1887925-hq.mp3",
+    "bytes": 172193,
+    "sha256": "c731b947e074f4c30de713ec291961b751125868521ffd66b0a5c97a867c38ae",
+    "selected_preview_filename": "fs_132929_Explosion-and-Rubble-Debris.mp3",
+    "clips": {
+      "explosion.res": [
+        0.122,
+        1.18
+      ],
+      "explosion_impact.res": [
+        0.122,
+        2.82
+      ],
+      "explosion_collapse.res": [
+        0.122,
+        7.548646
+      ]
+    }
   },
   {
     "role": "02_container_impact",
@@ -42,5 +56,39 @@
     "bytes": 91248,
     "sha256": "2816bfb28b0a9d751409694fd60d7cb79f659f90f79def9ceae5b84d68265c69",
     "selected_preview_filename": "04_hexapod_mechanism.mp3"
+  },
+  {
+    "role": "05_h06_cannon_report",
+    "title": "Cannon Shot",
+    "author": "qubodup",
+    "url": "https://freesound.org/people/qubodup/sounds/187767/",
+    "license": "CC0 1.0",
+    "preview_url": "https://cdn.freesound.org/previews/187/187767_71257-hq.mp3",
+    "bytes": 260352,
+    "sha256": "4710f7fe566f3367f5630544daceb18a1216dd9c359ccb87fe940bd0c97ee858",
+    "selected_preview_filename": "fs_187767_Cannon-Shot.mp3",
+    "clips": {
+      "crawler_cannon_fire.res": [
+        6.388,
+        6.876
+      ]
+    }
+  },
+  {
+    "role": "06_h06_cannon_return",
+    "title": "METAL SFX & FOLEY, Metal slide, clunk and clink (door bolt).wav",
+    "author": "Alexbuk",
+    "url": "https://freesound.org/people/Alexbuk/sounds/391794/",
+    "license": "CC0 1.0",
+    "preview_url": "https://cdn.freesound.org/previews/391/391794_1421481-hq.mp3",
+    "bytes": 1343232,
+    "sha256": "3c266aa270fc5fcd371b4a06c4388494624f2ae3010e93290d360278bf641ac2",
+    "selected_preview_filename": "fs_391794_METAL-SFX-FOLEY-Metal-slide-clunk-and-cl.mp3",
+    "clips": {
+      "crawler_cannon_fire.res": [
+        12.682,
+        12.956
+      ]
+    }
   }
 ]

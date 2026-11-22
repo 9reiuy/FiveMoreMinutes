@@ -1,6 +1,6 @@
 extends SceneTree
 
-const TUTORIAL_SCENE := preload("res://scenes/dream/Dream3D_TutorialRoom.tscn")
+const TUTORIAL_SCENE := preload("res://scenes/levels/tutorial/TutorialWorld.tscn")
 
 func _initialize() -> void:
 	call_deferred("_run")

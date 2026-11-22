@@ -1,5 +1,5 @@
 extends SceneTree
-const OUT := "res://.runtime/screen_wall_static_20261108/"
+var output_dir := "res://.runtime/screen_wall_static_20261108/"
 var menu: Control
 var wall: Node3D
 var checks := 0
@@ -8,7 +8,10 @@ var captures := {}
 var snow_events: Array = []
 
 func _initialize() -> void:
-	DirAccess.make_dir_recursive_absolute(OUT)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--output-dir="):
+			output_dir = arg.trim_prefix("--output-dir=")
+	DirAccess.make_dir_recursive_absolute(output_dir)
 	run.call_deferred()
 
 func check(ok: bool, label: String) -> void:
@@ -18,6 +21,33 @@ func check(ok: bool, label: String) -> void:
 
 func frames(count: int) -> void:
 	for index in count: await process_frame
+
+static func snow_ignores_other_feeds(viewport: SubViewport, display: Node3D) -> bool:
+	# The caller holds the display clock still. Swap every other feed for an
+	# opaque test card while reading the same piece of glass from the real camera.
+	var center := Vector2i(viewport.get_camera_3d().unproject_position(display.screen.global_position))
+	var region := Rect2i(center - Vector2i(30, 18), Vector2i(60, 36))
+	await RenderingServer.frame_post_draw
+	var before := viewport.get_texture().get_image().get_region(region)
+	var solid := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+	solid.fill(Color.MAGENTA)
+	var feed := ImageTexture.create_from_image(solid)
+	var originals := {}
+	for parameter in [&"mosaic_image", &"eye_image", &"eye_mask", &"option_image"]:
+		originals[parameter] = display.effect.get_shader_parameter(parameter)
+		display.effect.set_shader_parameter(parameter, feed)
+	for frame in 4: await RenderingServer.frame_post_draw
+	var after := viewport.get_texture().get_image().get_region(region)
+	for parameter in originals:
+		display.effect.set_shader_parameter(parameter, originals[parameter])
+	before.convert(Image.FORMAT_RGBA8)
+	after.convert(Image.FORMAT_RGBA8)
+	var a := before.get_data()
+	var b := after.get_data()
+	# Allow two 8-bit levels for temporal fog sampling.
+	for i in a.size():
+		if absi(int(a[i]) - int(b[i])) > 2: return false
+	return true
 
 func quiet(display: Node3D) -> void:
 	display.hovering = false
@@ -92,7 +122,10 @@ func run() -> void:
 	captures["snow"] = measure(tap.get_buffer(tap.get_frames_available()))
 	check(int(captures.snow.frames) > 5000 and float(captures.snow.rms_dbfs) > -60.0 and float(captures.snow.rms_dbfs) < -35.0 and float(captures.snow.peak_dbfs) < -28.0, "real WASAPI mix contains quiet static before the muted Master")
 	await RenderingServer.frame_post_draw
-	check(root.get_texture().get_image().save_png(OUT + "hover_snow.png") == OK, "actual game Camera captured during audible-in-data snow")
+	check(root.get_texture().get_image().save_png(output_dir.path_join("hover_snow.png")) == OK, "actual game Camera captured during audible-in-data snow")
+	option._process(0.26)
+	check(option.snow_visible and option.option_mix > 0.0, "snow is active as the option reveal starts")
+	check(await snow_ignores_other_feeds(menu.wall_viewport, option), "hover snow contains no portrait, iris or option at the handoff")
 	option._process(0.4)
 	check(not option.snow_visible and option.effect.get_shader_parameter("noise_amount") == 0.0 and not menu.snow_audio_active, "audio release follows snow ending before the option dwell phase finishes")
 	await frames(4)
@@ -169,7 +202,7 @@ func run() -> void:
 	check(player_ref.get_ref() == null and root.find_children("ScreenSnowAudio", "AudioStreamPlayer", true, false).is_empty(), "leaving the main menu frees the static voice")
 	check(AudioServer.is_bus_mute(0), "private Master mute retained throughout all actual audio checks")
 	var result := {"pid": OS.get_process_id(), "checks": checks, "failures": failures, "audio": AudioServer.get_driver_name(), "master_muted": AudioServer.is_bus_mute(0), "captures": captures, "snow_events": snow_events, "scope": "formal main-menu scene, actual snow/hover/overlap/settings/shutdown lifecycle and WASAPI data capture; no speaker audition or performance claim"}
-	var file := FileAccess.open(OUT + "static_result.json", FileAccess.WRITE)
+	var file := FileAccess.open(output_dir.path_join("static_result.json"), FileAccess.WRITE)
 	file.store_string(JSON.stringify(result, "\t"))
 	file.close()
 	Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)

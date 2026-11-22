@@ -1,0 +1,985 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/chapter_01/exterior_air_traffic.gd" id="traffic"]
+
+[ext_resource type="PackedScene" path="res://art/h06_lift_exterior/arcology_district.tscn" id="estates"]
+
+[ext_resource type="PackedScene" path="res://art/h06_lift_exterior/city_depth.tscn" id="city_depth"]
+
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/beacon.gdshader" id="beacon"]
+
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/district_mist.gdshader" id="district_mist"]
+
+[ext_resource type="PackedScene" path="res://art/h06_lift_exterior/city_work_lamps.tscn" id="work_lamps"]
+[ext_resource type="PackedScene" path="res://art/h06_lift_exterior/night_transit.tscn" id="transit"]
+
+[ext_resource type="Material" path="res://art/h06_lift_exterior/building_night.tres" id="architecture"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/crane_annex.res" id="crane_annex"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/operations_block.res" id="operations_block"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/paired_offices.res" id="paired_offices"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/production_hall.res" id="production_hall"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/pump_building.res" id="pump_building"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/ribbon_spire.res" id="ribbon_spire"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/setback_works.res" id="setback_works"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/slab_offices.res" id="slab_offices"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/stairwell_block.res" id="stairwell_block"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/terrace_offices.res" id="terrace_offices"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/tower_exhaust.res" id="tower_exhaust"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/transfer_house.res" id="transfer_house"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/vent_manifold.res" id="vent_manifold"]
+
+[ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/works_podium.res" id="works_podium"]
+
+[sub_resource type="ShaderMaterial" id="marker"]
+shader = ExtResource("beacon")
+
+[sub_resource type="BoxMesh" id="box"]
+
+[sub_resource type="QuadMesh" id="flare"]
+
+[sub_resource type="CylinderMesh" id="pipe"]
+top_radius = 0.5
+bottom_radius = 0.5
+height = 1.0
+radial_segments = 8
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="mast"]
+shading_mode = 0
+albedo_color = Color(0.06, 0.09, 0.095, 1)
+
+[sub_resource type="ShaderMaterial" id="CanalAir"]
+shader = ExtResource("district_mist")
+shader_parameter/density = 0.0068
+shader_parameter/scatter = Vector3(0.43, 0.47, 0.47)
+shader_parameter/city_glow = Vector3(0.120, 0.130, 0.226)
+shader_parameter/district_bounce = 505.0
+
+[sub_resource type="ShaderMaterial" id="ReservoirAir"]
+shader = ExtResource("district_mist")
+shader_parameter/density = 0.0037
+shader_parameter/scatter = Vector3(0.45, 0.46, 0.43)
+shader_parameter/city_glow = Vector3(0.128, 0.128, 0.224)
+shader_parameter/district_bounce = 558.0
+
+[sub_resource type="ShaderMaterial" id="DistantInversionFog"]
+shader = ExtResource("district_mist")
+shader_parameter/density = 0.0062
+shader_parameter/city_glow = Vector3(0.212, 0.192, 0.15)
+
+[sub_resource type="ShaderMaterial" id="MidriseCanyonFog"]
+shader = ExtResource("district_mist")
+shader_parameter/density = 0.0105
+shader_parameter/city_glow = Vector3(0.147, 0.154, 0.144)
+
+[sub_resource type="ShaderMaterial" id="FoundrySteamFog"]
+shader = ExtResource("district_mist")
+shader_parameter/density = 0.0062
+shader_parameter/city_glow = Vector3(0.104, 0.105, 0.096)
+
+[sub_resource type="MultiMesh" id="box_mast"]
+transform_format = 1
+mesh = SubResource("box")
+instance_count = 62
+buffer = PackedFloat32Array(0.0356876, 1.6, -0.0619979, -36.1, 0, 3.136, 0.0395395, -18.4889, 0.0713753, -0.8, 0.0309989, -122.6, 0.0466275, -1.25, 0.0581275, -34.675, 0, 3.136, 0.0351805, -18.4889, -0.0647604, -0.9, 0.0418518, -122.55, 0.0798, 0, 0, -35.3, 0, 3.136, -0.0305587, -18.4889, 0, 1.3, 0.0737171, -123.65, 0, 3.1, 0, -35.3, 0, 0, 0.1323, -17.1169, 0.1323, 0, 0, -123, 0.0757049, 1.6, 0.00394104, 86.9, -0.025235, 4.8, 0.0118231, -8.26364, 0, -0.8, 0.0788208, -125.6, 0.0772244, -1.25, -0.00359039, 88.325, 0.0201105, 4.8, 0.0137871, -8.26364, 0, -0.9, 0.0785179, -125.55, 0.0798, 0, 0, 87.7, 0, 4.8, -0.020861, -8.26364, 0, 1.3, 0.0770251, -126.65, 0, 3.1, 0, 87.7, 0, 0, 0.1323, -6.16364, 0.1323, 0, 0, -126, 0.229257, -0.29, 0, 52.255, 0.018468, 3.6, 0, -29.6641, 0, 0, 0.23, -115, 0.07, -3.6, 0, 50.6, 0, 0, 0.14, -31.4641, -0.121244, -2.07846, 0, -116.039, -0.0664731, 3.31, -0.0717186, 50.455, 0, 3.6, 0.091942, -29.6641, 0.10586, 2.07846, -0.0450345, -116.039, 0.229257, -0.29, 0, 51.965, 0.018468, 3.6, 0, -26.0641, 0, 0, 0.23, -115, 0.07, -3.165, 0, 50.5275, 0, 0, 0.14, -27.8641, -0.121244, -1.82731, 0, -115.914, -0.0670511, 2.875, -0.0766263, 50.3825, 0, 3.6, 0.0859154, -26.0641, 0.105495, 1.82731, -0.0487027, -115.914, 0.229257, -0.29, 0, 51.675, 0.018468, 3.6, 0, -22.4641, 0, 0, 0.23, -115, 0.07, -2.73, 0, 50.455, 0, 0, 0.14, -24.2641, -0.121244, -1.57617, 0, -115.788, -0.0678258, 2.44, -0.0817146, 50.31, 0, 3.6, 0.0784949, -22.4641, 0.104998, 1.57617, -0.0527852, -115.788, 0.229257, -0.29, 0, 51.385, 0.018468, 3.6, 0, -18.8641, 0, 0, 0.23, -115, 0.07, -2.295, 0, 50.3825, 0, 0, 0.14, -20.6641, -0.121244, -1.32502, 0, -115.663, -0.0689175, 2.005, -0.086734, 50.2375, 0, 3.6, 0.0694029, -18.8641, 0.104285, 1.32502, -0.0573188, -115.663, 0.229257, -0.29, 0, 51.095, 0.018468, 3.6, 0, -15.2641, 0, 0, 0.23, -115, 0.07, -1.86, 0, 50.31, 0, 0, 0.14, -17.0641, -0.121244, -1.07387, 0, -115.537, -0.0705703, 1.57, -0.091223, 50.165, 0, 3.6, 0.058396, -15.2641, 0.103174, 1.07387, -0.0623961, -115.537, 0.229257, -0.29, 0, 50.805, 0.018468, 3.6, 0, -11.6641, 0, 0, 0.23, -115, 0.07, -1.425, 0, 50.2375, 0, 0, 0.14, -13.4641, -0.121244, -0.822724, 0, -115.411, 0.119215, 1.135, -0.00800426, 50.0925, -0.0375859, 3.6, -0.025388, -11.6641, 0, 0.822724, 0.122133, -115.411, 0.229814, 0.145, -0.000643669, 48.8725, -0.00925638, 3.6, -0.0159808, -29.6641, 0, 0.251147, 0.229443, -116.953, -0.14, 0, 0, 48.8, 0, 0, 0.14, -31.4641, 0, 4.15692, 0, -115, 0.124914, 0.145, -0.00314175, 48.8725, 0, 3.6, 0.091942, -29.6641, 0.00463737, -3.90577, 0.0846274, -114.874, 0.229814, 0.145, -0.000643669, 49.0175, -0.00925638, 3.6, -0.0159808, -26.0641, 0, 0.251147, 0.229443, -116.702, -0.14, 0, 0, 48.945, 0, 0, 0.14, -27.8641, 0, 3.65463, 0, -115, 0.124887, 0.145, -0.00386463, 49.0175, 0, 3.6, 0.0859154, -26.0641, 0.00532061, -3.40348, 0.0907116, -114.874, 0.229814, 0.145, -0.000643669, 49.1625, -0.00925638, 3.6, -0.0159808, -22.4641, 0, 0.251147, 0.229443, -116.451, -0.14, 0, 0, 49.09, 0, 0, 0.14, -24.2641, 0, 3.15233, 0, -115, 0.124844, 0.145, -0.00485599, 49.1625, 0, 3.6, 0.0784949, -22.4641, 0.00623966, -2.90119, 0.0971595, -114.874, 0.229814, 0.145, -0.000643669, 49.3075, -0.00925638, 3.6, -0.0159808, -18.8641, 0, 0.251147, 0.229443, -116.199, -0.14, 0, 0, 49.235, 0, 0, 0.14, -20.6641, 0, 2.65004, 0, -115, 0.124772, 0.145, -0.00627254, 49.3075, 0, 3.6, 0.0694029, -18.8641, 0.00754181, -2.39889, 0.103773, -114.874, 0.229814, 0.145, -0.000643669, 49.4525, -0.00925638, 3.6, -0.0159808, -15.2641, 0, 0.251147, 0.229443, -115.948, -0.14, 0, 0, 49.38, 0, 0, 0.14, -17.0641, 0, 2.14774, 0, -115, 0.124636, 0.145, -0.00842506, 49.4525, 0, 3.6, 0.058396, -15.2641, 0.00952879, -1.8966, 0.110199, -114.874, 0.229814, 0.145, -0.000643669, 49.5975, -0.00925638, 3.6, -0.0159808, -11.6641, 0, 0.251147, 0.229443, -115.697, -0.14, 0, 0, 49.525, 0, 0, 0.14, -13.4641, 0, 1.64545, 0, -115, 0.124899, 0.145, 0.00181561, 49.5975, -0.00503064, 3.6, 0.0450771, -11.6641, 0, -1.3943, 0.116575, -114.874, 0.229814, 0.145, 0.000643669, 48.8725, -0.00925638, 3.6, 0.0159808, -29.6641, 0, -0.251147, 0.229443, -113.047, 0.07, 3.6, 0, 50.6, 0, 0, 0.14, -31.4641, 0.121244, -2.07846, 0, -113.961, -0.0584409, -3.455, 0.0748604, 50.6725, 0, 3.6, 0.091942, -29.6641, -0.110497, 1.82731, -0.0395929, -114.086, 0.229814, 0.145, 0.000643669, 49.0175, -0.00925638, 3.6, 0.0159808, -26.0641, 0, -0.251147, 0.229443, -113.298, 0.07, 3.165, 0, 50.5275, 0, 0, 0.14, -27.8641, 0.121244, -1.82731, 0, -114.086, -0.0578356, -3.02, 0.0804909, 50.6, 0, 3.6, 0.0859154, -26.0641, -0.110815, 1.57617, -0.042009, -114.212, 0.229814, 0.145, 0.000643669, 49.1625, -0.00925638, 3.6, 0.0159808, -22.4641, 0, -0.251147, 0.229443, -113.549, 0.07, 2.73, 0, 50.455, 0, 0, 0.14, -24.2641, 0.121244, -1.57617, 0, -114.212, -0.0570184, -2.585, 0.0865706, 50.5275, 0, 3.6, 0.0784949, -22.4641, -0.111238, 1.32502, -0.0443743, -114.337, 0.229814, 0.145, 0.000643669, 49.3075, -0.00925638, 3.6, 0.0159808, -18.8641, 0, -0.251147, 0.229443, -113.801, 0.07, 2.295, 0, 50.3825, 0, 0, 0.14, -20.6641, 0.121244, -1.32502, 0, -114.337, -0.0558547, -2.15, 0.0930066, 50.455, 0, 3.6, 0.0694029, -18.8641, -0.111827, 1.07387, -0.0464545, -114.463, 0.229814, 0.145, 0.000643669, 49.4525, -0.00925638, 3.6, 0.0159808, -15.2641, 0, -0.251147, 0.229443, -114.052, 0.07, 1.86, 0, 50.31, 0, 0, 0.14, -17.0641, 0.121244, -1.07387, 0, -114.463, -0.054066, -1.715, 0.0996481, 50.3825, 0, 3.6, 0.058396, -15.2641, -0.112703, 0.822724, -0.0478034, -114.589, 0.229814, 0.145, 0.000643669, 49.5975, -0.00925638, 3.6, 0.0159808, -11.6641, 0, -0.251147, 0.229443, -114.303, 0.07, 1.425, 0, 50.2375, 0, 0, 0.14, -13.4641, 0.121244, -0.822724, 0, -114.589, 0.117777, -1.28, 0.0061956, 50.31, 0.0418762, 3.6, -0.0174251, -11.6641, 0, 0.571577, 0.123624, -114.714)
+
+[sub_resource type="MultiMesh" id="pipe_mast"]
+transform_format = 1
+mesh = SubResource("pipe")
+instance_count = 14
+buffer = PackedFloat32Array(0.22, 0, 0, -95, 0, 3.2, 0, 26.2139, 0, 0, 0.22, -178, 0.16, 0, 0, -88, 0, 2.6, 0, 25.9139, 0, 0, 0.16, -176, 0.22, 0, 0, -57, 0, 4.2, 0, 11.6131, 0, 0, 0.22, -164, 0.22, 0, 0, -15, 0, 5.2, 0, 22.9575, 0, 0, 0.22, -202, 0.16, 0, 0, -6.25, 0, 2.6, 0, -17.7268, 0, 0, 0.16, -200, 0.22, 0, 0, 23, 0, 3.2, 0, 3.30641, 0, 0, 0.22, -192, 0.22, 0, 0, 57, 0, 4.2, 0, 36.3954, 0, 0, 0.22, -205, 0.16, 0, 0, 66.5, 0, 2.6, 0, 38.6032, 0, 0, 0.16, -203, 0.22, 0, 0, 101, 0, 5.2, 0, 23.2139, 0, 0, 0.22, -183, 0.22, 0, 0, 131, 0, 3.2, 0, 6.64347, 0, 0, 0.22, -182, 0.16, 0, 0, 136.5, 0, 2.6, 0, -0.0502203, 0, 0, 0.16, -180, 0.21, 0, 0, -35.3, 0, 4.9, 0, -17.6069, 0, 0, 0.21, -123, 0.21, 0, 0, 87.7, 0, 7.5, 0, -6.91364, 0, 0, 0.21, -126, 0.24, 0, 0, 50, 0, 6.8, 0, -6.51406, 0, 0, 0.24, -115)
+
+[node name="ExteriorCity" type="Node3D"]
+
+[node name="Backdrop" type="Node3D" parent="."]
+position = Vector3(9, -62, -48)
+scale = Vector3(1, 0.6, 1)
+
+[node name="OfficeDistrict" type="Node3D" parent="."]
+position = Vector3(3, -48, -8)
+scale = Vector3(1, 0.83, 1)
+
+[node name="Foundries" type="Node3D" parent="."]
+position = Vector3(3, -48, -8)
+scale = Vector3(1, 0.83, 1)
+
+[node name="LowerCity" type="Node3D" parent="."]
+position = Vector3(0, -5, 0)
+scale = Vector3(1, 1, 1)
+
+[node name="Masts" type="Node3D" parent="."]
+position = Vector3(3, -48, -8)
+scale = Vector3(1, 0.83, 1)
+
+[node name="StreetMist" type="Node3D" parent="."]
+
+[node name="CityWorkLamps" parent="StreetMist" instance=ExtResource("work_lamps")]
+
+[node name="NightTransit" parent="StreetMist" instance=ExtResource("transit")]
+
+[node name="DistantInversion" type="FogVolume" parent="StreetMist"]
+position = Vector3(30, -42, -285)
+size = Vector3(542, 62, 175)
+material = SubResource("DistantInversionFog")
+
+[node name="MidriseCanyon" type="FogVolume" parent="StreetMist"]
+position = Vector3(40, -51, -168)
+size = Vector3(205, 43, 79)
+material = SubResource("MidriseCanyonFog")
+
+[node name="FoundrySteam" type="FogVolume" parent="StreetMist"]
+position = Vector3(48, -41, -125)
+size = Vector3(86, 33, 57)
+material = SubResource("FoundrySteamFog")
+
+[node name="ServiceCanal" type="FogVolume" parent="StreetMist"]
+position = Vector3(91, -69, -535)
+rotation = Vector3(0, -0.16, 0)
+size = Vector3(295, 52, 164)
+material = SubResource("CanalAir")
+
+[node name="LowerTerraces" type="FogVolume" parent="StreetMist"]
+position = Vector3(83, -70, -795)
+rotation = Vector3(0, 0.13, 0)
+size = Vector3(500, 67, 200)
+material = SubResource("CanalAir")
+
+[node name="ReservoirBase" type="FogVolume" parent="StreetMist"]
+position = Vector3(164, -77, -1026)
+size = Vector3(1150, 99, 310)
+material = SubResource("ReservoirAir")
+
+[node name="CanalFreightLamps" type="OmniLight3D" parent="StreetMist"]
+position = Vector3(103, -68, -544)
+light_color = Color(0.74, 0.61, 0.44, 1)
+light_energy = 3.5
+light_volumetric_fog_energy = 2.9
+omni_range = 64.0
+omni_attenuation = 0.85
+
+[node name="TerraceWorksLights" type="OmniLight3D" parent="StreetMist"]
+position = Vector3(68, -64, -773)
+light_color = Color(0.57, 0.76, 0.87, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 2.6
+omni_range = 81.0
+omni_attenuation = 0.9
+
+[node name="SubstationWash" type="OmniLight3D" parent="StreetMist"]
+position = Vector3(35, -36, -143)
+light_color = Color(0.57, 0.79, 0.87, 1)
+light_energy = 4.0
+light_volumetric_fog_energy = 2.6
+omni_range = 60.0
+omni_attenuation = 0.85
+
+[node name="HarbourLight" type="OmniLight3D" parent="StreetMist"]
+position = Vector3(104, -30, -169)
+light_color = Color(0.67, 0.58, 0.43, 1)
+light_energy = 3.2
+light_volumetric_fog_energy = 2.6
+omni_range = 54.0
+omni_attenuation = 0.85
+
+[node name="WorksLight" type="OmniLight3D" parent="StreetMist"]
+position = Vector3(-8, -32, -174)
+light_color = Color(0.66, 0.57, 0.39, 1)
+light_energy = 2.4
+light_volumetric_fog_energy = 2.6
+omni_range = 40.0
+omni_attenuation = 0.85
+
+[node name="DistantSpine00" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(67.9207, 0, -12.0235, 0, 403, 0, 16.9345, 0, 48.2237, -207, -301, -434)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 40.24467
+instance_shader_parameters/office = 0.48
+instance_shader_parameters/floor_height = 4.2
+instance_shader_parameters/haze_depth = 0.8
+
+[node name="DistantSpine01" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(82.3813, 0, -7.18176, 0, 420, 0, 10.1152, 0, 58.4907, -30, -245, -459)
+cast_shadow = 0
+mesh = ExtResource("terrace_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 0.61222
+instance_shader_parameters/office = 0.48
+instance_shader_parameters/floor_height = 4.2
+instance_shader_parameters/haze_depth = 0.8
+
+[node name="DistantSpine02" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(53.1796, 0, -6.65767, 0, 364, 0, 9.377, 0, 37.7575, 167, -268, -439)
+cast_shadow = 0
+mesh = ExtResource("setback_works")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 11.85349
+instance_shader_parameters/office = 0.48
+instance_shader_parameters/floor_height = 4.2
+instance_shader_parameters/haze_depth = 0.8
+
+[node name="DistantSpine03" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(75.6415, 0, 18.4923, 0, 391, 0, -26.0455, 0, 53.7055, 296, -263, -450)
+cast_shadow = 0
+mesh = ExtResource("paired_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 51.00912
+instance_shader_parameters/office = 0.48
+instance_shader_parameters/floor_height = 4.2
+instance_shader_parameters/haze_depth = 0.8
+
+[node name="FogTower00" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(35.7393, 0, -8.23562, 0, 204, 0, 9.5763, 0, 30.7358, -132, -159, -310)
+cast_shadow = 0
+mesh = ExtResource("paired_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 73.49395
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.4
+instance_shader_parameters/haze_depth = 0.55
+
+[node name="FogTower01" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(25.4318, 0, -4.64891, 0, 180, 0, 5.4057, 0, 21.8714, -68, -152, -290)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 68.76945
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.4
+instance_shader_parameters/haze_depth = 0.55
+
+[node name="FogTower02" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(38.5198, 0, -5.24681, 0, 211, 0, 6.10094, 0, 33.1271, -28, -169, -335)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 44.90401
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.4
+instance_shader_parameters/haze_depth = 0.55
+
+[node name="FogTower03" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(26.8521, 0, -2.42715, 0, 200, 0, 2.82227, 0, 23.0928, 9, -162, -294)
+cast_shadow = 0
+mesh = ExtResource("setback_works")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 11.11732
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.4
+instance_shader_parameters/haze_depth = 0.55
+
+[node name="FogTower04" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(25.9644, 0, -1.17023, 0, 182, 0, 1.36073, 0, 22.3294, 58, -159, -285)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 8.93375
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.4
+instance_shader_parameters/haze_depth = 0.55
+
+[node name="FogTower05" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(33, 0, 0, 0, 220, 0, 0, 0, 28.38, 107, -167, -321)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 7.59318
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.4
+instance_shader_parameters/haze_depth = 0.55
+
+[node name="FogTower06" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(23.9671, 0, 1.08021, 0, 173, 0, -1.25606, 0, 20.6117, 161, -149, -270)
+cast_shadow = 0
+mesh = ExtResource("setback_works")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 33.67384
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.4
+instance_shader_parameters/haze_depth = 0.55
+
+[node name="FogTower07" type="MeshInstance3D" parent="Backdrop"]
+transform = Transform3D(30.8302, 0, 2.78673, 0, 210, 0, -3.24038, 0, 26.514, 203, -153, -295)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 5.7196
+instance_shader_parameters/office = 0.79
+instance_shader_parameters/floor_height = 3.4
+instance_shader_parameters/haze_depth = 0.55
+
+[node name="OfficeTower00" type="MeshInstance3D" parent="OfficeDistrict"]
+transform = Transform3D(23.1822, 0, 5.4352, 0, 117, 0, -6.21166, 0, 20.2844, -94, -80, -178)
+cast_shadow = 0
+mesh = ExtResource("setback_works")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 53.46724
+instance_shader_parameters/office = 0.98
+instance_shader_parameters/floor_height = 2.72
+instance_shader_parameters/haze_depth = 0.3
+
+[node name="RoofBeacon00" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2.6, 0, 0, 0, 2.6, 0, 0, 0, 1, -95, 27.8139, -178)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 2.01104
+
+[node name="SecondaryBeacon00" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 1, -88, 27.2139, -176)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 4.01885
+
+[node name="OfficeTower01" type="MeshInstance3D" parent="OfficeDistrict"]
+transform = Transform3D(24.2574, 0, -4.59652, 0, 107, 0, 6.04805, 0, 18.4356, -56, -83, -164)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 52.04816
+instance_shader_parameters/office = 0.98
+instance_shader_parameters/floor_height = 2.72
+instance_shader_parameters/haze_depth = 0.3
+
+[node name="RoofBeacon01" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2.88, 0, 0, 0, 2.88, 0, 0, 0, 1, -57, 13.7131, -164)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 4.84121
+
+[node name="OfficeTower02" type="MeshInstance3D" parent="OfficeDistrict"]
+transform = Transform3D(29.7991, 0, 6.89093, 0, 124, 0, -8.54476, 0, 24.0315, -14, -89, -202)
+cast_shadow = 0
+mesh = ExtResource("paired_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 48.51202
+instance_shader_parameters/office = 0.98
+instance_shader_parameters/floor_height = 2.72
+instance_shader_parameters/haze_depth = 0.3
+
+[node name="RoofBeacon02" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(3.16, 0, 0, 0, 3.16, 0, 0, 0, 1, -15, 25.5575, -202)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 2.57835
+
+[node name="SecondaryBeacon02" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 1, -6.25, -16.4268, -200)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 1.63031
+
+[node name="OfficeTower03" type="MeshInstance3D" parent="OfficeDistrict"]
+transform = Transform3D(21.3988, 0, -5.87132, 0, 98, 0, 6.95288, 0, 18.0701, 24, -83, -192)
+cast_shadow = 0
+mesh = ExtResource("terrace_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 36.78906
+instance_shader_parameters/office = 0.98
+instance_shader_parameters/floor_height = 2.72
+instance_shader_parameters/haze_depth = 0.3
+
+[node name="RoofBeacon03" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2.6, 0, 0, 0, 2.6, 0, 0, 0, 1, 23, 4.90641, -192)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 4.82326
+
+[node name="OfficeTower04" type="MeshInstance3D" parent="OfficeDistrict"]
+transform = Transform3D(32.6829, 0, -6.6153, 0, 142, 0, 9.37167, 0, 23.0703, 58, -94, -205)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 12.64507
+instance_shader_parameters/office = 0.98
+instance_shader_parameters/floor_height = 2.72
+instance_shader_parameters/haze_depth = 0.3
+
+[node name="RoofBeacon04" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2.88, 0, 0, 0, 2.88, 0, 0, 0, 1, 57, 38.4954, -205)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 0.32987
+
+[node name="SecondaryBeacon04" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 1, 66.5, 39.9032, -203)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 1.06358
+
+[node name="OfficeTower05" type="MeshInstance3D" parent="OfficeDistrict"]
+transform = Transform3D(22.3168, 0, 5.08036, 0, 117, 0, -5.5642, 0, 20.3762, 102, -84, -183)
+cast_shadow = 0
+mesh = ExtResource("setback_works")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 74.83333
+instance_shader_parameters/office = 0.98
+instance_shader_parameters/floor_height = 2.72
+instance_shader_parameters/haze_depth = 0.3
+
+[node name="RoofBeacon05" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(3.16, 0, 0, 0, 3.16, 0, 0, 0, 1, 101, 25.8139, -183)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 5.1296
+
+[node name="OfficeTower06" type="MeshInstance3D" parent="OfficeDistrict"]
+transform = Transform3D(17.8658, 0, 2.19365, 0, 103, 0, -2.19365, 0, 17.8658, 132, -84, -182)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 46.96815
+instance_shader_parameters/office = 0.98
+instance_shader_parameters/floor_height = 2.72
+instance_shader_parameters/haze_depth = 0.3
+
+[node name="RoofBeacon06" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2.6, 0, 0, 0, 2.6, 0, 0, 0, 1, 131, 8.24347, -182)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 3.02675
+
+[node name="SecondaryBeacon06" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 1, 136.5, 1.24978, -180)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 3.75265
+
+[node name="Foundry00" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(17.2198, 0, -5.49404, 0, 29, 0, 8.02975, 0, 11.782, -79, -54, -119)
+cast_shadow = 0
+mesh = ExtResource("works_podium")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 10.11462
+instance_shader_parameters/office = 0.2
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="Foundry01" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(21.8795, 0, -1.35887, 0, 36, 0, 2.29963, 0, 12.9288, -53, -62, -136)
+cast_shadow = 0
+mesh = ExtResource("crane_annex")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 75.64502
+instance_shader_parameters/office = 0.2
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="Foundry02" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(11.6924, 0, 2.92436, 0, 34, 0, -2.69941, 0, 12.6668, -30, -53, -123)
+cast_shadow = 0
+mesh = ExtResource("transfer_house")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 19.03591
+instance_shader_parameters/office = 0.2
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="FoundryBeacon02" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 1, -35.3, -15.1569, -123)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 2.80347
+
+[node name="Foundry03" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(21.7469, 0, -4.23239, 0, 66, 0, 7.48807, 0, 12.2917, -18, -63, -138)
+cast_shadow = 0
+mesh = ExtResource("stairwell_block")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 75.01371
+instance_shader_parameters/office = 0.65
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="Foundry04" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(23, 0, 0, 0, 81, 0, 0, 0, 13, 11, -63, -127)
+cast_shadow = 0
+mesh = ExtResource("paired_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 9.50366
+instance_shader_parameters/office = 0.77
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="Foundry05" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(15.1283, 0, 4.23239, 0, 42, 0, -5.20909, 0, 12.2917, 33, -63, -139)
+cast_shadow = 0
+mesh = ExtResource("works_podium")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 47.59695
+instance_shader_parameters/office = 0.2
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="Foundry06" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(17.5387, 0, -2.92436, 0, 28, 0, 4.04912, 0, 12.6668, 56, -50, -115)
+cast_shadow = 0
+mesh = ExtResource("pump_building")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 8.99797
+instance_shader_parameters/office = 0.2
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="Foundry07" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(17.9014, 0, 1.35887, 0, 47, 0, -1.88151, 0, 12.9288, 78, -64, -123)
+cast_shadow = 0
+mesh = ExtResource("crane_annex")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 14.91104
+instance_shader_parameters/office = 0.2
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="Foundry08" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(10.8757, 0, 5.49404, 0, 48, 0, -5.07142, 0, 11.782, 99, -58, -126)
+cast_shadow = 0
+mesh = ExtResource("works_podium")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 49.40768
+instance_shader_parameters/office = 0.2
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="FoundryBeacon08" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 1, 87.7, -3.16364, -126)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 1.66538
+
+[node name="Foundry09" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(21.836, 0, -1.5843, 0, 35, 0, 2.68113, 0, 12.9031, 106, -59, -144)
+cast_shadow = 0
+mesh = ExtResource("production_hall")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 69.15468
+instance_shader_parameters/office = 0.2
+instance_shader_parameters/floor_height = 2.6
+instance_shader_parameters/haze_depth = 0.1
+
+[node name="Utility00" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(4.03771, 0, 0.711958, 0, 13.8, 0, -0.711958, 0, 4.03771, 47, -36.8, -141)
+cast_shadow = 0
+mesh = ExtResource("tower_exhaust")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 5.25469
+instance_shader_parameters/office = 0.24
+instance_shader_parameters/floor_height = 2.74
+instance_shader_parameters/haze_depth = 0.14
+
+[node name="Utility01" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(2.85594, 0, 0.50358, 0, 11, 0, -0.50358, 0, 2.85594, 44, -35, -148)
+cast_shadow = 0
+mesh = ExtResource("tower_exhaust")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 49.58252
+instance_shader_parameters/office = 0.24
+instance_shader_parameters/floor_height = 2.74
+instance_shader_parameters/haze_depth = 0.14
+
+[node name="Utility02" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(4.23467, 0, 0.746687, 0, 12, 0, -0.746687, 0, 4.23467, 66, -28, -135)
+cast_shadow = 0
+mesh = ExtResource("vent_manifold")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 49.07012
+instance_shader_parameters/office = 0.24
+instance_shader_parameters/floor_height = 2.74
+instance_shader_parameters/haze_depth = 0.14
+
+[node name="Utility03" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(3.24987, 0, 0.573039, 0, 12, 0, -0.573039, 0, 3.24987, -17, -35, -124)
+cast_shadow = 0
+mesh = ExtResource("vent_manifold")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 72.47342
+instance_shader_parameters/office = 0.24
+instance_shader_parameters/floor_height = 2.74
+instance_shader_parameters/haze_depth = 0.14
+
+[node name="Utility04" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(13.7873, 0, 2.43107, 0, 45, 0, -2.43107, 0, 13.7873, 15, -67, -152)
+cast_shadow = 0
+mesh = ExtResource("operations_block")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 1.25068
+instance_shader_parameters/office = 0.24
+instance_shader_parameters/floor_height = 2.74
+instance_shader_parameters/haze_depth = 0.14
+
+[node name="Utility05" type="MeshInstance3D" parent="Foundries"]
+transform = Transform3D(14.1812, 0, 2.50053, 0, 44, 0, -2.50053, 0, 14.1812, 82, -55, -163)
+cast_shadow = 0
+mesh = ExtResource("stairwell_block")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 49.85846
+instance_shader_parameters/office = 0.24
+instance_shader_parameters/floor_height = 2.74
+instance_shader_parameters/haze_depth = 0.14
+
+[node name="TransmissionRed" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(2.9, 0, 0, 0, 2.9, 0, 0, 0, 1, 50, -3.11406, -115)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 2.41881
+
+[node name="MastHalfLamp" type="MeshInstance3D" parent="Masts"]
+transform = Transform3D(1.85, 0, 0, 0, 1.85, 0, 0, 0, 1, 49.3, -17.0641, -115)
+cast_shadow = 0
+mesh = SubResource("flare")
+material_override = SubResource("marker")
+instance_shader_parameters/phase = 3.16425
+
+[node name="LowerWard00" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(26.238897, 0, -5.563987, 0, 160, 0, 5.100327, 0, 28.624266, -210, -187, -167)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 0.28366
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard01" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(27.62343, 0, 6.559574, 0, 168, 0, -6.377365, 0, 28.412613, -172, -189, -175)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 35.84228
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard02" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(29.805813, 0, -3.048046, 0, 176, 0, 3.132716, 0, 29.000268, -140, -207, -195)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 60.17097
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard03" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(31.282605, 0, 4.058286, 0, 160, 0, -4.396477, 0, 28.876257, -132, -185, -161)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 24.76299
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard04" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(26.238897, 0, -5.563987, 0, 168, 0, 5.100327, 0, 28.624266, -100, -195, -217)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 33.99598
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard05" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(27.62343, 0, 6.559574, 0, 176, 0, -6.377365, 0, 28.412613, -62, -197, -207)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 4.55578
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard06" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(29.805813, 0, -3.048046, 0, 160, 0, 3.132716, 0, 29.000268, -18, -191, -173)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 16.78764
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard07" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(31.282605, 0, 4.058286, 0, 168, 0, -4.396477, 0, 28.876257, -88, -193, -157)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 26.17361
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard08" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(26.238897, 0, -5.563987, 0, 176, 0, 5.100327, 0, 28.624266, 52, -203, -183)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 36.63037
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard09" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(27.62343, 0, 6.559574, 0, 160, 0, -6.377365, 0, 28.412613, -6, -181, -107)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 26.17712
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard10" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(29.805813, 0, -3.048046, 0, 190, 0, 3.132716, 0, 29.000268, 26, -199, -229)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 57.8062
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard11" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(31.282605, 0, 4.058286, 0, 176, 0, -4.396477, 0, 28.876257, 100, -201, -225)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 15.62016
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard12" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(26.238897, 0, -5.563987, 0, 160, 0, 5.100327, 0, 28.624266, 138, -187, -155)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 15.57794
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard13" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(27.62343, 0, 6.559574, 0, 168, 0, -6.377365, 0, 28.412613, 164, -189, -187)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 3.75817
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard14" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(29.805813, 0, -3.048046, 0, 176, 0, 3.132716, 0, 29.000268, 178, -207, -153)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 42.06271
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard15" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(31.282605, 0, 4.058286, 0, 160, 0, -4.396477, 0, 28.876257, 198, -185, -191)
+cast_shadow = 0
+mesh = ExtResource("slab_offices")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 53.91812
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard16" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(26.238897, 0, -5.563987, 0, 168, 0, 5.100327, 0, 28.624266, 212, -195, -157)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 19.25017
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWard17" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(27.62343, 0, 6.559574, 0, 176, 0, -6.377365, 0, 28.412613, 238, -197, -189)
+cast_shadow = 0
+mesh = ExtResource("ribbon_spire")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 56.68439
+instance_shader_parameters/office = 0.39
+instance_shader_parameters/floor_height = 2.75
+instance_shader_parameters/haze_depth = 0.15
+
+[node name="LowerWorks00" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(21.763793, 0, -3.885874, 0, 42, 0, 4.626033, 0, 18.281579, -123, -84, -94)
+cast_shadow = 0
+mesh = ExtResource("works_podium")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 78.38233
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="LowerWorks01" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(21.491809, 0, 4.837328, 0, 42, 0, -5.758727, 0, 18.053116, -93, -73, -102)
+cast_shadow = 0
+mesh = ExtResource("production_hall")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 2.12978
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="LowerWorks02" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(28.323983, 0, 1.953639, 0, 42, 0, -2.97697, 0, 18.58765, -60, -82, -92)
+cast_shadow = 0
+mesh = ExtResource("crane_annex")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 8.96153
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="LowerWorks03" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(18.621648, 0, -5.77553, 0, 42, 0, 6.050549, 0, 17.775258, -50, -78, -118)
+cast_shadow = 0
+mesh = ExtResource("pump_building")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 37.00991
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="RoofTank03" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(2.57128, 0, 0.641093, 0, 3.4, 0, -0.641093, 0, 2.57128, -38, -48.9961, -106)
+cast_shadow = 0
+mesh = ExtResource("vent_manifold")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 48.32981
+instance_shader_parameters/office = 0.0
+instance_shader_parameters/floor_height = 2.7
+instance_shader_parameters/haze_depth = 0.041
+
+[node name="LowerWorks04" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(23.31622, 0, 4.52152, 0, 42, 0, -5.813382, 0, 18.134818, -12, -84, -76)
+cast_shadow = 0
+mesh = ExtResource("transfer_house")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 24.23078
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="LowerWorks05" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(20.159034, 0, -3.245483, 0, 42, 0, 3.55458, 0, 18.40609, 53, -82, -80)
+cast_shadow = 0
+mesh = ExtResource("works_podium")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 67.34529
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="RoofTank05" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(2.57128, 0, 0.641093, 0, 3.4, 0, -0.641093, 0, 2.57128, 11, -40.3, -92)
+cast_shadow = 0
+mesh = ExtResource("vent_manifold")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 17.33136
+instance_shader_parameters/office = 0.0
+instance_shader_parameters/floor_height = 2.7
+instance_shader_parameters/haze_depth = 0.041
+
+[node name="LowerWorks06" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(23.734164, 0, 2.923757, 0, 42, 0, -3.75912, 0, 18.459935, 80, -77, -88)
+cast_shadow = 0
+mesh = ExtResource("production_hall")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 19.06681
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="LowerWorks07" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(24.462184, 0, -3.566221, 0, 42, 0, 4.754958, 0, 18.346638, 76, -84, -59)
+cast_shadow = 0
+mesh = ExtResource("crane_annex")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 6.75456
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="RoofTank07" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(2.57128, 0, 0.641093, 0, 3.4, 0, -0.641093, 0, 2.57128, 58, -64.14, -101)
+cast_shadow = 0
+mesh = ExtResource("vent_manifold")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 17.99763
+instance_shader_parameters/office = 0.0
+instance_shader_parameters/floor_height = 2.7
+instance_shader_parameters/haze_depth = 0.041
+
+[node name="LowerWorks08" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(23.41412, 0, 4.204333, 0, 42, 0, -5.405575, 0, 18.211002, 107, -77, -110)
+cast_shadow = 0
+mesh = ExtResource("pump_building")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 9.61256
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="LowerWorks09" type="MeshInstance3D" parent="LowerCity"]
+transform = Transform3D(27.384321, 0, -2.277741, 0, 42, 0, 3.362376, 0, 18.550715, 111, -81, -82)
+cast_shadow = 0
+mesh = ExtResource("transfer_house")
+material_override = ExtResource("architecture")
+instance_shader_parameters/variation = 34.07773
+instance_shader_parameters/office = 0.23
+instance_shader_parameters/floor_height = 2.4
+instance_shader_parameters/haze_depth = 0.045
+
+[node name="BoxMast" type="MultiMeshInstance3D" parent="Masts"]
+cast_shadow = 0
+multimesh = SubResource("box_mast")
+material_override = SubResource("mast")
+
+[node name="PipeMast" type="MultiMeshInstance3D" parent="Masts"]
+cast_shadow = 0
+multimesh = SubResource("pipe_mast")
+material_override = SubResource("mast")
+
+[node name="CityDepth" parent="." instance=ExtResource("city_depth")]
+
+[node name="Arcologies" parent="." instance=ExtResource("estates")]
+
+[node name="AirTraffic" type="Node3D" parent="."]
+script = ExtResource("traffic")

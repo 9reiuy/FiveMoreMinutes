@@ -1,6 +1,6 @@
 extends SceneTree
 ## Real production display, physics walking, optional branch and linked retirement.
-const EGG := preload("res://scripts/testing/level01_easter_layout.gd")
+const EGG := preload("res://scripts/levels/prologue/level_01/level01_easter_layout.gd")
 var display: Control
 var world: Node3D
 var player: CharacterBody2D
@@ -67,7 +67,7 @@ func run() -> void:
 		return
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--artifact-dir="): output = argument.trim_prefix("--artifact-dir=")
-	display = load("res://scenes/testing/LinkedMaintenanceGarageDisplay.tscn").instantiate()
+	display = load("res://scenes/levels/prologue/Prologue.tscn").instantiate()
 	root.add_child(display)
 	current_scene = display
 	world = display.world
@@ -129,7 +129,7 @@ func run() -> void:
 	check(world.floor_root.find_children("WestEasterEgg","Node3D",false,false).size() == 1,"Restart creates exactly one fresh Easter egg")
 	display.free()
 	await ticks(8)
-	display = load("res://scenes/testing/MegastructureWhiteboxDisplay.tscn").instantiate()
+	display = load("res://scenes/levels/prologue/level_01/MaintenanceCorridor.tscn").instantiate()
 	root.add_child(display)
 	current_scene = display
 	world = display.world

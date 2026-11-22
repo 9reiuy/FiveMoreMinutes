@@ -115,18 +115,21 @@ https://creativecommons.org/licenses/by/4.0/
 Adapted for FiveMinuteMore: cropped, time compressed, faded and level adjusted.
 ```
 
-## 爆炸、集装箱与六足机器人音效（2026-11-18）
+## 爆炸、主炮、玩家受击、集装箱与六足机器人音效（2026-11-23 更新）
 
 | 用途 / 资源 | 原素材与作者 | 原始来源 |
 |---|---|---|
-| 爆炸 `sfx/combat_machinery/explosion.res` | Explosion, Short, Impact, Break gravel, reverb — julianmateo_ | https://freesound.org/people/julianmateo_/sounds/522696/ |
+| 爆炸 `sfx/combat_machinery/explosion*.res` | Explosion and Rubble/Debris — deleted_user_1887925，使用 DJ Chronos 的 Rubble 素材包 | https://freesound.org/people/deleted_user_1887925/sounds/132929/ |
+| 机甲主炮出膛 `sfx/combat_machinery/crawler_cannon_fire.res` | Cannon Shot — qubodup | https://freesound.org/people/qubodup/sounds/187767/ |
+| 同一主炮录音的机械回位 | Metal slide, clunk and clink (door bolt) — Alexbuk | https://freesound.org/people/Alexbuk/sounds/391794/ |
+| 玩家受击 `sfx/combat/player_hurt.res` | Hits & Fight - Punching — Vrymaa | https://freesound.org/people/Vrymaa/sounds/753427/ |
 | 集装箱落地 `sfx/combat_machinery/container_impact.res` | Metal Impact Container 1 1.wav — Sheyvan / Philipp Grzemba | https://freesound.org/people/Sheyvan/sounds/569409/ |
 | 六足落脚 `sfx/combat_machinery/crawler_step.res` | Big robot footstep — AudioPapkin | https://freesound.org/people/AudioPapkin/sounds/813056/ |
 | 六足关节 `sfx/combat_machinery/crawler_mechanism.res` | Sound Design Elements-Robot mechanism-001 — AudioPapkin | https://freesound.org/people/AudioPapkin/sounds/813060/ |
 
-四条均为 **CC0 1.0**，允许免费商用与修改，无强制署名要求。用户已确认选用。
-由公开 HQ MP3 试听转为单声道 48 kHz PCM，去除直流偏置、整理峰值和淡化边缘；爆炸与落脚去掉前置等待，关节声制作短交叉淡化循环。
-来源、下载散列、具体裁切位置和制作说明保存在 `sfx/combat_machinery/SOURCES.json` 与 `ATTRIBUTION.txt`。
+上述素材页标注 **CC0 1.0**。游戏资源由公开 HQ MP3 试听转换为单声道 48 kHz PCM。
+三条爆炸都从原音的 0.122 秒开始，普通爆炸、重击和结构坍塌分别保留约 1.06、2.70 和 7.43 秒。主炮出膛的炮响与金属回位共 0.488 秒。玩家受击取沙袋录音中的一次击打，共 0.216 秒。
+来源、下载散列、具体裁切位置和制作说明见 `sfx/combat_machinery/SOURCES.json`、同目录的 `ATTRIBUTION.txt` 和 `sfx/combat/SOURCES.md`。
 
 ## H06 关卡音效与快步（2026-11-19）
 
@@ -135,3 +138,9 @@ Adapted for FiveMinuteMore: cropped, time compressed, faded and level adjusted.
 H06 当前的两条短脚步来自 Artem_Zaitsev 的 [Heavy Robot Footsteps](https://freesound.org/people/Artem_Zaitsev/sounds/837389/)，各保留 112 毫秒。
 
 全部采用 CC0 1.0。作者、源页、下载散列及裁切位置见 [SOURCES.json](../sfx/h06/SOURCES.json)。
+
+## 序章和第一章的关卡环境音
+
+序章 0-1 至 0-6、第一章 1-1 至 1-4 取自用户确认的试听素材。0-5 和 0-6 使用第二轮选定的站台风机与车内通风。各段已裁切、首尾交叉淡化并调整音量。逐关作者、许可和制作记录见 [SOURCES.json](../sfx/level_ambience/SOURCES.json)。
+
+0-2 使用 sndadv 的 [Parking Garage - General Ambiance / Roomtone](https://freesound.org/people/sndadv/sounds/187286/)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 保留署名。其他九条采用 CC0 1.0。

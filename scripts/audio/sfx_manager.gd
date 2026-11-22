@@ -36,7 +36,28 @@ const WEATHER_STREAMS := {
 	&"stars": preload("res://sfx/普通晚上.mp3"),
 	&"overcast": preload("res://sfx/普通晚上.mp3")
 }
+const EXPLOSION_IMPACT_STREAM := preload("res://sfx/combat_machinery/explosion_impact.res")
+const EXPLOSION_COLLAPSE_STREAM := preload("res://sfx/combat_machinery/explosion_collapse.res")
+const SURFACE_FOOTSTEPS := [&"footstep_wood", &"footstep_steel", &"footstep_grate"]
 const STREAMS := {
+	&"flashlight_on": preload("res://sfx/action_foley/flashlight_on.res"),
+	&"flashlight_off": preload("res://sfx/action_foley/flashlight_off.res"),
+	&"pistol_draw": preload("res://sfx/action_foley/pistol_draw.res"),
+	&"vault_land": preload("res://sfx/action_foley/vault_land.res"),
+	&"roll_push": preload("res://sfx/action_foley/roll_push.res"),
+	&"roll_body": preload("res://sfx/action_foley/roll_body.res"),
+	&"roll_feet": preload("res://sfx/action_foley/roll_feet.res"),
+	&"carton_kick": preload("res://sfx/action_foley/carton_kick.res"),
+	&"phone_lid_close": preload("res://sfx/action_foley/phone_lid_close.res"),
+	&"footstep_wood": preload("res://sfx/footsteps/footstep_wood.res"),
+	&"footstep_steel": preload("res://sfx/footsteps/footstep_steel.res"),
+	&"footstep_grate": preload("res://sfx/footsteps/footstep_grate.res"),
+	&"weapon_throw": preload("res://sfx/action_foley/weapon_release.res"),
+	&"weapon_land": preload("res://sfx/action_foley/weapon_land.res"),
+	&"office_door_push": preload("res://sfx/action_foley/office_door_push.res"),
+	&"power_switch_off": preload("res://sfx/action_foley/power_switch_off.res"),
+	&"power_switch_on": preload("res://sfx/action_foley/power_switch_on.res"),
+	&"shell_land": preload("res://sfx/action_foley/shell_land.res"),
 	&"forbidden": preload("res://sfx/禁止选择音效.mp3"),
 	&"death": preload("res://sfx/death/player_death.wav"),
 	&"enemy_fire_cue": preload("res://sfx/combat/enemy_aim_neon.wav"),
@@ -60,7 +81,11 @@ const STREAMS := {
 	&"wood_shatter": preload("res://sfx/wood_shatter.wav"),
 	&"wall_break": preload("res://sfx/destruction/wall_break.wav"),
 	&"explosion": preload("res://sfx/combat_machinery/explosion.res"),
+	&"h06_cannon_fire": preload("res://sfx/combat_machinery/crawler_cannon_fire.res"),
 	&"container_impact": preload("res://sfx/combat_machinery/container_impact.res"),
+	&"h06_gate_strike": preload("res://sfx/h06/freight_gate_strike.res"),
+	&"h06_gate_buckle": preload("res://sfx/h06/freight_gate_buckle.res"),
+	&"h06_gate_breach": preload("res://sfx/h06/freight_gate_breach.res"),
 	&"h06_plate_shake": preload("res://sfx/h06/plate_shake.res"),
 	&"h06_plate_fall": preload("res://sfx/h06/plate_fall.res"),
 	&"h06_plate_fall_alt": preload("res://sfx/h06/plate_fall_alt.res"),
@@ -94,6 +119,7 @@ const STREAMS := {
 	&"melee_hit_2": preload("res://art/Dream/hit/Impact 2.wav"),
 	&"melee_hit_3": preload("res://art/Dream/hit/Impact 3.wav"),
 	&"melee_hit_4": preload("res://art/Dream/hit/Impact 4.wav"),
+	&"player_hurt": preload("res://sfx/combat/player_hurt.res"),
 	&"enemy_kill": preload("res://sfx/enemy_kill.mp3"),
 	&"tarot_shuffle": preload("res://sfx/tarot/tarot_shuffle.wav"),
 	&"tarot_deal": preload("res://sfx/tarot/tarot_deal.wav"),
@@ -127,7 +153,6 @@ const FOOTSTEP_STREAMS := [
 ## Each Vector2 stores [start_seconds, end_seconds].
 const MELEE_ENEMY_HIT_SOURCE = preload("res://art/wallpaper/近战击打敌人.wav")
 const MELEE_FURNITURE_HIT_SOURCE = preload("res://sfx/impact/melee_object_hit.wav")
-const BULLET_ENEMY_HIT_SOURCE = preload("res://art/wallpaper/射击被击中.wav")
 const MELEE_SWING_SOURCE = preload("res://art/wallpaper/挥动.wav")
 const MELEE_ENEMY_HIT_REGIONS := [
 	# The first impact begins around 0.66s; retain ~20ms of pre-roll.
@@ -139,14 +164,6 @@ const MELEE_ENEMY_HIT_REGIONS := [
 ]
 const MELEE_FURNITURE_HIT_REGIONS := [
 	Vector2(0.0, 0.36),
-]
-const BULLET_ENEMY_HIT_REGIONS := [
-	# The first impact begins around 0.50s; subsequent clips begin around 0.25s.
-	Vector2(0.48, 4.0),
-	Vector2(4.73, 8.0),
-	Vector2(8.73, 12.0),
-	Vector2(12.73, 16.0),
-	Vector2(16.73, 20.0),
 ]
 const MELEE_SWING_REGIONS := [Vector2(0.0, 0.1068)]
 const AUTHORED_SOUND_SET_CONFIG := {
@@ -160,12 +177,6 @@ const AUTHORED_SOUND_SET_CONFIG := {
 		"source": MELEE_FURNITURE_HIT_SOURCE,
 		"regions": MELEE_FURNITURE_HIT_REGIONS,
 		"bus": &"Environment",
-		"voices": 8,
-	},
-	&"bullet_hit_enemy": {
-		"source": BULLET_ENEMY_HIT_SOURCE,
-		"regions": BULLET_ENEMY_HIT_REGIONS,
-		"bus": &"Characters",
 		"voices": 8,
 	},
 	&"melee_swing": {
@@ -189,14 +200,29 @@ const EVENT_BUSES := {
 	&"work": &"Environment",
 	&"phone_unlock": &"UI",
 	&"phone_operation": &"UI",
+	&"phone_lid_close": &"UI",
 	&"bottle_shake": &"Environment",
 	&"ui_hover": &"UI",
 	&"dash": &"Characters",
+	&"flashlight_on": &"Characters",
+	&"flashlight_off": &"Characters",
+	&"vault_land": &"Characters",
+	&"roll_push": &"Characters",
+	&"roll_body": &"Characters",
+	&"roll_feet": &"Characters",
+	&"carton_kick": &"Characters",
+	&"pistol_draw": &"Weapons",
 	&"player_hurt": &"Characters",
 	&"weapon_fire": &"Weapons",
 	&"weapon_reload": &"Weapons",
 	&"weapon_pickup": &"Weapons",
 	&"weapon_throw": &"Weapons",
+	&"weapon_land": &"Weapons",
+	&"office_door_push": &"Environment",
+	&"power_switch_off": &"Environment",
+	&"power_switch_on": &"Environment",
+	&"shell_land": &"Environment",
+	&"extinguisher_bounce": &"Environment",
 	&"weapon_dry_fire": &"Weapons",
 	&"gunshot": &"Weapons",
 	&"pistol_fire": &"Weapons",
@@ -211,7 +237,11 @@ const EVENT_BUSES := {
 	&"wood_shatter": &"Environment",
 	&"wall_break": &"Environment",
 	&"explosion": &"Environment",
+	&"h06_cannon_fire": &"Environment",
 	&"container_impact": &"Environment",
+	&"h06_gate_strike": &"Environment",
+	&"h06_gate_buckle": &"Environment",
+	&"h06_gate_breach": &"Environment",
 	&"h06_plate_shake": &"Environment",
 	&"h06_plate_fall": &"Environment",
 	&"h06_plate_fall_alt": &"Environment",
@@ -220,17 +250,15 @@ const EVENT_BUSES := {
 	&"h06_shield_hit": &"Environment",
 	&"h06_laser_sweep": &"Environment",
 	&"h06_hatch_open": &"Environment",
-	&"bullet_hit_enemy": &"Characters",
 	&"bullet_hit_object": &"Environment",
 	&"enemy_kill": &"Characters",
-	&"enemy_hit": &"Characters",
 	&"body_impact": &"Characters",
-	&"wall_impact": &"Environment",
-	&"furniture_impact": &"Environment",
 	&"melee_swing": &"Weapons",
 	&"door_knock": &"Environment",
 	&"footstep": &"Characters",
-	&"thunder": &"Environment",
+	&"footstep_wood": &"Characters",
+	&"footstep_steel": &"Characters",
+	&"footstep_grate": &"Characters",
 	&"crt_off": &"UI",
 	&"phone_buzz": &"UI",
 	&"heal": &"Characters",
@@ -256,16 +284,12 @@ const EVENT_BUSES := {
 	&"rimshot": &"SFX",
 	&"vinyl_scratch_brake": &"UI"
 }
-const GENERATED_EVENTS := [&"ui_hover", &"player_hurt", &"enemy_hit", &"body_impact", &"wall_impact", &"furniture_impact", &"thunder", &"text_blip", &"slot_tick", &"watch_tick", &"watch_tick_early"]
+const GENERATED_EVENTS := [&"ui_hover", &"body_impact", &"text_blip", &"slot_tick", &"watch_tick", &"watch_tick_early"]
 const EVENT_MIN_INTERVALS := {
 	&"enemy_kill": 0.04,
-	&"enemy_hit": 0.025,
 	&"melee_hit_enemy": 0.025,
 	&"melee_hit_furniture": 0.04,
-	&"bullet_hit_enemy": 0.025,
 	&"body_impact": 0.08,
-	&"wall_impact": 0.10,
-	&"furniture_impact": 0.08,
 	&"melee_swing": 0.06,
 	&"weapon_dry_fire": 0.10,
 	&"tarot_shuffle": 0.2,
@@ -315,8 +339,12 @@ var music_muffle_tween: Tween
 var last_muffle_paused := false
 
 const WORLD_SFX_BUS: StringName = &"WorldSFX"
+const ACTION_FOLEY_DISTANCE := 36.0
 const QUIET_POSITIONAL_EVENTS := [
-	&"explosion", &"container_impact",
+	&"weapon_land", &"extinguisher_bounce",
+	&"office_door_push", &"power_switch_off", &"power_switch_on", &"shell_land",
+	&"explosion", &"h06_cannon_fire", &"container_impact",
+	&"h06_gate_strike", &"h06_gate_buckle", &"h06_gate_breach",
 	&"h06_plate_shake", &"h06_plate_fall", &"h06_plate_fall_alt", &"h06_deck_collapse",
 	&"h06_hoist_release", &"h06_shield_hit", &"h06_laser_sweep", &"h06_hatch_open",
 ]
@@ -389,9 +417,6 @@ static func play_weapon_dry_fire() -> bool:
 
 
 static func play_weapon_throw() -> bool:
-	# No dedicated throw recording in the supplied folder.  The
-	# optional API below intentionally remains silent until an appropriate
-	# resource is added; Equip/Reload must not be misused as a throw cue.
 	return play_event(&"weapon_throw")
 
 
@@ -435,7 +460,8 @@ static func play_world_sfx_3d(
 	event_id: StringName,
 	world_position: Vector3,
 	volume_offset_db: float = 0.0,
-	max_distance: float = -1.0
+	max_distance: float = -1.0,
+	stream_override: AudioStream = null
 ) -> bool:
 	var manager := _manager()
 	if manager == null or not manager.has_method("_play_world_sfx_3d"):
@@ -445,7 +471,8 @@ static func play_world_sfx_3d(
 		event_id,
 		world_position,
 		volume_offset_db,
-		max_distance
+		max_distance,
+		stream_override
 	))
 
 
@@ -584,11 +611,6 @@ static func play_melee_enemy_hit() -> bool:
 static func play_melee_furniture_hit() -> bool:
 	var manager := _manager()
 	return manager._play_random_sound_set(&"melee_hit_furniture") if manager != null else false
-
-
-static func play_bullet_enemy_hit() -> bool:
-	var manager := _manager()
-	return manager._play_random_sound_set(&"bullet_hit_enemy") if manager != null else false
 
 
 static func set_music_duck(reason: StringName, duck_db: float, fade_duration: float) -> void:
@@ -853,7 +875,7 @@ func _register_player(event_id: StringName, stream: AudioStream) -> void:
 		player.max_polyphony = 4
 	elif event_id == &"enemy_fire_cue":
 		player.max_polyphony = 4
-	elif event_id == &"footstep":
+	elif event_id == &"footstep" or event_id in SURFACE_FOOTSTEPS:
 		# At 4.4 steps per second the tail of one footfall can still be ringing
 		# when the next begins; overlapping voices keep the gait continuous
 		# instead of truncating every step.
@@ -951,12 +973,14 @@ func play(event_id: StringName) -> bool:
 			return false
 		last_watch_tick_early_play_msec = watch_early_now
 	var player: AudioStreamPlayer = players[event_id]
-	if EVENT_MIN_INTERVALS.has(event_id):
+	# Crossing a material seam still counts as one gait, including quick stop/starts.
+	var interval_key := &"footstep" if event_id in SURFACE_FOOTSTEPS else event_id
+	if EVENT_MIN_INTERVALS.has(interval_key):
 		var now_msec := Time.get_ticks_msec()
-		var last_msec := int(last_event_play_msec.get(event_id, -1000000))
-		if now_msec - last_msec < int(float(EVENT_MIN_INTERVALS[event_id]) * 1000.0):
+		var last_msec := int(last_event_play_msec.get(interval_key, -1000000))
+		if now_msec - last_msec < int(float(EVENT_MIN_INTERVALS[interval_key]) * 1000.0):
 			return false
-		last_event_play_msec[event_id] = now_msec
+		last_event_play_msec[interval_key] = now_msec
 	if event_id == &"enemy_kill":
 		enemy_kill_pitch_random = randf_range(0.97, 1.03)
 		var base_pitch: float = 1.0 if get_tree().paused else current_gameplay_audio_pitch
@@ -1153,8 +1177,7 @@ func apply_combat_finish(style: String = "") -> void:
 
 const COMBAT_DUCK_EVENTS: Array[StringName] = [
 	&"weapon_fire", &"gunshot", &"pistol_fire", &"shotgun_fire",
-	&"enemy_fire_cue", &"melee_hit_enemy", &"bullet_hit_enemy",
-	&"melee_swing", &"enemy_hit", &"player_hurt"
+	&"enemy_fire_cue", &"melee_hit_enemy", &"melee_swing", &"player_hurt"
 ]
 var combat_duck_tween: Tween = null
 
@@ -1441,12 +1464,13 @@ func _play_world_sfx_3d(
 	event_id: StringName,
 	world_position: Vector3,
 	volume_offset_db: float = 0.0,
-	max_distance: float = -1.0
+	max_distance: float = -1.0,
+	stream_override: AudioStream = null
 ) -> bool:
 	if not _is_world_event(event_id) or world_3d_voices.is_empty():
 		return false
-	var stream: AudioStream = null
-	if players.has(event_id):
+	var stream := stream_override
+	if stream == null and players.has(event_id):
 		var registered: AudioStreamPlayer = players[event_id] as AudioStreamPlayer
 		if registered != null:
 			stream = registered.stream
@@ -1454,12 +1478,23 @@ func _play_world_sfx_3d(
 		stream = STREAMS[event_id] as AudioStream
 	if stream == null or not world_position.is_finite():
 		return false
+	if event_id == &"shell_land":
+		# Merge the initial taps of nearby casings from the same burst.
+		for voice in world_3d_voices:
+			if (
+				voice.playing and voice.stream == stream
+				and voice.global_position.distance_squared_to(world_position) < 4.0
+				and voice.get_playback_position() < 0.05
+			):
+				return false
 	var selected: AudioStreamPlayer3D = null
 	for voice in world_3d_voices:
 		if voice != null and is_instance_valid(voice) and not voice.playing:
 			selected = voice
 			break
 	if selected == null:
+		if event_id == &"shell_land":
+			return false
 		var next_index: int = world_3d_next_voice % world_3d_voices.size()
 		world_3d_next_voice = (next_index + 1) % world_3d_voices.size()
 		selected = world_3d_voices[next_index]
@@ -1654,35 +1689,44 @@ func _volume_for(event_id: StringName) -> float:
 		&"weapon_fire": return CONFIG.sfx_weapon_fire_volume_db
 		&"weapon_reload": return CONFIG.sfx_weapon_reload_volume_db
 		&"weapon_pickup": return CONFIG.sfx_weapon_pickup_volume_db
+		# These clips carry their approved mix levels. The review used the default 80% SFX fader.
+		&"flashlight_on", &"flashlight_off", &"pistol_draw", &"vault_land": return 2.0
+		&"carton_kick", &"phone_lid_close": return 2.0
+		&"roll_push", &"roll_body", &"roll_feet": return 2.0
 		&"weapon_throw": return CONFIG.sfx_weapon_throw_volume_db
+		&"weapon_land": return -8.0
+		&"office_door_push", &"power_switch_on": return -11.0
+		&"power_switch_off": return -8.5
+		&"shell_land": return -9.5
+		&"extinguisher_bounce": return -8.0
 		&"weapon_dry_fire": return CONFIG.sfx_weapon_dry_fire_volume_db
 		&"gunshot": return CONFIG.sfx_weapon_fire_volume_db
 		&"pistol_fire": return CONFIG.sfx_pistol_fire_volume_db
 		&"shotgun_fire": return CONFIG.sfx_shotgun_fire_volume_db
 		&"glass_shatter", &"wood_shatter": return CONFIG.sfx_melee_hit_furniture_volume_db
 		&"footstep": return -18.0
+		&"footstep_wood", &"footstep_steel", &"footstep_grate": return -20.0
 		&"enemy_fire_cue": return -6.0
 		&"melee_hit_1", &"melee_hit_2", &"melee_hit_3", &"melee_hit_4", &"melee_hit_enemy": return CONFIG.sfx_melee_hit_enemy_volume_db
-		&"bullet_hit_enemy": return CONFIG.sfx_bullet_hit_enemy_volume_db
 		&"bullet_hit_object": return -10.0
 		&"melee_hit_furniture": return CONFIG.sfx_melee_hit_furniture_volume_db
 		&"enemy_kill": return CONFIG.sfx_enemy_kill_volume_db
-		&"enemy_hit": return CONFIG.sfx_enemy_hit_volume_db
 		&"body_impact": return CONFIG.sfx_body_impact_volume_db
-		&"wall_impact": return CONFIG.sfx_wall_impact_volume_db
 		&"wall_break": return -8.0
 		&"explosion": return -27.0
+		&"h06_cannon_fire": return -16.0
 		&"container_impact": return -28.0
+		&"h06_gate_strike": return -7.0
+		&"h06_gate_buckle": return -3.5
+		&"h06_gate_breach": return 1.0
 		&"h06_plate_shake": return -10.0
 		&"h06_plate_fall", &"h06_plate_fall_alt", &"h06_deck_collapse": return -16.0
 		&"h06_hoist_release": return -13.0
 		&"h06_shield_hit": return -16.0
 		&"h06_laser_sweep": return -15.0
 		&"h06_hatch_open": return -14.0
-		&"furniture_impact": return CONFIG.sfx_furniture_impact_volume_db
 		&"melee_swing": return CONFIG.sfx_melee_swing_volume_db
 		&"door_knock": return CONFIG.sfx_door_knock_volume_db
-		&"thunder": return CONFIG.sfx_thunder_volume_db
 		&"phone_buzz": return CONFIG.sfx_phone_buzz_volume_db
 		&"heal": return CONFIG.sfx_heal_volume_db
 		&"text_blip": return CONFIG.dialogue_text_blip_volume_db
@@ -1723,10 +1767,6 @@ func _create_placeholder_stream(event_id: StringName) -> AudioStreamWAV:
 			duration = 0.11
 			start_frequency = 180.0
 			end_frequency = 760.0
-		&"player_hurt":
-			duration = 0.09
-			start_frequency = 170.0
-			end_frequency = 85.0
 		&"weapon_fire":
 			duration = 0.07
 			start_frequency = 310.0
@@ -1743,22 +1783,10 @@ func _create_placeholder_stream(event_id: StringName) -> AudioStreamWAV:
 			duration = 0.12
 			start_frequency = 360.0
 			end_frequency = 70.0
-		&"enemy_hit":
-			duration = 0.045
-			start_frequency = 520.0
-			end_frequency = 260.0
 		&"body_impact":
 			duration = 0.10
 			start_frequency = 110.0
 			end_frequency = 58.0
-		&"wall_impact":
-			duration = 0.075
-			start_frequency = 150.0
-			end_frequency = 72.0
-		&"furniture_impact":
-			duration = 0.095
-			start_frequency = 185.0
-			end_frequency = 78.0
 		&"melee_swing":
 			duration = 0.085
 			start_frequency = 720.0
@@ -1767,16 +1795,12 @@ func _create_placeholder_stream(event_id: StringName) -> AudioStreamWAV:
 			duration = 0.19
 			start_frequency = 92.0
 			end_frequency = 54.0
-		&"thunder":
-			duration = 0.65
-			start_frequency = 78.0
-			end_frequency = 34.0
 		&"crt_off":
 			duration = 0.32
 			start_frequency = 620.0
 			end_frequency = 58.0
 		&"heal":
-			# 升调正向 blip：短促上扬，区别于受伤降调。
+			# 短促上扬的恢复提示音。
 			duration = 0.16
 			start_frequency = 420.0
 			end_frequency = 880.0

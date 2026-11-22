@@ -3,7 +3,7 @@ extends "res://tests/h06_hangar_crew_test.gd"
 
 func enter(save: int, _crew := true) -> void:
 	set_meta(CHAPTER.RETRY_KEY,{"checkpoint":save,"staff_story":test_staff_story.duplicate(true)})
-	check(change_scene_to_file("res://scenes/testing/H06ChapterWhiteboxLab.tscn")==OK,"normal chapter launcher opens")
+	check(change_scene_to_file("res://scenes/levels/chapter_01/Chapter1.tscn")==OK,"normal chapter launcher opens")
 	await scene_changed
 	await frames(12)
 	display = current_scene.presentation
@@ -11,7 +11,7 @@ func enter(save: int, _crew := true) -> void:
 	for i in 360:
 		if world._session_initialized and world.player != null: break
 		await frames(1)
-	if world.get_meta(&"h06_render_warmup",true):
+	if DisplayServer.get_name()!="headless" and world.get_meta(&"h06_render_warmup",true):
 		for i in 2400:
 			if world.chapter_stream_ready and display.entry_loading==null:break
 			await frames(1)

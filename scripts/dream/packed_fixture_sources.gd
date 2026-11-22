@@ -3,14 +3,14 @@ extends RefCounted
 const OPTICS := preload("res://scripts/dream/office_light_optics.gd")
 
 
-static func mark_tree(root: Node3D) -> void:
+static func mark_tree(root: Node3D, part_cache: Dictionary = {}) -> void:
 	var lights: Array[Light3D] = []
 	for light: Light3D in root.find_children("*", "Light3D", true, false):
 		if light is OmniLight3D or light is SpotLight3D: lights.append(light)
 	if lights.is_empty(): return
 	var bindings: Dictionary = {}
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		for piece: Dictionary in emissive_parts(mesh):
+		for piece: Dictionary in emissive_parts(mesh, part_cache):
 			var bounds: AABB = piece.bounds
 			var axis := bounds.size.max_axis_index()
 			var count := maxi(1, ceili(bounds.size[axis] / 2.4))
@@ -37,11 +37,15 @@ static func mark_tree(root: Node3D) -> void:
 		OPTICS.mark_sources(light.get_parent(), light, selected)
 
 
-static func emissive_parts(mesh: MeshInstance3D) -> Array[Dictionary]:
+static func emissive_parts(mesh: MeshInstance3D, part_cache: Dictionary = {}) -> Array[Dictionary]:
 	var output: Array[Dictionary] = []
 	for surface in mesh.mesh.get_surface_count():
 		var material := mesh.get_active_material(surface) as BaseMaterial3D
 		if material == null or not material.emission_enabled: continue
+		var key := [mesh.mesh, surface, material]
+		if part_cache.has(key):
+			output.append_array(part_cache[key])
+			continue
 		var arrays := mesh.mesh.surface_get_arrays(surface)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -63,10 +67,13 @@ static func emissive_parts(mesh: MeshInstance3D) -> Array[Dictionary]:
 			if not parts.has(group): parts[group] = {"bounds": AABB(vertices[index], Vector3.ZERO), "indices": PackedInt32Array()}
 			parts[group].bounds = parts[group].bounds.expand(vertices[index])
 			parts[group].indices.append(index)
+		var pieces: Array[Dictionary] = []
 		for group in parts:
 			parts[group].surface = surface
 			parts[group].material = material
-			output.append(parts[group])
+			pieces.append(parts[group])
+		part_cache[key] = pieces
+		output.append_array(pieces)
 	return output
 
 

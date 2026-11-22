@@ -374,7 +374,6 @@ var weapon_root_base_position := Vector2.ZERO
 var hit_flash_left := 0.0
 var hit_scale_left := 0.0
 var last_body_impact_sfx_msec := -1000000
-var last_environment_impact_sfx_msec := -1000000
 
 var auto_aim_locked := false
 
@@ -2379,10 +2378,11 @@ func _update_unarmed_counterattack(delta: float) -> void:
 				var kick_direction := global_position.direction_to(target_position)
 				if kick_direction.length_squared() > 0.001:
 					target.apply_external_knockback(kick_direction, _cfg("enemy_knockback_strength", 96.0) * 1.15)
-			if is_instance_valid(target) and target.get("current_health") != null and float(target.get("current_health")) < health_before:
-				# This branch damages the Player, so the enemy-hit clip is not the
-				# right semantic cue.  Keep the existing player hurt event here.
-				SFX.play_event(&"player_hurt")
+			if is_instance_valid(target) and target.get("current_health") != null:
+				var health_after := float(target.get("current_health"))
+				# A surviving player already plays this cue in receive_damage().
+				if health_after < health_before and (health_after <= 0.0 or not target.is_in_group(&"dream_player")):
+					SFX.play_event(&"player_hurt")
 	if unarmed_attack_elapsed >= duration:
 		unarmed_attack_active = false
 		unarmed_attack_elapsed = 0.0
@@ -3893,11 +3893,6 @@ func take_damage(
 			_remember_player_damage_awareness()
 		if damage_source in [&"kick", &"player_punch"]:
 			SFX.play_melee_enemy_hit()
-		elif not _is_gun_damage_source(damage_source):
-			# Projectile callers emit the dedicated bullet-hit event only after
-			# their collision resolver accepts the Enemy target.  Keep this legacy
-			# impact cue for non-projectile damage sources without double-playing.
-			SFX.play_event(&"enemy_hit")
 
 	# ========================================================
 	# 所有后续击退、喷血、击倒统一使用这一方向。
@@ -5739,7 +5734,6 @@ func _handle_knockback_collisions() -> void:
 	var environment_normal_sum := Vector2.ZERO
 	var hit_environment := false
 	var hit_enemy := false
-	var hit_pushable_prop := false
 
 	for index in range(
 		get_slide_collision_count()
@@ -5824,7 +5818,6 @@ func _handle_knockback_collisions() -> void:
 
 			environment_normal_sum += normal
 			hit_environment = true
-			hit_pushable_prop = true
 			continue
 
 			environment_normal_sum += normal
@@ -5878,10 +5871,6 @@ func _handle_knockback_collisions() -> void:
 		hit_environment
 		and environment_normal_sum.length_squared() > 0.001
 	):
-		var impact_now_msec := Time.get_ticks_msec()
-		if impact_now_msec - last_environment_impact_sfx_msec >= 100:
-			last_environment_impact_sfx_msec = impact_now_msec
-			SFX.play_event(&"furniture_impact" if hit_pushable_prop else &"wall_impact")
 		var collision_normal: Vector2 = (
 			environment_normal_sum.normalized()
 		)
@@ -5949,7 +5938,6 @@ func _apply_secondary_collision_damage(
 
 	if actual <= 0.0:
 		return
-	SFX.play_event(&"enemy_hit")
 
 	if current_health <= 0.0:
 		var lethal_world := _get_world()

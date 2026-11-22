@@ -1,6 +1,6 @@
 # 教程关：工业训练舱画面重构
 
-按本轮参考图，把教程改成连续的工业训练舱。修改位于 `E:\GameProjects\FiveMinuteMore`，保留当前共享工作区的其他改动，没有导出、打包或提交。正常游戏仍跳过教程，试玩仍使用 `Run_Tutorial.cmd`。
+按本轮参考图，把教程改成连续的工业训练舱。修改位于 `E:\GameProjects\FiveMinuteMore`，保留当前共享工作区的其他改动，没有导出、打包或提交。正常游戏仍跳过教程，试玩仍使用 `教学关卡.cmd`。
 
 ## 画面与空间
 
@@ -38,13 +38,13 @@
 
 ## 文件范围
 
-- `scripts/story/tutorial_training_facility_art.gd`：教程局部材质、钢网批次、结构、灯具与布景。
+- `scripts/levels/tutorial/tutorial_training_facility_art.gd`：教程局部材质、钢网批次、结构、灯具与布景。
 - `shaders/dream3d/tutorial_facility_surface.gdshader`：蓝灰结构、黄色墙砖、浅色地砖、蓝色环氧与防滑表面。
-- `scripts/dream/dream_3d_tutorial_room.gd`：安装新美术、连续侧廊地面与灯位、下半身遮挡探测。
+- `scripts/levels/tutorial/tutorial_world.gd`：安装新美术、连续侧廊地面与灯位、下半身遮挡探测。
 - `scripts/story/training_gate.gd`：增加默认值为 1 的门灯缩放参数，仅新教程外观设置较低值。
 - `tests/tutorial_training_facility_art_test.gd`：指定呈现场景、真实 Camera、碰撞、黑场、重入及短测。
 
-既有 `chapter_tutorial.gd`、电视资源、角色贴图、正式关卡和全局渲染配置未在本轮重构中修改。
+既有 `tutorial_flow.gd`、电视资源、角色贴图、正式关卡和全局渲染配置未在本轮重构中修改。
 
 ## 追加：做旧、TopBlack 与左转 45 度
 

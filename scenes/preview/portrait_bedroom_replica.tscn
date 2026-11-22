@@ -1,0 +1,128 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://art/preview/portrait_bedroom/portrait_bedroom.glb" id="1_room"]
+[ext_resource type="PackedScene" path="res://art/preview/portrait_bedroom/reclining_avatar.scn" id="2_avatar"]
+[ext_resource type="Script" path="res://scripts/preview/portrait_bedroom_camera.gd" id="3_camera"]
+[ext_resource type="PackedScene" path="res://scenes/preview/portrait_bedroom_interactions.tscn" id="4_interactions"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Overcast"]
+sky_top_color = Color(0.13, 0.23, 0.42, 1)
+sky_horizon_color = Color(0.51, 0.63, 0.73, 1)
+sky_curve = 0.12
+ground_bottom_color = Color(0.13, 0.18, 0.28, 1)
+ground_horizon_color = Color(0.51, 0.63, 0.73, 1)
+ground_curve = 0.14
+sun_angle_max = 0.0
+
+[sub_resource type="Sky" id="WindowSky"]
+sky_material = SubResource("Overcast")
+
+[sub_resource type="Environment" id="Evening"]
+background_mode = 2
+sky = SubResource("WindowSky")
+ambient_light_source = 2
+ambient_light_color = Color(0.73, 0.77, 0.88, 1)
+ambient_light_sky_contribution = 0.0
+ambient_light_energy = 0.32
+tonemap_mode = 0
+ssao_enabled = true
+ssao_radius = 0.20
+ssao_intensity = 1.6
+ssao_light_affect = 0.15
+
+[sub_resource type="StandardMaterial3D" id="Glazing"]
+transparency = 1
+cull_mode = 2
+albedo_color = Color(0.50, 0.61, 0.73, 0.11)
+roughness = 0.18
+metallic_specular = 0.43
+
+[sub_resource type="QuadMesh" id="GlassPane"]
+material = SubResource("Glazing")
+size = Vector2(1.257, 1.039)
+
+[node name="PortraitBedroomReplica" type="Node3D"]
+
+[node name="Room" parent="." instance=ExtResource("1_room")]
+
+[node name="Glass" type="MeshInstance3D" parent="."]
+position = Vector3(0.065, 1.273, 1.88)
+rotation_degrees = Vector3(0, -90, 0)
+cast_shadow = 0
+mesh = SubResource("GlassPane")
+
+[node name="MenuAvatar" parent="." instance=ExtResource("2_avatar")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Evening")
+
+[node name="WindowDaylight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-25, 110, 0)
+light_color = Color(0.81, 0.89, 1, 1)
+light_energy = 1.62
+light_specular = 0.22
+light_angular_distance = 3.5
+shadow_enabled = true
+shadow_bias = 0.022
+shadow_normal_bias = 0.48
+directional_shadow_max_distance = 12.0
+sky_mode = 1
+
+[node name="DiffuseWindowLight" type="SpotLight3D" parent="."]
+position = Vector3(0.75, 1.72, 1.83)
+rotation_degrees = Vector3(-20, 96, 0)
+light_color = Color(0.77, 0.87, 1.0, 1)
+light_energy = 3.25
+light_size = 0.38
+light_specular = 0.10
+shadow_enabled = true
+shadow_bias = 0.018
+spot_range = 6.5
+spot_angle = 57.0
+spot_attenuation = 0.92
+
+[node name="DeskBounce" type="OmniLight3D" parent="."]
+position = Vector3(-3.18, 1.66, 1.33)
+light_color = Color(0.96, 0.82, 0.73, 1)
+light_energy = 0.84
+light_size = 0.39
+light_specular = 0.0
+shadow_enabled = true
+shadow_bias = 0.02
+omni_range = 2.85
+
+[node name="HandsetLight" type="SpotLight3D" parent="."]
+position = Vector3(-1.719, 0.79, 1.42)
+rotation_degrees = Vector3(20, -60, 0)
+light_color = Color(0.69, 0.86, 1, 1)
+light_energy = 0.20
+light_size = 0.019
+light_specular = 0.1
+shadow_enabled = true
+shadow_bias = 0.015
+spot_range = 0.47
+spot_angle = 54.0
+spot_attenuation = 1.4
+
+[node name="ComputerBounce" type="OmniLight3D" parent="."]
+visible = false
+position = Vector3(-2.926,0.912,0.515)
+light_color = Color(0.55,0.76,1,1)
+light_energy = 0.11
+light_size = 0.11
+light_specular = 0.0
+omni_range = 0.85
+
+[node name="PortraitCamera" type="Camera3D" parent="."]
+position = Vector3(-4.906048, 1.191762, 4.848303)
+rotation_degrees = Vector3(0, -43.727929, 0)
+projection = 2
+size = 0.04891464
+frustum_offset = Vector2(0, -0.007926)
+near = 0.1
+far = 40.0
+current = true
+script = ExtResource("3_camera")
+
+[node name="BedroomInteraction" parent="." instance=ExtResource("4_interactions")]
+

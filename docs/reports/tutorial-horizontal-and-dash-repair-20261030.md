@@ -29,9 +29,9 @@
 ## 主要文件
 
 - `scripts/entities/dream_player.gd`：权限幂等与可选落点约束。
-- `scripts/story/chapter_tutorial.gd`：按阶段同步、重试、方向提示。
+- `scripts/levels/tutorial/tutorial_flow.gd`：按阶段同步、重试、方向提示。
 - `scripts/story/training_gate.gd`：红绿指示灯、真实时间开门。
-- `scripts/dream/dream_3d_tutorial_room.gd`：分区灯光与落点约束。
-- `scenes/dream/Dream3D_TutorialRoom.tscn`：横向镜头。
-- `tools/build_tutorial_facility.py` 与 `scenes/story/chapter_tutorial_layout.tscn`：门布局。
+- `scripts/levels/tutorial/tutorial_world.gd`：分区灯光与落点约束。
+- `scenes/levels/tutorial/TutorialWorld.tscn`：横向镜头。
+- `tools/build_tutorial_facility.py` 与 `scenes/levels/tutorial/tutorial_layout.tscn`：门布局。
 - `shaders/palette_quantize.gdshader` 与 `scripts/dream/preview/selective_pixel_preview.gd`：教程绿灯辨识。

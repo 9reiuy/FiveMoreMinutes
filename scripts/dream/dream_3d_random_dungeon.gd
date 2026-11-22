@@ -1977,9 +1977,6 @@ func _spawn_player_weapon_into_world(drop_data: Dictionary, forced_drop: bool) -
 				player.get_instance_id(),
 				EMPLOYEE_CONFIG.world_weapon_throw_pickup_lockout
 			)
-		# No dedicated throw recording is present in the supplied pack; keep the
-		# event at the real Thrown commit so a future matching asset can plug in
-		# without moving the gameplay hook.
 		SFX.play_weapon_throw()
 	_spawn_depth_bridge(pickup, [NodePath("Shadow"), NodePath("WeaponSprite")])
 
@@ -7520,6 +7517,12 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 		preload("res://scripts/dream/preview/pixel_camera_stability.gd").apply(camera_3d,anchor)
 	else:
 		camera_3d.h_offset=0.; camera_3d.v_offset=0.
+	if shake_enabled:
+		var air := camera_3d.get_node_or_null(^"_ExplosionAirwave")
+		if air != null:
+			var kick: Vector3 = air.pixel_impact()
+			camera_3d.h_offset += kick.x
+			camera_3d.v_offset += kick.y
 	var screen_position := camera_3d.unproject_position(to_global(ground_position))
 	gameplay_canvas.transform = Transform2D(Vector2.RIGHT, Vector2.DOWN, screen_position - gameplay_position)
 
@@ -9970,6 +9973,14 @@ func _room_bounds_pixels(room_id: int, inset: float = 18.0) -> Rect2:
 		Vector2(rect.size.x, rect.size.y) * CELL_PIXELS,
 	)
 	return bounds.grow(-inset)
+
+
+func get_player_footstep_event(feet: Vector2) -> StringName:
+	if is_instance_valid(office_art_root):
+		var floors := office_art_root.get_node_or_null(^"ApprovedOfficeArt/SampleFloorTextureReview")
+		if floors != null:
+			return floors.footstep_event_at(feet / CELL_PIXELS)
+	return &"footstep"
 
 
 func _room_id_at_position(at_position: Vector2) -> int:
@@ -13949,13 +13960,7 @@ func resolve_player_hit(enemy: Node, base_damage: float, hit_origin: Vector2, da
 		enemy.call("take_damage", resolved_damage, hit_origin, 1.0, damage_source)
 		if damage_source in [&"lucille", &"books"]:
 			_player_melee_damage_depth -= 1
-	# Keep impact audio at the authoritative accepted-hit boundary.  This is
-	# shared by every 3D projectile path and avoids a visual/bridge callback
-	# swallowing or delaying the feedback.
-	var source_text := String(damage_source)
-	if source_text.begins_with("player_projectile"):
-		SFX.play_bullet_enemy_hit()
-	elif damage_source in [&"lucille", &"books"]:
+	if damage_source in [&"lucille", &"books"]:
 		SFX.play_melee_enemy_hit()
 	if damage_result.is_empty():
 		damage_result = {"damage": resolved_damage}

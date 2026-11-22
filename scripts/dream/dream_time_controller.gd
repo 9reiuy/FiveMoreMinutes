@@ -590,7 +590,8 @@ func _config_float(property: StringName, fallback: float) -> float:
 
 func _apply_engine_scale(value: float) -> void:
 	var policy := clampf(value, 0.001, DEFAULT_MAX_TIME_SCALE)
-	var clamped := FULLSCREEN_CUE_TIME_SCALE if is_fullscreen_cue_time_active() else policy
+	var cue_scale := _fullscreen_cue_scale()
+	var clamped := cue_scale if cue_scale >= 0.0 else policy
 	if is_player_death_shot_playing(bound_player) and not pause_authority and not get_tree().paused:
 		clamped = lerpf(0.29, 1.0, smoothstep(0.68, 1.35, _player_death_elapsed))
 	resolved_time_scale = clamped
@@ -623,12 +624,12 @@ func release_player_death_shot(player: Node) -> void:
 	_apply_engine_scale(DEFAULT_MAX_TIME_SCALE)
 
 
-func request_fullscreen_cue_time(owner: Node) -> bool:
+func request_fullscreen_cue_time(owner: Node, playback_scale := FULLSCREEN_CUE_TIME_SCALE) -> bool:
 	if not is_instance_valid(owner) or not owner.is_inside_tree() or not mode_enabled or not lifecycle_enabled or pause_authority or get_tree().paused:
 		return false
 	if not is_instance_valid(bound_player) or bool(bound_player.get("dead")):
 		return false
-	_fullscreen_cue_owners[owner.get_instance_id()] = weakref(owner)
+	_fullscreen_cue_owners[owner.get_instance_id()] = {"owner":weakref(owner), "scale":clampf(playback_scale,0.001,1.0)}
 	_apply_engine_scale(_current_policy_scale())
 	return true
 
@@ -644,16 +645,25 @@ func has_fullscreen_cue_time(owner: Node) -> bool:
 
 
 func is_fullscreen_cue_time_active() -> bool:
-	if _fullscreen_cue_owners.is_empty():
-		return false
+	return _fullscreen_cue_scale() >= 0.0
+
+
+func _fullscreen_cue_scale() -> float:
+	if _fullscreen_cue_owners.is_empty(): return -1.0
 	if not is_instance_valid(bound_player) or bool(bound_player.get("dead")):
 		_fullscreen_cue_owners.clear()
-		return false
+		return -1.0
+	if not mode_enabled or not lifecycle_enabled or pause_authority or get_tree().paused:
+		return -1.0
+	var scale := 1.0
 	for id in _fullscreen_cue_owners.keys():
-		var owner: Node = _fullscreen_cue_owners[id].get_ref()
+		var cue: Dictionary = _fullscreen_cue_owners[id]
+		var owner: Node = cue.owner.get_ref()
 		if not is_instance_valid(owner) or not owner.is_inside_tree():
 			_fullscreen_cue_owners.erase(id)
-	return not _fullscreen_cue_owners.is_empty() and mode_enabled and lifecycle_enabled and not pause_authority and not get_tree().paused
+		else:
+			scale = minf(scale,cue.scale)
+	return -1.0 if _fullscreen_cue_owners.is_empty() else scale
 
 
 func _current_policy_scale() -> float:

@@ -1,6 +1,6 @@
 # 教程电视说话时显示雪花，结束后恢复实时画面
 
-用户已授权实现并推广。现已接入现有教程的三台电视，直接使用原入口 `Run_Tutorial.cmd`。
+用户已授权实现并推广。现已接入现有教程的三台电视，直接使用原入口 `教学关卡.cmd`。
 
 ## 行为与整合
 
@@ -41,9 +41,9 @@ GPU 拷贝错误码均为 0，实际取帧尺寸为 640×360。
 
 ## 文件与证据
 
-- `scripts/story/tutorial_tv_station.gd`：电视说话状态、雪花动画时钟与关屏清理。
+- `scripts/levels/tutorial/tutorial_tv_station.gd`：电视说话状态、雪花动画时钟与关屏清理。
 - `shaders/dream3d/tutorial_tv_feed.gdshader`：保留原实时画面分支，增加说话雪花分支。
-- `scripts/dream/dream_3d_tutorial_room.gd`：用既有声音的说话判定同步三台电视屏幕。
+- `scripts/levels/tutorial/tutorial_world.gd`：用既有声音的说话判定同步三台电视屏幕。
 - `tests/test_tutorial_dialogue_integration.gd`：扩展已有测试，增加 8 项雪花状态检查。
 - `.runtime/tutorial_tv_static_20261108/validation.json`：最终检查、源码哈希及入口保护记录。
 - `.runtime/tutorial_tv_static_20261108/gpu/visual_result.json`：原生图形逐项结果、取样及录制时间戳。

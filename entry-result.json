@@ -1,0 +1,993 @@
+{
+	"audio": "Dummy",
+	"cargo_fall_seconds": [
+		15.4000000000002,
+		16.8000000000003
+	],
+	"cargo_warning_seconds": [
+		12.4000000000001,
+		13.8000000000002
+	],
+	"checks": [
+		{
+			"label": "normal chapter launcher opens",
+			"pass": true
+		},
+		{
+			"label": "normal entry finishes covered native scene preparation before gameplay",
+			"pass": true
+		},
+		{
+			"label": "normal entry enables the crew without test overrides",
+			"pass": true
+		},
+		{
+			"label": "normal entry enables the work and scattered-aftermath revision",
+			"pass": true
+		},
+		{
+			"label": "ordinary chapter entry uses default attack rules without test metadata",
+			"pass": true
+		},
+		{
+			"label": "crossing into the logistics district activates seven evacuees",
+			"pass": true
+		},
+		{
+			"label": "the escape cast consists only of passive lab staff and engineers",
+			"pass": true
+		},
+		{
+			"label": "the seven evacuees start in different work areas instead of concentrating at the player entrance",
+			"pass": true
+		},
+		{
+			"label": "only nearby visible evacuees speak, the torch guide directs the runner and no line repeats",
+			"pass": true
+		},
+		{
+			"label": "all seven staff safely run around the fixtures to the real north exit",
+			"pass": true
+		},
+		{
+			"label": "all seven runners show an authored closed-eye frame during a glance back",
+			"pass": true
+		},
+		{
+			"label": "walking the real staff passage enters the inclined cargo shaft",
+			"pass": true
+		},
+		{
+			"label": "six logistics employees wait at their individual deck marks",
+			"pass": true
+		},
+		{
+			"label": "the new chamber has no old pillars or overhead crossing",
+			"pass": true
+		},
+		{
+			"label": "the rear of the shaft has a deck guardrail and no separate elevator door",
+			"pass": true
+		},
+		{
+			"label": "the shaft has no independent H06 platform",
+			"pass": true
+		},
+		{
+			"label": "the platform starts flush with the lower boarding floor",
+			"pass": true
+		},
+		{
+			"label": "the platform waits motionless for real boarding",
+			"pass": true
+		},
+		{
+			"label": "the grated bridge reaches the staff exit and the deck at the same walking height",
+			"pass": true
+		},
+		{
+			"label": "the bridge grating and trusses continue past the bottom of the ordinary entrance camera",
+			"pass": true
+		},
+		{
+			"label": "the docked lift leaves an entrance as wide as the bridge between its permanent rails",
+			"pass": true
+		},
+		{
+			"label": "the ordinary passage can be walked end to end without starting the lift early",
+			"pass": true
+		},
+		{
+			"label": "the lift actors show distinct readable gestures",
+			"pass": true
+		},
+		{
+			"label": "four front-facing workers blink and reopen while two show their registered rear silhouettes",
+			"pass": true
+		},
+		{
+			"label": "the six crew keep gesturing while docked and save all three lines for boarding",
+			"pass": true
+		},
+		{
+			"label": "walking across the region boundary and deck seam never skips the player's feet forward",
+			"pass": true
+		},
+		{
+			"label": "boarding closes the safety rail while the lift stays docked",
+			"pass": true
+		},
+		{
+			"label": "boarding holds the lift still and quiet for 1.95 seconds before the actual ascent",
+			"pass": true
+		},
+		{
+			"label": "boarding produces a brief elevator shudder and the deck settles back into its ride",
+			"pass": true
+		},
+		{
+			"label": "wall modules descend as Rei reaches her foreground mark during the shot",
+			"pass": true
+		},
+		{
+			"label": "outer walls, their surfaces, joints and actual guide beams descend together",
+			"pass": true
+		},
+		{
+			"label": "the bridge pulls away along the shaft and the safety rail closes only the opening",
+			"pass": true
+		},
+		{
+			"label": "the four service pipes and five electrical strands travel along with the central guideway",
+			"pass": true
+		},
+		{
+			"label": "both outer sides are moving bay walls with no stationary shell or end wall",
+			"pass": true
+		},
+		{
+			"label": "the shared steel backing spans the shaft below the rails and joins the next moving bay",
+			"pass": true
+		},
+		{
+			"label": "the inclined backing has two banks of wide textured pipes crossed by framed inspection grates",
+			"pass": true
+		},
+		{
+			"label": "both wall slide rails join across bays and stay lined up with the platform guide shoes",
+			"pass": true
+		},
+		{
+			"label": "continuous concrete walls and rail heads join at the same height across bay seams",
+			"pass": true
+		},
+		{
+			"label": "the two central rails stay inside the four carriages beneath the platform",
+			"pass": true
+		},
+		{
+			"label": "H06 enters already airborne from offscreen after actual travel",
+			"pass": true
+		},
+		{
+			"label": "all six passengers stay alive while H06 is airborne",
+			"pass": true
+		},
+		{
+			"label": "normal approaching-elevator ambush still lands as an active boss",
+			"pass": true
+		},
+		{
+			"label": "ordinary first landing emits its ground-and-feet smoke exactly once",
+			"pass": true
+		},
+		{
+			"label": "all three lift lines play and one H06 touchdown drops all six evacuees and dismisses their speech",
+			"pass": true
+		},
+		{
+			"label": "H06 touchdown rocks the deck more strongly than startup and settles before combat, with riders in place",
+			"pass": true
+		},
+		{
+			"label": "the shot hands the camera, HUD and attacks back together",
+			"pass": true
+		},
+		{
+			"label": "the combat handoff is anchored to the actual landing",
+			"pass": true
+		},
+		{
+			"label": "nine 30-fps frames of stereo silence precede the first clap in the runtime audio",
+			"pass": true
+		},
+		{
+			"label": "normal boss starts the live attack director at full health",
+			"pass": true
+		},
+		{
+			"label": "ordinary chapter battle has no shield at full health",
+			"pass": true
+		},
+		{
+			"label": "the lift still climbs with normal player input after H06 lands",
+			"pass": true
+		},
+		{
+			"label": "both raised concrete faces hide the shaft crown from the gameplay camera",
+			"pass": true
+		},
+		{
+			"label": "rails clear the platform underside and appear forward of the deck in the actual camera",
+			"pass": true
+		},
+		{
+			"label": "all six bodies hold the registered rest pose without recapturing the separate body parts",
+			"pass": true
+		},
+		{
+			"label": "ordinary unpaused boss fires the real recoil cannon and resolves its swept impact",
+			"pass": true
+		},
+		{
+			"label": "ordinary attack loop ejects the first missile before showing the second lock",
+			"pass": true
+		},
+		{
+			"label": "the cannon and missile warnings are silent before the first cargo wave",
+			"pass": true
+		},
+		{
+			"label": "the normal encounter shows each warning for three seconds before its scheduled fall",
+			"pass": true
+		},
+		{
+			"label": "the formal fight switches on the shield at two-thirds health",
+			"pass": true
+		},
+		{
+			"label": "the separate half-health transition starts the rotating beams with the field already active",
+			"pass": true
+		},
+		{
+			"label": "ordinary half-health attack completes the one-time rotating six-beam sweep",
+			"pass": true
+		},
+		{
+			"label": "ordinary cycle reaches the three-row barrage and fires all three waves",
+			"pass": true
+		},
+		{
+			"label": "the warning cue plays once per crate and never for a boss attack",
+			"pass": true
+		},
+		{
+			"label": "defeating H06 clears the missiles and begins the upper approach",
+			"pass": true
+		},
+		{
+			"label": "the platform keeps climbing until the automatic upper stop",
+			"pass": true
+		},
+		{
+			"label": "the player's ground alignment is preserved throughout travel",
+			"pass": true
+		},
+		{
+			"label": "the outside shot starts on the live deck with four twin-wheel bogies",
+			"pass": true
+		},
+		{
+			"label": "the boarding gate and indoor floor backing cannot enter the exterior frame",
+			"pass": true
+		},
+		{
+			"label": "eight under-deck wheels stay on both recessed tracks for the whole climb",
+			"pass": true
+		},
+		{
+			"label": "both flanks remain captured behind the upper and lower wall retainers from reveal to arrival",
+			"pass": true
+		},
+		{
+			"label": "the central tracks carry the deck above a continuous full-width incline",
+			"pass": true
+		},
+		{
+			"label": "the actual exterior camera renders the six authored local banks of volumetric mist",
+			"pass": true
+		},
+		{
+			"label": "the exterior camera follows the car with a fixed mounting",
+			"pass": true
+		},
+		{
+			"label": "arriving uphill completes the chapter exactly once without a rear doorway",
+			"pass": true
+		},
+		{
+			"label": "the dropped flashlight remains lit at the guardrail after the upper stop",
+			"pass": true
+		},
+		{
+			"label": "normal chapter launcher opens",
+			"pass": true
+		},
+		{
+			"label": "normal entry finishes covered native scene preparation before gameplay",
+			"pass": true
+		},
+		{
+			"label": "normal entry enables the crew without test overrides",
+			"pass": true
+		},
+		{
+			"label": "normal entry enables the work and scattered-aftermath revision",
+			"pass": true
+		},
+		{
+			"label": "new chapter clears old missiles, smoke counters and boss references",
+			"pass": true
+		},
+		{
+			"label": "restarting releases the old deck, gate and ride state",
+			"pass": true
+		},
+		{
+			"label": "restarting releases the six bodies and their dialogue",
+			"pass": true
+		},
+		{
+			"label": "new chapter retains the living crew, original gallery and topblack",
+			"pass": true
+		}
+	],
+	"combat_sounds": [
+		"h06_cannon_fire",
+		"explosion",
+		"player_hurt",
+		"explosion",
+		"player_hurt",
+		"explosion",
+		"explosion",
+		"player_hurt",
+		"explosion",
+		"explosion",
+		"player_hurt",
+		"explosion",
+		"player_hurt",
+		"wall_break",
+		"footstep_steel",
+		"footstep_steel",
+		"player_hurt",
+		"wall_break",
+		"footstep_steel",
+		"footstep_steel",
+		"h06_laser_sweep",
+		"player_hurt",
+		"footstep_steel",
+		"enemy_fire_cue",
+		"footstep_steel",
+		"footstep_steel",
+		"player_hurt",
+		"wall_break",
+		"enemy_fire_cue",
+		"footstep_steel",
+		"player_hurt",
+		"container_impact",
+		"explosion",
+		"explosion",
+		"explosion",
+		"explosion",
+		"player_hurt",
+		"container_impact",
+		"explosion",
+		"explosion",
+		"h06_cannon_fire",
+		"explosion",
+		"player_hurt",
+		"player_hurt",
+		"wall_break",
+		"elevator_ding"
+	],
+	"events": [
+		{
+			"data": {
+				"attack": "cannon",
+				"target": "(38.0, -11.0)",
+				"time": 1.15
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"at": "(39.10365, -16.52834)",
+				"direction": "(-0.195771, 0.98065)",
+				"recoil": 0.36
+			},
+			"kind": "cannon_fired"
+		},
+		{
+			"data": {
+				"at": "(38.12788, -11.60174)",
+				"collider": "ProjectileHurtbox",
+				"normal": "(0.404359, -0.9146)",
+				"time": 2.15
+			},
+			"kind": "cannon_impact"
+		},
+		{
+			"data": {
+				"attack": "cannon"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"attack": "cannon"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"attack": "missiles",
+				"target": "(38.0, -11.0)",
+				"time": 2.65
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"index": 0,
+				"time": 2.79999999999999
+			},
+			"kind": "lock"
+		},
+		{
+			"data": {
+				"at": "(42.03083, 3.800405, -19.24149)",
+				"elevation": 1.0,
+				"flight": 0.598441711425781,
+				"index": 0,
+				"port": 0,
+				"target": "(38.0, -11.0)",
+				"time": 2.98333333333333
+			},
+			"kind": "missile_launched"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"index": 1,
+				"time": 3.09999999999999
+			},
+			"kind": "lock"
+		},
+		{
+			"data": {
+				"at": "(42.96301, 3.800405, -18.5115)",
+				"elevation": 1.0,
+				"flight": 0.596042043685913,
+				"index": 1,
+				"port": 1,
+				"target": "(38.0, -11.0)",
+				"time": 3.28333333333333
+			},
+			"kind": "missile_launched"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"index": 2,
+				"time": 3.39999999999999
+			},
+			"kind": "lock"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"flight": 0.599999999999998,
+				"index": 0,
+				"time": 3.58333333333333
+			},
+			"kind": "missile_impact"
+		},
+		{
+			"data": {
+				"at": "(43.83092, 3.800405, -17.71003)",
+				"elevation": 1.0,
+				"flight": 0.594453729629517,
+				"index": 2,
+				"port": 2,
+				"target": "(38.0, -11.0)",
+				"time": 3.58333333333333
+			},
+			"kind": "missile_launched"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"index": 3,
+				"time": 3.69999999999999
+			},
+			"kind": "lock"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"flight": 0.599999999999998,
+				"index": 1,
+				"time": 3.88333333333332
+			},
+			"kind": "missile_impact"
+		},
+		{
+			"data": {
+				"at": "(43.8384, 3.736292, -17.23742)",
+				"elevation": 1.0,
+				"flight": 0.589609733581543,
+				"index": 3,
+				"port": 3,
+				"target": "(38.0, -11.0)",
+				"time": 3.88333333333332
+			},
+			"kind": "missile_launched"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"index": 4,
+				"time": 3.99999999999999
+			},
+			"kind": "lock"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"flight": 0.599999999999998,
+				"index": 2,
+				"time": 4.18333333333332
+			},
+			"kind": "missile_impact"
+		},
+		{
+			"data": {
+				"at": "(44.57961, 3.736292, -16.35787)",
+				"elevation": 1.0,
+				"flight": 0.588792371749878,
+				"index": 4,
+				"port": 4,
+				"target": "(38.0, -11.0)",
+				"time": 4.18333333333332
+			},
+			"kind": "missile_launched"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"index": 5,
+				"time": 4.29999999999999
+			},
+			"kind": "lock"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"flight": 0.599999999999998,
+				"index": 3,
+				"time": 4.48333333333332
+			},
+			"kind": "missile_impact"
+		},
+		{
+			"data": {
+				"at": "(45.22208, 3.736292, -15.40156)",
+				"elevation": 1.0,
+				"flight": 0.588407356262207,
+				"index": 5,
+				"port": 5,
+				"target": "(38.0, -11.0)",
+				"time": 4.48333333333332
+			},
+			"kind": "missile_launched"
+		},
+		{
+			"data": {
+				"attack": "missiles"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"attack": "missiles"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"flight": 0.599999999999998,
+				"index": 4,
+				"time": 4.78333333333332
+			},
+			"kind": "missile_impact"
+		},
+		{
+			"data": {
+				"attack": "slam",
+				"target": "(38.0, -12.8)",
+				"time": 4.89999999999999
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"at": "(38.0, -11.0)",
+				"flight": 0.599999999999998,
+				"index": 5,
+				"time": 5.08333333333332
+			},
+			"kind": "missile_impact"
+		},
+		{
+			"data": {
+				"at": "(38.0, -12.8)",
+				"time": 5.43333333333332
+			},
+			"kind": "jump_started"
+		},
+		{
+			"data": {
+				"at": "(38.0, -12.8)",
+				"radius": 4.6,
+				"smoke": 1
+			},
+			"kind": "slam_impact"
+		},
+		{
+			"data": {
+				"attack": "slam"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"attack": "slam"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"attack": "stomp",
+				"target": "(38.64087, -10.83005)",
+				"time": 7.89999999999998
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"at": "(38.64081, -10.83008)",
+				"leg": 1
+			},
+			"kind": "stomp_impact"
+		},
+		{
+			"data": {
+				"attack": "stomp"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"attack": "stomp"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"attack": "laser",
+				"target": "(39.32417, -10.26704)",
+				"time": 8.76666666666668
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"time": 9.36666666666671
+			},
+			"kind": "laser_started"
+		},
+		{
+			"data": {
+				"at": "(39.78722, -11.0793)",
+				"radial": false
+			},
+			"kind": "laser_contact"
+		},
+		{
+			"data": {
+				"duration": 0.55,
+				"rotation": 6.28318530717959
+			},
+			"kind": "laser_complete"
+		},
+		{
+			"data": {
+				"attack": "laser"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"attack": "laser"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"at": "(46.05428, -21.84795)",
+				"body": "H06Cargo1"
+			},
+			"kind": "cargo_warning"
+		},
+		{
+			"data": {
+				"attack": "stomp",
+				"target": "(40.45475, -15.11081)",
+				"time": 11.1166666666668
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"at": "(40.45477, -15.11073)",
+				"leg": 1
+			},
+			"kind": "stomp_impact"
+		},
+		{
+			"data": {
+				"attack": "stomp"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"attack": "stomp"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"at": "(27.53208, -18.08104)",
+				"body": "H06Cargo2"
+			},
+			"kind": "cargo_warning"
+		},
+		{
+			"data": {
+				"attack": "charge",
+				"target": "(39.60365, -17.09284)",
+				"time": 12.2333333333335
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"at": "(35.93251, -13.8459)",
+				"direction": "(0.749057, -0.662505)",
+				"time": 12.7500000000002
+			},
+			"kind": "charge_started"
+		},
+		{
+			"data": {
+				"at": "(46.05428, -21.84795)",
+				"body": "H06Cargo1"
+			},
+			"kind": "cargo_falling"
+		},
+		{
+			"data": {
+				"at": "(37.63004, -15.34727)"
+			},
+			"kind": "charge_contact"
+		},
+		{
+			"data": {
+				"attack": "charge"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"attack": "charge"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"attack": "barrage",
+				"target": "(39.60365, -17.09284)",
+				"time": 13.9166666666669
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"at": "(46.05428, -21.84795)",
+				"body": "H06Cargo1"
+			},
+			"kind": "cargo_landed"
+		},
+		{
+			"data": {
+				"count": 6,
+				"row": 0,
+				"time": 14.516666666667
+			},
+			"kind": "barrage_row_fired"
+		},
+		{
+			"data": {
+				"count": 6,
+				"row": 1,
+				"time": 14.6500000000003
+			},
+			"kind": "barrage_row_fired"
+		},
+		{
+			"data": {
+				"count": 6,
+				"row": 2,
+				"time": 14.7833333333336
+			},
+			"kind": "barrage_row_fired"
+		},
+		{
+			"data": {
+				"attack": "barrage"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"at": "(27.53208, -18.08104)",
+				"body": "H06Cargo2"
+			},
+			"kind": "cargo_falling"
+		},
+		{
+			"data": {
+				"attack": "barrage"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"attack": "cannon",
+				"target": "(39.60365, -17.09284)",
+				"time": 15.2000000000003
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"count": 6,
+				"row": 0,
+				"time": 15.2500000000003
+			},
+			"kind": "barrage_row_impact"
+		},
+		{
+			"data": {
+				"count": 6,
+				"row": 1,
+				"time": 15.3833333333337
+			},
+			"kind": "barrage_row_impact"
+		},
+		{
+			"data": {
+				"at": "(27.53208, -18.08104)",
+				"body": "H06Cargo2"
+			},
+			"kind": "cargo_landed"
+		},
+		{
+			"data": {
+				"count": 6,
+				"row": 2,
+				"time": 15.516666666667
+			},
+			"kind": "barrage_row_impact"
+		},
+		{
+			"data": {
+				"at": "(36.80761, -16.76505)",
+				"direction": "(0.993198, -0.116438)",
+				"recoil": 0.36
+			},
+			"kind": "cannon_fired"
+		},
+		{
+			"data": {
+				"at": "(39.2874, -17.05988)",
+				"collider": "ProjectileHurtbox",
+				"normal": "(-1.0, 0.0)",
+				"time": 16.1000000000004
+			},
+			"kind": "cannon_impact"
+		},
+		{
+			"data": {
+				"attack": "cannon"
+			},
+			"kind": "attack_finished"
+		},
+		{
+			"data": {
+				"attack": "cannon"
+			},
+			"kind": "recovered"
+		},
+		{
+			"data": {
+				"attack": "burst",
+				"target": "(39.60365, -17.09284)",
+				"time": 16.5500000000003
+			},
+			"kind": "windup"
+		},
+		{
+			"data": {
+				"at": "(39.60365, -17.09284)",
+				"radial": true
+			},
+			"kind": "laser_contact"
+		},
+		{
+			"data": {
+				"beams": 6,
+				"time": 17.1500000000003
+			},
+			"kind": "burst_fired"
+		},
+		{
+			"data": {
+				"duration": 0.35,
+				"rotation": 1.0471975511966
+			},
+			"kind": "burst_complete"
+		},
+		{
+			"data": {
+				"attack": "burst"
+			},
+			"kind": "attack_finished"
+		}
+	],
+	"lift_lines": [
+		"快启动！",
+		"来不及了。",
+		"安全了。"
+	],
+	"muted": true,
+	"pid": 41704,
+	"renderer": "forward_plus",
+	"ride": {
+		"boarding_delay": 1.95,
+		"frame_ticks": [],
+		"landing_drop": 0.290827244520187,
+		"landing_rebound": 0.202779918909073,
+		"startup_drop": 0.135442405939102,
+		"startup_rebound": 0.0918424278497696
+	},
+	"staff_lines": [
+		"快去设施出口",
+		"快跑",
+		"走这里",
+		"别带东西了"
+	]
+}

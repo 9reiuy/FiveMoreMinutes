@@ -1,11 +1,14 @@
 extends CanvasLayer
 ## Presentation-only cut-in. Own it beside a scene's root HUD, then call
 ## play_cue("背后"). Repeated calls replace the current card, never stack it.
+const PRINT_STYLE := preload("res://scripts/ui/fullscreen_cue_print_style.gd")
+const PRINT_MASKS := preload("res://scripts/ui/fullscreen_cue_print_masks.gd")
+
 signal cue_started(message: String)
 signal cue_presented(message: String)
 signal cue_finished(message: String, completed: bool)
 
-@export_range(0.15, 1.5, 0.01) var duration := 0.46
+@export_range(0.15, 4.0, 0.01) var duration := 0.46
 @export var ink_color := Color.WHITE
 @export var glow_color := Color.WHITE
 @export var title_font: Font
@@ -15,6 +18,8 @@ signal cue_finished(message: String, completed: bool)
 @onready var title: Control = $Cover/Title
 @onready var glow: Control = $Cover/Title/Glow
 @onready var ink: Control = $Cover/Title/Ink
+@onready var _vignette_material: ShaderMaterial = backdrop.material
+@onready var _scene_copy: BackBufferCopy = $Cover/SceneCopy
 
 var current_message := ""
 var active := false
@@ -24,6 +29,7 @@ var _duration := 0.46
 var _time_controller: Node
 var _cue_serial := 0
 var _render_warmed := false
+var _print_masks: PRINT_MASKS
 
 
 func _ready() -> void:
@@ -34,9 +40,11 @@ func _ready() -> void:
 	_layout()
 
 
-func play_cue(message: String, seconds := -1.0) -> bool:
+func play_cue(message: String, seconds := -1.0, artwork: PRINT_STYLE = null, red_message: String = "") -> bool:
 	var text := message.strip_edges()
 	if not is_inside_tree() or not is_node_ready() or title_font == null or text.is_empty() or get_tree().paused:
+		return false
+	if artwork != null and (artwork.shader == null or artwork.red_font == null or artwork.white_font == null):
 		return false
 	if active:
 		cancel()
@@ -45,8 +53,20 @@ func play_cue(message: String, seconds := -1.0) -> bool:
 		return false
 	if not _time_controller.request_fullscreen_cue_time(self):
 		return false
+	if artwork != null:
+		if not is_instance_valid(_print_masks):
+			_print_masks = PRINT_MASKS.new()
+			add_child(_print_masks)
+		_print_masks.set_lettering(text, artwork, red_message)
+		var material := artwork.duplicate() as ShaderMaterial
+		material.set_shader_parameter(&"glyph_masks", _print_masks.get_texture())
+		backdrop.material = material
+	else:
+		backdrop.material = _vignette_material
+	_scene_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT if artwork != null else BackBufferCopy.COPY_MODE_DISABLED
+	title.visible = artwork == null
 	current_message = text
-	_duration = duration if seconds < 0.0 else clampf(seconds, 0.15, 1.5)
+	_duration = duration if seconds < 0.0 else clampf(seconds, 0.15, 4.0)
 	_started_usec = 0
 	presented = false
 	_cue_serial += 1
@@ -107,11 +127,13 @@ func _process(_delta: float) -> void:
 
 func _present(elapsed: float) -> void:
 	var punch := pow(1.0 - clampf(elapsed / 0.075, 0.0, 1.0), 3.0)
-	title.scale = Vector2.ONE * (1.0 + punch * 0.085)
 	var tail := 1.0 - smoothstep(_duration - 0.035, _duration, elapsed)
 	cover.modulate.a = tail
 	backdrop.material.set_shader_parameter(&"strength", tail)
 	backdrop.material.set_shader_parameter(&"flash", punch)
+	if not title.visible:
+		return
+	title.scale = Vector2.ONE * (1.0 + punch * 0.085)
 	var light_gain := 1.20 + punch * 0.50
 	glow.modulate = Color(light_gain, light_gain, light_gain, 1.0)
 
@@ -125,6 +147,9 @@ func _finish(completed: bool) -> void:
 	_cue_serial += 1
 	current_message = ""
 	cover.hide()
+	_scene_copy.copy_mode = BackBufferCopy.COPY_MODE_DISABLED
+	backdrop.material = _vignette_material
+	title.show()
 	set_process(false)
 	if is_instance_valid(_time_controller):
 		_time_controller.release_fullscreen_cue_time(self)
@@ -135,7 +160,7 @@ func _layout() -> void:
 	if not is_node_ready():
 		return
 	title.pivot_offset = cover.size * 0.5
-	if current_message.is_empty() or title_font == null:
+	if not title.visible or current_message.is_empty() or title_font == null:
 		return
 	var lines := current_message.split("\n")
 	var font_size := maxi(8, roundi(cover.size.y * 0.49 / float(maxi(lines.size(), 1))))

@@ -21,7 +21,7 @@ func run() -> void:
 		if master>=0:AudioServer.set_bus_mute(master,true)
 		quit(1);return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
-	var display: Node=load("res://scenes/testing/TutorialMaintenanceDisplay.tscn").instantiate();root.add_child(display);current_scene=display
+	var display: Node=load("res://scenes/levels/tutorial/Tutorial.tscn").instantiate();root.add_child(display);current_scene=display
 	await frames(12)
 	var world: Node3D=display.world;var lesson: Node=world.get_node("ChapterTraining")
 	world.player.set_physics_process(false)

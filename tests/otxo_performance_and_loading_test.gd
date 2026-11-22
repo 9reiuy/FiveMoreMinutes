@@ -164,10 +164,10 @@ func _test_loading_overlay_and_progress_signal() -> void:
 	else:
 		print("PASS: LoadingOverlay progress set to 55%")
 
-	if overlay.status_label.text != "构建3D墙体与门窗...":
-		failures.append("LoadingOverlay status text did not update")
+	if overlay.status_label.text != "正在移交控制器":
+		failures.append("Internal generation text replaced the handover caption")
 	else:
-		print("PASS: LoadingOverlay status text updated successfully")
+		print("PASS: LoadingOverlay displays the handover caption during generation")
 
 	# Test signal capture from dungeon regenerate
 	var dungeon = DUNGEON_SCENE.instantiate()

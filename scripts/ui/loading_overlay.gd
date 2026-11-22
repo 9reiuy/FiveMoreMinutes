@@ -1,88 +1,73 @@
 extends CanvasLayer
 class_name LoadingOverlay
 
-@onready var root_control: Control = $Root
-@onready var background: ColorRect = $Root/Background
-@onready var progress_bar: ProgressBar = $Root/CenterContainer/VBox/ProgressBar
-@onready var status_label: Label = $Root/CenterContainer/VBox/StatusLabel
-@onready var percent_label: Label = $Root/CenterContainer/VBox/PercentLabel
-@onready var dots_label: Label = $Root/CenterContainer/VBox/TitleContainer/Dots
+const TERMINAL := preload("res://scripts/ui/ohi_loading_terminal.gd")
 
-var target_ratio: float = 0.0
-var current_ratio: float = 0.0
-var dot_timer: float = 0.0
-var is_active: bool = false
+@onready var root_control: Control = $Root
+@onready var feed: SubViewport = $Feed
+@onready var terminal: TERMINAL = $Feed/Terminal
+@onready var status_label: Label = $Feed/Terminal/Status
+
+var target_ratio := 0.0
+var current_ratio := 0.0
+var is_active := false
+var animation_token := 0
 var alpha_tween: Tween
-var animation_token:=0
+var _last_tick_usec := 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	visible = false
-	if root_control != null:
-		root_control.modulate.a = 0.0
+	set_process(false)
 
 
-func _process(delta: float) -> void:
-	if not is_active and root_control != null and root_control.modulate.a <= 0.001:
-		visible = false
-		set_process(false)
-		return
-
-	# Smooth progress interpolation
-	current_ratio = move_toward(current_ratio, target_ratio, delta * 3.0)
-	if progress_bar != null:
-		progress_bar.value = current_ratio * 100.0
-	if percent_label != null:
-		percent_label.text = "%d%%" % int(round(current_ratio * 100.0))
-
-	# Animated pulsing dots
-	dot_timer += delta * 3.0
-	var dots := int(dot_timer) % 4
-	if dots_label != null:
-		dots_label.text = ".".repeat(dots)
-
-
-func show_loading(initial_text: String = "正在构建梦境宅邸...") -> void:
-	set_process(true)
-	animation_token+=1
-	if alpha_tween!=null and alpha_tween.is_valid(): alpha_tween.kill()
+func show_loading(_initial_text: String = "") -> void:
+	animation_token += 1
+	if alpha_tween != null and alpha_tween.is_valid():
+		alpha_tween.kill()
 	is_active = true
+	target_ratio = 0.0
+	current_ratio = 0.0
+	terminal.reset_terminal()
+	_last_tick_usec = Time.get_ticks_usec()
+	root_control.modulate.a = 1.0
+	feed.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	visible = true
-	target_ratio = 0.05
-	current_ratio = 0.05
-	if progress_bar != null:
-		progress_bar.value = 5.0
-	if status_label != null:
-		status_label.text = initial_text
-	if percent_label != null:
-		percent_label.text = "5%"
-
-	if root_control != null:
-		alpha_tween=create_tween()
-		alpha_tween.tween_property(root_control, "modulate:a", 1.0, 0.12)
+	set_process(true)
 
 
-func set_progress(ratio: float, text: String = "") -> void:
-	target_ratio = maxf(target_ratio,clampf(ratio,0.0,1.0))
-	if not text.is_empty() and status_label != null:
-		status_label.text = text
+func _process(_delta: float) -> void:
+	# A slow-motion scene or paused simulation must not slow the terminal clock.
+	var now := Time.get_ticks_usec()
+	var seconds := (now - _last_tick_usec) / 1000000.0
+	_last_tick_usec = now
+	current_ratio = move_toward(current_ratio, target_ratio, seconds * 2.4)
+	terminal.advance(seconds, current_ratio)
 
 
-func hide_loading() -> void:
-	animation_token+=1
-	var token:=animation_token
-	if alpha_tween!=null and alpha_tween.is_valid(): alpha_tween.kill()
-	target_ratio = 1.0
-	current_ratio = 1.0
-	if progress_bar != null:
-		progress_bar.value = 100.0
-	if percent_label != null:
-		percent_label.text = "100%"
+# Scene preparation callbacks may supply a diagnostic message. The CRT owns its captions.
+func set_progress(ratio: float, _detail: String = "") -> void:
+	if not is_active:
+		return
+	target_ratio = maxf(target_ratio, clampf(ratio, 0.0, 1.0))
 
+
+func hide_loading(completed := true) -> void:
+	animation_token += 1
+	var token := animation_token
+	if alpha_tween != null and alpha_tween.is_valid():
+		alpha_tween.kill()
 	is_active = false
-	if root_control != null:
-		alpha_tween=create_tween()
-		alpha_tween.tween_property(root_control,"modulate:a",0.0,0.12)
-		while token==animation_token and alpha_tween.is_running(): await get_tree().process_frame
-	if token==animation_token: visible=false
+	set_process(false)
+	if completed:
+		target_ratio = 1.0
+		current_ratio = 1.0
+		terminal.finish()
+	alpha_tween = create_tween().set_ignore_time_scale(true).set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	alpha_tween.tween_property(root_control, "modulate:a", 0.0, 0.12)
+	# A new load may replace the fade. A killed tween never emits finished.
+	while token == animation_token and alpha_tween.is_running():
+		await get_tree().process_frame
+	if token == animation_token:
+		visible = false
+		feed.render_target_update_mode = SubViewport.UPDATE_DISABLED

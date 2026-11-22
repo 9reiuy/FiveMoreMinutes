@@ -36,7 +36,6 @@ var pill_progress := 0.0
 var total_shake_distance := 0.0
 var shake_window_left := 0.0
 var status_text := ""
-var swallow_audio: AudioStreamPlayer
 var consume_progress := 0.0
 var hand_reach_progress := 0.0
 var hand_ready := false
@@ -61,11 +60,6 @@ func _ready() -> void:
 	table_bottle_sprite.visible = false
 	if pill_sprite.texture == null:
 		pill_sprite.texture = _create_pill_texture()
-	swallow_audio = AudioStreamPlayer.new()
-	swallow_audio.bus = &"Environment"
-	swallow_audio.stream = TextBlipFactory.create(config)
-	swallow_audio.volume_db = config.melatonin_swallow_sound_volume_db
-	add_child(swallow_audio)
 
 
 func open(state: Dictionary) -> void:
@@ -121,7 +115,6 @@ func force_cancel() -> void:
 		pill_sprite.visible = false
 	_restore_all_pointers()
 	SFX.stop_event(&"bottle_shake")
-	swallow_audio.stop()
 	if not consumed:
 		cancelled.emit()
 
@@ -272,8 +265,6 @@ func _begin_pill_drop() -> void:
 		status_text = _interaction_text(&"melatonin_interaction_empty")
 		dispensing = false
 		return
-	swallow_audio.stop()
-	swallow_audio.play()
 	status_text = _interaction_text(&"melatonin_interaction_swallowed")
 	queue_redraw()
 	await get_tree().create_timer(config.melatonin_consume_end_pause, false).timeout

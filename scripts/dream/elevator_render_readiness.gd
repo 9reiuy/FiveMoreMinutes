@@ -16,7 +16,7 @@ static func is_ready(world: Variant, report: Dictionary) -> bool:
 	# Never mistake these explicitly marked non-rendering test paths for GPU QA.
 	return DisplayServer.get_name()=="headless" or bool(world.get_meta(&"test_skip_firearm_render_preparation",false)) or bool(world.get_meta(&"test_skip_floor_exit_render_preparation",false))
 
-static func run(tree: SceneTree, world: Node3D) -> Dictionary:
+static func run(tree: SceneTree, world: Node3D, progress := Callable()) -> Dictionary:
 	if not is_instance_valid(world) or not world.is_inside_tree(): return {"cancelled":true,"ready":false}
 	var receipt: Dictionary={"world_id":world.get_instance_id(),"floor_token":world.get_current_floor_token(),"transition_token":world.transition_generation_token,"ready":false,"render_verified":false,"cancelled":true}
 	var started:=Time.get_ticks_usec()
@@ -30,13 +30,21 @@ static func run(tree: SceneTree, world: Node3D) -> Dictionary:
 		receipt["ready"]=true; receipt["cancelled"]=false
 	else:
 		if world.has_method("prepare_chapter_streaming"):
-			var chapter:Dictionary=await world.prepare_chapter_streaming()
+			var chapter_progress := Callable()
+			if progress.is_valid():
+				chapter_progress = func(ratio: float, message: String) -> void:
+					progress.call(ratio * 0.72, message)
+			var chapter:Dictionary=await world.prepare_chapter_streaming(chapter_progress)
 			receipt["chapter_streaming"]=chapter
 			if not matches(world,receipt) or bool(chapter.get("cancelled",false)):return receipt
+		if progress.is_valid():
+			progress.call(0.72, "正在准备楼层切换...")
 		var pools: Dictionary=await EXIT.prepare_pools(tree,world,receipt.floor_token,receipt.transition_token)
 		receipt["capture_pools"]=pools
 		if not matches(world,receipt) or bool(pools.get("cancelled",true)): return receipt
 		if not world.begin_firearm_render_preparation(): return receipt
+		if progress.is_valid():
+			progress.call(0.86, "正在准备战斗光效...")
 		var rendering: Dictionary=await FIREARM.run(tree,world)
 		receipt.merge(rendering,true)
 		var destruction: Dictionary=rendering.get("destruction",{})

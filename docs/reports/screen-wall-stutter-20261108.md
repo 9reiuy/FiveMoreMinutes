@@ -11,7 +11,7 @@
 - 启动器每 250 ms 检查自己创建的游戏进程并保持 BelowNormal。实际记录表明，单次设置启动优先级不够：原生进程在启动后会出现 AboveNormal，现由启动器再次纠正。这里不推断具体是哪一层提升了优先级。
 - 按项目与资料目录命名的互斥量防止同一试玩入口重复打开；关闭游戏时释放。启动器不枚举或调整其他游戏进程。
 - 正常试玩继续使用 `.runtime/screen_wall_play` 的既有玩家资料和音量。诊断参数只接受独立 `.runtime` 目录，拒绝正常主菜单及教程资料目录及其子目录，测试使用预先静音的私有资料。
-- `Run_Tutorial.cmd` 的普通启动复用相同的优先级、限帧与防重复保护；它保留原来的 Forward+ 项目默认渲染路径，未冒充完成其 ANGLE 视觉验收。其 Validate / Capture / ColourCheck 分支保留。
+- `教学关卡.cmd` 的普通启动复用相同的优先级、限帧与防重复保护；它保留原来的 Forward+ 项目默认渲染路径，未冒充完成其 ANGLE 视觉验收。其 Validate / Capture / ColourCheck 分支保留。
 
 ANGLE 的 Windows 实现明确选择 D3D11；同时本机实际启动日志确认使用 NVIDIA RTX 5070 Ti 的 Direct3D11 设备。[Godot 官方实现](https://github.com/godotengine/godot/blob/master/platform/windows/gl_manager_windows_angle.cpp)
 

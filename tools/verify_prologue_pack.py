@@ -26,7 +26,7 @@ for _ in range(count):
     entries[name] = payload
 project = entries.get("project.binary", b"")
 assert project[:4] == b"ECFG" and len(project) > 100, "Exported project settings are missing or empty"
-assert b"prologue_demo" in project and b"PrologueDemo.tscn" in project, "Standalone startup feature is missing"
+assert b"prologue_demo" in project and b"PrologueStandalone.tscn" in project, "Standalone startup feature is missing"
 if b"prologue_validation" not in project:
     assert not any("prologue_package_validation" in name for name in entries), "Private QA was included in the playable export"
 assert not any(name.startswith((".runtime/", "tests/", "build/")) for name in entries), "Development output was included"

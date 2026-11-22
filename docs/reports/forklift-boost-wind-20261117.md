@@ -45,4 +45,4 @@
 
 测试脚本：`tests/forklift_boost_wind_test.gd`，常规入口运行当前集成验证。历史入场适配器是`tests/support/forklift_boost_candidate.gd`，仅用于推广前的控制器快照。
 
-当前试玩沿用 `Run_Chapter1_H06_Whitebox.cmd`。保留共享工作区原有全部修改，本轮未提交、清理或重置工作树。
+当前试玩沿用 `第一章.cmd`。保留共享工作区原有全部修改，本轮未提交、清理或重置工作树。

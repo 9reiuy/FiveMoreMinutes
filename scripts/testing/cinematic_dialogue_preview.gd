@@ -38,7 +38,7 @@ func rebuild(mode: int = 0) -> void:
 		display.free()
 		world = null
 		await get_tree().process_frame
-	world = load("res://scenes/testing/LinkedMaintenanceGarage.tscn" if mode == 0 else "res://scenes/testing/LabWorld.tscn").instantiate()
+	world = load("res://scenes/levels/prologue/PrologueWorld.tscn" if mode == 0 else "res://scenes/testing/LabWorld.tscn").instantiate()
 	world.generate_on_ready = false
 	world.spawn_content = false
 	world.persist_profile = false

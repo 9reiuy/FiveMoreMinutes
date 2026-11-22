@@ -24,7 +24,7 @@ Godot4.7.1，Compatibility／RTX5070Ti，640×360；后台最小化GPU用例串�
 
 最终无脚本错误与断言失败；仍有既有锚点警告及退出时两张6,888字节纹理的RID／RenderingServer销毁诊断，没有声称清零全部引擎诊断。没有重新做整章战斗、全部随机种子或稳定60FPS验收。
 
-主要文件：`scenes/story/chapter_bedroom.tscn`、`scripts/story/chapter_wake_room.gd`、`chapter_panel.gd`、`scripts/ui/dream_hud.gd`、`scenes/story/chapter_tutorial_layout.tscn`、`scenes/story/tutorial_props/*`、`tools/build_tutorial_approved_props.gd`、`tools/chapter1_pixel_asset_recipe.json`、`tools/build_chapter1_pixel_assets.py`。
+主要文件：`scenes/story/chapter_bedroom.tscn`、`scripts/story/chapter_wake_room.gd`、`chapter_panel.gd`、`scripts/ui/dream_hud.gd`、`scenes/levels/tutorial/tutorial_layout.tscn`、`scenes/levels/tutorial/props/*`、`tools/build_tutorial_approved_props.gd`、`tools/chapter1_pixel_asset_recipe.json`、`tools/build_chapter1_pixel_assets.py`。
 
 新笔记本桌180三角面，入口框144、门扇56；其他主要卧室家具未重绘。继续使用32px/m、Nearest、无Mip逐面图集，roughness0.88、metallic/specular0。
 

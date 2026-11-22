@@ -376,6 +376,20 @@ func _clear_slot(slot: Slot) -> void:
 	slot.root.hide()
 
 
+func snap_clear_slots() -> void:
+	for slot in _slots:
+		slot.weight = 0.0
+		_clear_slot(slot)
+	for light in _active_fog_keys:
+		if is_instance_valid(light):
+			light.light_volumetric_fog_energy = 0.0
+	_active_fog_keys.clear()
+	_sync_camera_environment(_keep_fog_environment and is_instance_valid(_camera) and _camera.is_current())
+	if not _keep_fog_environment:
+		_fog_source = null
+	_last_draw_usec = Time.get_ticks_usec()
+
+
 func _sync_slot(slot: Slot) -> void:
 	if slot.fixture == null:
 		return

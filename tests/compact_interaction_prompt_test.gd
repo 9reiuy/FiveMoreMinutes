@@ -209,7 +209,7 @@ func run() -> void:
 	else:
 		world.queue_free()
 	await frames(4)
-	var tutorial = load("res://scenes/dream/Dream3D_TutorialRoom.tscn").instantiate()
+	var tutorial = load("res://scenes/levels/tutorial/TutorialWorld.tscn").instantiate()
 	tutorial.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(tutorial)
 	await frames(2)

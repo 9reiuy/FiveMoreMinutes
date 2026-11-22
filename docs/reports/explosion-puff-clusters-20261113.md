@@ -46,4 +46,4 @@
 
 源码与资产哈希、候选／推广源一致性见 `.runtime/explosion_reference_20261113/particle_integration_manifest.json`。未采用的试验资产已移到该目录下的 `rejected_not_active/`，不参与游戏。
 
-最终实际 Camera 录像：`.runtime/explosion_reference_20261113/explosion_particles_train_camera.mp4`，由固定 60Hz 特效推进和实际游戏帧生成；截图读回时间不作为运行性能。现有试玩入口仍为 `Run_0-6.cmd`。
+最终实际 Camera 录像：`.runtime/explosion_reference_20261113/explosion_particles_train_camera.mp4`，由固定 60Hz 特效推进和实际游戏帧生成；截图读回时间不作为运行性能。现有试玩入口仍为 `序章-0-6-末班列车.cmd`。

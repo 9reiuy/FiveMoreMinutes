@@ -129,7 +129,7 @@ if(process.argv.includes('--verify-cleanup')) {
  const priorMissing=new Set(baseline.missing.map(item=>JSON.stringify(item)));
  const remainingTargets=baseline.files.filter(item=>fs.existsSync(item.relative)).map(item=>item.relative);
  const newMissing=missing.filter(item=>!priorMissing.has(JSON.stringify(item)));
- const required=['project.godot','scenes/app/main.tscn','scenes/dream/Dream3D_TutorialRoom.tscn','art/Dream/dream_chr_32x32.png','assets/fonts/pixel_theme.tres','assets/ui/products/brainstem_icon.png','build/FiveMoreMinutes-v0.5.exe'];
+ const required=['project.godot','scenes/app/main.tscn','scenes/levels/tutorial/TutorialWorld.tscn','art/Dream/dream_chr_32x32.png','assets/fonts/pixel_theme.tres','assets/ui/products/brainstem_icon.png','build/FiveMoreMinutes-v0.5.exe'];
  const missingRequired=required.filter(file=>!fs.existsSync(file));
  const removedPaths=new Set(baseline.files.map(item=>item.relative));
  const removedLiveImports=[...liveCache].filter(file=>removedPaths.has(file));

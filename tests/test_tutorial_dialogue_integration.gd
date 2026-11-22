@@ -1,5 +1,5 @@
 extends SceneTree
-const TUTORIAL=preload("res://scenes/dream/Dream3D_TutorialRoom.tscn")
+const TUTORIAL=preload("res://scenes/levels/tutorial/TutorialWorld.tscn")
 var failures: Array[String]=[]
 var checks:=0
 var played_events: Array[StringName]=[]

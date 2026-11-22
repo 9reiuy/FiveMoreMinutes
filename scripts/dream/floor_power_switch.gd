@@ -1,4 +1,6 @@
 extends StaticBody2D
+const SFX := preload("res://scripts/audio/sfx_manager.gd")
+
 var world: Node
 var interaction_radius := 38.0
 var broken := false
@@ -67,7 +69,11 @@ func take_damage(amount: float,_direction: Vector2=Vector2.ZERO,_force: float=1.
 	broken=true
 	set_power(false)
 func interact() -> void:
-	if not broken: set_power(not powered)
+	if broken: return
+	set_power(not powered)
+	var event := &"power_switch_on" if powered else &"power_switch_off"
+	var at: Vector3 = indicator.global_position if is_instance_valid(indicator) else world.get_gameplay_world_position(global_position, 1.38)
+	SFX.play_world_sfx_3d(event, at, 0.0, SFX.ACTION_FOLEY_DISTANCE)
 func set_power(enabled: bool) -> void:
 	if broken and enabled: return
 	if not captured:

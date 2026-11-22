@@ -1,6 +1,6 @@
 extends "res://tests/h06_hangar_crew_test.gd"
 const PROBE := preload("res://tests/h06_stream_probe_world.gd")
-const MATERIALS := preload("res://scripts/testing/h06_chapter/h06_materials.gd")
+const MATERIALS := preload("res://scripts/levels/chapter_01/h06_materials.gd")
 var phase := "boot"
 var events: Array[Dictionary]=[]
 var raw: Array[Dictionary]=[]
@@ -14,9 +14,9 @@ var source_before:Dictionary={}
 
 func source_hashes() -> Dictionary:
 	var result:Dictionary={}
-	for filename:String in DirAccess.get_files_at("res://scripts/testing/h06_chapter"):
+	for filename:String in DirAccess.get_files_at("res://scripts/levels/chapter_01"):
 		if filename.ends_with(".gd") or filename.ends_with(".gdshader"):
-			var path:String="res://scripts/testing/h06_chapter/"+filename
+			var path:String="res://scripts/levels/chapter_01/"+filename
 			result[path]=FileAccess.get_sha256(path)
 	for path:String in ["res://scripts/dream/elevator_render_readiness.gd","res://scripts/dream/dream_3d_random_dungeon.gd","res://scripts/dream/dream_3d_actor_depth_bridge.gd"]:result[path]=FileAccess.get_sha256(path)
 	return result

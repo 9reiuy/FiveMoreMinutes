@@ -1,5 +1,5 @@
 extends SceneTree
-const KIT := preload("res://scripts/testing/h06_chapter/h06_materials.gd")
+const KIT := preload("res://scripts/levels/chapter_01/h06_materials.gd")
 var checks:Array[Dictionary]=[]
 
 func _initialize() -> void:

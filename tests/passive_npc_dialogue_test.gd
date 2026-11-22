@@ -91,7 +91,7 @@ func run() -> void:
 		fall.queue_free()
 	styled.queue_free()
 	room.queue_free(); await process_frame
-	var tutorial=load("res://scenes/dream/Dream3D_TutorialRoom.tscn").instantiate()
+	var tutorial=load("res://scenes/levels/tutorial/TutorialWorld.tscn").instantiate()
 	tutorial.process_mode=Node.PROCESS_MODE_DISABLED
 	root.add_child(tutorial); await process_frame; await process_frame
 	var tutorial_bubble: Node=tutorial.dialogue_bubble
