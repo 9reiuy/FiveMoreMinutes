@@ -6,6 +6,7 @@ static func configure() -> void:
 	_add_key_action("move_right", [KEY_D, KEY_RIGHT])
 	_add_key_action("move_up", [KEY_W, KEY_UP])
 	_add_key_action("move_down", [KEY_S, KEY_DOWN])
+	_add_key_action("walk_modifier", [KEY_CTRL])
 	# F remains the unarmed Kick action. Weapon Throw is explicitly bound to RMB;
 	# E remains the explicit interaction/pickup key. Remove the legacy RMB Block
 	# binding so a right click cannot trigger two gameplay actions at once.

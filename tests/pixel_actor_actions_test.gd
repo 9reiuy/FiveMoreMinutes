@@ -110,18 +110,36 @@ func run() -> void:
 			worker.travel_direction = Vector3.ZERO
 			worker.play(&"sit_down")
 			worker.advance(0.17)
-			var seat_before := worker._step_frame
+			var seat_before: Vector2 = worker.material.get_shader_parameter("seat_origin")
+			var seated_grips := worker.glove_centres
 			worker.play(&"stand_up")
 			worker.advance(0.0)
-			check(worker._step_frame == seat_before, "reversing a half-sit keeps the same hip rotation")
+			check(worker.material.get_shader_parameter("seat_origin")==seat_before and worker.glove_centres==seated_grips, "reversing a half-sit keeps the drawing and both hands")
 			worker.advance(0.75)
 			check(worker.action == &"stand" and worker._step_frame == -1, "rise ends standing")
 			worker.play(&"sit_down")
-			worker.advance(0.75)
-			check(worker.action == &"sit" and worker._step_frame == 78, "sitting holds its final pose")
+			worker.advance(1.00)
+			var data: Script=WORKER.SEATING.DATA
+			check(worker.action == &"sit" and worker.material.get_shader_parameter("seat_origin")==WORKER.SEATING.frame_origin(data,skin,worker.eye_cell,data.SIT_END), "sitting holds the registered jacket and boots")
 			worker.face_away = true
 			worker.advance(0.0)
-			check(worker.eye_cell == 3 and worker._step_row == 2*skin + 1, "rear view selects its matching trousers")
+			check(worker.eye_cell == 3 and worker.material.get_shader_parameter("seat_origin")==WORKER.SEATING.frame_origin(data,skin,3,data.SIT_END), "rear view selects the registered back")
+			worker.align_to_camera(camera)
+			var planted_hip:=worker.pixel_to_world(WORKER.SEATING.CONTACT)
+			worker.play(&"bench_doze")
+			worker.advance(3.0)
+			worker.align_to_camera(camera)
+			check(worker.seating.fatigue>.99 and planted_hip.distance_to(worker.pixel_to_world(WORKER.SEATING.CONTACT))<.0001,"deep nod preserves the seated contact")
+			var deepest: Vector2=worker.material.get_shader_parameter("seat_origin")
+			worker.play(&"sit")
+			check(worker.material.get_shader_parameter("seat_origin")==deepest,"wake starts from the current drawing")
+			worker.advance(.60)
+			check(worker.action==&"sit" and worker.seating.fatigue==0.0,"wake seated")
+			worker.play(&"bench_doze")
+			worker.advance(2.75)
+			worker.play(&"walk")
+			worker.advance(1.67)
+			check(worker.action==&"walk" and worker.material.get_shader_parameter("seat_origin").x<0.0,"wake and rise before moving")
 			worker.eyes = WORKER.Eyes.AUTO
 			for mirror in [false,true]:
 				for rear in [false,true]:
@@ -154,6 +172,15 @@ func run() -> void:
 	cast[1].advance(0.1)
 	var selected_row: Vector3 = cast[1].material.get_shader_parameter("pose_cell")
 	check(selected_row.y == 96 and cast[1]._step_row == 5, "alternate registered skin on the same walk clip")
+	cast[1].play(&"sit")
+	cast[1].advance(0)
+	check(cast[1]._step_frame==78 and not cast[1].play(&"bench_doze"),"old registrations retain their own seated drawing")
+	cast[1].custom_appearance=null
+	cast[1].play(&"bench_doze")
+	cast[1].advance(2.8)
+	cast[1].custom_appearance=appearance
+	cast[1].advance(0)
+	check(cast[1].action==&"sit" and cast[1].material.get_shader_parameter("seat_origin").x<0.0,"changing to an older costume while seated restores its existing pose")
 	var automatic := SCENE.instantiate() as WORKER
 	automatic.play(&"signal")
 	stage.add_child(automatic)

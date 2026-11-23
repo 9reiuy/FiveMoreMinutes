@@ -7,7 +7,7 @@ func _ready() -> void:
 	super._ready()
 	if is_instance_valid(world.run_interface) and is_instance_valid(world.run_interface.hud):
 		world.run_interface.hud.hide()
-	get_window().title = "入职测试 · 教学关卡（F5 重来）"
+	get_window().title = "每日核验 · 教学关卡（F5 重来）"
 	if world.has_signal(&"tutorial_hard_cut_completed"):
 		world.connect(&"tutorial_hard_cut_completed", func(): get_window().title = "序章 · 0-1 维修通道（F5 重来）")
 

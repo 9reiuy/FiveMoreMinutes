@@ -10,6 +10,7 @@ signal broadcast_finished(style: int)
 signal snow_visibility_changed(active: bool)
 
 const CRT_SHADER := preload("res://shaders/ui/screen_wall_crt.gdshader")
+const SELECTED_CRT_SHADER := preload("res://shaders/ui/screen_wall_selected_crt.gdshader")
 const CRT_COLORS := preload("res://scripts/ui/screen_wall_colors.gd")
 const FONT := preload("res://assets/fonts/boutique_bitmap/BoutiqueBitmap9x9_Bold_1.9.ttf")
 const POWER_OFF_SECONDS := 0.22
@@ -183,6 +184,8 @@ func power_off() -> void:
 	phase = "power_off"
 	_reset_broadcast(false)
 	spill_light.light_color = base_tint
+	if effect.shader == SELECTED_CRT_SHADER:
+		effect.shader = CRT_SHADER
 	effect.set_shader_parameter("noise_amount", 0.0)
 	effect.set_shader_parameter("option_mix", 0.0)
 	effect.set_shader_parameter("press_flash", 0.0)
@@ -232,12 +235,20 @@ func _process(delta: float) -> void:
 		effect.set_shader_parameter("signal_mix", signal_mix)
 		effect.set_shader_parameter("signal_pattern", 2.0 if signal_style == BroadcastStyle.COLOR_BARS else 1.0)
 		effect.set_shader_parameter("signal_dimmer", signal_dimmer)
-	effect.set_shader_parameter("proximity", 1.0 if hovering else 0.0)
 	effect.set_shader_parameter("press_flash", press_flash)
 	_sync_snow_visibility()
 	spill_light.light_energy = spill_energy * (1.0 - visible_option_mix * 0.48) * signal_dimmer * (1.0 - signal_mix * 0.20)
 	var pale_signal := 1.0 if ambient_signals_enabled and snow_visible else signal_mix
 	spill_light.light_color = base_tint.lerp(Color(0.64, 0.69, 0.78), pale_signal * 0.65)
+	if ambient_signals_enabled:
+		var selected := option_mix > 0.0 and signal_option_mix <= 0.0 and not snow_visible
+		var feed_shader := SELECTED_CRT_SHADER if selected else CRT_SHADER
+		if effect.shader != feed_shader:
+			effect.shader = feed_shader
+		if selected:
+			# Only the lettering emits light once the picture cuts to black.
+			spill_light.light_energy *= lerpf(1.0, 0.10, option_mix)
+			spill_light.light_color = spill_light.light_color.lerp(Color.WHITE, option_mix)
 
 
 func _sync_snow_visibility() -> void:

@@ -78,9 +78,9 @@ func _update_melee_highlights() -> void:
 				if not is_instance_valid(candidate) or not candidate is Node2D:
 					continue
 				var enemy: Node2D = candidate
-				if not _can_highlight(enemy):
+				if not _can_highlight(enemy) or not enemy.has_meta(&"depth_visual_bridge"):
 					continue
-				var reference: Variant = enemy.get_meta(&"depth_visual_bridge", null)
+				var reference: Variant = enemy.get_meta(&"depth_visual_bridge")
 				var carrier: Node = reference.get_ref() if reference is WeakRef else null
 				if not is_instance_valid(carrier) or not carrier.has_method("set_combat_range_highlight"):
 					continue

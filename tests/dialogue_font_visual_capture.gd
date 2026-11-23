@@ -24,8 +24,7 @@ func run() -> void:
 	room.player.global_position=Vector2(11.5,3.85)*32.0
 	for i in 25: room._update_camera_and_projection(0.1)
 	await frames(20)
-	var anchor: Vector2 = room.player.get_presentation_hud_position(room.camera_3d.unproject_position(room.RECEPTION_DESK_POS_3D + Vector3(0,1.25,0))) + room.INTERACTION_PROMPT_OFFSET
-	room.interaction_prompt.present("[E] 交谈",anchor,1)
+	room.interaction_prompt.present_above("[E] 交谈", room.player_depth_bridge.get_player_head_hud_position(), 1)
 	await create_timer(0.15).timeout
 	await capture("prompt")
 	room.interaction_prompt.dismiss(true)

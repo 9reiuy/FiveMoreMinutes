@@ -15,8 +15,11 @@ const CORPSE_CONTACT := preload("res://scripts/entities/corpse_contact_motion.gd
 const CORPSE_JOINT := preload("res://scripts/entities/corpse_ragdoll_joint.gd")
 const WEAPON_POSE := preload("res://scripts/dream/dream_weapon_pose.gd")
 const HAND_PRESENTATION := preload("res://scripts/entities/enemy_hand_presentation.gd")
+const PIXEL_ACTIONS := preload("res://scripts/entities/employee_pixel_actions.gd")
+const WOUNDED_CRAWL := preload("res://scripts/entities/employee_wounded_crawl.gd")
 const PUNCH := preload("res://scripts/entities/player_punch_motion.gd")
 var hand_presentation: RefCounted
+var pixel_actions: PIXEL_ACTIONS
 const RANGED_WINDUP_TEXTURE: Texture2D = preload("res://art/Effects/shot.png")
 const CHARGE_VISUAL_SCRIPT: Script = preload("res://scripts/dream/dream_charge_visual.gd")
 const CHARGE_SEMANTIC_SHADER: Shader = preload("res://shaders/charge_semantic.gdshader")
@@ -61,6 +64,8 @@ signal weapon_drop_requested(
 	skin_index: int
 )
 
+signal wounded_crawl_started
+
 enum State {
 	NEUTRAL_WANDER,
 	ALERT,
@@ -71,7 +76,8 @@ enum State {
 	MOVE_TO_DOOR,
 	ROOM_TRANSIT,
 	KNOCKED_DOWN,
-	GETTING_UP
+	GETTING_UP,
+	WOUNDED_CRAWL
 }
 
 @export var movement_speed := DemoConfig.DEFAULT_ENEMY_WALK_SPEED
@@ -105,6 +111,8 @@ var ranged_charge_visual: AnimatedSprite2D
 var ranged_charge_visual_frame_count: int = 1
 
 var target: Node2D
+## A posted guard can rotate and attack without seeking a better firing position.
+var holds_combat_position := false
 
 ## All enemies in OTXO-style CQB use formal visual perception (120° FOV & LOS).
 var uses_visual_perception: bool = true
@@ -146,6 +154,9 @@ var helmet_equipped := false:
 var contact_damage := 0.0
 
 var dead := false
+var wounded_crawl: WOUNDED_CRAWL
+var force_wounded_crawl_on_lethal := false
+var wounded_crawl_damage_locked := false
 var hostile := false
 var boss_variant := false
 
@@ -173,6 +184,7 @@ var burning_panic_turn_left := 0.0
 var burning_panic_destination := Vector2.ZERO
 
 func set_burning_panic(enabled: bool) -> void:
+	if is_wounded_crawling(): return
 	if enabled and (dead or boss_variant):return
 	if burning_panic==enabled:return
 	burning_panic=enabled
@@ -533,6 +545,7 @@ func _ready() -> void:
 	random.randomize()
 	_schedule_perception_update()
 
+	body_pivot_base_position = body_pivot.position
 	_setup_character_parts()
 	# Player and Employee share the same authored visual scale.  This is applied
 	# to CharacterVisual. Walking keeps its foot circle; projectile volumes are
@@ -543,7 +556,6 @@ func _ready() -> void:
 
 	left_leg_base_position = left_leg.position
 	right_leg_base_position = right_leg.position
-	body_pivot_base_position = body_pivot.position
 	head_base_position = head.position
 	body_base_position = body.position
 	left_hand_base_position = left_hand.position
@@ -584,6 +596,9 @@ func _ready() -> void:
 	stuck_anchor = global_position
 	hand_presentation = HAND_PRESENTATION.new()
 	hand_presentation.bind(self)
+	if not has_meta(&"training_model_source") and not get_meta(&"narrative_character_pose", false):
+		pixel_actions = PIXEL_ACTIONS.new(global_position)
+		_advance_pixel_actions(0.0)
 	_update_hand_presentation()
 
 
@@ -637,9 +652,15 @@ func _setup_character_parts() -> void:
 	left_hand.texture = _make_employee_atlas_texture(WAITRESS_LEFT_HAND_REGION if waitress else EMPLOYEE_LEFT_HAND_REGION)
 	right_hand.texture = _make_employee_atlas_texture(WAITRESS_RIGHT_HAND_REGION if waitress else EMPLOYEE_RIGHT_HAND_REGION)
 	# The assembled waitress cell is shifted (+1,+1) from the upper-body cell.
-	var upper_anchor := (body_pivot_base_position if is_node_ready() else body_pivot.position) + head.position
-	left_leg.position = upper_anchor + Vector2(10,27) if waitress else Vector2(-5,-9)
-	right_leg.position = upper_anchor + Vector2(15,27) if waitress else Vector2(0,-9)
+	var upper_anchor := body_pivot_base_position + head.position
+	# The uniform and workwear share the same hip row and 4 x 9 trouser strips.
+	var hip := Vector2(11,26)
+	if waitress:
+		hip = Vector2(10,27)
+	elif enemy_archetype in [&"engineer", &"scientist"]:
+		hip.x = 10
+	left_leg.position = upper_anchor + hip
+	right_leg.position = left_leg.position + Vector2(5,0)
 	left_hand.position = Vector2(-12,7) if waitress else Vector2(-11,6)
 	right_hand.position = Vector2(3,7) if waitress else Vector2(4,6)
 	set_meta(&"character_combined_upper_body",combined_upper_body)
@@ -701,10 +722,16 @@ func _set_enemy_head_frame(frame_index: int) -> void:
 		0,
 		enemy_head_frames.size() - 1
 	)
-	if facing_back and employee_back_frame != null:
-		head.texture = employee_corpse_back_frame if corpse_upper_parts_active else employee_back_frame
+	if corpse_upper_parts_active:
+		head.texture = employee_corpse_back_frame if facing_back and employee_back_frame != null else enemy_corpse_head_frames[enemy_head_frame_index]
 	else:
-		head.texture = enemy_corpse_head_frames[enemy_head_frame_index] if corpse_upper_parts_active else enemy_head_frames[enemy_head_frame_index]
+		apply_live_upper_frame(head, facing_back)
+
+
+func apply_live_upper_frame(upper: Sprite2D, back: bool) -> void:
+	upper.texture = employee_back_frame if back and employee_back_frame != null else enemy_head_frames[enemy_head_frame_index]
+	if enemy_archetype == &"waitress":
+		upper.offset = WAITRESS_BACK_UPPER_OFFSET if back else Vector2.ZERO
 
 
 func _get_next_enemy_blink_delay() -> float:
@@ -877,6 +904,8 @@ func _process_profiled(delta:float)->void:
 		if hand_presentation != null: hand_presentation.refresh_visibility()
 		_cancel_ranged_attack_windup()
 		_update_death_presentation(delta, false)
+		return
+	if is_wounded_crawling():
 		return
 	if sky_drop_active:
 		_cancel_ranged_attack_windup()
@@ -1055,6 +1084,11 @@ func _physics_process_profiled(delta:float)->void:
 	if dead:
 		_update_death_motion(delta)
 		return
+	if is_wounded_crawling():
+		if wounded_crawl.advance(self, _get_world(), delta):
+			current_health = 0.0
+			_die()
+		return
 	if sky_drop_active:
 		velocity = Vector2.ZERO
 		return
@@ -1100,6 +1134,13 @@ func _physics_process_profiled(delta:float)->void:
 		_cancel_ranged_attack_windup()
 		_firearm_recoil_velocity = Vector2.ZERO
 		velocity = Vector2.ZERO
+		return
+	if holds_combat_position:
+		velocity = Vector2.ZERO
+		_firearm_recoil_velocity = Vector2.ZERO
+		if hostile and not held_weapon_id.is_empty() and state not in [State.KNOCKED_DOWN, State.GETTING_UP]:
+			state = State.ATTACK_PLAYER
+			_update_attack_player(delta)
 		return
 	if state != State.ATTACK_PLAYER and ranged_attack_session_active:
 		# Leaving the attack intent ends an automatic weapon's continuous fire
@@ -1311,7 +1352,7 @@ func _update_visual_target_perception() -> void:
 	var distance := offset.length()
 	var visible := distance <= _cfg("employee_vision_range", 320.0)
 
-	if visible and distance > 0.001:
+	if visible and distance > 0.001 and not holds_combat_position:
 		var facing := _get_gameplay_facing_direction()
 		var half_fov := deg_to_rad(
 			_cfg("employee_vision_fov_degrees", 140.0) * 0.5
@@ -1864,7 +1905,7 @@ func _update_attack_player(delta: float) -> void:
 		_cancel_ranged_attack_windup()
 	var distance_to_target := global_position.distance_to(target_position)
 	var target_in_another_room := last_known_room >= 0 and my_room >= 0 and last_known_room != my_room
-	if target_in_another_room:
+	if target_in_another_room and not holds_combat_position:
 		var world := _get_world()
 		var openly_connected := false
 		if world != null and world.has_method("are_rooms_openly_connected"):
@@ -1887,7 +1928,8 @@ func _update_attack_player(delta: float) -> void:
 
 	if not can_see_target:
 		_cancel_ranged_attack_windup()
-		_search_last_known_position(target_position, delta)
+		if not holds_combat_position:
+			_search_last_known_position(target_position, delta)
 		return
 
 	_engage_visible_target(target_position, distance_to_target, delta)
@@ -1946,9 +1988,14 @@ func _engage_visible_target(target_position: Vector2, distance_to_target: float,
 	if not _weapon_is_melee() and shot_world != null and shot_world.has_method("is_furniture_shot_path_clear"):
 		if not shot_world.call("is_furniture_shot_path_clear", get_projectile_origin(), target_position, self):
 			_cancel_ranged_attack_windup()
-			attack_movement_intent = true
-			velocity = _steer_toward(target_position)
+			if not holds_combat_position:
+				attack_movement_intent = true
+				velocity = _steer_toward(target_position)
 			return
+
+	if holds_combat_position:
+		_try_visible_attack(distance)
+		return
 
 	if strafe_time_left <= 0.0:
 		strafe_sign = (
@@ -2048,7 +2095,10 @@ func _engage_visible_target(target_position: Vector2, distance_to_target: float,
 	var attack_destination := global_position + move_direction * maxf(desired_range, 48.0)
 	attack_movement_intent = attack_destination.distance_to(global_position) > 8.0
 	velocity = _steer_toward(attack_destination)
+	_try_visible_attack(distance)
 
+
+func _try_visible_attack(distance: float) -> void:
 	if (
 		attack_cooldown_left <= 0.0
 		and reaction_left <= 0.0
@@ -2632,7 +2682,7 @@ func is_combat_displacement_active() -> bool:
 	return (
 		knockdown_inertia_active
 		or knockback_left > 0.0
-		or state in [State.KNOCKED_DOWN, State.GETTING_UP]
+		or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.WOUNDED_CRAWL]
 	)
 
 
@@ -2722,7 +2772,7 @@ func on_room_transit_finished() -> void:
 
 
 func on_room_gunshot(world_position: Vector2, source_room_id: int) -> void:
-	if dead or hostile or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.ROOM_TRANSIT]:
+	if dead or hostile or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.ROOM_TRANSIT, State.WOUNDED_CRAWL]:
 		return
 	var my_room := int(get_meta(&"dream_room_id", -1))
 	var hearing_world := _get_world()
@@ -2872,6 +2922,7 @@ func _refresh_weapon_plan() -> bool:
 func prioritize_weapon_search() -> bool:
 	if (
 		dead
+		or is_wounded_crawling()
 		or not room_runtime_active
 		or not held_weapon_id.is_empty()
 		or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.ROOM_TRANSIT, State.MOVE_TO_DOOR, State.ATTACK_PLAYER]
@@ -3003,25 +3054,7 @@ func equip_weapon(
 	held_weapon_sprite.show()
 	_sync_enemy_hands_visibility()
 
-	magazine_capacity = (
-		int(
-			_cfg(
-				"assault_rifle_magazine_size",
-				30.0
-			)
-		)
-		if DREAM_GUN_ATLAS.is_automatic_weapon(weapon_id)
-		else (
-			int(
-				_cfg(
-					"default_weapon_magazine_size",
-					12.0
-				)
-			)
-			if _weapon_uses_ammo(weapon_id)
-			else 0
-		)
-	)
+	magazine_capacity = FIREARM_RULES.magazine_capacity(feedback_config, StringName(weapon_id))
 
 	current_ammo = magazine_capacity
 	reload_left = 0.0
@@ -3855,9 +3888,10 @@ func take_damage(
 	):
 		return
 
+	var finishing_hit := is_wounded_crawling()
 	var before := current_health
 
-	current_health = maxf(
+	current_health = 0.0 if finishing_hit else maxf(
 		0.0,
 		current_health - amount
 	)
@@ -3869,7 +3903,7 @@ func take_damage(
 	if punch >= 0:
 		# All four contacts share the existing fist blood, sound, awareness and death paths.
 		damage_source = &"player_punch"
-		if actual > 0.0:
+		if actual > 0.0 and not finishing_hit:
 			_knockback_force = _interrupt_with_punch(punch, hit_origin)
 	if damage_source == &"scientist_poison":
 		if current_health <= 0.0:
@@ -3877,7 +3911,7 @@ func take_damage(
 		elif health_bar != null and feedback_config != null:
 			health_bar.show_after_damage(current_health, maximum_health, feedback_config.enemy_hp_bar_visible_duration)
 		return
-	if actual > 0.0:
+	if actual > 0.0 and not finishing_hit:
 		if not room_runtime_active:
 			set_room_runtime_active(true)
 			hostile = true
@@ -3910,6 +3944,8 @@ func take_damage(
 	)
 
 	var world := _get_world()
+	var enter_wounded_crawl := current_health <= 0.0 and not finishing_hit and _roll_wounded_crawl(world, damage_source)
+	var lethal := current_health <= 0.0 and not enter_wounded_crawl
 
 	# ============================================================
 	# 中弹喷血
@@ -3938,7 +3974,7 @@ func take_damage(
 			"spawn_black_blood",
 			blood_origin,
 			direction,
-			current_health <= 0.0,
+			lethal,
 			int(get_meta(&"dream_room_id", -1)),
 			_blood_intensity_for_source(damage_source)
 		)
@@ -3957,7 +3993,7 @@ func take_damage(
 		world.spawn_melee_hit_feedback(self, direction, damage_source)
 	if sample_gun_hit and (current_health<=0.0 or Time.get_ticks_msec()-last_hit_feedback_msec>=int(float(_cfg("projectile_impact_feedback_min_interval",.04))*1000)):
 		last_hit_feedback_msec=Time.get_ticks_msec()
-		world.spawn_combat_feedback(global_position,direction,current_health<=0.0,true,self)
+		world.spawn_combat_feedback(global_position,direction,lethal,true,self)
 
 	# ============================================================
 	# 活着时持续流血
@@ -3985,6 +4021,10 @@ func take_damage(
 				direction,
 				damage_source
 			)
+
+		if enter_wounded_crawl:
+			_begin_wounded_crawl(direction, world)
+			return
 
 		if damage_source == &"lucille":
 			var lethal_force := (
@@ -4186,6 +4226,7 @@ func start_knockdown(
 ) -> void:
 	if (
 		dead
+		or is_wounded_crawling()
 		or not is_damage_runtime_active()
 	):
 		return
@@ -4612,12 +4653,95 @@ func force_pit_death(pit_position: Vector2 = Vector2.INF) -> void:
 
 
 func defeat_by_parry(hit_origin: Vector2) -> void:
-	if dead: return
+	if not is_damage_runtime_active(): return
 	var had_helmet := helmet_equipped
 	take_damage(maxf(current_health,1.0),hit_origin,1.0,&"player_projectile_parry")
-	if not dead and not (had_helmet and not helmet_equipped):
+	if not dead and not is_wounded_crawling() and not (had_helmet and not helmet_equipped):
 		current_health=0.0
 		_die()
+
+
+func is_wounded_crawling() -> bool:
+	return wounded_crawl != null and not dead
+
+
+func _roll_wounded_crawl(world: Node, source: StringName) -> bool:
+	if not world is Node3D or pixel_actions == null or boss_variant \
+			or bool(get_meta(&"instant_scripted_death", false)):
+		return false
+	if force_wounded_crawl_on_lethal:
+		return world._is_blood_ground_allowed(body_collision.global_position)
+	if burning_panic or knockdown_airborne:
+		return false
+	var chance := float(world.get(&"enemy_wounded_crawl_chance") if "enemy_wounded_crawl_chance" in world else 0.0)
+	if chance <= 0.0 or source == &"player_projectile_parry":
+		return false
+	if not (_is_player_awareness_source(source) or _is_enemy_projectile_source(source)):
+		return false
+	if not world._is_blood_ground_allowed(body_collision.global_position):
+		return false
+	# Keep this presentation roll independent of AI, loot and blood RNG.
+	var roll := RandomNumberGenerator.new()
+	return chance >= 1.0 or roll.randf() < chance
+
+
+func _begin_wounded_crawl(direction: Vector2, world: Node3D) -> void:
+	set_burning_panic(false)
+	state = State.WOUNDED_CRAWL
+	current_health = minf(1.0, maximum_health)
+	can_see_target = false
+	has_last_known_target_position = false
+	_cancel_ranged_attack_windup()
+	_cancel_melee_attack_windup()
+	_release_weapon_reservation()
+	unarmed_attack_active = false
+	melee_visual_active = false
+	melee_trail.hide()
+	melee_trail.clear_points()
+	_drop_held_weapon(direction * 48.0)
+	weapon_root.hide()
+	_finish_reload_visual()
+	for tween in [knockdown_visual_tween, visual_tween]:
+		if tween != null and tween.is_valid():
+			tween.kill()
+	knockdown_visual_tween = null
+	visual_tween = null
+	knockdown_height = 0.0
+	knockdown_airborne = false
+	knockdown_inertia_active = false
+	knockback_velocity = Vector2.ZERO
+	knockback_left = 0.0
+	_firearm_recoil_velocity = Vector2.ZERO
+	velocity = Vector2.ZERO
+	health_bar.hide_immediately()
+	set_auto_aim_locked(false)
+	pixel_actions.advance(&"", Vector2.ZERO, 1.0, 0.0)
+	wounded_crawl = WOUNDED_CRAWL.new(self, direction, world)
+	character_visual.transform = Transform2D(0.0, base_visual_scale.abs(), 0.0, character_visual_base_position)
+	left_leg.hide()
+	right_leg.hide()
+	body_pivot.hide()
+	last_facing_direction = wounded_crawl.heading
+	# Keep a moving capsule for environmental sweeps and a separate low hurtbox.
+	# A projectile or thrown weapon can enter this method during query flush.
+	var footprint := CapsuleShape2D.new()
+	footprint.radius = 6.0
+	footprint.height = 27.0
+	var damage_shape := CapsuleShape2D.new()
+	damage_shape.radius = 8.0 * base_visual_scale.x
+	damage_shape.height = 35.0 * base_visual_scale.x
+	var heading_rotation := wounded_crawl.heading.angle() + PI * 0.5
+	body_collision.set_deferred("shape", footprint)
+	body_collision.set_deferred("rotation", heading_rotation)
+	hurtbox_collision.set_deferred("shape", damage_shape)
+	hurtbox_collision.set_deferred("rotation", heading_rotation)
+	hurtbox_collision.set_deferred("position", body_collision.position)
+	var secondary := hurtbox.get_node_or_null(^"BodyCollision") as CollisionShape2D
+	if secondary != null:
+		secondary.set_deferred("disabled", true)
+	set_room_runtime_active(room_runtime_active)
+	wounded_crawl_started.emit()
+
 
 func _die() -> void:
 	if dead:
@@ -4626,6 +4750,7 @@ func _die() -> void:
 		current_health = safety_helmet.protect(0.0)
 		return
 	_cancel_ranged_attack_windup()
+	var from_crawl := wounded_crawl != null
 
 	# A lethal hit can arrive before this frame's normal slide/bounds pass.
 	# Sanitize the ground root before spawning blood or detached sprites so a
@@ -4633,7 +4758,7 @@ func _die() -> void:
 	_sanitize_death_position()
 	# The delayed plasma belongs to the death commit position, not to a later
 	# presentation frame after knockback/slide has moved the gameplay actor.
-	death_origin_gameplay_position = global_position
+	death_origin_gameplay_position = wounded_crawl.ground_contact(self) if from_crawl else global_position
 	death_origin_room_id = int(get_meta(&"dream_room_id", -1))
 	if death_burst_direction.length_squared() <= 0.001:
 		death_burst_direction = Vector2.RIGHT
@@ -4652,7 +4777,8 @@ func _die() -> void:
 	var inherited_death_velocity := (velocity + knockback_velocity) * float(_cfg(&"corpse_inherited_velocity_ratio",0.35))
 
 	dead = true
-	_prepare_corpse_upper_parts()
+	if not from_crawl:
+		_prepare_corpse_upper_parts()
 	# Lock the authored closed-eye frame before any death movement, blood,
 	# dismemberment or facing callback can run.
 	_set_enemy_head_frame(2)
@@ -4707,7 +4833,7 @@ func _die() -> void:
 	# Ordinary deaths use one roll for the complete body.  The remaining 70%
 	# still execute the same death/blood/drop/reward pipeline without detached
 	# parts; any explicit special finisher can remain separate if introduced.
-	var should_dismember := random.randf() < clampf(
+	var should_dismember := not from_crawl and random.randf() < clampf(
 		_cfg("employee_dismember_chance", 0.30),
 		0.0,
 		1.0
@@ -4736,11 +4862,18 @@ func _die() -> void:
 	left_hand.show()
 	right_hand.show()
 
-	_init_ragdoll_physics()
-	corpse_contact = Area2D.new()
-	corpse_contact.name = "CorpseContact"
-	corpse_contact.set_script(CORPSE_CONTACT)
-	add_child(corpse_contact)
+	if from_crawl:
+		wounded_crawl.begin_finish(self, world)
+		death_landed = true
+		death_vertical_speed = 0.0
+		death_ground_velocity = Vector2.ZERO
+		death_pool_spawned = true
+	else:
+		_init_ragdoll_physics()
+		corpse_contact = Area2D.new()
+		corpse_contact.name = "CorpseContact"
+		corpse_contact.set_script(CORPSE_CONTACT)
+		add_child(corpse_contact)
 
 	SFX.play_event(
 		&"enemy_kill"
@@ -4752,7 +4885,7 @@ func _die() -> void:
 	)
 
 	set_process(true)
-	set_physics_process(true)
+	set_physics_process(not from_crawl)
 
 
 func _update_death_presentation(delta: float, simulate_motion: bool = true) -> void:
@@ -4842,6 +4975,8 @@ func _update_death_motion(delta: float) -> void:
 		set_physics_process(false)
 
 func _update_corpse_visual_pose(delta: float) -> void:
+	if wounded_crawl != null:
+		wounded_crawl.advance_finish(delta)
 	# 2. Step ragdoll until settled; sleep once resting on floor to save CPU
 	if ragdoll_active:
 		_step_ragdoll_physics(delta)
@@ -5086,6 +5221,8 @@ func _start_corpse_follow_bleed() -> void:
 
 
 func get_corpse_blood_ground_position() -> Vector2:
+	if wounded_crawl != null:
+		return wounded_crawl.ground_contact(self)
 	var reference: Variant = get_meta(&"depth_visual_bridge", null)
 	var bridge: Node = reference.get_ref() if reference is WeakRef else null
 	if death_landed and is_instance_valid(bridge) and bridge.has_method("get_corpse_blood_ground_position"):
@@ -5180,6 +5317,7 @@ func set_room_runtime_active(
 		_cancel_ranged_attack_windup()
 
 	room_runtime_active = active
+	var crawling := is_wounded_crawling()
 	if active:
 		room_preview_visible = false
 	_apply_player_vision_visibility()
@@ -5190,6 +5328,7 @@ func set_room_runtime_active(
 	# once it reaches standing, _finish_getting_up() disables processing again.
 	var recovery_active := (
 		sky_drop_active
+		or crawling
 		or
 		state in [State.KNOCKED_DOWN, State.GETTING_UP]
 		or knockdown_inertia_active
@@ -5220,10 +5359,13 @@ func set_room_runtime_active(
 		else 0
 	)
 
+	if crawling:
+		set_deferred("collision_layer", 0)
+		set_deferred("collision_mask", WOUNDED_CRAWL.SURFACE_MASK)
 	if body_collision != null:
 		body_collision.set_deferred(
 			"disabled",
-			not active
+			not (active or crawling)
 		)
 
 	var is_otxo := _is_otxo_mode()
@@ -5250,11 +5392,11 @@ func set_room_runtime_active(
 
 
 func is_standing_for_punch() -> bool:
-	return not sky_drop_active and state not in [State.KNOCKED_DOWN, State.GETTING_UP]
+	return not sky_drop_active and state not in [State.KNOCKED_DOWN, State.GETTING_UP, State.WOUNDED_CRAWL]
 
 
 func is_damage_runtime_active() -> bool:
-	if dead or sky_drop_active:
+	if dead or sky_drop_active or wounded_crawl_damage_locked:
 		return false
 	if room_runtime_active and not is_in_group(&"dormant_room_enemy"):
 		return true
@@ -5463,7 +5605,7 @@ func apply_knockback(
 	direction: Vector2,
 	strength: float
 ) -> void:
-	if direction.length_squared() <= 0.001:
+	if is_wounded_crawling() or direction.length_squared() <= 0.001:
 		return
 	_cancel_room_transit_for_combat()
 
@@ -5910,6 +6052,9 @@ func _apply_secondary_collision_damage(
 	burst_force: float = -1.0
 ) -> void:
 	if dead or amount <= 0.0:
+		return
+	if is_wounded_crawling():
+		take_damage(amount, global_position - burst_direction, burst_force, &"secondary_collision")
 		return
 	var secondary_direction := burst_direction.normalized()
 	if secondary_direction.length_squared() <= 0.001:
@@ -6527,13 +6672,10 @@ func _update_human_animation(
 			)
 		)
 
-		weapon_root.position = (
-			weapon_root_base_position
-			+ Vector2(
-				0.0,
-				walk_bounce
-			)
-		)
+		# Held grips keep their solved orbit between staggered aim ticks. The
+		# active capture carries the item and both palms with the jacket.
+		if not _weapon_uses_ammo() and (held_weapon_id.is_empty() or not supports_pixel_action_pose()):
+			weapon_root.position = weapon_root_base_position + Vector2(0.0, walk_bounce)
 		body_pivot.position = body_pivot_base_position
 
 	# ========================================================
@@ -6593,12 +6735,46 @@ func _update_human_animation(
 	# including frames where crowd staggering skips the aim solve.
 	var facing := Vector2.RIGHT.rotated(weapon_root.rotation) if not held_weapon_id.is_empty() else velocity
 	_apply_live_facing(facing)
+	_advance_pixel_actions(delta)
 
 	# Character size is fixed during normal hit/attack/movement feedback.  Every
 	# EmployeeEnemy, including the boss behavior variant, uses the shared Player
 	# visual-scale baseline; no per-frame hit scaling can accumulate or leave the
 	# actor at a different size.
 	character_visual.scale.y = absf(base_visual_scale.y)
+
+
+func supports_pixel_action_pose() -> bool:
+	return pixel_actions != null and not dead and not corpse_upper_parts_active and not sky_drop_active \
+			and state not in [State.KNOCKED_DOWN, State.GETTING_UP, State.WOUNDED_CRAWL] and not knockdown_inertia_active \
+			and not burning_panic and not melee_visual_active and not melee_attack_windup_pending and not unarmed_attack_active
+
+
+func _advance_pixel_actions(delta: float) -> void:
+	if pixel_actions == null:
+		return
+	if not supports_pixel_action_pose():
+		if not pixel_actions.action.is_empty():
+			pixel_actions.advance(&"", velocity, 1.0, delta)
+		return
+	var speed := velocity.length()
+	var next := &"idle"
+	var rate := 1.0
+	if speed > 2.0:
+		var walk_speed := maxf(movement_speed * movement_speed_multiplier, 1.0)
+		var running := _uses_run_speed() and speed > walk_speed * 1.05
+		next = &"run" if running else &"walk"
+		var nominal := _get_current_move_speed() if running else walk_speed
+		rate = clampf(speed / maxf(nominal, 1.0), 0.4, 1.35)
+	elif _weapon_uses_ammo():
+		next = &"gun_breathe"
+	elif held_weapon_id.is_empty() and hit_flash_left > 0.0:
+		next = &"flinch"
+	elif held_weapon_id.is_empty() and (gunshot_recovery_left > 0.0 or state == State.FLEE or (hostile and reaction_left > 0.0 and state == State.ALERT)):
+		next = &"shiver"
+	# A disarm between animation ticks immediately releases the former weapon pose.
+	pixel_actions.unarmed_heading = last_facing_direction if held_weapon_id.is_empty() else Vector2.ZERO
+	pixel_actions.advance(next, velocity, rate, delta)
 
 
 func _apply_live_facing(direction: Vector2) -> void:
@@ -6650,9 +6826,7 @@ func _set_back_facing(
 		return
 	facing_back = back
 	if enemy_archetype == &"waitress":
-		var draw_offset := WAITRESS_BACK_UPPER_OFFSET if back else Vector2.ZERO
-		head.offset = draw_offset
-		body.offset = draw_offset
+		body.offset = WAITRESS_BACK_UPPER_OFFSET if back else Vector2.ZERO
 	_set_enemy_head_frame(enemy_head_frame_index)
 
 

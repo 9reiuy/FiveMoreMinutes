@@ -60,6 +60,7 @@ var _visual: Node3D
 var _reach_limits := PackedFloat32Array()
 var parry_armed := false
 var parry_feedback_sent := false
+var _scripted_swing_direction := Vector2.ZERO
 
 func configure_weapon(config: DemoConfig, permanent_upgrades: Dictionary = {}) -> void:
 	cancel_swing()
@@ -171,19 +172,31 @@ func _perform_swing(allow_extra: bool) -> void:
 	_floor_token = _current_floor_token(world)
 	parry_armed=false
 	parry_feedback_sent=false
-	if world!=null and world.has_method("get_combat_defense"):
+	if _scripted_swing_direction.is_zero_approx() and world!=null and world.has_method("get_combat_defense"):
 		parry_armed=world.get_combat_defense().claim_click()
 	SFX.play_event(&"melee_swing")
 	weapon_fired.emit(1.0)
 	_publish_snapshot()
 
+func start_scripted_swing(direction: Vector2) -> bool:
+	if melee_action_active or direction.is_zero_approx():
+		return false
+	_scripted_swing_direction = direction.normalized()
+	_perform_swing(false)
+	if melee_action_active:
+		cooldown_left = attack_interval
+	else:
+		_scripted_swing_direction = Vector2.ZERO
+	return melee_action_active
+
 func _can_continue() -> bool:
 	var owner := get_parent()
-	if not (active and is_instance_valid(owner) and owner.get("dead") != true
+	var scripted := not _scripted_swing_direction.is_zero_approx()
+	if not ((active or scripted) and is_instance_valid(owner) and owner.get("dead") != true
 		and owner.get("dashing") != true and owner.get("kick_active") != true
 		and owner.get("vault_active") != true and owner.get("airborne_knockback") != true
 		and owner.get("tactical_plan_active") != true
-		and owner.get("movement_enabled") != false and owner.get("attacking_enabled") != false
+		and (scripted or (owner.get("movement_enabled") != false and owner.get("attacking_enabled") != false))
 		and owner.get("selected_weapon_id") == weapon_id):
 		return false
 	if _floor_token >= 0 and (combo_stage > 0 or attack_buffered or _extra_pending):
@@ -197,6 +210,8 @@ func _current_floor_token(world: Node) -> int:
 	return -1 if token == null else int(token)
 
 func _aim_direction() -> Vector2:
+	if not _scripted_swing_direction.is_zero_approx():
+		return _scripted_swing_direction
 	var owner := get_parent() as Node2D
 	var direction := owner.global_position.direction_to(owner.get_constrained_aim_position())
 	if direction.length_squared() <= 0.001:
@@ -218,6 +233,7 @@ func cancel_swing() -> void:
 
 func _finish_swing() -> void:
 	melee_action_active = false
+	_scripted_swing_direction = Vector2.ZERO
 	direction_locked = false
 	if is_instance_valid(_visual):
 		_visual.hide()

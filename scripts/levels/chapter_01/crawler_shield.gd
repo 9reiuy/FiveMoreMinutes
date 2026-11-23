@@ -48,7 +48,7 @@ func configure(chassis: Node3D) -> void:
 	_plate("RearVent", Vector3(0, 1.47, -1.94), Vector3(1.30, .28, .16), socket)
 	for i in 5:
 		_plate("OpenVent%d" % i, Vector3((i-2)*.225, 1.5, -2.025), Vector3(.145,.13,.075), emitter)
-	_follow_model()
+	if is_instance_valid(model): _follow_model()
 
 func set_shield_active(enabled: bool) -> void:
 	if field.visible == enabled: return

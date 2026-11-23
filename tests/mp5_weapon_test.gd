@@ -90,7 +90,7 @@ func _run() -> void:
 	enemy.equip_weapon("mp5"); enemy.burst_shot_count = 0
 	check(is_equal_approx(enemy._get_current_weapon_spread_degrees(), enemy_spread * 2), "Human enemy spread doubles rifle spread")
 	check(is_equal_approx(enemy._weapon_max_range(), mp5.attack_range), "Human enemy uses the same half range")
-	check(enemy.magazine_capacity == tuned.assault_rifle_magazine_size, "Human enemy keeps rifle magazine capacity")
+	check(enemy.magazine_capacity == tuned.mp5_magazine_size, "Human enemy keeps the MP5 magazine capacity")
 	enemy.pickup_pause_left = 0; enemy.reload_left = 0
 	enemy._fire_held_weapon()
 	check(world.shots.size() == 1 and world.shots[0].source_weapon_id == &"mp5", "Human enemy creates one MP5 bullet")
@@ -102,16 +102,19 @@ func _run() -> void:
 	world.add_child(player); player.set_physics_process(false); player.set_process(false)
 	player.equip_weapon("mp5", tuned)
 	check(player.get_active_weapon() == player.mp5_weapon and player.mp5_weapon.active and not player.assault_rifle_weapon.active, "Real Player selects its independent MP5 node")
-	check(player.get_ammo_status().capacity == tuned.assault_rifle_magazine_size, "Real Player gets rifle magazine capacity")
+	check(player.get_ammo_status().capacity == tuned.mp5_magazine_size, "Real Player keeps the MP5 magazine capacity")
 	for i in 5: check(player.try_consume_ammo_for_attack(), "MP5 consumes ammunition " + str(i))
+	check(not player.request_reload() and player.get_ammo_status().reserve == 0, "MP5 has no default reserve")
+	player.ammo_states["mp5"]["reserve"] = 2
 	check(player.request_reload() and player.get_ammo_status().reloading, "MP5 reload starts")
 	player._update_ammo(tuned.weapon_reload_duration + .1)
-	check(player.get_ammo_status().current == tuned.assault_rifle_magazine_size and not player.get_ammo_status().reloading, "MP5 reload finishes")
+	var reloaded_rounds := tuned.mp5_magazine_size - 3
+	check(player.get_ammo_status().current == reloaded_rounds and player.get_ammo_status().reserve == 0 and not player.get_ammo_status().reloading, "MP5 reload transfers the two reserve rounds")
 	player.equip_weapon("assault_rifle", tuned)
 	check(player.get_active_weapon() == player.assault_rifle_weapon and not player.mp5_weapon.active, "Switch back preserves the original rifle")
 	player.try_consume_ammo_for_attack()
 	player.equip_weapon("mp5", tuned)
-	check(player.get_ammo_status().current == tuned.assault_rifle_magazine_size, "MP5 and rifle do not share magazine state")
+	check(player.get_ammo_status().current == reloaded_rounds, "MP5 and rifle do not share magazine state")
 	var pickup: Node2D = PICKUP.instantiate()
 	pickup.weapon_id = "mp5"; world.add_child(pickup)
 	check(pickup.weapon_sprite.texture == ATLAS.get_held("mp5"), "MP5 pickup has the correct sprite")

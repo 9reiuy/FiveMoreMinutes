@@ -3,7 +3,7 @@ extends RefCounted
 
 const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
 const TRANSIT := preload("res://scripts/levels/prologue/level_04/transit_concourse_area.gd")
-const SURFACE := preload("res://shaders/dream3d/transit_surfaces.gdshader")
+const FINISH := preload("res://scripts/levels/prologue/metro/lower_harbor_finish.gd")
 const ASSETS := preload("res://art/Dream/MetroStation/LowerHarbor.scn")
 const CUTOUT := preload("res://scripts/dream/authored_occlusion_cutout.gd")
 const TRAIN := preload("res://scripts/levels/prologue/metro/metro_train.gd")
@@ -52,8 +52,8 @@ enum Service { WAITING_AT_PLATFORM, UNLOADING, WAITING_FOR_CLEAR, NEXT_TRAIN }
 var _world: Node3D
 var _art: Node3D
 var _offset: Vector2i
-var _steel := M.metal(Color("7d8986"), .49)
-var _dark := M.metal(Color("343e3b"), .68)
+var _steel := M.metal(Color("818e9e"), .49)
+var _dark := M.metal(Color("303946"), .68)
 var _readout := M.metal(Color("70c0a0"), .42)
 var cutout := CUTOUT.new()
 var train: TRAIN
@@ -134,6 +134,7 @@ func build() -> void:
 		reference_art.apply_train(train_body)
 		train_body.set_meta(&"train_reference_art", reference_art)
 	_art.add_child(models)
+	FINISH.apply(station)
 	preload("res://scripts/dream/packed_fixture_sources.gd").mark_tree(station)
 	_apply_station_top_black(station)
 	departure = DEPARTURE.new()
@@ -141,8 +142,9 @@ func build() -> void:
 	_art.add_child(departure)
 	_build_platform_solids(station)
 
-	var tile := _tile(Color("817b66"), Color("4a4c3d"), Vector2(.86, .86), false)
-	var wall := _tile(Color("9d9e83"), Color("646553"), Vector2(.34, .34), true)
+	var south_fade := Vector2(NECK.end.y - 2.82, NECK.end.y - .5) + Vector2.ONE * _offset.y
+	var tile := FINISH.checkpoint_material(false, south_fade, station.global_position)
+	var wall := FINISH.checkpoint_material(true, south_fade, station.global_position)
 	var cells := {}
 	for section: Rect2i in SECTIONS:
 		if section != PLATFORM:
@@ -339,21 +341,6 @@ func _release_passengers() -> void:
 	_passengers.clear()
 
 
-func _tile(colour: Color, joint: Color, pitch: Vector2, wall: bool) -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = SURFACE
-	material.set_shader_parameter("face_colour", colour)
-	material.set_shader_parameter("joint_colour", joint)
-	material.set_shader_parameter("tile_span", pitch)
-	material.set_shader_parameter("skirting_colour", Color("41473b"))
-	material.set_shader_parameter("finish_roughness", .59 if wall else .48)
-	material.set_shader_parameter("wear", .28)
-	material.set_shader_parameter("wall_surface", wall)
-	material.set_shader_parameter("occlusion_cutout_enabled", wall)
-	material.set_shader_parameter("south_fade", Vector2(NECK.end.y - 2.82, NECK.end.y - .5) + Vector2.ONE * _offset.y)
-	return material
-
-
 func _apply_station_top_black(station: Node3D) -> void:
 	var architecture := station.get_node(^"StationArchitecture") as MeshInstance3D
 	var local := architecture.global_transform.affine_inverse()
@@ -423,7 +410,10 @@ func _blacken_mesh_tops(visual: MeshInstance3D, structure_caps: Array[AABB] = []
 				var column_arrays := arrays.duplicate()
 				column_arrays[Mesh.ARRAY_INDEX] = column_indices
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, column_arrays)
-				mesh.surface_set_material(mesh.get_surface_count() - 1, cutout.pbr_material(material as StandardMaterial3D))
+				var column_material := material as StandardMaterial3D
+				if material.resource_name == &"PBR_GlazedCeramicWall":
+					column_material = FINISH.column_material(column_material)
+				mesh.surface_set_material(mesh.get_surface_count() - 1, cutout.pbr_material(column_material))
 			if keep.is_empty():
 				continue
 			if keep.size() != count:
@@ -438,6 +428,9 @@ func _blacken_mesh_tops(visual: MeshInstance3D, structure_caps: Array[AABB] = []
 	cap_arrays[Mesh.ARRAY_NORMAL] = black_normals
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, cap_arrays)
 	mesh.surface_set_material(mesh.get_surface_count() - 1, cutout.top_black)
+	# The split bakes the selected finishes into their new surface indices.
+	for surface in original.get_surface_count():
+		visual.set_surface_override_material(surface, null)
 	visual.mesh = mesh
 	visual.material_override = null
 
@@ -630,9 +623,15 @@ func _build_lighting() -> void:
 		var yaw := PI * .5 if at.x < 0.0 else -PI * .5
 		var fixture := M.cold_fixture(_art, "CheckpointFluorescent", at, 1, yaw)
 		var light: OmniLight3D = fixture.get_node("ColdPool")
-		light.light_color = Color("d7dfcd")
-		light.light_energy = 1.85
-		light.omni_range = 5.8
+		light.light_color = FINISH.WHITE_LIGHT
+		light.light_energy = 1.9
+		light.omni_range = 6.25
+		light.light_specular = .25
+		var diffuser: MeshInstance3D = fixture.get_node("ColdTube")
+		var luminous := diffuser.material_override as StandardMaterial3D
+		luminous.albedo_color = FINISH.WHITE_LIGHT
+		luminous.emission = FINISH.WHITE_LIGHT
+		luminous.emission_energy_multiplier = 1.45
 	for x: float in [-16.0, 0.0, 16.0]:
 		var probe := ReflectionProbe.new()
 		probe.name = "LowerHarborReflection"
@@ -647,8 +646,9 @@ func _build_lighting() -> void:
 		_art.add_child(probe)
 	var key := DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-50, 150, 0)
-	key.light_color = Color("d8e5e4")
-	key.light_energy = .38
+	key.light_color = Color("c5d4e9")
+	key.light_energy = .12
+	key.light_specular = .05
 	key.shadow_enabled = true
 	key.light_cull_mask = 15
 	key.shadow_caster_mask = 15

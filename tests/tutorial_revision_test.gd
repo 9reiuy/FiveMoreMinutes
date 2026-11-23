@@ -62,7 +62,7 @@ func run() -> void:
 	check(world.training_zone_states.get(0) and not lesson.lights_retired[0],"An unavailable future room cannot retire the current lesson's light")
 	world.player.global_position=world.get_tutorial_terminal(0).global_position+Vector2(36,0);await frames()
 	world.get_tutorial_terminal(0).request_interaction(world.player);await frames()
-	check(world.dialogue_controller._sequence_lines.map(func(row):return row.text)==["这里简单做个入职测试","到隔壁房间去"],"First television uses the exact requested two lines")
+	check(world.dialogue_controller._sequence_lines.map(func(row):return row.text)==["这里做一下今日出勤核验","到隔壁房间去"],"First television uses the exact requested two lines")
 	await finish_dialogue(world);await frames()
 	check(lesson.stage==lesson.Stage.JUMP_CALL and world.training_zone_states.get(1) and not world.training_zone_states.get(2),"First conversation unlocks only the jump room")
 	var first_call: Dictionary=lesson.get_call_state();lesson.call_elapsed=2.2
@@ -73,7 +73,7 @@ func run() -> void:
 	world.player.global_position=world.get_tutorial_terminal(1).global_position+Vector2(36,0);await frames()
 	world.get_tutorial_terminal(1).request_interaction(world.player);await frames()
 	check(not world.training_zone_states.get(0) and lesson.lights_retired[0] and not lesson._gate("PreparationDoor").status_light.visible,"Entering room two commits the first room's lighting handoff")
-	check(world.dialogue_controller._sequence_lines.map(func(row):return row.text)==["这里测试一下跳跃能力","请在左边线向右边进行起跳"],"Second TV uses the exact jump briefing")
+	check(world.dialogue_controller._sequence_lines.map(func(row):return row.text)==["这里进行应急规避核验","请在左边线向右翻滚，在时限内通过终点线"],"Second TV uses the exact jump briefing")
 	await finish_dialogue(world);await frames()
 	check(lesson.stage==lesson.Stage.JUMP_TEST and world.player.dash_enabled,"Jumping is enabled after its briefing")
 	check(hint.visible and hint.label.text == "使用空格键进行翻滚", "Second room shows the roll cue after controls unlock")

@@ -272,6 +272,7 @@ func board(candidate: PLAYER) -> bool:
 	visual.set_driver_onboard(true)
 	add_collision_exception_with(driver)
 	_sync_driver()
+	SFX.play_world_sfx_3d(&"forklift_board", world.get_gameplay_world_position(_seat_position(), 0.48), 0.0, SFX.ACTION_FOLEY_DISTANCE)
 	return true
 
 

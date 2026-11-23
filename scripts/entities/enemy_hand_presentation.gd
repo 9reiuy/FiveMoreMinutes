@@ -30,6 +30,18 @@ func refresh_visibility() -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(grip_root): return
 	grip_root.visible = not actor.dead and not String(actor.held_weapon_id).is_empty() and actor.held_weapon_sprite.visible and actor.held_weapon_sprite.texture != null and actor.weapon_root.visible and not actor.has_meta(&"training_model_source")
 
+# The 32-pixel upper-body cell contains both the face and the jacket. Use
+# the registered hand sockets to locate the jacket on each employee skin.
+func chest_at_rest() -> Vector2:
+	var hand_y: float = (actor.left_hand_base_position.y + actor.right_hand_base_position.y) * 0.5
+	hand_y += actor.right_hand.get_rect().get_center().y
+	return actor.character_visual_base_position + Vector2(0, (actor.body_pivot_base_position.y + hand_y) * actor.base_visual_scale.y)
+
+func firearm_hand_offset(screen_direction: Vector2) -> Vector2:
+	var reach: float = absf(actor.right_hand_base_position.x - actor.left_hand_base_position.x) * 0.5 * actor.base_visual_scale.x
+	var bounce: Vector2 = actor.character_visual.position - actor.character_visual_base_position
+	return bounce + screen_direction * Vector2(reach, reach * 0.65)
+
 func apply(movement_blocked: bool = false) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(grip_root) or not actor.is_inside_tree(): return
 	var weapon_id := String(actor.held_weapon_id)

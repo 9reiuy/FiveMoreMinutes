@@ -151,6 +151,7 @@ func run() -> void:
 		check(camera.unproject_position(colour).distance_to(camera.unproject_position(world_point)) < 0.01, "muzzle projection continuity %d" % i)
 		if DisplayServer.get_name() != "headless":
 			var rendered := viewport.get_texture().get_image()
+			rendered.convert(grid.get_format())
 			grid.blit_rect(rendered, Rect2i(0, 0, 480, 360), Vector2i((i % 4) * 480, (i / 4) * 360))
 			var muzzle_screen := Vector2i(camera.unproject_position(world_point))
 			var white := false
@@ -264,7 +265,9 @@ func real_actors() -> void:
 			await frames()
 			check(bullet_visual.actor_sprite.global_position.distance_to(shot.world_origin) < 0.0001, "%s first bullet at muzzle %d" % [kind, i])
 			if DisplayServer.get_name() != "headless":
-				sheet.blit_rect(viewport.get_texture().get_image(), Rect2i(0, 0, 480, 360), Vector2i((i % 4) * 480, (i / 4) * 360))
+				var rendered := viewport.get_texture().get_image()
+				rendered.convert(sheet.get_format())
+				sheet.blit_rect(rendered, Rect2i(0, 0, 480, 360), Vector2i((i % 4) * 480, (i / 4) * 360))
 			weapon.rotation += 0.4
 			bullet.global_position += direction * 20.0
 			await frames()
@@ -276,6 +279,68 @@ func real_actors() -> void:
 		if DisplayServer.get_name() != "headless":
 			sheet.save_png(OUTPUT + kind + "_eight_directions.png")
 		print("REAL ACTOR ", kind, " body_y=", body_y, " grip_y=", grip_y)
+		if source is EmployeeEnemy:
+			await check_employee_facing(source, visual)
 		source.queue_free()
 		await frames()
+
+
+func check_employee_facing(enemy: EmployeeEnemy, visual: Node3D) -> void:
+	var original_camera := camera.transform
+	var upper: Sprite2D = visual.render_root.get_node("CharacterVisual/BodyPivot/Head")
+	var gun: Node2D = visual.weapon_capture_root.get_node("WeaponRoot")
+	var palm: Sprite2D = gun.get_node(enemy.weapon_root.get_path_to(enemy.hand_presentation.grip_right))
+	var muzzle: Node2D = gun.get_node(enemy.weapon_root.get_path_to(enemy.projectile_origin))
+	enemy.state = EmployeeEnemy.State.INVESTIGATE_GUNSHOT
+	for yaw: float in [0.0, 110.0]:
+		camera.position = original_camera.origin.rotated(Vector3.UP, deg_to_rad(yaw))
+		camera.look_at(Vector3.ZERO)
+		for i in 8:
+			var heading := Vector2.from_angle(i * TAU / 8.0)
+			enemy.equip_weapon(["basic", "mp5", "shotgun", "assault_rifle"][i % 4])
+			enemy.velocity = -heading * 24.0
+			enemy.gunshot_threat_position = enemy.global_position + heading * 140.0
+			enemy._set_enemy_head_frame(i % 3)
+			enemy._update_weapon_aim()
+			var grip_transform := enemy.weapon_root.transform
+			# On the intervening frame, walking runs without a new aim solve.
+			enemy._update_human_animation(1.0 / 60.0)
+			enemy._update_hand_presentation()
+			check(enemy.weapon_root.transform == grip_transform, "backpedaling preserves the solved firearm grip %s/%d" % [yaw, i])
+			await frames(3)
+			var start := Vector3(0, visual.weapon_reference_height, 0)
+			var screen := (camera.unproject_position(start + Vector3(heading.x, 0, heading.y)) - camera.unproject_position(start)).normalized()
+			var expected_upper := enemy.employee_back_frame if screen.y < -0.08 else enemy.enemy_head_frames[i % 3]
+			check(upper.texture == expected_upper and gun.transform.x.normalized().dot(screen) > 0.99, "eyes or back match the displayed muzzle %s/%d" % [yaw, i])
+			check(enemy.last_facing_direction.dot(heading) > 0.999, "camera preserves the gameplay sight direction %s/%d" % [yaw, i])
+			var hand_pixel := palm.global_position - visual.weapon_capture_root.position - visual.viewport_offset as Vector2
+			var socket_y := enemy.character_visual.position.y + (enemy.body_pivot.position.y + enemy.right_hand_base_position.y + enemy.right_hand.get_rect().get_center().y) * enemy.base_visual_scale.y
+			var reach := hand_pixel - Vector2(0, socket_y)
+			check(reach.dot(screen) > 2.0 and reach.length() < 13.0, "palm reaches from the jacket toward the target %s/%d" % [yaw, i])
+			var shot: Dictionary = visual.get_weapon_visual_snapshot(enemy.projectile_origin.global_position)
+			var muzzle_pixel := muzzle.global_position - Vector2(visual.layer_viewports[0].size) * 0.5
+			var colour: Vector3 = visual.weapon_sprite.global_transform * (Vector3(muzzle_pixel.x, -muzzle_pixel.y, 0) / visual.PIXELS_PER_WORLD_CELL)
+			check(camera.unproject_position(colour).distance_to(camera.unproject_position(shot.world_origin)) < 0.1, "shot and rendered muzzle share a screen pixel %s/%d" % [yaw, i])
+	# A camera cut alone must change the presented atlas cell. This skin has
+	# its own back registration, which must also restore on the way back.
+	enemy.configure_archetype(&"waitress")
+	enemy.gunshot_threat_position = enemy.global_position + Vector2.DOWN * 140.0
+	enemy._set_enemy_head_frame(1)
+	enemy._update_weapon_aim()
+	enemy._update_hand_presentation()
+	await frames(3)
+	check(upper.texture == enemy.employee_back_frame and upper.offset == EmployeeEnemy.WAITRESS_BACK_UPPER_OFFSET, "rear waitress cell and registration in a reverse angle")
+	camera.transform = original_camera
+	await frames(3)
+	check(upper.texture == enemy.enemy_head_frames[1] and upper.offset == Vector2.ZERO, "camera-only cut restores the current blink and front registration")
+	camera.position = original_camera.origin.rotated(Vector3.UP, PI)
+	camera.look_at(Vector3.ZERO)
+	enemy.set_meta(&"character_authored_facing_x", 0.0)
+	await frames(3)
+	check(upper.texture == enemy.head.texture and upper.offset == enemy.head.offset, "source-authored actor keeps its own pose")
+	enemy.set_meta(&"character_authored_facing_x", -1.0)
+	enemy.equip_weapon("")
+	await frames(3)
+	check(not gun.visible and upper.texture == enemy.head.texture, "disarming restores the source capture")
+	camera.transform = original_camera
 

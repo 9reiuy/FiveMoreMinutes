@@ -145,7 +145,7 @@ func _build_boot_segments() -> void:
 		{"text": "OHI-BIOS v4.2.1 (C) OSHIMA HEAVY IND.", "pause": 0.45, "append_ok": false},
 		{"text": "\nINIT TERMINAL OS...", "pause": 0.60, "append_ok": true, "ok_pause": 0.45},
 		{"text": "\nEMPLOYEE ID: OHI-4092 [REI]", "pause": 0.45, "append_ok": false},
-		{"text": "\nNEURAL LINK: ONLINE", "pause": 0.45, "append_ok": false},
+		{"text": "\nBADGE SENSOR: ONLINE", "pause": 0.45, "append_ok": false},
 		{"text": "\nNETWORK MODE: RECEIVE ONLY", "pause": 0.70, "append_ok": false},
 	]
 
@@ -304,7 +304,7 @@ func _build_viewport_ui() -> void:
 		["大岛重工集团 · 员工考勤终端", COLOR_GREEN_CORE],
 		["-".repeat(38), COLOR_GREEN_DIM],
 		["SYS_STATUS : NORMAL", COLOR_GREEN_BRIGHT],
-		["NEURAL_LNK : SYNCED (99.4%)", COLOR_GREEN_BRIGHT],
+		["ATTEND_LOG : SYNCED (99.4%)", COLOR_GREEN_BRIGHT],
 	]:
 		var ml := _make_label(spec[0], 12, spec[1])
 		ml.clip_text = true

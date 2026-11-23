@@ -14,6 +14,7 @@ var helmet_equipped := false:
 const HEAL_EFFECT_SCENE := preload("res://scenes/entities/heal_effect.tscn")
 const ROLL_SPEED_TRAIL_SCRIPT := preload("res://scripts/entities/roll_speed_trail.gd")
 const DIVE_ROLL_POSE := preload("res://scripts/entities/player_dive_roll_pose.gd")
+const WALK_RUN := preload("res://scripts/entities/player_pixel_stride.gd")
 const DEATH_RAGDOLL := preload("res://scripts/entities/player_death_ragdoll.gd")
 const CONFIG := preload("res://resources/demo_config.tres")
 const FIREARM_RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
@@ -145,6 +146,7 @@ var current_health := 80.0
 ## start of a Dream and are kept separate from the temporary card upgrades.
 var profile_hp_cells := 4
 var movement_enabled := true
+var combat_dialogue_active := false
 var mounted_vehicle: CharacterBody2D
 var scripted_locomotion_active := false
 var scripted_locomotion_direction := Vector2.ZERO
@@ -172,6 +174,7 @@ var throw_aim_active := false
 ## during one gameplay tick.  Guard the ownership extraction itself so the
 ## fallback weapon is never extracted as a second pickup in that same tick.
 var _weapon_extraction_tick := -1
+var _empty_throw_wait_for_release := false
 
 var dash_enabled := true
 var dash_distance := 100.0
@@ -287,6 +290,7 @@ var player_facing_frames: Dictionary = {}
 var idle_animation_time := 0.0
 var walk_animation_time := 0.0
 var walk_visual_bounce := 0.0
+var walk_run_pose := WALK_RUN.new()
 ## 上一次脚步发声时的「步态半步」序号。相位每推进 π 就是一只脚落地，
 ## 所以该序号变化即代表这一步踩了下去。暂停、冲刺、死亡等分支会把相位
 ## 清零，那时必须同步清回 -1，否则重新起步会丢掉第一声脚步。
@@ -509,7 +513,10 @@ func configure_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades:
 
 
 func equip_safety_helmet() -> bool:
-	return not dead and safety_helmet != null and safety_helmet.equip()
+	if dead or safety_helmet == null or not safety_helmet.equip():
+		return false
+	_play_player_foley(&"helmet_fasten", 1.45)
+	return true
 
 
 ## Applies persistent CharacterCard levels without changing the Player's
@@ -575,7 +582,13 @@ func get_character_card_attack_value() -> float:
 
 
 ## 剧情局内换武器：只改变未来攻击源，已发射Projectile保持独立生命周期。
-func equip_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades: Dictionary = {}, skin_index: int = -1) -> void:
+func equip_weapon(
+	weapon_id: String,
+	config: DemoConfig,
+	permanent_upgrades: Dictionary = {},
+	skin_index: int = -1,
+	loaded_rounds: int = -1
+) -> void:
 	_cancel_punch()
 	_cancel_melee_visual()
 	_set_weapon_activity(false)
@@ -606,11 +619,13 @@ func equip_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades: Dic
 			melee_weapon_skin_index = DreamGunAtlas.normalize_skin_index(weapon_id, skin_index)
 		active_weapon_category = DreamGunAtlas.CATEGORY_MELEE
 	else:
+		if loaded_rounds >= 0 and ammo_states.has(ranged_weapon_id):
+			ammo_states[ranged_weapon_id]["reload_left"] = 0.0
 		ranged_weapon_id = weapon_id
 		active_weapon_category = DreamGunAtlas.CATEGORY_RANGED
 
 	selected_weapon_id = weapon_id
-	_ensure_ammo_state(selected_weapon_id)
+	_ensure_ammo_state(selected_weapon_id, loaded_rounds)
 
 	auto_weapon.configure_weapon(config, permanent_upgrades)
 	shotgun_weapon.configure_weapon(config, permanent_upgrades)
@@ -662,7 +677,8 @@ func store_weapon_in_category(
 	weapon_id: String,
 	config: DemoConfig,
 	permanent_upgrades: Dictionary = {},
-	skin_index: int = -1
+	skin_index: int = -1,
+	loaded_rounds: int = -1
 ) -> bool:
 	if dead or config == null:
 		return false
@@ -683,7 +699,7 @@ func store_weapon_in_category(
 			melee_weapon_skin_index = DreamGunAtlas.normalize_skin_index(stored_id, skin_index)
 	else:
 		ranged_weapon_id = stored_id
-	_ensure_ammo_state(stored_id)
+	_ensure_ammo_state(stored_id, loaded_rounds)
 
 	# Configure all formal weapon nodes as the normal equip path does.  The
 	# active selection and visual activity stay untouched below.
@@ -774,13 +790,19 @@ func _commit_throw_aim() -> void:
 	# End the presentation-only aim state before mutating inventory so the throw
 	# action is handled as an ordinary Player event by the existing time compositor.
 	end_throw_aim()
+	_throw_active_weapon()
+
+
+func _throw_active_weapon() -> bool:
 	var throw_data := take_active_weapon_for_throw()
-	if not throw_data.is_empty():
-		if has_meta(&"no_reload_weapon_lock"):
-			remove_meta(&"no_reload_weapon_lock")
-		if has_meta(&"tutorial_manual_reload"):
-			remove_meta(&"tutorial_manual_reload")
-		weapon_drop_requested.emit(throw_data)
+	if throw_data.is_empty():
+		return false
+	if has_meta(&"no_reload_weapon_lock"):
+		remove_meta(&"no_reload_weapon_lock")
+	if has_meta(&"tutorial_manual_reload"):
+		remove_meta(&"tutorial_manual_reload")
+	weapon_drop_requested.emit(throw_data)
+	return true
 
 
 ## Non-mutating profile used by the 3D throw predictor.  It deliberately
@@ -864,6 +886,9 @@ func take_active_weapon_for_throw() -> Dictionary:
 
 	var thrown_weapon_id := selected_weapon_id
 	var category: StringName = DreamGunAtlas.get_category(thrown_weapon_id)
+	var loaded_rounds := get_weapon_loaded_rounds(thrown_weapon_id)
+	if ammo_states.has(thrown_weapon_id):
+		ammo_states[thrown_weapon_id]["reload_left"] = 0.0
 	var active_weapon: Node = get_active_weapon()
 	var held_visual_scale := runtime_config.held_weapon_world_scale
 	var held_visual_position := global_position
@@ -936,6 +961,7 @@ func take_active_weapon_for_throw() -> Dictionary:
 		"weapon_id": thrown_weapon_id,
 		"category": category,
 		"skin_index": get_weapon_skin_index(thrown_weapon_id),
+		"loaded_rounds": loaded_rounds,
 		"damage": throw_damage,
 		"force": throw_force,
 		"speed": throw_speed,
@@ -957,7 +983,7 @@ func get_weapon_skin_index(weapon_id: String = selected_weapon_id) -> int:
 func switch_weapon_slot(direction: int = 1) -> bool:
 	if dead:
 		return false
-	var was_empty_handed := selected_weapon_id.is_empty()
+	var previous_weapon_id := selected_weapon_id
 	_cancel_punch()
 	_cancel_throw_aim()
 	var categories: Array[StringName] = [
@@ -979,10 +1005,14 @@ func switch_weapon_slot(direction: int = 1) -> bool:
 	if selected_weapon_id.is_empty():
 		weapon_name_label.hide()
 		weapon_name_time_left = 0.0
+		if previous_weapon_id == "basic":
+			_play_player_foley(&"pistol_holster", 1.0)
 	else:
 		_show_weapon_name()
-		if was_empty_handed and selected_weapon_id == "basic":
+		if previous_weapon_id.is_empty() and selected_weapon_id == "basic":
 			SFX.play_event(&"pistol_draw")
+		elif selected_weapon_id == "books" and previous_weapon_id != selected_weapon_id:
+			_play_player_foley(&"book_draw", 1.0)
 	active_weapon_changed.emit(selected_weapon_id)
 	return true
 
@@ -1467,6 +1497,13 @@ func _advance_punch_assist(delta: float, time_to_hit: float) -> void:
 
 
 
+func _play_player_foley(event_id: StringName, height: float) -> void:
+	var world := _dream_world()
+	if world != null and world.has_method(&"get_gameplay_world_position"):
+		var position_3d: Vector3 = world.get_gameplay_world_position(global_position, height)
+		SFX.play_world_sfx_3d(event_id, position_3d, 0.0, SFX.ACTION_FOLEY_DISTANCE)
+
+
 func _dream_world() -> Node:
 	if is_instance_valid(_cached_dream_world):
 		return _cached_dream_world
@@ -1716,14 +1753,15 @@ func _physics_process_profiled(delta:float)->void:
 		_update_direction_animation(Vector2.ZERO, delta)
 		_apply_driving_pose()
 		return
-	if not dead and Input.is_action_just_pressed("weapon_next"):
-		switch_weapon_slot(1)
-	elif not dead and Input.is_action_just_pressed("weapon_previous"):
-		switch_weapon_slot(-1)
+	if not combat_dialogue_active:
+		if Input.is_action_just_pressed("weapon_next"):
+			switch_weapon_slot(1)
+		elif Input.is_action_just_pressed("weapon_previous"):
+			switch_weapon_slot(-1)
 
 	_update_punch(delta)
 
-	if not dead and Input.is_action_just_pressed("reload_weapon"):
+	if not combat_dialogue_active and Input.is_action_just_pressed("reload_weapon"):
 		request_reload()
 
 	var kick_pressed: bool = Input.is_action_just_pressed("kick")
@@ -1989,7 +2027,8 @@ func _physics_process_profiled(delta:float)->void:
 	_update_sleep_spindle(delta)
 
 	var position_before := global_position
-	var movement_speed_multiplier := 0.5 if block_active else 1.0
+	var walk_held := Input.is_action_pressed(&"walk_modifier")
+	var movement_speed_multiplier := WALK_RUN.WALK_SPEED_RATIO if block_active or walk_held else 1.0
 	var effective_speed := scripted_locomotion_speed if scripted_locomotion_active else (movement_speed * movement_speed_multiplier)
 	var desired_velocity: Vector2 = (
 		input_vector.normalized() * effective_speed
@@ -2018,12 +2057,7 @@ func _physics_process_profiled(delta:float)->void:
 		_time_locomotion_velocity = Vector2.ZERO
 		velocity = impulse_velocity_before
 
-	# 动画方向取实际响应后的速度；松开按键的短暂减速仍保持自然步态，
-	# 但不会让输入方向出现额外的Aim/转向延迟。
-	_update_direction_animation(
-		velocity if velocity.length_squared() > 0.0001 else input_vector,
-		delta
-	)
+	var facing_motion := velocity if velocity.length_squared() > 0.0001 else input_vector
 	velocity += firearm_recoil
 	impulse_velocity_before += firearm_recoil
 	var reaction_compensation := combat_action_delta(1.0)
@@ -2035,6 +2069,7 @@ func _physics_process_profiled(delta:float)->void:
 	# lightweight impulse applied by this frame.  The resulting component is the
 	# formal locomotion sample consumed by DreamTimeController; it never uses a
 	# real-time delta and cannot be driven by airborne/knockback state.
+	var stride_motion := Vector2.ZERO
 	if delta > 0.000001:
 		var actual_step := global_position - position_before
 		var locomotion_step := actual_step - impulse_velocity_before * delta
@@ -2055,7 +2090,9 @@ func _physics_process_profiled(delta:float)->void:
 			if firearm_recoil != Vector2.ZERO:
 				speed_limit = _time_locomotion_velocity.length()
 			_time_locomotion_velocity = (locomotion_step / delta).limit_length(speed_limit)
+		stride_motion = locomotion_step.normalized() * _time_locomotion_velocity.length()
 	_time_locomotion_speed = _time_locomotion_velocity.length()
+	_update_direction_animation(facing_motion, delta, stride_motion)
 
 	_push_rigid_props(input_vector)
 	_update_sleep_paralysis(delta, global_position - position_before)
@@ -2223,10 +2260,11 @@ func _apply_kick_hits() -> void:
 		32
 	)
 	var world := _dream_world()
+	var hit_something := false
 	if world != null and world.has_method("apply_door_impact_near"):
 		# Kick uses the current formal knockback force and is intentionally much
 		# stronger than the E push and unarmed punch paths.
-		world.call(
+		hit_something = bool(world.call(
 			"apply_door_impact_near",
 			global_position,
 			kick_direction,
@@ -2234,7 +2272,7 @@ func _apply_kick_hits() -> void:
 			runtime_config.get_kick_knockback_force(),
 			&"kick",
 			get_instance_id()
-		)
+		))
 
 	_kick_handled.clear()
 
@@ -2248,6 +2286,7 @@ func _apply_kick_hits() -> void:
 		_kick_handled[target_node.get_instance_id()] = true
 
 		if target_node.is_in_group("dream_enemies") and target_node.has_method("take_damage"):
+			hit_something = true
 			target_node.set_meta(&"last_damage_source", &"kick")
 			var feedback_snapshot: Dictionary=world._capture_player_hit_feedback(target_node) if is_instance_valid(world) and world.has_method("_capture_player_hit_feedback") else {}
 
@@ -2273,6 +2312,7 @@ func _apply_kick_hits() -> void:
 				and not bool(world.is_room_projectile_path_clear(global_position, (target_node as Node2D).global_position))
 			):
 				continue
+			hit_something = true
 			if target_node.has_method(&"apply_player_kick_impulse"):
 				var took_kick := bool(target_node.call(
 					&"apply_player_kick_impulse",
@@ -2292,6 +2332,14 @@ func _apply_kick_hits() -> void:
 				(target_node as RigidBody2D).apply_central_impulse(
 					kick_direction * runtime_config.get_kick_knockback_force()
 				)
+
+	if not hit_something:
+		# Static walls and locked doors also block the foot, without taking damage.
+		_kick_query.collision_mask = 4
+		var hit_wall := not get_world_2d().direct_space_state.intersect_shape(_kick_query, 1).is_empty()
+		_kick_query.collision_mask = 2 | 8
+		if not hit_wall:
+			_play_player_foley(&"kick_miss", 0.52)
 
 
 ## 把步态相位换算成「半步序号」：相位每 π 恰好是一只脚从抬起回到地面。
@@ -2335,7 +2383,16 @@ func character_screen_direction(map_direction: Vector2) -> Vector2:
 	var projected := camera.unproject_position(point+world_direction)-camera.unproject_position(point)
 	return projected.normalized() if projected.length_squared()>.000001 else map_direction.normalized()
 
-func _update_direction_animation(motion: Vector2, delta: float) -> void:
+func supports_walk_run_pose() -> bool:
+	if (not has_meta(&"depth_visual_bridge") or dead or dashing or vault_active or airborne_knockback
+			or kick_active or punch_active or throw_aim_active or is_instance_valid(mounted_vehicle)
+			or knockback_recovery_left > 0.0 or dash_aim_active or tactical_plan_active):
+		return false
+	var melee := get_active_weapon() as MELEE_WEAPON
+	return not is_instance_valid(melee) or not melee.melee_action_active
+
+
+func _update_direction_animation(motion: Vector2, delta: float, stride_motion := Vector2.INF) -> void:
 	if visual == null:
 		return
 
@@ -2379,7 +2436,13 @@ func _update_direction_animation(motion: Vector2, delta: float) -> void:
 	_update_punch_visual(screen_direction)
 
 	var suppress_idle_motion := dead or dashing or airborne_knockback or kick_active
-	if moving and not suppress_idle_motion:
+	var shared_stride := stride_motion != Vector2.INF and supports_walk_run_pose()
+	if shared_stride:
+		walk_run_pose.advance(stride_motion, movement_speed, delta)
+	elif not walk_run_pose.action.is_empty():
+		walk_run_pose.reset()
+
+	if moving and not suppress_idle_motion and not shared_stride:
 		idle_animation_time = 0.0
 
 		var speed_ratio := clampf(
@@ -2461,17 +2524,20 @@ func _update_direction_animation(motion: Vector2, delta: float) -> void:
 		_set_part_position(head_part, head_base_position)
 
 	else:
-		walk_animation_time = 0.0
 		walk_visual_bounce = 0.0
-		last_footstep_phase_index = -1
-
-		idle_animation_time = fmod(
-			idle_animation_time + delta,
-			maxf(
-				runtime_config.player_idle_breath_period,
-				0.1
+		if shared_stride and walk_run_pose.action in [&"walk", &"run"]:
+			idle_animation_time = 0.0
+			walk_animation_time = walk_run_pose.cycles * TAU
+			if last_footstep_phase_index < 0:
+				last_footstep_phase_index = 0
+			_play_footsteps_for_gait()
+		else:
+			walk_animation_time = 0.0
+			last_footstep_phase_index = -1
+			idle_animation_time = fmod(
+				idle_animation_time + delta,
+				maxf(runtime_config.player_idle_breath_period, 0.1)
 			)
-		)
 
 		var breath_phase := (
 			1.0
@@ -2996,24 +3062,59 @@ func _cancel_dash_aim() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(mounted_vehicle):
 		return
-	if not (event is InputEventMouseButton and event.pressed):
-		return
 	if tactical_plan_active:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_handle_tactical_plan_click()
-			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_cancel_tactical_plan()
-			get_viewport().set_input_as_handled()
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_handle_tactical_plan_click()
+				get_viewport().set_input_as_handled()
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				_cancel_tactical_plan()
+				get_viewport().set_input_as_handled()
 		return
-	if event.button_index == MOUSE_BUTTON_LEFT and external_knockback_left <= 0.0 and _presentation_pointer_input_allowed():
-		if selected_weapon_id.is_empty() and not _is_punch_blocked():
-			punch_wait_for_release = false
-			punch_taps = mini(punch_taps + 1, PUNCH.ORDER.size())
-			return
-		var melee := get_active_weapon() as MELEE_WEAPON
-		if melee != null:
-			melee.queue_press()
+	var primary_pressed: bool = (
+		(event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed)
+		or (InputMap.has_action(&"attack") and event.is_action_pressed(&"attack"))
+	)
+	if not primary_pressed or external_knockback_left > 0.0 or not _presentation_pointer_input_allowed():
+		return
+	_empty_throw_wait_for_release = false
+	if _throw_empty_weapon_on_press():
+		_empty_throw_wait_for_release = true
+		get_viewport().set_input_as_handled()
+		return
+	if selected_weapon_id.is_empty() and not _is_punch_blocked():
+		punch_wait_for_release = false
+		punch_taps = mini(punch_taps + 1, PUNCH.ORDER.size())
+		return
+	var melee := get_active_weapon() as MELEE_WEAPON
+	if melee != null:
+		melee.queue_press()
+
+
+func _throw_empty_weapon_on_press() -> bool:
+	if (
+		not weapon_uses_ammo()
+		or dead
+		or not attacking_enabled
+		or not movement_enabled
+		or (dashing and not is_dive_airborne())
+		or vault_active
+		or airborne_knockback
+		or knockback_recovery_left > 0.0
+		or kick_active
+		or throw_aim_active
+	):
+		return false
+	var ammo := get_ammo_status()
+	if ammo.current > 0 or ammo.reloading:
+		return false
+	if ammo.reserve > 0:
+		request_reload()
+		return false
+	if _weapon_extraction_tick == Engine.get_physics_frames():
+		return false
+	empty_fire_attempted.emit()
+	return _throw_active_weapon()
 
 
 func can_start_tactical_plan() -> bool:
@@ -3272,6 +3373,10 @@ func _execute_tactical_attack(target_pos: Vector2) -> void:
 						active_weapon.set("cooldown_left", active_weapon.get("attack_interval"))
 						active_weapon.weapon_fired.emit(active_weapon.get("recoil_multiplier"))
 		else:
+			var ammo := get_ammo_status()
+			if ammo.reloading or ammo.reserve > 0:
+				request_reload()
+				return
 			# 0 ammo: throw the empty firearm towards target!
 			var throw_data := take_active_weapon_for_throw()
 			if not throw_data.is_empty():
@@ -4674,6 +4779,7 @@ func receive_damage(
 		return
 	if (
 		dead
+		or combat_dialogue_active
 		or dashing
 		or _is_knock_recovery_protected()
 		or dash_invulnerability_left > 0.0
@@ -5512,13 +5618,21 @@ func should_trigger_weapon_attack() -> bool:
 		and not kick_active
 		and not tactical_plan_active
 		and _has_weapon_attack_input()
+		and (not weapon_uses_ammo() or get_weapon_loaded_rounds(selected_weapon_id) > 0)
 	)
 
 
 func _has_weapon_attack_input() -> bool:
-	return (
+	var attack_held := (
 		Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-		or (InputMap.has_action("attack") and Input.is_action_pressed("attack"))
+		or (InputMap.has_action(&"attack") and Input.is_action_pressed(&"attack"))
+	)
+	if _empty_throw_wait_for_release:
+		if attack_held:
+			return false
+		_empty_throw_wait_for_release = false
+	return (
+		attack_held
 		or bool(get_meta(&"force_weapon_attack", false))
 		or (lucille_weapon != null and lucille_weapon.active and lucille_weapon.attack_buffered)
 		or (books_weapon != null and books_weapon.active and books_weapon.attack_buffered)
@@ -5555,45 +5669,20 @@ func try_consume_ammo_for_attack() -> bool:
 	if not weapon_uses_ammo():
 		return true
 
-	_ensure_ammo_state(
-		selected_weapon_id
-	)
-
-	var state: Dictionary = ammo_states[
-		selected_weapon_id
-	]
-
+	_ensure_ammo_state(selected_weapon_id)
+	var state: Dictionary = ammo_states[selected_weapon_id]
 	if float(state.get("reload_left", 0.0)) > 0.0:
 		return false
-
-	var current := int(
-		state.get(
-			"current",
-			0
-		)
-	)
-
+	var current := get_weapon_loaded_rounds(selected_weapon_id)
+	var can_auto_reload := not bool(get_meta(&"tutorial_manual_reload", false))
 	if current <= 0:
-		if not bool(get_meta(&"tutorial_manual_reload", false)):
+		if can_auto_reload:
 			_start_reload(selected_weapon_id)
-
 		return false
-
 	state.current = current - 1
-
-	ammo_states[
-		selected_weapon_id
-	] = state
-
-	if int(state.current) <= 0:
-		if not bool(get_meta(&"tutorial_manual_reload", false)):
-			_start_reload(selected_weapon_id)
-		else:
-			_emit_ammo_state()
-
-	else:
-		_emit_ammo_state()
-
+	if state.current == 0 and can_auto_reload and _start_reload(selected_weapon_id):
+		return true
+	_emit_ammo_state()
 	return true
 
 
@@ -5612,110 +5701,77 @@ func get_ammo_status() -> Dictionary:
 			"uses_ammo": false,
 			"current": 0,
 			"capacity": 0,
+			"reserve": 0,
 			"reloading": false,
 			"reload_left": 0.0
 		}
 
-	_ensure_ammo_state(
-		selected_weapon_id
-	)
-
-	var state: Dictionary = ammo_states[
-		selected_weapon_id
-	]
-
+	var state: Dictionary = ammo_states.get(selected_weapon_id, {})
+	var capacity := _get_magazine_capacity(selected_weapon_id)
+	var reload_left := float(state.get("reload_left", 0.0))
 	return {
 		"uses_ammo": true,
-		"current": int(
-			state.get(
-				"current",
-				_get_magazine_capacity(
-					selected_weapon_id
-				)
-			)
-		),
-		"capacity": _get_magazine_capacity(
-			selected_weapon_id
-		),
-		"reloading": float(
-			state.get(
-				"reload_left",
-				0.0
-			)
-		) > 0.0,
-		"reload_left": float(
-			state.get(
-				"reload_left",
-				0.0
-			)
-		),
+		"current": clampi(int(state.get("current", capacity)), 0, capacity),
+		"capacity": capacity,
+		"reserve": maxi(0, int(state.get("reserve", 0))),
+		"reloading": reload_left > 0.0,
+		"reload_left": reload_left,
 	}
 
 
-## Weapon scripts call this immediately before the formal consume attempt so a
-## dry-fire cue is emitted only for an actually empty magazine.  Reloading and
-## non-ammo/melee weapons deliberately return false, keeping trigger cadence
-## and the single reload authority unchanged.
-func is_weapon_empty_for_attack() -> bool:
-	var status := get_ammo_status()
-	return (
-		bool(status.get("uses_ammo", false))
-		and int(status.get("current", 0)) <= 0
-		and not bool(status.get("reloading", false))
-	)
+func get_weapon_loaded_rounds(weapon_id: String) -> int:
+	var capacity := _get_magazine_capacity(weapon_id)
+	var state: Dictionary = ammo_states.get(weapon_id, {})
+	return clampi(int(state.get("current", capacity)), 0, capacity)
 
 
-func notify_empty_fire_attempted() -> void:
-	empty_fire_attempted.emit()
-
-
-func _ensure_ammo_state(weapon_id: String) -> void:
-	if (
-		not weapon_uses_ammo(weapon_id)
-		or ammo_states.has(weapon_id)
-	):
+func _ensure_ammo_state(weapon_id: String, loaded_rounds: int = -1) -> void:
+	if not weapon_uses_ammo(weapon_id):
 		return
-
+	if loaded_rounds < 0 and ammo_states.has(weapon_id):
+		return
+	var capacity := _get_magazine_capacity(weapon_id)
+	var previous: Dictionary = ammo_states.get(weapon_id, {})
 	ammo_states[weapon_id] = {
-		"current": _get_magazine_capacity(
-			weapon_id
-		),
+		"current": capacity if loaded_rounds < 0 else mini(loaded_rounds, capacity),
+		"reserve": maxi(0, int(previous.get("reserve", 0))),
 		"reload_left": 0.0,
 	}
 
 
+func restore_ammo_states(saved: Dictionary) -> void:
+	ammo_states = {}
+	for key: Variant in saved:
+		var weapon_id := str(key)
+		var value: Variant = saved[key]
+		if not weapon_uses_ammo(weapon_id) or not value is Dictionary:
+			continue
+		var capacity := _get_magazine_capacity(weapon_id)
+		var current := clampi(int(value.get("current", capacity)), 0, capacity)
+		var reserve := maxi(0, int(value.get("reserve", 0)))
+		ammo_states[weapon_id] = {
+			"current": current,
+			"reserve": reserve,
+			"reload_left": maxf(0.0, float(value.get("reload_left", 0.0))) if reserve > 0 and current < capacity else 0.0,
+		}
+	_ensure_ammo_state(ranged_weapon_id)
+	_sync_reload_visual_to_selected_weapon()
+	_emit_ammo_state()
+
+
 func _start_reload(weapon_id: String) -> bool:
-	if bool(get_meta(&"no_reload_weapon_lock", false)):
+	if not weapon_uses_ammo(weapon_id) or bool(get_meta(&"no_reload_weapon_lock", false)):
 		return false
-	_ensure_ammo_state(
-		weapon_id
-	)
-
-	if not ammo_states.has(weapon_id):
+	_ensure_ammo_state(weapon_id)
+	var state: Dictionary = ammo_states[weapon_id]
+	if int(state.get("reserve", 0)) <= 0 or float(state.get("reload_left", 0.0)) > 0.0:
 		return false
-
-	var state: Dictionary = ammo_states[
-		weapon_id
-	]
-
-	if float(state.get("reload_left", 0.0)) > 0.0:
-		return false
-	var magazine_capacity := _get_magazine_capacity(weapon_id)
-	if int(state.get("current", magazine_capacity)) >= magazine_capacity:
+	if get_weapon_loaded_rounds(weapon_id) >= _get_magazine_capacity(weapon_id):
 		return false
 
-	state.reload_left = maxf(
-		runtime_config.weapon_reload_duration,
-		0.1
-	)
-
-	ammo_states[weapon_id] = state
-
+	state.reload_left = maxf(runtime_config.weapon_reload_duration, 0.1)
 	if weapon_id == selected_weapon_id:
-		_begin_reload_visual(
-			float(state.reload_left)
-		)
-
+		_begin_reload_visual(state.reload_left)
 		_emit_ammo_state()
 		SFX.play_weapon_reload()
 
@@ -5723,45 +5779,20 @@ func _start_reload(weapon_id: String) -> bool:
 
 
 func _update_ammo(delta: float) -> void:
-	for weapon_id_variant in ammo_states.keys():
-		var weapon_id := str(
-			weapon_id_variant
-		)
-
-		var state: Dictionary = ammo_states[
-			weapon_id
-		]
-
-		var reload_left := float(
-			state.get(
-				"reload_left",
-				0.0
-			)
-		)
-
+	for weapon_id: String in ammo_states:
+		var state: Dictionary = ammo_states[weapon_id]
+		var reload_left := float(state.get("reload_left", 0.0))
 		if reload_left <= 0.0:
 			continue
-
-		reload_left = maxf(
-			0.0,
-			reload_left - delta
-		)
-
-		state.reload_left = reload_left
-
-		if reload_left <= 0.0:
-			state.current = _get_magazine_capacity(
-				weapon_id
-			)
-
-		ammo_states[
-			weapon_id
-		] = state
-
-		if (
-			weapon_id == selected_weapon_id
-			and reload_left <= 0.0
-		):
+		state.reload_left = maxf(0.0, reload_left - delta)
+		if state.reload_left > 0.0:
+			continue
+		var current := get_weapon_loaded_rounds(weapon_id)
+		var reserve := maxi(0, int(state.get("reserve", 0)))
+		var loaded := mini(_get_magazine_capacity(weapon_id) - current, reserve)
+		state.current = current + loaded
+		state.reserve = reserve - loaded
+		if weapon_id == selected_weapon_id:
 			_finish_reload_visual()
 			_emit_ammo_state()
 
@@ -6498,16 +6529,7 @@ func _get_weapon_node(weapon_id: String) -> Node:
 
 
 func _get_magazine_capacity(weapon_id: String) -> int:
-	if DreamGunAtlas.is_automatic_weapon(weapon_id):
-		return maxi(
-			1,
-			runtime_config.assault_rifle_magazine_size
-		)
-
-	return maxi(
-		1,
-		runtime_config.default_weapon_magazine_size
-	)
+	return FIREARM_RULES.magazine_capacity(runtime_config, StringName(weapon_id))
 
 
 func get_weapon_origin() -> Vector2:

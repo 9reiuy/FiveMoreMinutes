@@ -1,6 +1,6 @@
 extends "res://tests/dream3d_combat_parity_test.gd"
 
-## Point-blank walls stop bullets; office bullets damage physical doors and pass through.
+## Point-blank shots terminate on the real wall or closed leaf.
 
 func _run() -> void:
 	world = SCENE.instantiate()
@@ -132,8 +132,8 @@ func _run() -> void:
 	var enemy_hp_before := enemy_behind.current_health
 	player.auto_weapon._fire(to_door, false)
 	await frames(6)
-	check(test_door.current_health < door_hp_before, "Office pistol damages closed door before passing through")
-	check(enemy_behind.current_health < enemy_hp_before, "Office pistol continues beyond physical door")
+	check(test_door.current_health < door_hp_before, "Office pistol damages closed door")
+	check(enemy_behind.current_health == enemy_hp_before, "Closed physical door protects the rear enemy from the pistol")
 	door_hp_before = test_door.current_health
 	enemy_hp_before = enemy_behind.current_health
 	player.equip_weapon("shotgun", world.config, {})
@@ -141,7 +141,7 @@ func _run() -> void:
 	player.shotgun_weapon._fire_full_volley(to_door, false)
 	await frames(6)
 	check(test_door.current_health < door_hp_before, "Office shotgun pellets damage closed door")
-	check(enemy_behind.current_health < enemy_hp_before, "Office shotgun continues beyond physical door")
+	check(enemy_behind.current_health == enemy_hp_before, "Closed physical door protects the rear enemy from shotgun pellets")
 	enemy_behind.free()
 	test_door.free()
 	for projectile in get_nodes_in_group("active_basic_projectiles"):

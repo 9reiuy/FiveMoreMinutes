@@ -34,12 +34,8 @@ func _setup_character_parts() -> void:
 	right_leg.texture = _make_employee_atlas_texture(Rect2(113, 44, 4, 9))
 	left_hand.texture = _make_employee_atlas_texture(Rect2(102, 79, 5, 4))
 	right_hand.texture = _make_employee_atlas_texture(Rect2(117, 79, 5, 4))
-	left_leg.position = body_pivot.position + head.position + Vector2(10, 26)
-	right_leg.position = body_pivot.position + head.position + Vector2(15, 26)
 	left_hand.position = Vector2(-12, 6)
 	right_hand.position = Vector2(5, 6)
-	left_leg_base_position = left_leg.position
-	right_leg_base_position = right_leg.position
 	left_hand_base_position = left_hand.position
 	right_hand_base_position = right_hand.position
 

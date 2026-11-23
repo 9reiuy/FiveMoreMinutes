@@ -224,7 +224,10 @@ func _start_new_game() -> void:
 	night_state = _fresh_night_state()
 	debug_console.configure(persistent_day_state, _on_debug_ram_changed)
 	_commit_day_start()
-	_show_opening()
+	if chapter_one.enabled():
+		chapter_one.resume()
+	else:
+		_show_opening()
 
 
 func _continue_game() -> void:
@@ -374,8 +377,6 @@ func _show_opening() -> void:
 	last_summary.clear()
 	var opening := OPENING_SCENE.instantiate()
 	opening.text_event_id = &"opening_first_night"
-	if chapter_one.enabled():
-		opening.setup_paragraphs(["公司体检结果：适岗。\n休息建议：按时服药。","Rei，您的睡眠质量已纳入考核。","地下校准设施。\n请先完成入职训练。"])
 	opening.opening_finished.connect(func():
 		if chapter_one.enabled(): chapter_one.resume()
 		else: _show_bedroom(false))
@@ -734,7 +735,7 @@ func _migrate_online_messages(state: Dictionary) -> void:
 		if str(message.get("category", "")) == "生活":
 			message.category = "妈妈"
 		elif str(message.get("category", "")) == "工作":
-			message.category = "项目组长-速联科技控股"
+			message.category = "部门主管-大岛重工"
 	var has_news := false
 	for message in existing:
 		if message is Dictionary and str(message.get("id", "")) == "quicklink_news_debt_1993":

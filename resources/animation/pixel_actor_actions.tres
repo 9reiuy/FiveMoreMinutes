@@ -170,7 +170,7 @@ tracks/2/keys = {"times": PackedFloat32Array(0, 0.48), "transitions": PackedFloa
 
 [sub_resource type="Animation" id="Anim_sit_down"]
 resource_name = "sit_down"
-length = 0.64
+length = 1.0
 loop_mode = 0
 tracks/0/type = "value"
 tracks/0/path = NodePath(":pose_index")
@@ -183,7 +183,7 @@ tracks/1/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Arr
 tracks/2/type = "value"
 tracks/2/path = NodePath(":seat_amount")
 tracks/2/interp = 1
-tracks/2/keys = {"times": PackedFloat32Array(0, 0.64), "transitions": PackedFloat32Array(1, 1), "update": 0, "values": [0.0, 1.0]}
+tracks/2/keys = {"times": PackedFloat32Array(0, 1.0), "transitions": PackedFloat32Array(1, 1), "update": 0, "values": [0.0, 1.0]}
 
 [sub_resource type="Animation" id="Anim_sit"]
 resource_name = "sit"
@@ -204,7 +204,7 @@ tracks/2/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Arr
 
 [sub_resource type="Animation" id="Anim_stand_up"]
 resource_name = "stand_up"
-length = 0.54
+length = 1.0
 loop_mode = 0
 tracks/0/type = "value"
 tracks/0/path = NodePath(":pose_index")
@@ -217,7 +217,7 @@ tracks/1/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Arr
 tracks/2/type = "value"
 tracks/2/path = NodePath(":seat_amount")
 tracks/2/interp = 1
-tracks/2/keys = {"times": PackedFloat32Array(0, 0.54), "transitions": PackedFloat32Array(1, 1), "update": 0, "values": [1.0, 0.0]}
+tracks/2/keys = {"times": PackedFloat32Array(0, 1.0), "transitions": PackedFloat32Array(1, 1), "update": 0, "values": [1.0, 0.0]}
 
 [sub_resource type="Animation" id="Anim_stomp"]
 resource_name = "stomp"
@@ -368,6 +368,23 @@ tracks/1/path = NodePath(":registered_hands")
 tracks/1/interp = 0
 tracks/1/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 1, "values": [PackedVector4Array(14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35)]}
 
+[sub_resource type="Animation" id="Anim_bench_doze"]
+resource_name = "bench_doze"
+length = 4.12
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/path = NodePath(":pose_index")
+tracks/0/interp = 0
+tracks/0/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 1, "values": [13]}
+tracks/1/type = "value"
+tracks/1/path = NodePath(":registered_hands")
+tracks/1/interp = 0
+tracks/1/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 1, "values": [PackedVector4Array(14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35, 14.5, 35, 29.5, 35)]}
+tracks/2/type = "value"
+tracks/2/path = NodePath(":seat_amount")
+tracks/2/interp = 0
+tracks/2/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 1, "values": [1.0]}
+
 [resource]
 _data = {
 &"jump": SubResource("Anim_jump"),
@@ -391,6 +408,7 @@ _data = {
 &"run": SubResource("Anim_run"),
 &"signal": SubResource("Anim_signal"),
 &"sit": SubResource("Anim_sit"),
+&"bench_doze": SubResource("Anim_bench_doze"),
 &"sit_down": SubResource("Anim_sit_down"),
 &"stand": SubResource("Anim_stand"),
 &"stand_up": SubResource("Anim_stand_up"),

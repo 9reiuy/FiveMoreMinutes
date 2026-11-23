@@ -4,14 +4,16 @@ enum Stage { INTRO, JUMP_CALL, JUMP_TEST, JUMP_DONE, RANGE_CALL, RANGE_TEST, COM
 const CONTROL_HINTS := {
 	&"move": "使用键盘 WASD 控制移动\n使用鼠标移动镜头",
 	&"roll": "使用空格键进行翻滚",
-	&"pickup": "接近物品后按 E 拿取",
+	&"pickup": "靠近武器柜拿取手枪",
 	&"return_weapon": "按右键丢掉武器",
 }
 const WEAPON_SCENE := preload("res://scenes/dream/world_weapon_pickup.tscn")
+const INTERACTION_KEY_HINT := preload("res://scripts/ui/interaction_key_hint.gd")
 const FACILITY := preload("res://scripts/levels/tutorial/tutorial_training_facility_art.gd")
 const TARGET_POSITION:=Vector2(4.5,2.9)*32.0
 const WEAPON_POSITION := FACILITY.CABINET_PICKUP_POSITION
 const WEAPON_APPROACH := FACILITY.CABINET_APPROACH_POSITION
+const PICKUP_RADIUS := 42.0
 const START_LINE:=14.2*32.0
 const FINISH_LINE:=11.4*32.0
 var world: Node3D
@@ -24,6 +26,7 @@ var target_defeated:=false
 var weapon_returned := false
 var training_target: Node2D
 var pickup: Node2D
+var pickup_key_hint: INTERACTION_KEY_HINT
 var target_layers: Array=[]
 var visited: Array[bool]=[false,false,false]
 var vacated: Array[bool]=[false,false,false]
@@ -41,6 +44,8 @@ var _active_control_hint: StringName = &""
 
 func _ready() -> void:
 	world=get_parent();await world.ready
+	pickup_key_hint = INTERACTION_KEY_HINT.new()
+	world.control_hint.get_parent().add_child(pickup_key_hint)
 	world.player.configure_weapon("",world.config,{})
 	world.player.set_meta(&"tutorial_loan_weapon",true)
 	world.player.confirmed_projectile_fired.connect(func():if picked:fired+=1)
@@ -90,15 +95,27 @@ func _physics_process(_delta: float) -> void:
 	sample_was_dashing=jumping
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(world) or world.exit_sequence_started or get_tree().paused:return
+	if not is_instance_valid(pickup_key_hint):
+		return
+	if world.exit_sequence_started or get_tree().paused:
+		pickup_key_hint.hide()
+		return
 	call_elapsed+=world._get_presentation_delta(delta)
 	_update_rooms();_sync_progression()
 	_update_control_hint()
+	_update_overhead_hints()
 	if world.player.dead or dialogue_busy:return
 	_update_target_feedback()
 	if stage==Stage.RANGE_TEST and picked and fired>0 and target_defeated:
 		stage=Stage.COMPLETING
 		_run_dialogue(2,&"tutorial_range_good",Stage.RETURN_WEAPON)
+
+func _update_overhead_hints() -> void:
+	var can_pick_up: bool = not world.player.dead and not dialogue_busy and _range_weapon_in_reach()
+	if can_pick_up:
+		pickup_key_hint.present_above(world.player_depth_bridge.get_player_head_hud_position())
+	else:
+		pickup_key_hint.hide()
 
 func _update_control_hint() -> void:
 	if world.player.dead or dialogue_busy:
@@ -217,12 +234,16 @@ func _bridge(source: Node2D,paths: Array,shelf_height := -1.0) -> void:
 func _input(event: InputEvent) -> void:
 	if dialogue_busy or world.exit_sequence_started or world.player.dead or get_tree().paused:return
 	if not event is InputEventKey or not event.pressed or event.echo or event.physical_keycode!=KEY_E:return
-	if stage!=Stage.RANGE_TEST or picked or not is_instance_valid(pickup):return
-	if world.player.global_position.distance_to(pickup.global_position)>=42.0:return
+	if not _range_weapon_in_reach():return
 	if pickup.request_player_pickup(world.player):
+		pickup_key_hint.hide()
 		world.player.equip_weapon("basic",world.config);picked=true
 		pickup.queue_free();world.interaction_consumed_until_release=true;get_viewport().set_input_as_handled()
 		_sync_progression(true)
+
+func _range_weapon_in_reach() -> bool:
+	return (stage == Stage.RANGE_TEST and not picked and is_instance_valid(pickup)
+		and world.player.global_position.distance_to(pickup.global_position) < PICKUP_RADIUS)
 
 func _restart() -> void:
 	if world.player.is_death_shot_playing():

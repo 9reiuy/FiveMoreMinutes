@@ -20,8 +20,16 @@ enum Stage {
 	RANGE_BEAT_1,
 	RANGE_BEAT_2,
 	RANGE_BEAT_3,
-	POST_CUT_PUNCHLINE,
+	MAINTENANCE_ORDERS,
 	FINISHED,
+}
+
+enum RunwayState {
+	IDLE,
+	ARMED,
+	TIMING,
+	FAULT,
+	PASSED,
 }
 
 const FACILITY := preload("res://scripts/levels/tutorial/tutorial_horizontal_facility.gd")
@@ -32,10 +40,14 @@ const INTERACTION_RESOLVER := preload("res://scripts/dream/dream_interaction_res
 const WEAPON_PICKUP_SCENE := preload("res://scenes/dream/world_weapon_pickup.tscn")
 const MANNEQUIN_SCENE := preload("res://scenes/story/TrainingMannequin.tscn")
 const CONTROL_HINT_SCENE := preload("res://scenes/ui/tutorial_control_hint.tscn")
+const INTERACTION_KEY_HINT := preload("res://scripts/ui/interaction_key_hint.gd")
 const BUBBLE_SCENE := preload("res://scenes/ui/dialogue/growing_dialogue_bubble.tscn")
 const CRISP_FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 
+const STREAM_ARM_LOWER := preload("res://sfx/tutorial/arm_lower_motor.res")
+const STREAM_ARM_LATCH := preload("res://sfx/tutorial/arm_lower_latch.res")
+const STREAM_TARGET_RAISE := preload("res://sfx/tutorial/target_raise.res")
 const STREAM_WOOD_SHATTER := preload("res://sfx/wood_shatter.wav")
 const STREAM_DING := preload("res://sfx/elevator_candidates/ding_bright_single.wav")
 const STREAM_GOLF_CLAP := preload("res://sfx/golf_clap.wav")
@@ -46,9 +58,7 @@ const STREAM_CRT_OFF := preload("res://sfx/preview/screen_wall_power_off.wav")
 const STREAM_TAPE_BRAKE := preload("res://sfx/vinyl_scratch_brake.wav")
 
 const CONTROL_HINTS := {
-	&"move": "使用键盘 WASD 控制移动\n使用鼠标移动镜头",
-	&"roll": "使用空格键向右翻滚",
-	&"pickup": "接近武器柜后按 E 拿取手枪",
+	&"pickup": "靠近武器柜拿取手枪",
 	&"shoot": "左键瞄准假人开火",
 }
 
@@ -57,6 +67,8 @@ const GUIDE_SPEECH_DELAY := 0.22
 const TARGET_BOARD_MAX_HP := 30.0
 const SHOT_CAMERA_FOV_STEPS: Array[float] = [35.0, 31.0, 27.5, 24.5, 23.0]
 const SHOT_AIM_SCALE_STEPS: Array[float] = [1.0, 0.72, 0.48, 0.28, 0.22]
+const RUNWAY_WINDOW_SECONDS := 0.34
+const RUNWAY_FAULT_FLASH_SECONDS := 0.65
 
 var world: Node3D
 var facility: FACILITY
@@ -75,11 +87,17 @@ var room_revealed: Array[bool] = [true, false, false]
 var room_tv_spoke: Array[bool] = [true, false, false]
 var _auto_dialogue_started: Array[bool] = [false, false, false]
 var _monitor_room := 0
+var _lowering_monitor_room := -1
 
 var dialogue_busy := false
 var call_elapsed := 0.0
 var sample_was_dashing := false
 var dash_origin := Vector2.ZERO
+var runway_state: int = RunwayState.IDLE
+var _runway_timer := 0.0
+var _runway_fault_left := 0.0
+var _runway_rolled_through := false
+var _runway_reached_finish_in_time := false
 var interaction_consumed_until_release := false
 
 var pickup: Node2D
@@ -98,7 +116,7 @@ var crt_intro: Node
 var monitor_feed: Node
 var interaction_resolver: DreamInteractionResolver
 var dialogue_controller: DreamDialogueController
-var tv_speech_audio: AudioStreamPlayer
+var tv_speech_audio: TV_SPEECH_AUDIO
 var active_terminal: Node2D
 var _tv_speech_room := -1
 
@@ -106,6 +124,7 @@ var ui_layer: CanvasLayer
 var talk_prompt: DreamDialogueBubble
 var dialogue_bubble: DreamDialogueBubble
 var control_hint: Control
+var pickup_key_hint: INTERACTION_KEY_HINT
 
 var _shown_control_hints: Dictionary = {}
 var _active_control_hint: StringName = &""
@@ -113,6 +132,8 @@ var _signature: Array = []
 
 var _sfx_wood: AudioStreamPlayer
 var _sfx_board_pop: AudioStreamPlayer
+var _arm_lower_motor: AudioStreamPlayer
+var _arm_lower_latch: AudioStreamPlayer
 var _sfx_ding: AudioStreamPlayer
 var _sfx_clap: AudioStreamPlayer
 var _sfx_glitch: AudioStreamPlayer
@@ -129,13 +150,16 @@ func setup(owner_world: Node3D) -> void:
 	facility = FACILITY.new()
 	facility.build(world)
 	for room in facility.tv_stations.size():
-		facility.tv_stations[room].display_arm.latched.connect(_on_monitor_latched.bind(room))
+		var arm: Node3D = facility.tv_stations[room].display_arm
+		arm.travel_started.connect(_on_monitor_travel_started.bind(room))
+		arm.latched.connect(_on_monitor_latched.bind(room))
 
 	_setup_ui()
 	_setup_audio()
 	_setup_dialogue()
 	_setup_interaction()
 	_spawn_pickup()
+	world.player.weapon_drop_requested.connect(_on_training_weapon_dropped)
 	call_deferred("_setup_monitor_feed")
 
 	world.player.configure_weapon("", world.config, {})
@@ -183,11 +207,18 @@ func _setup_ui() -> void:
 	control_hint = CONTROL_HINT_SCENE.instantiate()
 	control_hint.name = "ControlHint"
 	ui_layer.add_child(control_hint)
+	pickup_key_hint = INTERACTION_KEY_HINT.new()
+	pickup_key_hint.name = "PickupKeyHint"
+	ui_layer.add_child(pickup_key_hint)
 
 
 func _setup_audio() -> void:
 	_sfx_wood = _make_player("WoodShatterAudio", STREAM_WOOD_SHATTER, &"SFX", -8.0, 1.15)
-	_sfx_board_pop = _make_player("TargetBoardPopAudio", STREAM_WOOD_SHATTER, &"SFX", -12.0, 1.65)
+	_sfx_board_pop = _make_player("TargetBoardPopAudio", STREAM_TARGET_RAISE, &"SFX", -15.147385, 1.0)
+	_arm_lower_motor = _make_player("MonitorLowerMotorAudio", STREAM_ARM_LOWER, &"SFX", -18.747385, 1.0)
+	_arm_lower_latch = _make_player("MonitorLowerLatchAudio", STREAM_ARM_LATCH, &"SFX", -18.547385, 1.0)
+	for voice: AudioStreamPlayer in [_sfx_board_pop, _arm_lower_motor, _arm_lower_latch]:
+		voice.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_sfx_ding = _make_player("CalibDingAudio", STREAM_DING, &"UI", -5.0, 1.0)
 	_sfx_clap = _make_player("CalibClapAudio", STREAM_GOLF_CLAP, &"UI", -8.0, 1.0)
 	_sfx_glitch = _make_player("FlashGlitchAudio", STREAM_STATIC, &"UI", -10.0, 1.25)
@@ -221,6 +252,7 @@ func _setup_dialogue() -> void:
 
 	tv_speech_audio = TV_SPEECH_AUDIO.new()
 	tv_speech_audio.name = "TelevisionSpeechAudio"
+	tv_speech_audio.spectrum_enabled = true
 	add_child(tv_speech_audio)
 
 
@@ -257,6 +289,18 @@ func _spawn_pickup() -> void:
 	if is_instance_valid(bridge) and "shadow_proxy_enabled" in bridge:
 		bridge.set("shadow_proxy_enabled", false)
 	_set_pickup_visible(true)
+
+
+func _on_training_weapon_dropped(drop_data: Dictionary) -> void:
+	if _hard_cut_done or not picked or is_instance_valid(pickup):
+		return
+	if drop_data.get("weapon_id") != "basic" or int(drop_data.get("loaded_rounds", -1)) != 0:
+		return
+	if bool(drop_data.get("forced_drop", false)):
+		return
+	# The player can fetch a fresh training pistol and finish the same target.
+	_spawn_pickup()
+	_shown_control_hints.erase(&"pickup")
 
 
 func _set_pickup_visible(enabled: bool) -> void:
@@ -297,8 +341,6 @@ func _spawn_target_board_hitbox(initial_hp := TARGET_BOARD_MAX_HP) -> void:
 		if object is CollisionObject2D:
 			_target_layers.append([object, object.collision_layer])
 
-	_ensure_range_ammo()
-
 
 func _clear_dummy() -> void:
 	if is_instance_valid(_recoil):
@@ -314,20 +356,6 @@ func _clear_dummy() -> void:
 		training_target.queue_free()
 		training_target = null
 	_target_layers.clear()
-
-
-func _ensure_range_ammo() -> void:
-	if not is_instance_valid(world) or not is_instance_valid(world.player):
-		return
-	var weapon_id: String = world.player.selected_weapon_id
-	if weapon_id != "basic":
-		return
-	var state: Dictionary = world.player.ammo_states.get("basic", {})
-	if int(state.get("current", 0)) < 4:
-		state["current"] = int(state.get("max", 12))
-		world.player.ammo_states["basic"] = state
-		if world.player.has_signal("ammo_changed"):
-			world.player.ammo_changed.emit(int(state.get("current", 12)), int(state.get("max", 12)), false)
 
 
 func is_player_dash_landing_allowed(point: Vector2) -> bool:
@@ -461,7 +489,23 @@ func _sync_monitor_handoff() -> void:
 		facility.tv_stations[destination].set_deployed(true)
 
 
+func _on_monitor_travel_started(room: int) -> void:
+	if _hard_cut_done:
+		return
+	if facility.tv_stations[room].display_arm.deployed:
+		_lowering_monitor_room = room
+		_arm_lower_latch.stop()
+		_arm_lower_motor.play()
+	elif room == _lowering_monitor_room:
+		_lowering_monitor_room = -1
+		_arm_lower_motor.stop()
+
+
 func _on_monitor_latched(extended: bool, room: int) -> void:
+	if extended and room == _lowering_monitor_room:
+		_lowering_monitor_room = -1
+		_arm_lower_motor.stop()
+		_arm_lower_latch.play()
 	if not extended and room == _monitor_room and not _hard_cut_done:
 		_sync_progression(true)
 
@@ -488,11 +532,13 @@ func _update_tv_speech_audio() -> void:
 	if not is_instance_valid(tv_speech_audio):
 		return
 	var speaking := false
+	var listening := false
 	var room := -1
 	if not _hard_cut_done and is_instance_valid(world) and is_instance_valid(world.player) and not world.player.dead:
 		if dialogue_controller.is_active():
 			room = _tv_speech_room
 			speaking = dialogue_controller.is_typing() and not dialogue_controller._is_transitioning_line
+			listening = dialogue_controller.is_waiting_input() and not dialogue_controller._is_transitioning_line
 		else:
 			var call_info := _get_call_state()
 			if not call_info.is_empty() and bool(call_info.visible):
@@ -505,23 +551,96 @@ func _update_tv_speech_audio() -> void:
 		speaking = false
 	tv_speech_audio.set_speaking(speaking)
 	for index in facility.tv_stations.size():
-		facility.tv_stations[index].set_speaking(speaking and index == room)
+		facility.tv_stations[index].set_speaking(speaking and index == room, listening and index == room)
 
 
-func _physics_process(_delta: float) -> void:
+func _set_runway_state(next_state: int) -> void:
+	if runway_state == next_state:
+		return
+	runway_state = next_state
+	if not is_instance_valid(facility):
+		return
+	var mode: StringName = &"idle"
+	match runway_state:
+		RunwayState.ARMED:
+			mode = &"armed"
+		RunwayState.TIMING:
+			mode = &"timing"
+		RunwayState.FAULT:
+			mode = &"fault"
+		RunwayState.PASSED:
+			mode = &"passed"
+	facility.set_dash_strip_state(bool(facility.zone_states.get(1, false)), mode)
+
+
+func _trigger_runway_fault() -> void:
+	_runway_fault_left = RUNWAY_FAULT_FLASH_SECONDS
+	_runway_timer = 0.0
+	_runway_rolled_through = false
+	_runway_reached_finish_in_time = false
+	_set_runway_state(RunwayState.FAULT)
+	SFX.play_event(&"forbidden")
+
+
+func _physics_process(delta: float) -> void:
 	if _hard_cut_done or not is_instance_valid(world) or world.player.dead or get_tree().paused:
 		return
 	var jumping: bool = world.player.is_phase_dash_active()
+	var at: Vector2 = world.player.global_position
+	var in_lane: bool = at.y >= FACILITY.DASH_LANE_Z_MIN and at.y <= FACILITY.DASH_LANE_Z_MAX
+	var in_start_zone: bool = in_lane and at.x >= -8.65 * FACILITY.CELL_PIXELS and at.x <= FACILITY.START_LINE_X
 	if jumping and not sample_was_dashing:
 		dash_origin = world.player.phase_dash.origin
+		if stage == Stage.JUMP_TEST and not dialogue_busy \
+				and dash_origin.x <= FACILITY.START_LINE_X + 18.0 \
+				and dash_origin.y >= FACILITY.DASH_LANE_Z_MIN and dash_origin.y <= FACILITY.DASH_LANE_Z_MAX:
+			_runway_timer = 0.0
+			_runway_fault_left = 0.0
+			_runway_rolled_through = true
+			_runway_reached_finish_in_time = false
+			_set_runway_state(RunwayState.TIMING)
+	if stage == Stage.JUMP_TEST and not dialogue_busy:
+		match runway_state:
+			RunwayState.FAULT:
+				_runway_fault_left -= delta
+				if _runway_fault_left <= 0.0:
+					_set_runway_state(RunwayState.ARMED if in_start_zone else RunwayState.IDLE)
+			RunwayState.IDLE:
+				if in_start_zone:
+					_set_runway_state(RunwayState.ARMED)
+			RunwayState.ARMED:
+				if not in_lane or at.x < -8.65 * FACILITY.CELL_PIXELS:
+					_set_runway_state(RunwayState.IDLE)
+				elif at.x > FACILITY.START_LINE_X:
+					_runway_timer = 0.0
+					_runway_rolled_through = jumping
+					_runway_reached_finish_in_time = false
+					_set_runway_state(RunwayState.TIMING)
+			RunwayState.TIMING:
+				_runway_timer += delta
+				if jumping:
+					_runway_rolled_through = true
+				if at.x < FACILITY.START_LINE_X - 8.0 and not jumping:
+					_set_runway_state(RunwayState.ARMED if in_start_zone else RunwayState.IDLE)
+				elif in_lane and at.x >= FACILITY.FINISH_LINE_X:
+					if _runway_timer <= RUNWAY_WINDOW_SECONDS and _runway_rolled_through:
+						_runway_reached_finish_in_time = true
+					elif not jumping and not _runway_reached_finish_in_time:
+						_trigger_runway_fault()
+				elif _runway_timer > RUNWAY_WINDOW_SECONDS and not _runway_reached_finish_in_time:
+					_trigger_runway_fault()
 	if stage == Stage.JUMP_TEST and not jumping and sample_was_dashing:
-		var at: Vector2 = world.player.global_position
 		if dash_origin.x <= FACILITY.START_LINE_X + 18.0 and at.x >= FACILITY.FINISH_LINE_X - 18.0 \
-				and at.y >= FACILITY.DASH_LANE_Z_MIN and at.y <= FACILITY.DASH_LANE_Z_MAX:
+				and in_lane and (_runway_reached_finish_in_time or _runway_timer <= RUNWAY_WINDOW_SECONDS):
 			dashed = true
 			stage = Stage.JUMP_DONE
+			_set_runway_state(RunwayState.PASSED)
 			facility.set_dash_strip_power(true, true)
+			if is_instance_valid(_sfx_ding):
+				_sfx_ding.play()
 			_run_dialogue(1, &"tutorial_jump_good", Stage.RANGE_CALL)
+		elif runway_state == RunwayState.TIMING:
+			_trigger_runway_fault()
 	sample_was_dashing = jumping
 
 
@@ -554,19 +673,23 @@ func _process(delta: float) -> void:
 	else:
 		interaction_resolver.update_target()
 		if Input.is_action_just_pressed("pickup_weapon") and not interaction_consumed_until_release:
-			if stage == Stage.RANGE_PICKUP and not picked and is_instance_valid(pickup) \
-					and world.player.global_position.distance_to(pickup.global_position) <= PICKUP_RADIUS:
-				if pickup_range_weapon():
-					interaction_consumed_until_release = true
+			if _range_weapon_in_reach() and pickup_range_weapon():
+				interaction_consumed_until_release = true
 
 	_update_rooms()
 	_sync_progression()
 	_update_prompts()
 	_update_control_hint()
+	if control_hint.visible and control_hint.keyboard_layout != &"":
+		var reserved_height: float = pickup_key_hint.size.y + INTERACTION_KEY_HINT.HEAD_GAP if pickup_key_hint.visible else 0.0
+		control_hint.place_keys_above(world.player_depth_bridge.get_player_head_hud_position(), reserved_height)
 	_update_tv_speech_audio()
-
-	if stage in [Stage.RANGE_BEAT_1, Stage.RANGE_BEAT_2, Stage.RANGE_BEAT_3]:
-		_ensure_range_ammo()
+	if _monitor_room >= 0:
+		var station := facility.tv_stations[_monitor_room]
+		var player_world: Vector3 = world.get_gameplay_world_position(world.player.global_position, 0.65)
+		station.look_toward_player(player_world, real_delta)
+		if station.displays_spectrum():
+			station.set_frequency_bands(tv_speech_audio.sample_spectrum(real_delta))
 
 
 func _input(event: InputEvent) -> void:
@@ -574,23 +697,29 @@ func _input(event: InputEvent) -> void:
 		return
 	if not event is InputEventKey or not event.pressed or event.echo or event.physical_keycode != KEY_E:
 		return
-	if stage != Stage.RANGE_PICKUP or picked or not is_instance_valid(pickup):
-		return
-	if world.player.global_position.distance_to(pickup.global_position) > PICKUP_RADIUS:
+	if not _range_weapon_in_reach():
 		return
 	pickup_range_weapon()
 	interaction_consumed_until_release = true
 	get_viewport().set_input_as_handled()
 
 
+func _range_weapon_in_reach() -> bool:
+	return stage >= Stage.RANGE_PICKUP and not _hard_cut_done and is_instance_valid(pickup) \
+		and world.player.global_position.distance_to(pickup.global_position) <= PICKUP_RADIUS
+
+
 func pickup_range_weapon() -> bool:
-	if picked or not is_instance_valid(pickup):
+	if not is_instance_valid(pickup):
 		return false
 	if pickup.request_player_pickup(world.player):
-		world.player.equip_weapon("basic", world.config)
-		picked = true
+		pickup_key_hint.hide()
+		world.player.equip_weapon("basic", world.config, {}, pickup.skin_index, pickup.get_loaded_rounds(world.config))
 		pickup.queue_free()
 		pickup = null
+		if picked:
+			return true
+		picked = true
 		stage = Stage.RANGE_BEAT_1
 		_active_beat = 1
 		_board_hits_taken = 0
@@ -691,22 +820,22 @@ func _sync_progression(force := false) -> void:
 
 func _update_prompts() -> void:
 	if _hard_cut_done or world.player.dead or dialogue_controller.is_active():
+		pickup_key_hint.hide()
 		talk_prompt.dismiss()
 		return
 	var call_info := _get_call_state()
 	if not call_info.is_empty():
+		pickup_key_hint.hide()
 		if call_info.visible:
 			talk_prompt.present_hint(_get_terminal_hud_position(int(call_info.room)), String(call_info.text))
 		else:
 			talk_prompt.dismiss()
 		return
-	if stage == Stage.RANGE_PICKUP and not picked and is_instance_valid(pickup) \
-			and world.player.global_position.distance_to(pickup.global_position) <= PICKUP_RADIUS:
-		var pickup_hud: Vector2 = world.player.get_presentation_hud_position(
-			world.camera_3d.unproject_position(world.get_gameplay_world_position(pickup.global_position, 1.35)))
-		talk_prompt.present_hint(pickup_hud, "按 E 拿取手枪")
-		return
 	talk_prompt.dismiss()
+	if _range_weapon_in_reach():
+		pickup_key_hint.present_above(world.player_depth_bridge.get_player_head_hud_position())
+	else:
+		pickup_key_hint.hide()
 
 
 func _update_control_hint() -> void:
@@ -715,11 +844,11 @@ func _update_control_hint() -> void:
 		control_hint.dismiss()
 		return
 	var cue: StringName = &""
-	if stage == Stage.INTRO:
+	if stage <= Stage.JUMP_CALL and not room_entered[1]:
 		cue = &"move"
 	elif stage == Stage.JUMP_TEST:
 		cue = &"roll"
-	elif stage == Stage.RANGE_PICKUP and not picked:
+	elif stage >= Stage.RANGE_PICKUP and is_instance_valid(pickup):
 		cue = &"pickup"
 	elif stage == Stage.RANGE_BEAT_1:
 		cue = &"shoot"
@@ -728,7 +857,10 @@ func _update_control_hint() -> void:
 		_active_control_hint = cue
 	if cue != &"" and not _shown_control_hints.has(cue):
 		_shown_control_hints[cue] = true
-		control_hint.present(CONTROL_HINTS[cue])
+		if cue in [&"move", &"roll"]:
+			control_hint.present("", cue)
+		else:
+			control_hint.present(CONTROL_HINTS[cue])
 
 
 func should_suppress_player_projectile(_projectile: Node2D, source_actor: Node2D) -> bool:
@@ -858,7 +990,7 @@ func _execute_beat3_hard_cut() -> void:
 		return
 	_hard_cut_done = true
 	_beat2_flashing = false
-	stage = Stage.POST_CUT_PUNCHLINE
+	stage = Stage.MAINTENANCE_ORDERS
 	_suppress_player_projectile_frame = Engine.get_process_frames()
 
 	# Clear dummy bullet(s) from the tutorial shot synchronously so no extra bullet flies in 0-1
@@ -870,6 +1002,9 @@ func _execute_beat3_hard_cut() -> void:
 			node.queue_free()
 
 	# Stop tutorial monitors, intro controller, UI hints, dialogue and dummy immediately without fade or black screen
+	_lowering_monitor_room = -1
+	for voice: AudioStreamPlayer in [_arm_lower_motor, _arm_lower_latch, _sfx_board_pop]:
+		voice.stop()
 	if is_instance_valid(crt_intro):
 		crt_intro.call("cleanup")
 	if is_instance_valid(monitor_feed):
@@ -878,34 +1013,26 @@ func _execute_beat3_hard_cut() -> void:
 	if is_instance_valid(dialogue_controller) and dialogue_controller.is_active():
 		dialogue_controller.dismiss_if_active()
 	if is_instance_valid(tv_speech_audio):
-		tv_speech_audio.set_speaking(false)
+		tv_speech_audio.stop_speaking()
 	if is_instance_valid(talk_prompt):
 		talk_prompt.dismiss(true)
 	if is_instance_valid(control_hint):
 		control_hint.dismiss(true)
+	pickup_key_hint.hide()
 	_clear_dummy()
 
 	facility.cleanup_deferred()
 	world.commit_tutorial_hard_cut_to_maintenance()
 	beat_completed.emit(3)
 	hard_cut_completed.emit()
-	_run_black_humor_punchline()
 
 
-func _run_black_humor_punchline() -> void:
-	# Brief stunned hold over the bleeding guard corpse — zero top HUD calibration banner
-	await get_tree().create_timer(0.45, false, false, true).timeout
-	if not is_inside_tree():
+func finish_maintenance_handoff() -> void:
+	if stage != Stage.MAINTENANCE_ORDERS:
 		return
-
-	if is_instance_valid(world) and world.has_method("finish_tutorial_post_cut_hold"):
-		world.finish_tutorial_post_cut_hold()
 	stage = Stage.FINISHED
 	punchline_cut_off.emit()
-
-	await get_tree().create_timer(0.25, false, false, true).timeout
-	if is_inside_tree():
-		queue_free()
+	queue_free()
 
 
 func handle_player_death() -> void:
@@ -943,7 +1070,7 @@ func force_skip_to_range_beat(beat: int = 1) -> void:
 	if is_instance_valid(pickup):
 		pickup.queue_free()
 		pickup = null
-	world.player.equip_weapon("basic", world.config)
+	world.player.equip_weapon("basic", world.config, {}, 0, world.config.basic_magazine_size)
 	world.player.global_position = Vector2(2.6, 5.5) * FACILITY.CELL_PIXELS
 	for z in 3:
 		lights_retired[z] = z < 2
@@ -974,5 +1101,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(facility):
 		facility.disable_all_collisions()
 	_clear_dummy()
+	if is_instance_valid(ui_layer) and ui_layer.get_parent() != self:
+		ui_layer.queue_free()
 	if is_instance_valid(world) and is_instance_valid(world.player):
 		world.player.remove_meta(&"tutorial_loan_weapon")

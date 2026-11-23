@@ -63,6 +63,7 @@ var target_board_raised := false
 var _target_board_tween: Tween
 var room_top_blacks: Array[Dictionary] = []
 var dash_complete := false
+var dash_strip_mode: StringName = &"idle"
 
 var _blue_wall: Material
 var _yellow_wall: Material
@@ -219,7 +220,7 @@ func _build_doors_and_dividers() -> void:
 		var gate := _create_gate(door_names[index], Vector3(door_x[index], 0.0, 8.5), 0.0)
 		gates[door_names[index]] = gate
 		_label("BayNumber_%d" % index, str(index + 1), Vector3(door_x[index] - 1.9, 2.12, 8.88), 0.014, 60)
-		_label("BayName_%d" % index, ["INDUCTION", "MOBILITY", "BALLISTICS"][index], Vector3(door_x[index], 2.72, 8.89), 0.007, 36)
+		_label("BayName_%d" % index, ["CHECK-IN", "MOBILITY", "CALIBRATION"][index], Vector3(door_x[index], 2.72, 8.89), 0.007, 36)
 
 	# Locked red exit gate at East end of Gallery (x = 7.5, z = 10.0)
 	var exit_gate := _create_gate("Exit", Vector3(7.5, 0.0, 10.0), -PI * 0.5)
@@ -448,7 +449,7 @@ func _build_weapon_cabinet() -> void:
 	_box("CabinetIDPlate", Vector3(1.12, 0.15, 0.025), at + Vector3(0, 1.97, 0.285), _yellow_wall, false)
 	var label := Label3D.new()
 	label.name = "CabinetName"
-	label.text = "TRAINING / 01"
+	label.text = "OHI-CAL / 01"
 	label.position = at + Vector3(0, 1.97, 0.305)
 	label.pixel_size = 0.0045
 	label.font_size = 28
@@ -957,18 +958,53 @@ func set_zone_enabled(zone: int, enabled: bool) -> void:
 
 
 func set_dash_strip_power(powered: bool, completed := false) -> void:
-	dash_complete = completed
-	var colour := Color("ffffff") if completed else Color("eef3f1")
+	var mode: StringName = &"passed" if completed else (&"idle" if dash_strip_mode == &"passed" else dash_strip_mode)
+	set_dash_strip_state(powered, mode)
+
+
+func set_dash_strip_state(powered: bool, mode: StringName) -> void:
+	dash_strip_mode = mode
+	dash_complete = (mode == &"passed")
+	var colors := {
+		"StartGroove": Color("eef3f1"),
+		"FinishSensor": Color("eef3f1"),
+	}
+	var energies := {
+		"StartGroove": 0.42,
+		"FinishSensor": 0.42,
+	}
+	match mode:
+		&"armed":
+			colors["StartGroove"] = Color("68f0b8")
+			energies["StartGroove"] = 1.15
+			colors["FinishSensor"] = Color("eef3f1")
+			energies["FinishSensor"] = 0.55
+		&"timing":
+			colors["StartGroove"] = Color("68f0b8")
+			energies["StartGroove"] = 0.85
+			colors["FinishSensor"] = Color("9dffce")
+			energies["FinishSensor"] = 1.45
+		&"fault":
+			colors["StartGroove"] = Color("f2b84b")
+			energies["StartGroove"] = 1.25
+			colors["FinishSensor"] = Color("f2b84b")
+			energies["FinishSensor"] = 1.25
+		&"passed":
+			colors["StartGroove"] = Color("ffffff")
+			energies["StartGroove"] = 1.10
+			colors["FinishSensor"] = Color("ffffff")
+			energies["FinishSensor"] = 1.10
 	for key in dash_strips:
 		var strip: MeshInstance3D = dash_strips[key]
 		if not is_instance_valid(strip):
 			continue
 		var mat := strip.material_override as StandardMaterial3D
+		var colour: Color = colors.get(key, Color("eef3f1"))
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = colour if powered else Color("2b3235")
 		mat.emission_enabled = powered
 		mat.emission = colour
-		mat.emission_energy_multiplier = 1.10 if completed else 0.42
+		mat.emission_energy_multiplier = float(energies.get(key, 0.42))
 
 
 func _wall_with_cap(title: String, base_pos: Vector3, size: Vector3, register_blocker: bool) -> MeshInstance3D:

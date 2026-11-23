@@ -52,12 +52,7 @@ func _process(delta: float) -> void:
 
 
 func _fire_once() -> bool:
-	var empty_before_attempt := false
-	if get_parent().has_method("is_weapon_empty_for_attack"):
-		empty_before_attempt = bool(get_parent().call("is_weapon_empty_for_attack"))
 	if not get_parent().try_consume_ammo_for_attack():
-		if empty_before_attempt:
-			SFX.play_weapon_dry_fire()
 		return false
 	cooldown_left = attack_interval
 	_fire_full_volley(get_parent().get_aim_direction(), true)
@@ -65,11 +60,14 @@ func _fire_once() -> bool:
 	return true
 
 
-func _fire_full_volley(direction: Vector2, allow_extra: bool) -> void:
+func _fire_full_volley(direction: Vector2, allow_extra: bool, centered := false) -> void:
 	var world := _dream_world()
 	var volley_spawned := false
 	if world != null:
-		for pellet_direction in FIREARM_RULES.directions(direction, pellet_count, spread_degrees):
+		var directions := FIREARM_RULES.directions(direction, pellet_count, spread_degrees)
+		if centered:
+			directions[0] = direction.normalized()
+		for pellet_direction in directions:
 			var projectile := PROJECTILE_SCENE.instantiate()
 			projectile.global_position = get_parent().get_projectile_origin()
 			FIREARM_RULES.setup_projectile(projectile, pellet_direction, damage, attack_range, projectile_speed, &"player", get_parent() as Node2D, &"shotgun")

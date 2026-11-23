@@ -14,11 +14,19 @@ func _ready() -> void:
 	label.add_theme_color_override("font_color", Color("d5dce2")); add_child(label)
 	hide()
 func present(text: String, anchor: Vector2) -> void:
-	if text.is_empty(): hide(); return
+	_present(text, anchor, false)
+func present_above(text: String, head: Vector2) -> void:
+	_present(text, head, true)
+func _present(text: String, anchor: Vector2, above: bool) -> void:
+	if text.is_empty() or not anchor.is_finite():
+		hide()
+		return
 	label.text = text; reset_size()
 	var extent := get_combined_minimum_size()
 	var screen := get_viewport_rect().size
-	position = Vector2(clampf(anchor.x - extent.x * .5, 8, screen.x - extent.x - 8), clampf(anchor.y, 8, screen.y - extent.y - 8)).round()
+	var left := clampf(anchor.x - extent.x * .5, 8, maxf(8, screen.x - extent.x - 8))
+	var top := anchor.y - extent.y - 6.0 if above else clampf(anchor.y, 8, screen.y - extent.y - 8)
+	position = Vector2(left, top).round()
 	show()
 func _process(_delta: float) -> void:
 	if get_tree().paused: hide()

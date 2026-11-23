@@ -116,7 +116,9 @@ func run() -> void:
 	await frames(35)
 	for i in 60:burning.effects.step(1.0/60.0)
 	await shot("robot_low_health_fire")
-	check(burning.effects.preserve_flame_colors,"Formal flames use palette exemption")
+	var fire_bank: MultiMesh = burning.effects.banks[0]
+	var fire_color := fire_bank.get_instance_color(0)
+	check(fire_bank.visible_instance_count > 0 and fire_color.g > fire_color.b,"Formal flames upload warm colors directly in 3D")
 	var human: Node
 	for candidate in world.enemy_root.get_children():
 		if candidate.has_method("set_burning_panic") and not candidate.dead and not candidate.boss_variant:

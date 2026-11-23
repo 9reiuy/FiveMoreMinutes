@@ -2,6 +2,7 @@ extends Label
 ## Clear HUD presentation only. No input, world collision, or gameplay ownership.
 const DURATION := 0.16
 const SLIDE := 10.0
+const HEAD_GAP := 16.0
 ## Halve HSV saturation while retaining each original colour's hue and value.
 const FRAME_COLOR := Color(141.5 / 255.0, 168.5 / 255.0, 226.0 / 255.0)
 const BACKGROUND_COLOR := Color(25.5 / 255.0, 29.5 / 255.0, 35.0 / 255.0)
@@ -58,6 +59,17 @@ func _ready() -> void:
 	backdrop.show_behind_parent = true
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
+
+func present_above(message: String, head: Vector2, key: int) -> void:
+	if follow_head(head):
+		present(message, anchor, key)
+
+func follow_head(head: Vector2) -> bool:
+	if not head.is_finite():
+		dismiss(true)
+		return false
+	anchor = (head - Vector2(size.x * 0.5, size.y + HEAD_GAP)).round()
+	return true
 
 func present(message: String, screen_anchor: Vector2, key: int) -> void:
 	if message.is_empty():

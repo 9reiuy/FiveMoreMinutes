@@ -2,6 +2,11 @@ extends EmployeeEnemy
 ## A damageable seated character using the normal pose, lighting and death rig, without AI.
 signal story_killed
 const PORTRAIT:=preload("res://art/Dream/enemy/Scientist2.png")
+const SEATING:=preload("res://scripts/story/pixel_actor_seating.gd")
+const COSTUME_ROW:=2
+var seating:=SEATING.new()
+var seated_body:=Sprite2D.new()
+var seat_contact:=Marker2D.new()
 var seated := true
 var turned := false
 var story_active := false
@@ -37,6 +42,19 @@ func _ready()->void:
 	objects.append_array(find_children("*","CollisionObject2D",true,false))
 	for object:CollisionObject2D in objects:
 		story_collision_states.append({"object":weakref(object),"layer":object.collision_layer,"mask":object.collision_mask})
+	seated_body.name="SeatedUniform"
+	seated_body.texture=SEATING.ATLAS
+	seated_body.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	seated_body.region_enabled=true
+	seated_body.centered=false
+	seated_body.position=body_pivot_base_position+head_base_position-Vector2(8,10)
+	character_visual.add_child(seated_body)
+	character_visual.move_child(seated_body,body_pivot.get_index())
+	seat_contact.position=seated_body.position+SEATING.CONTACT
+	character_visual.add_child(seat_contact)
+	for part in [head,left_leg,right_leg]: part.hide()
+	seating.request(&"sit")
+	seating.request(&"bench_doze")
 	set_seated_facing(false)
 
 func set_story_active(value:bool)->void:
@@ -64,27 +82,33 @@ func _remove_awareness()->void:
 func set_seated_facing(front:bool)->void:
 	if dead:return
 	turned=front
-	var offset:=Vector2.ZERO if front else Vector2(-3,0)
-	head.offset=offset
-	body.offset=offset
 	_set_back_facing(not front)
+	_present_seat()
+
+func _present_seat()->void:
 	body_pivot.position=body_pivot_base_position
 	body_pivot.rotation=0
-	head.rotation=0
-	left_hand.position=Vector2(-9,8)
-	right_hand.position=Vector2(4,8)
-	# Each short leg pivots at its own hip; no new limb artwork is introduced.
-	var hip:=Vector2(2,0)
-	left_leg.rotation=-.38 if front else .28
-	right_leg.rotation=.38 if front else -.28
-	left_leg.position=left_leg_base_position+hip-hip.rotated(left_leg.rotation)
-	right_leg.position=right_leg_base_position+hip-hip.rotated(right_leg.rotation)
+	var eye:=enemy_head_frame_index
+	if seating.fatigue>=.37: eye=2
+	elif seating.fatigue>=.12: eye=maxi(eye,1)
+	if facing_back: eye=3
+	var tick:=seating.tick(SEATING.DATA)
+	seated_body.region_rect=Rect2(SEATING.frame_origin(SEATING.DATA,COSTUME_ROW,eye,tick),Vector2(48,48))
+	seated_body.self_modulate=head.self_modulate
+	var palms:Vector4=SEATING.DATA.GRIPS[tick]
+	var anchor:=seated_body.position-body_pivot.position-Vector2(2.5,2)
+	left_hand.position=anchor+Vector2(palms.x,palms.y)
+	right_hand.position=anchor+Vector2(palms.z,palms.w)
 
 func _process(delta:float)->void:
 	if dead:super._process(delta)
 	elif story_active:
 		_remove_awareness()
 		_update_enemy_blink(delta)
+
+func advance_seated_pose(delta:float)->void:
+	seating.advance(delta)
+	_present_seat()
 
 func _physics_process(delta:float)->void:
 	if dead:super._physics_process(delta)
@@ -106,6 +130,10 @@ func take_damage(amount:float,origin:Vector2=Vector2.INF,force:float=1.0,source:
 func _die()->void:
 	if dead:return
 	seated=false
+	seated_body.hide()
+	for part in [head,left_leg,right_leg]: part.show()
+	left_hand.position=left_hand_base_position
+	right_hand.position=right_hand_base_position
 	head.offset=Vector2.ZERO
 	body.offset=Vector2.ZERO
 	_set_back_facing(false)

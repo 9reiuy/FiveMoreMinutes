@@ -117,7 +117,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(40, 14), FORMAT.format_currency(int(persistent_state.get("balance", 0))), HORIZONTAL_ALIGNMENT_RIGHT, 75, 10, balance_color)
 	var quicklink_items: Array = phone.quicklink_items
 
-	var mel: Dictionary = quicklink_items[0] if not quicklink_items.is_empty() else {"name":"褪黑素", "description":"延长梦境时间。"}
+	var mel: Dictionary = quicklink_items[0] if not quicklink_items.is_empty() else {"name":"OHI-MED", "description":"公司配发的劳保助眠剂。"}
 	var mel_card := _card_rect(0)
 	PhoneShopUI.draw_pixel_product_card(self, mel_card, PRODUCT_ICONS.melatonin, str(mel.name), str(mel.description), font)
 	# 价格与购买按钮同一行左右分布（价格在按钮左侧），宽度足够完整显示。

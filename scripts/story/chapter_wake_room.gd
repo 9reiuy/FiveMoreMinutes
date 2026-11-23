@@ -154,9 +154,13 @@ func _process(_delta: float) -> void:
 		"Entry": text="[E] 关门" if entry_open else "[E] 开门"
 	if selected=="Bed" and mode=="EVENING" and not profile_state.get("chapter_one",{}).get("medicine",false): text="先服用床头助眠药"
 	if mode=="COMPLETE" and selected=="Bed": text="第一章已完成"
-	if not selected.is_empty():
-		var marker: Node3D=$Interactions.get_node(selected)
-		proximity_hint.text=text; proximity_hint.position=camera_3d.unproject_position(marker.position+Vector3(0,1.,0))+Vector2(8,-14); proximity_hint.show()
+	if not text.is_empty():
+		var head: Vector2 = player_depth_bridge.get_player_head_hud_position()
+		if head.is_finite():
+			proximity_hint.text = text
+			proximity_hint.reset_size()
+			proximity_hint.position = (head - Vector2(proximity_hint.size.x * 0.5, proximity_hint.size.y + 6.0)).round()
+			proximity_hint.show()
 func _update_projection() -> void:
 	if not is_instance_valid(player): return
 	var ground:=Vector3(player.global_position.x/32.,0,player.global_position.y/32.)

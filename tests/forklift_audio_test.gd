@@ -3,6 +3,16 @@ extends "res://tests/forklift_revision_test.gd"
 var mix: Array[Dictionary] = []
 var tap: AudioEffectCapture
 var probe_bus := -1
+var boarding_sounds := 0
+
+
+func approach_cab() -> void:
+	# Use the current seat orientation, including after a handbrake turn.
+	for side: float in [-1.0, 1.0]:
+		var step := lift.to_global(Vector2(-0.13, side * 1.2) * VEHICLE.PIXELS_PER_METRE)
+		place_feet(step / VEHICLE.PIXELS_PER_METRE)
+		await frames(3)
+		if lift.can_board(world.player): return
 
 
 func silent() -> bool:
@@ -45,7 +55,14 @@ func run() -> void:
 	root.get_node("DreamTimeController").slow_time_enabled=false
 	Engine.time_scale=1.0;Engine.max_fps=60
 	await enter_chapter(CHAPTER.Save.CALIBRATED)
-	for enemy in world.enemy_root.get_children():enemy.set_physics_process(false)
+	# Native chapter startup temporarily suspends the world and moves the camera for warmup.
+	while is_instance_valid(current_scene.presentation.entry_loading): await process_frame
+	while world.floor_transition_in_progress: await process_frame
+	lift = world.blockout.forklift
+	for enemy in world.enemy_root.get_children():enemy.process_mode=Node.PROCESS_MODE_DISABLED
+	root.get_node("SFXManager").sfx_played.connect(func(id: StringName) -> void:
+		if id == &"forklift_board": boarding_sounds += 1
+	)
 	var audio: Node3D=lift.drive_audio
 	check(audio.get_parent()==lift.visual and audio.get_child_count()==3,"one vehicle-owned 3D emitter has exactly three voices")
 	check(audio.motor.bus==&"Environment" and audio.boost.bus==&"Environment" and audio.skid.bus==&"Environment","all three use the existing Environment / WorldSFX / SFX volume path")
@@ -57,11 +74,13 @@ func run() -> void:
 		AudioServer.set_bus_name(probe_bus,&"ForkliftAudioProbe");AudioServer.set_bus_send(probe_bus,&"Environment")
 		tap=AudioEffectCapture.new();tap.buffer_length=.5;AudioServer.add_bus_effect(probe_bus,tap)
 		for voice in [audio.motor,audio.boost,audio.skid]:voice.bus=&"ForkliftAudioProbe"
-	park(PLAN.FORKLIFT_START)
-	place_feet(PLAN.FORKLIFT_START+Vector2(-.13,1.2));await frames(3)
+	park(PLAN.FORKLIFT_START, PLAN.FORKLIFT_HEADING)
+	await approach_cab()
 	check(lift.board(world.player),"actual chapter forklift boards")
 	await frames(5)
-	check(silent(),"boarding a parked forklift stays silent")
+	check(boarding_sounds == 1, "boarding plays one step")
+	check(not lift.board(world.player) and boarding_sounds == 1, "rejected boarding stays quiet")
+	check(lift.driver == world.player and silent(),"boarding a parked forklift leaves driving sounds idle")
 	await capture_mix("parked")
 	Input.action_press("move_up");await frames(9)
 	check(absf(lift.speed)>.4 and audio.motor.playing and not audio.boost.playing and not audio.skid.playing,"moving with W starts only the chosen electric motor")
@@ -73,7 +92,7 @@ func run() -> void:
 	check(not lift.start_boost() and audio.boost.get_playback_position()>=position_before,"echo and a rejected cooldown do not restart acceleration audio")
 	await capture_mix("boost")
 	# Restore an open-road pose for the separate handbrake case, retaining the real controller.
-	park(PLAN.FORKLIFT_START)
+	park(PLAN.FORKLIFT_START, PLAN.FORKLIFT_HEADING)
 	lift.speed=7.0
 	Input.action_press("move_up");Input.action_press("move_right")
 	await key(KEY_SPACE);await frames(8)
@@ -91,19 +110,19 @@ func run() -> void:
 	await capture_mix("paused")
 	paused=false;await frames(2)
 	check(not audio.motor.stream_paused,"resuming the game resumes the driving sound")
-	park(PLAN.FORKLIFT_START);Input.action_press("roll");Input.action_press("move_up");await frames(12)
+	park(PLAN.FORKLIFT_START, PLAN.FORKLIFT_HEADING);Input.action_press("roll");Input.action_press("move_up");await frames(12)
 	check(silent() and lift.speed==0.0,"holding throttle and handbrake while stationary emits no movement or skid")
 	Input.action_release("roll");await frames(12)
 	check(audio.motor.playing,"releasing the stationary handbrake lets movement audio restart")
 	check(lift.try_exit() and silent(),"dismount immediately stops all vehicle layers")
 	await capture_mix("stopped")
-	place_feet(lift.global_position/32.0+Vector2(-.13,1.2));await frames(3)
-	check(lift.board(world.player),"the same forklift can be boarded again")
+	await approach_cab()
+	check(lift.board(world.player) and boarding_sounds == 2,"boarding again plays one fresh step")
 	Input.action_press("move_up");await frames(10)
 	lift.set_active(false)
 	check(silent(),"deactivating a moving forklift stops every sound")
-	lift.set_active(true);park(PLAN.FORKLIFT_START)
-	place_feet(PLAN.FORKLIFT_START+Vector2(-.13,1.2));await frames(3)
+	lift.set_active(true);park(PLAN.FORKLIFT_START, PLAN.FORKLIFT_HEADING)
+	await approach_cab()
 	check(lift.board(world.player),"reactivated forklift boards")
 	Input.action_press("move_up");await frames(10)
 	lift.take_damage(lift.hp);await frames(3)

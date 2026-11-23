@@ -5,7 +5,7 @@
       "lines": [
         {
           "speaker": "terminal",
-          "text": "这里简单做个入职测试",
+          "text": "这里做一下今日出勤核验",
           "typewriter_speed": 0.035,
           "text_color": "#D3E0E8",
           "wait_for_input": true
@@ -36,14 +36,14 @@
       "lines": [
         {
           "speaker": "terminal",
-          "text": "这里测试一下跳跃能力",
+          "text": "这里进行应急规避核验",
           "typewriter_speed": 0.035,
           "text_color": "#D3E0E8",
           "wait_for_input": true
         },
         {
           "speaker": "terminal",
-          "text": "请在左边线向右边进行起跳",
+          "text": "请在左边线向右翻滚，在时限内通过终点线",
           "typewriter_speed": 0.035,
           "text_color": "#D3E0E8",
           "wait_for_input": true

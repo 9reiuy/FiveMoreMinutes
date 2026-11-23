@@ -68,7 +68,10 @@ func run() -> void:
 	check(world.player.current_health==health and world.player.ammo_states==ammo and world._feet()==feet,"loading preserves player health ammo and position")
 	check(world.camera_rig.global_transform.is_equal_approx(camera) and world.blockout.visit==PLAN.Visit.GALLERY,"loading restores the actual Camera and current visit")
 	check(world.enemy_count==0 and world.warehouse_squads.is_empty(),"future enemies do not affect the current encounter count")
-	check(world.chapter_staged_regions.size()==3,"only the next three reported-path visits are retained")
+	check(world.chapter_staged_regions.size()==5,"loading retains each future visit through the lift")
+	var staff=world.chapter_staged_regions[PLAN.Visit.STAFF]
+	var arena=world.chapter_staged_regions[PLAN.Visit.ARENA]
+	check(not staff.evacuation.is_processing() and not arena.evacuation.is_processing() and arena.inclined_lift.is_docked,"future evacuees stay silent and the lift stays docked")
 	var west=world.chapter_staged_regions[PLAN.Visit.WEST]
 	check(squad_snapshot(west.staged_warehouse_squads)==reference_squads,"all original squads retain exact positions weapons health and floor heights")
 	var ids:Array=[]
@@ -124,17 +127,30 @@ func run() -> void:
 		drains+=1
 	await frames(8)
 	check(world.unload_queue.is_empty() and old_floor.get_ref()==null and old_crew.get_ref()==null and west_floor.get_ref()==null and retired_unit.get_ref()==null,"bounded retirement releases old geometry workers and actual enemy actors")
+	# The frozen fixture bypasses the manifest interaction that unlocks freight.
+	world.stage=CHAPTER.Stage.SEARCH
 	world.gate_state.cargo_access=false
 	world.blockout.set_gate("cargo_access",false)
 	cross(PLAN.Visit.EMPTY_HANGAR)
-	check(world.blockout.visit==PLAN.Visit.FREIGHT and world.chapter_staged_regions.is_empty(),"actual 1-3 passage consumes the final prepared region")
+	check(world.blockout.visit==PLAN.Visit.FREIGHT and world.chapter_staged_regions.keys()==[PLAN.Visit.STAFF,PLAN.Visit.ARENA],"the east yard and armory retain the next two prepared regions")
+	world.stage=CHAPTER.Stage.CHASE
+	cross(PLAN.Visit.FREIGHT)
+	check(world.blockout==staff and staff.evacuation.actors.size()==7 and staff.evacuation.is_processing() and not arena.evacuation.is_processing(),"east yard crossing activates only the original seven staff evacuees")
+	world.stage=CHAPTER.Stage.APPROACH
+	cross(PLAN.Visit.STAFF)
+	check(world.blockout==arena and arena.evacuation.actors.size()==6 and arena.evacuation.is_processing() and world.chapter_staged_regions.is_empty() and arena.inclined_lift.is_docked,"armory crossing reuses the docked lift and starts its six waiting passengers at the normal cue")
 	var final_floor:WeakRef=weakref(world.blockout.floor_root)
 	var old_world:WeakRef=weakref(world)
 	await dispose()
 	check(final_floor.get_ref()==null and old_world.get_ref()==null,"chapter exit releases retained future areas")
 	await open_frozen(CHAPTER.Save.RETURN_BAY,true)
 	receipt=await world.prepare_chapter_streaming()
-	check(receipt.get("ready",false) and receipt.visits.size()==2 and world.chapter_staged_regions.keys()==[PLAN.Visit.FREIGHT],"return checkpoint prepares only current and future visits")
+	check(receipt.get("ready",false) and receipt.visits.size()==4 and world.chapter_staged_regions.keys()==[PLAN.Visit.FREIGHT,PLAN.Visit.STAFF,PLAN.Visit.ARENA],"return checkpoint prepares only current and future visits")
+	await dispose()
+	await open_frozen(CHAPTER.Save.STAFF,true)
+	var evac=world.blockout.evacuation
+	receipt=await world.prepare_chapter_streaming()
+	check(receipt.get("ready",false) and world.blockout.evacuation==evac and evac.is_processing() and evac.elapsed==0.0 and world.chapter_staged_regions.keys()==[PLAN.Visit.ARENA],"staff checkpoint restores its original evacuation without advancing the scene under cover")
 	await dispose()
 	await open_frozen(CHAPTER.Save.ENTRANCE,true)
 	var interrupted_world:WeakRef=weakref(world)

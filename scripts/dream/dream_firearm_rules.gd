@@ -69,6 +69,15 @@ static func parameters(config: Resource, weapon_id: StringName) -> Dictionary:
 	}
 
 
+static func magazine_capacity(config: Resource, weapon_id: StringName) -> int:
+	match weapon_id:
+		&"basic": return maxi(1, int(_value(config, "basic_magazine_size", 15.0)))
+		&"shotgun": return maxi(1, int(_value(config, "shotgun_magazine_size", 5.0)))
+		&"assault_rifle": return maxi(1, int(_value(config, "assault_rifle_magazine_size", 20.0)))
+		&"mp5": return maxi(1, int(_value(config, "mp5_magazine_size", 30.0)))
+		_: return 0
+
+
 static func range_multiplier(weapon_id: StringName) -> float:
 	return 0.5 if weapon_id == &"mp5" else 1.0
 

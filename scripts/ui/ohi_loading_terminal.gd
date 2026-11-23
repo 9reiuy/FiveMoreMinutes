@@ -1,7 +1,7 @@
 extends Control
 
 const STYLE := preload("res://scripts/ui/ohi_terminal_style.gd")
-const BOOT_LINES := ["> INIT TERMINAL OS", "> EMPLOYEE ID: OHI-4092", "> OPEN NEURAL LINK"]
+const BOOT_LINES := ["> INIT TERMINAL OS", "> EMPLOYEE ID: OHI-4092", "> SYNC WORKSTATION"]
 const CHAR_SECONDS := 0.012
 const LINE_PAUSE := 0.10
 const WELCOME := "> 欢迎接入，员工 OHI-4092。"

@@ -117,7 +117,7 @@ func install(owner_world: Node3D) -> void:
 		_gate_mesh(gate)
 		_quiet_indicator(gate)
 		_label("BayNumber%d" % index,str(index+1),Vector3(8.88,2.12,[22.9,16.9,6.9][index]),.014,60)
-		_label("BayName%d" % index,["INDUCTION","MOBILITY","BALLISTICS"][index],Vector3(8.89,2.72,[21.0,13.0,5.0][index]),.007,36)
+		_label("BayName%d" % index,["CHECK-IN","MOBILITY","CALIBRATION"][index],Vector3(8.89,2.72,[21.0,13.0,5.0][index]),.007,36)
 	_quiet_indicator(layout.get_node("Architecture/Exit"))
 	_board(Vector3(8.99,1.52,18.3),false)
 	_board(Vector3(8.99,1.52,9.0),true)
@@ -270,7 +270,7 @@ func _weapon_cabinet() -> void:
 	world._spawn_wall_collision(Vector2(door_center.x,door_center.z)*32.0,Vector2(1.32,.065)*32.0,"WeaponCabinetDoor")
 	world.collision_root.get_node("WeaponCabinetDoor").rotation=-deg_to_rad(110.0)
 	_box("CabinetIDPlate",Vector3(1.12,.15,.025),at+Vector3(0,1.97,.285),yellow,false)
-	var label := Label3D.new(); label.name="CabinetName"; label.text="TRAINING / 01"
+	var label := Label3D.new(); label.name="CabinetName"; label.text="OHI-CAL / 01"
 	label.position=at+Vector3(0,1.97,.305); label.pixel_size=.0045; label.font_size=28
 	label.outline_size=0; label.shaded=true; label.modulate=Color("25343a"); root.add_child(label)
 	root=art_root

@@ -10,7 +10,7 @@ signal finished
 
 const BIOS_LINES := [
 	{
-		"text": "[fw_0.82b] Emergency Reboot : 宿主生命体征归零",
+		"text": "[OHI-4.21] Emergency Reboot : 员工生命体征归零",
 		"x": -54.0,
 		"y": 26.0,
 		"start": 0.44,
@@ -23,7 +23,7 @@ const BIOS_LINES := [
 		"color": Color(0.88, 0.91, 0.98, 0.98),
 	},
 	{
-		"text": "04A MITARBEITER-BETRIEBSSYSTEM (VLNK_BIOS v0.94_BETA)",
+		"text": "04A MITARBEITER-BETRIEBSSYSTEM (OHI-BIOS v4.2.1)",
 		"x": -18.0,
 		"y": 66.0,
 		"start": 0.335,
@@ -36,7 +36,7 @@ const BIOS_LINES := [
 		"color": Color(0.82, 0.86, 0.94, 0.96),
 	},
 	{
-		"text": "Batch: VORSORGEUNTERSUCHUNG_Q3 [项目: 员工年度福利体检-颈椎造影]",
+		"text": "Batch: PERSONALROTATION_Q3 [项目: 季度部门批次轮换-资产核销]",
 		"x": -36.0,
 		"y": 87.0,
 		"start": 0.350,
@@ -49,7 +49,7 @@ const BIOS_LINES := [
 		"color": Color(0.80, 0.85, 0.93, 0.95),
 	},
 	{
-		"text": " Sachbearbeiter / 行政职员-Lv.2 / 6643-5114-ASSET",
+		"text": " Sachbearbeiter / 基层职员-Lv.2 / OHI-4092-ASSET",
 		"x": -24.0,
 		"y": 108.0,
 		"start": 0.365,
@@ -62,7 +62,7 @@ const BIOS_LINES := [
 		"color": Color(0.78, 0.83, 0.92, 0.94),
 	},
 	{
-		"text": "gi-9 j Starte V* Proxy-System.. [正在唤醒后颈潜伏芯片...]",
+		"text": "gi-9 j Starte OHI-Backup-Log.. [正在回滚工位班次档案...]",
 		"x": -8.0,
 		"y": 142.0,
 		"start": 0.382,
@@ -75,7 +75,7 @@ const BIOS_LINES := [
 		"color": Color(0.86, 0.90, 0.97, 0.97),
 	},
 	{
-		"text": ">> 检测到原生脑电波停止 [EGO_FLATLINE]",
+		"text": ">> 检测到工位生命体征归零 [VITAL_FLATLINE]",
 		"x": -12.0,
 		"y": 165.0,
 		"start": 0.428,
@@ -101,7 +101,7 @@ const BIOS_LINES := [
 		"color": Color(0.82, 0.87, 0.96, 0.96),
 	},
 	{
-		"text": ">> 正在接管运动神经丛 (MOTORISCHER_KORTEX)... 98%",
+		"text": ">> 正在核算耗材折旧记录 (ABSCHREIBUNG_LOG)... 98%",
 		"x": -10.0,
 		"y": 205.0,
 		"start": 0.500,
@@ -114,7 +114,7 @@ const BIOS_LINES := [
 		"color": Color(0.82, 0.87, 0.96, 0.96),
 	},
 	{
-		"text": ">> 屏蔽死亡痛觉反馈... 锁定声带... 强制起立...",
+		"text": ">> 冻结工号权限... 回收劳保配给... 等待批次复核...",
 		"x": -26.0,
 		"y": 229.0,
 		"start": 0.538,
@@ -140,7 +140,7 @@ const BIOS_LINES := [
 		"color": Color(0.92, 0.88, 0.94, 0.98),
 	},
 	{
-		"text": "ZWANGSÜBERNAHMEZWANGSÜBERNAHMEZWANGSÜBERNAHME...",
+		"text": "ABSCHREIBUNGABSCHREIBUNGABSCHREIBUNGABSCHREIBUNG...",
 		"x": -24.0,
 		"y": 281.0,
 		"start": 0.440,
@@ -418,7 +418,7 @@ func _resolve_line_text(spec: Dictionary, t: float) -> String:
 			return full_text.substr(0, chars)
 
 		"proxy_wake":
-			var body_without_prefix := "     j Starte V* Proxy-System.. [正在唤醒后颈潜伏芯片...]"
+			var body_without_prefix := "     j Starte OHI-Backup-Log.. [正在回滚工位班次档案...]"
 			var first_part_len := 31
 			var chars := 1
 			if raw_p < 0.22:
@@ -450,7 +450,7 @@ func _resolve_line_text(spec: Dictionary, t: float) -> String:
 			return full_text.substr(0, chars)
 
 		"percent_count":
-			var prefix := ">> 正在接管运动神经丛 (MOTORISCHER_KORTEX)... "
+			var prefix := ">> 正在核算耗材折旧记录 (ABSCHREIBUNG_LOG)... "
 			var prefix_len := prefix.length()
 			if raw_p < 0.42:
 				var chars := clampi(ceili(float(prefix_len) * (raw_p / 0.42)), 1, prefix_len)
@@ -469,8 +469,8 @@ func _resolve_line_text(spec: Dictionary, t: float) -> String:
 				return full_text
 
 		"staccato_3":
-			var c1 := ">> 屏蔽死亡痛觉反馈..."
-			var c2 := ">> 屏蔽死亡痛觉反馈... 锁定声带..."
+			var c1 := ">> 冻结工号权限..."
+			var c2 := ">> 冻结工号权限... 回收劳保配给..."
 			var len1 := c1.length()
 			var len2 := c2.length()
 			if raw_p < 0.24:

@@ -48,17 +48,8 @@ var source_faction: StringName = &"player"
 ## 不保留Node强引用，避免延迟命中把previously freed对象传入强类型函数。
 var shooter_instance_id := 0
 var source_weapon_id: StringName = &"basic"
-## Projectile penetration is intentionally kept in the shared projectile path:
-## each pistol shot, rifle shot and shotgun pellet gets its own roll.
-var penetration_chance := 0.10
-var max_penetrations := 1
-var penetration_count := 0
-var hit_targets: Dictionary = {}
 var _initial_spawn_verified := false
 var office_ballistics := false
-const MAX_LOW_FURNITURE_PASSES := FURNITURE_CATALOG.MAX_PROJECTILE_FURNITURE_PASSES
-var low_furniture_passes := 0
-const MAX_OFFICE_SEGMENT_HITS := 32
 const HISTORY_WINDOW_SECONDS := 0.06
 const TERMINAL_TRAIL_SECONDS := 0.04
 const MAX_TRAIL_SAMPLES := 16
@@ -407,32 +398,20 @@ func _sweep_office_to(end: Vector2, count_range: bool) -> void:
 		leaves_view = fraction < 1.0
 		if leaves_view:
 			end = global_position.lerp(end, fraction)
-	# Requery the SAME tick's remaining segment after each permitted hit. A
-	# glass collider remains registered until deferred removal, so hit_targets
-	# excludes it immediately. No teleport through unseen solid geometry.
-	for attempt in MAX_OFFICE_SEGMENT_HITS:
-		var start := global_position
-		var defense_world := _dream_world()
-		if defense_world!=null and defense_world.has_method("get_combat_defense") and defense_world.get_combat_defense().inspect_segment(self,start,end):
-			_disperse_smoke_segment(start,global_position)
-			return
-		var hit := _cast_movement_segment(start,end)
-		if hit.is_empty():
-			global_position = end
-			_disperse_smoke_segment(start,global_position)
-			if count_range: traveled += start.distance_to(end)
-			if leaves_view: _despawn()
-			return
-		global_position = hit.get("position",end)
+	var start := global_position
+	var defense_world := _dream_world()
+	if defense_world != null and defense_world.has_method("get_combat_defense") and defense_world.get_combat_defense().inspect_segment(self, start, end):
 		_disperse_smoke_segment(start,global_position)
-		if count_range: traveled += start.distance_to(global_position)
-		_handle_collision(hit.get("collider") as Node,hit.get("normal",Vector2.ZERO))
-		if consumed: return
-		if global_position.distance_squared_to(end) < 0.000001:
-			if leaves_view: _despawn()
-			return
-	# Fail closed on malformed stacks; never advance past an untested collider.
-	_despawn()
+		return
+	var hit := _cast_movement_segment(start, end)
+	global_position = hit.get("position", end)
+	_disperse_smoke_segment(start, global_position)
+	if count_range:
+		traveled += start.distance_to(global_position)
+	if not hit.is_empty():
+		_handle_collision(hit.get("collider") as Node, hit.get("normal", Vector2.ZERO))
+	elif leaves_view:
+		_despawn()
 
 func reflect_from_player(player: Node2D, contact: Vector2) -> void:
 	var original_shooter := _get_live_shooter()
@@ -448,7 +427,6 @@ func reflect_from_player(player: Node2D, contact: Vector2) -> void:
 	shooter_instance_id=player.get_instance_id()
 	traveled=0.0
 	_initial_spawn_verified=true
-	hit_targets.clear()
 	_trail_history.clear()
 	set_meta(&"near_miss_used",true)
 	_record_trail_position()
@@ -496,9 +474,6 @@ func _configure_projectile_visual() -> void:
 func setup(new_direction: Vector2, new_damage: float, new_max_distance: float = 270.0, new_speed: float = -1.0, new_source_faction: StringName = &"player", new_source_actor: Node2D = null, weapon_id: StringName = &"basic") -> void:
 	consumed = false
 	traveled = 0.0
-	penetration_count = 0
-	low_furniture_passes = 0
-	hit_targets.clear()
 	_initial_spawn_verified = false
 	_trail_clock = 0.0
 	_office_tracer_update_pending = false
@@ -520,11 +495,6 @@ func setup(new_direction: Vector2, new_damage: float, new_max_distance: float = 
 	source_faction = new_source_faction
 	shooter_instance_id = new_source_actor.get_instance_id() if is_instance_valid(new_source_actor) else 0
 	source_weapon_id = weapon_id
-	penetration_chance = clampf(float(CONFIG.projectile_penetration_chance), 0.0, 1.0)
-	# This first implementation permits at most one additional enemy per
-	# projectile, even if an external resource accidentally contains a larger
-	# value.  Future armour-piercing weapons can opt into a separate rule.
-	max_penetrations = clampi(int(CONFIG.projectile_max_penetrations), 0, 1)
 	var effective_visual_scale := PROJECTILE_VISUAL_SCALE_MULTIPLIER
 	if _cached_bullet_sprite == null:
 		_cached_bullet_sprite = get_node_or_null(^"BulletSprite") as Sprite2D
@@ -749,16 +719,9 @@ func _cast_movement_segment(from_position: Vector2, to_position: Vector2) -> Dic
 		var collider := hit.get("collider") as Node
 		if not _should_ignore_collider(collider):
 			var owner_node := _resolve_damage_owner(collider)
-			if has_meta(&"shot_height_pixels") and owner_node is Node2D and owner_node.is_in_group(&"damageable_props"):
+			if has_meta(&"shot_height_pixels") and owner_node is Node2D and owner_node.is_in_group(&"damageable_props") and not bool(collider.get_meta(&"physical_door", false)):
 				var shot_height := float(get_meta(&"shot_height_pixels"))
-				var height_hit: Dictionary
-				if office_ballistics and FURNITURE_CATALOG.allows_projectile_pass_through(owner_node):
-					# Low furniture gets one footprint contact even above its top.
-					# Requery after damage to continue this segment in hit order.
-					if shot_height >= FURNITURE_CATALOG.height_offset(owner_node):
-						height_hit = {"position": hit.position}
-				else:
-					height_hit = FURNITURE_CATALOG.shot_hit(owner_node, from_position, sweep_end, shot_height)
+				var height_hit := FURNITURE_CATALOG.shot_hit(owner_node, from_position, sweep_end, shot_height)
 				if not height_hit.is_empty():
 					hit["position"] = height_hit.position
 					if nearest_hit.is_empty() or from_position.distance_squared_to(hit.position) < from_position.distance_squared_to(nearest_hit.position):
@@ -784,8 +747,6 @@ func _should_ignore_collider(collider: Node) -> bool:
 		return true
 	if shooter_instance_id > 0 and target.get_instance_id() == shooter_instance_id:
 		return true
-	if hit_targets.has(target.get_instance_id()):
-		return true
 	if target.is_in_group(&"world_weapon_pickups"):
 		return true
 	if source_faction == &"player" and target.is_in_group(&"dream_player"):
@@ -806,15 +767,15 @@ func _handle_collision(collider: Node, hit_normal: Vector2 = Vector2.ZERO) -> vo
 		_despawn()
 		return
 	var target := _resolve_damage_owner(collider)
-	var stops_at_armor := false
-	if is_instance_valid(target) and target.has_method("blocks_projectile_penetration"):
+	var shield_impact := false
+	if is_instance_valid(target) and target.has_method("present_projectile_shield_impact"):
 		var impact_height := float(get_meta(&"shot_height_pixels", 0.0)) / 32.0
-		stops_at_armor = target.blocks_projectile_penetration(global_position, direction, impact_height)
+		shield_impact = target.present_projectile_shield_impact(global_position, direction, impact_height)
 	var world := _dream_world()
 	# The 3D office owns presentation mapping. Keep the authoritative 2D hit
 	# point and shot-height snapshot unchanged; a legacy 2D world has no visual
 	# callback and therefore retains its original collision/damage path.
-	if not stops_at_armor and world is Node3D and world.has_method("spawn_firearm_impact_visual"):
+	if not shield_impact and world is Node3D and world.has_method("spawn_firearm_impact_visual"):
 		var visual_normal := hit_normal if hit_normal.length_squared() > 0.0001 else -direction
 		var impact_position := global_position + _projected_wall_offset if _is_projected_wall(collider) else global_position
 		world.call(
@@ -824,10 +785,9 @@ func _handle_collision(collider: Node, hit_normal: Vector2 = Vector2.ZERO) -> vo
 			collider,
 			float(get_meta(&"shot_height_pixels", 0.0))
 		)
-	if stops_at_armor or not _collider_is_person(collider):
+	if shield_impact or not _collider_is_person(collider):
 		_play_bullet_object_hit()
-	# Legacy DoorLeafCollision2D is terminal. Office bullets damage it and pass.
-	# Impacts still use the real hinge; penetrating a locked door does not unlock it.
+	# Apply the hit to the real hinge and leaf before consuming the shot.
 	if collider.has_meta(&"physical_door") and bool(collider.get_meta(&"physical_door", false)):
 		if world != null and world.has_method("resolve_door_impact_from_collision"):
 			var door_force := CONFIG.gun_knockback_force * CONFIG.get_furniture_projectile_force_multiplier(source_weapon_id)
@@ -842,76 +802,29 @@ func _handle_collision(collider: Node, hit_normal: Vector2 = Vector2.ZERO) -> vo
 			)
 		if collider.has_method("take_damage"):
 			collider.call("take_damage", damage, direction, 1.0)
-		if office_ballistics:
-			hit_targets[collider.get_instance_id()] = true
-			return
 		_despawn()
 		return
 	if not is_instance_valid(target):
 		_despawn()
 		return
-	if office_ballistics and target.is_in_group(&"glass_windows"):
-		hit_targets[target.get_instance_id()] = true
+	if target.is_in_group(&"glass_windows"):
 		if target.has_method("take_damage"):
-			target.call("take_damage",damage,direction,1.0)
-		return
-	if target.is_in_group(&"damageable_props"):
+			target.call("take_damage", damage, direction, 1.0)
+	elif target.is_in_group(&"damageable_props"):
 		if target.has_method("is_damage_runtime_active") and not bool(target.is_damage_runtime_active()):
 			_despawn()
 			return
-		var target_id := target.get_instance_id()
-		var low_cover_pass := office_ballistics and target is Node2D and FURNITURE_CATALOG.allows_projectile_pass_through(target)
-		var first_contact := not hit_targets.has(target_id)
-		if first_contact:
-			hit_targets[target_id] = true
-			if target.has_method("take_damage"):
-				var force_multiplier := CONFIG.get_furniture_projectile_force_multiplier(source_weapon_id)
-				if target.has_method(&"_apply_contact_impulse"):
-					target.take_damage(damage, direction, force_multiplier, global_position)
-				else:
-					target.take_damage(damage, direction, force_multiplier)
-		# Both factions may pass ONE low furniture item. The second still takes
-		# ordinary damage, then stops the bullet. Doors/glass and enemy-body
-		# penetration use their own existing policies, not this counter.
-		if low_cover_pass:
-			if not first_contact:
-				return
-			if low_furniture_passes < MAX_LOW_FURNITURE_PASSES:
-				low_furniture_passes += 1
-				return
-			_despawn()
-			return
-		# High furniture keeps its existing true-height blocking contract.
-		if has_meta(&"shot_height_pixels"):
-			_despawn()
-			return
-		# Legacy 2D retains its existing size-based rule.
-		# Large furniture (fridges, wardrobes, beds, filing/storage cabinets) stops bullets.
-		var allows_pass_through := false
-		if target.has_method("get_size_category"):
-			var size_cat: int = int(target.call("get_size_category"))
-			# 1: SMALL, 2: MEDIUM, 3: LARGE
-			if size_cat == 1 or size_cat == 2:
-				allows_pass_through = true
-		elif target.has_method("is_vaultable") and bool(target.call("is_vaultable")):
-			allows_pass_through = true
-		elif target.get("vaultable") == true:
-			allows_pass_through = true
-
-		if allows_pass_through:
-			return
-		_despawn()
-		return
+		if target.has_method("take_damage"):
+			var force_multiplier := CONFIG.get_furniture_projectile_force_multiplier(source_weapon_id)
+			if target.has_method(&"_apply_contact_impulse"):
+				target.take_damage(damage, direction, force_multiplier, global_position)
+			else:
+				target.take_damage(damage, direction, force_multiplier)
 	elif target.is_in_group(&"dream_enemies"):
-		var target_id := target.get_instance_id()
-		if hit_targets.has(target_id):
-			return
-		hit_targets[target_id] = true
-		var damage_result: Dictionary = {}
 		if source_faction == &"enemy":
 			# Friendly fire使用原始武器伤害，且不会经过Player暴击/伤害倍率。
 			if world != null and world.has_method("resolve_enemy_projectile_hit"):
-				damage_result = world.resolve_enemy_projectile_hit(target, damage, global_position, shooter_instance_id, source_weapon_id)
+				world.resolve_enemy_projectile_hit(target, damage, global_position, shooter_instance_id, source_weapon_id)
 		elif bool(get_meta(&"reflected_by_parry",false)):
 			var feedback_snapshot: Dictionary=world._capture_player_hit_feedback(target) if is_instance_valid(world) and world.has_method("_capture_player_hit_feedback") else {}
 			# Execute the actual enemy struck, through its normal death lifecycle.
@@ -922,38 +835,23 @@ func _handle_collision(collider: Node, hit_normal: Vector2 = Vector2.ZERO) -> vo
 				var health: Variant=target.get("current_health")
 				if health==null: health=target.get("hp")
 				if health!=null: target.take_damage(maxf(float(health),1.0),global_position,1.0,&"player_projectile_parry")
-			damage_result={"executed":true}
 			if is_instance_valid(world) and world.has_method("_finish_player_hit_feedback"):
-				world._finish_player_hit_feedback(feedback_snapshot,target if is_instance_valid(target) else null,damage_result)
+				world._finish_player_hit_feedback(feedback_snapshot,target if is_instance_valid(target) else null,{"executed":true})
 		elif world != null:
 			# 保留武器ID供统一战斗反馈分级（霰弹比普通枪击更重）。
-			damage_result = world.resolve_player_hit(
+			world.resolve_player_hit(
 				target,
 				damage,
 				global_position,
 				StringName("player_projectile_%s" % String(source_weapon_id))
 			)
-		if not stops_at_armor and _roll_enemy_penetration():
-			# Keep the real projectile alive and let the next swept segment find
-			# another target.  hit_targets prevents re-damaging this enemy.
-			return
 	elif target.is_in_group(&"dream_player") and source_faction == &"enemy":
 		if target.get("dashing")==true and not bool(get_meta(&"near_miss_used",false)) and world!=null and world.has_method("notify_dodged_projectile"):
 			set_meta(&"near_miss_used",true)
 			world.notify_dodged_projectile()
 		if target.has_method("receive_damage"):
 			target.receive_damage(damage, &"employee_projectile", global_position, direction)
-	# Walls, closed Door blockers, furniture and players remain terminal hits.
 	_despawn()
-
-
-func _roll_enemy_penetration() -> bool:
-	if penetration_count >= max_penetrations or penetration_chance <= 0.0:
-		return false
-	if randf() >= penetration_chance:
-		return false
-	penetration_count += 1
-	return true
 
 
 func _resolve_damage_owner(collider: Node) -> Node:

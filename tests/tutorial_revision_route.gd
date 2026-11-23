@@ -115,7 +115,7 @@ func run() -> void:
 	node_added.connect(_node_added)
 	await snapshot("start");await check_hands(false)
 	await converse(0,training.Stage.JUMP_CALL)
-	check(dialogue_history==["这里简单做个入职测试","到隔壁房间去"],"First TV exact dialogue order")
+	check(dialogue_history==["这里做一下今日出勤核验","到隔壁房间去"],"First TV exact dialogue order")
 	await walk(Vector2(11,21)*32.0);room_state(0,true,true)
 	await walk(Vector2(11,13)*32.0)
 	await walk(Vector2(4,13)*32.0)
@@ -183,7 +183,7 @@ func run() -> void:
 	for attempt in 50:
 		if training.can_exit():break
 		await key(KEY_E);await pause_real(.12)
-	check(training.can_exit() and dialogue_history==["这里简单做个入职测试","到隔壁房间去","这里测试一下跳跃能力","请在左边线向右边进行起跳","好的","拿起武器柜里的枪","朝着假人射过去","好的","训练所用的武器归公司所属，请不要带走","谢谢配合，本次训练的子弹武器磨损费将从本月工资扣除"],"All requested TV lines appear in the exact lesson order")
+	check(training.can_exit() and dialogue_history==["这里做一下今日出勤核验","到隔壁房间去","这里进行应急规避核验","请在左边线向右翻滚，在时限内通过终点线","好的","拿起武器柜里的枪","朝着假人射过去","好的","训练所用的武器归公司所属，请不要带走","谢谢配合，本次训练的子弹武器磨损费将从本月工资扣除"],"All requested TV lines appear in the exact lesson order")
 	await snapshot("completed")
 	await walk(Vector2(7.8,5)*32.0);await walk(Vector2(11,5)*32.0);await walk(Vector2(11,3.5)*32.0)
 	WALK.hold(world.player,Vector2.UP);await pause_real(.6);WALK.release()

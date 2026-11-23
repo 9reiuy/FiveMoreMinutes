@@ -77,8 +77,8 @@ func _update_stage_title() -> void:
 		4 if world.storage_finished else (3 if world.garage_exit_reached else (2 if world.garage_visible else 1)))))
 	if next != _stage:
 		_stage = next
-		get_window().title = "再多五分钟 · 序章试玩 | 入职测试" if _stage == 0 else (
-			"再多五分钟 · 序章试玩 | 0-%d %s" % [_stage, STAGE_NAMES[_stage - 1]])
+		get_window().title = "Five More Minutes · 序章试玩 | 每日核验" if _stage == 0 else (
+			"Five More Minutes · 序章试玩 | 0-%d %s" % [_stage, STAGE_NAMES[_stage - 1]])
 
 
 func _resume() -> void:
@@ -106,7 +106,7 @@ func _on_completed() -> void:
 	PauseManager.request_pause(END_REASON)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	completion_panel.show()
-	get_window().title = "再多五分钟 · 序章试玩 | 已通关"
+	get_window().title = "Five More Minutes · 序章试玩 | 已通关"
 
 
 func _build_completion_panel() -> void:

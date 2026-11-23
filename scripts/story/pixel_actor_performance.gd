@@ -6,6 +6,7 @@ enum Costume { ENGINEER, SCIENTIST_A, SCIENTIST_B }
 enum Style { STEADY, BRISK, GUIDE, LEFT_HANDED, ALERT, MEASURED }
 enum Pose { WAIT, SIGNAL, RIDE, RELIEF, FLINCH, CONTACT, REST, REAR, STAND, IDLE, WALK, RUN, SIT_DOWN, SIT, STAND_UP, STOMP, SHIVER, COVER_HEAD, COVER_HOLD, UNCOVER, MOCK, JUMP, WAVE, GUN_BREATHE, GUN_READY_UP }
 enum Eyes { AUTO = -1, OPEN, HALF, CLOSED }
+const SEATING := preload("res://scripts/story/pixel_actor_seating.gd")
 
 const ACTIONS := preload("res://resources/animation/pixel_actor_actions.tres")
 const OUTLINE := preload("res://scripts/story/worker_contours.gd")
@@ -14,6 +15,7 @@ const STAGE_MOTION := preload("res://scripts/story/pixel_actor_stage_motion.gd")
 const WAVE_PALM := preload("res://art/characters/workers/wave_palm_mask.png")
 const STAGE_PROP := preload("res://art/Dream/weapons/Guns/M92.png")
 const HANDS := preload("res://scripts/story/pixel_actor_hands.gd")
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 const EMOTION := preload("res://scripts/story/pixel_actor_emotions.gd")
 const EMOTION_ATLAS := preload("res://art/characters/workers/emotions.png")
 const EMOTION_OUTLINE := preload("res://scripts/story/pixel_emotion_contours.gd")
@@ -98,6 +100,9 @@ var _seat_frames := 15
 var _stomp_frames := 0
 var _stomp_row_offset := 0
 var _action_time := 0.0
+var seating := SEATING.new()
+var _seat_data: Script
+var _seated_origin := Vector2(-1,0)
 
 func _ready() -> void:
 	material.shader = SHADER
@@ -127,6 +132,17 @@ func play(clip: StringName) -> bool:
 	if not is_instance_valid(animation):
 		action = clip
 		return true
+	if clip not in [&"RESET",&"contact",&"rest"]:
+		var requesting_seat := clip in SEATING.REQUESTS or (clip==&"stand_up" and action!=&"stand")
+		if not seating.clip.is_empty() or requesting_seat:
+			var supported := not custom_appearance or not custom_appearance.is_registered() or custom_appearance.has_seating()
+			if supported:
+				if _falling: reset_pose()
+				seating.request(clip)
+				_sample_seating(0.0)
+				return true
+			if not seating.clip.is_empty(): _resume_legacy_seat()
+			if clip==&"bench_doze": return false
 	if clip in [&"stand", &"idle"] and pose_index in COVER_POSES:
 		_after_cover = clip
 		if action != &"uncover": play(&"uncover")
@@ -176,6 +192,32 @@ func play(clip: StringName) -> bool:
 				animation.seek((1.0 - previous_seat) * animation.current_animation_length, true)
 	return true
 
+func _sample_seating(delta: float) -> void:
+	if action!=seating.clip or animation.assigned_animation!=seating.clip:
+		_select_clip(seating.clip)
+		animation.pause()
+	var time := seating.amount
+	if seating.clip==&"stand_up": time=1.0-time
+	elif seating.clip==&"bench_doze": time=seating.nap_time
+	animation.seek(time,true)
+	seat_amount = seating.amount
+	_sample(delta)
+
+func _clear_seated_frame() -> void:
+	if _seated_origin.x>=0.0:
+		_seated_origin=Vector2(-1,0)
+		material.set_shader_parameter("seat_origin",_seated_origin)
+
+func _resume_legacy_seat() -> void:
+	var clip := &"sit" if seating.clip==&"bench_doze" else seating.clip
+	var progress := seating.amount
+	seating.clear()
+	_clear_seated_frame()
+	_select_clip(clip)
+	if clip==&"sit_down" or clip==&"stand_up":
+		var time := progress if clip==&"sit_down" else 1.0-progress
+		animation.seek(time*animation.current_animation_length,true)
+
 func _select_clip(clip: StringName) -> void:
 	action = clip
 	_action_time = 0.0
@@ -187,6 +229,8 @@ func _select_clip(clip: StringName) -> void:
 
 ## Restart at the current foot position. A retry may place the node at a new mark.
 func reset_pose() -> void:
+	seating.clear()
+	_clear_seated_frame()
 	if stage_motion.active:
 		stage_motion.clear()
 		stage_motion.bind_prop(material, glove_centres)
@@ -212,6 +256,8 @@ func reset_pose() -> void:
 func fall_to(target: Vector3, roll: float) -> void:
 	if _falling:
 		return
+	seating.clear()
+	_clear_seated_frame()
 	_falling = true
 	_from_ground = global_position
 	_to_ground = target
@@ -225,6 +271,16 @@ func advance(delta: float) -> void:
 		if _custom != custom_appearance or _sampled_skin != skin or _mirrored != face_right:
 			_sample(0.0)
 		return
+	if not seating.clip.is_empty():
+		var remainder := seating.advance(delta)
+		_clock += delta-remainder
+		if not seating.clip.is_empty():
+			_sample_seating(delta)
+			return
+		var next := seating.target
+		_clear_seated_frame()
+		_select_clip(next)
+		delta = remainder
 	_clock += delta
 	_action_time += delta
 	if _falling:
@@ -294,6 +350,9 @@ func _sample(delta: float) -> void:
 		material.set_shader_parameter("step_texture", look.step_atlas if look else STEPS)
 		_socket_offset = Vector4(look.left_glove_offset.x, look.left_glove_offset.y, look.right_glove_offset.x, look.right_glove_offset.y) if look else Vector4.ZERO
 		_custom = custom_appearance
+		_seat_data = (look.seat_registration if look.has_seating() else null) if look else SEATING.DATA
+		material.set_shader_parameter("seat_texture",look.seated_atlas if look and _seat_data else SEATING.ATLAS)
+		if not _seat_data and not seating.clip.is_empty(): _resume_legacy_seat()
 		eye_cell = -1
 		_step_row = -1
 	var first := _sampled_pose < 0
@@ -330,10 +389,28 @@ func _sample(delta: float) -> void:
 		eye_cell = cel
 		_sampled_skin = skin
 		material.set_shader_parameter("pose_cell", Vector3(cel * 48, _atlas_row * 48, -1 if face_right else 1))
+	if not seating.clip.is_empty() and _seat_data:
+		var tick := seating.tick(_seat_data)
+		var origin := SEATING.frame_origin(_seat_data,_atlas_row,cel,tick)
+		if origin!=_seated_origin:
+			_seated_origin=origin
+			material.set_shader_parameter("seat_origin",origin)
+		glove_centres = _seat_data.GRIPS[tick] + _socket_offset
+		material.set_shader_parameter("glove_centres",glove_centres)
+		if stage_motion.active:
+			stage_motion.clear()
+			stage_motion.bind_prop(material,glove_centres)
+		living_lean=0.0
+		card_roll=0.0
+		air_pixels=0.0
+		seat_back=0.0
+		support_depth=21.0
+		return
+	_clear_seated_frame()
 	var step := -1
 	var seat := smoothstep(0.0, 1.0, seat_amount)
 	if pose_index == Pose.WALK or pose_index == Pose.RUN:
-		step = posmod(roundi(cycle_phase * _gait_frames), _gait_frames) + (_gait_frames if pose_index == Pose.RUN else 0)
+		step = GAIT.frame(cycle_phase, pose_index == Pose.RUN, _gait_frames)
 	elif pose_index in [Pose.SIT_DOWN, Pose.SIT, Pose.STAND_UP]:
 		step = 2 * _gait_frames + roundi(seat * (_seat_frames - 1))
 	elif pose_index == Pose.STOMP and _stomp_frames > 0:
@@ -384,14 +461,11 @@ func _sample(delta: float) -> void:
 		Pose.WAIT, Pose.REAR:
 			hand_offset = HANDS.idle(_clock, style) + HANDS.WAIT_OFFSETS[style]
 		Pose.WALK:
-			tilt = facing * (0.022 + 0.012 * cos(TAU * 2.0 * cycle_phase))
+			tilt = facing * GAIT.lean(cycle_phase, false)
 			hand_offset = HANDS.gait(cycle_phase, false, style)
 		Pose.RUN:
-			var step_phase := fposmod(cycle_phase, 0.5)
-			if step_phase > 0.30:
-				var flight_t := (step_phase - 0.30) / 0.20
-				air_pixels = 3.60 * pow(maxf(sin(PI * flight_t), 0.0), 1.45)
-			tilt = facing * (0.141 + 0.023 * cos(TAU * 2.0 * cycle_phase))
+			air_pixels = GAIT.flight(cycle_phase)
+			tilt = facing * GAIT.lean(cycle_phase, true)
 			hand_offset = HANDS.gait(cycle_phase, true, style)
 		Pose.SIT_DOWN, Pose.SIT, Pose.STAND_UP:
 			hand_offset = HANDS.sit(seat)
@@ -431,7 +505,7 @@ func _sample(delta: float) -> void:
 			air_pixels = stage_motion.air
 			hand_offset = stage_motion.hands
 	var wanted := _base_gloves + hand_offset * alive
-	var response := 50.0 if pose_index in [Pose.STOMP, Pose.SHIVER, Pose.MOCK] else 26.0
+	var response := 50.0 if pose_index in [Pose.STOMP, Pose.SHIVER, Pose.MOCK] else GAIT.FOLLOW_RATE
 	var follow := 1.0 if first else 1.0 - exp(-delta * response)
 	glove_centres = glove_centres.lerp(wanted, follow)
 	if _falling and _fall_age >= _fall_duration and _blend_age >= _blend_duration:
@@ -456,13 +530,14 @@ func _eye_frame() -> int:
 		return Eyes.CLOSED
 	if eyes != Eyes.AUTO:
 		return eyes
+	if seating.fatigue >= .37: return Eyes.CLOSED
 	if pose_index in COVER_POSES and emotion_amount>0.42: return Eyes.CLOSED
 	if pose_index==Pose.SHIVER and _action_time>0.06: return Eyes.OPEN
 	if pose_index == Pose.STOMP and _action_time > 0.53 and _action_time < 0.65: return Eyes.CLOSED
 	var blink := fposmod(_clock + 0.41 * style, 2.68 + 0.17 * style)
 	if blink < 0.065:
 		return Eyes.CLOSED
-	return Eyes.HALF if blink < 0.145 else Eyes.OPEN
+	return Eyes.HALF if blink < 0.145 or seating.fatigue >= .12 else Eyes.OPEN
 
 func _extent(column: int, down: Vector2) -> float:
 	var result := -INF

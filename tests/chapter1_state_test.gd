@@ -49,7 +49,7 @@ func run() -> void:
 	check(RULES.submit(state,"returned") and state.stage=="WAKE","Boss return enters topdown self-wake room")
 	check(not RULES.submit(RULES.create(),"h06_exit"),"h06_exit rejected before ascent")
 	check(RULES.submit(h06_state,"h06_checkpoint",{"checkpoint":7,"staff_story":{"scientist_killed":true}}) and h06_state.h06_checkpoint.staff_story.scientist_killed,"return visit records scientist choice")
-	check(RULES.submit(h06_state,"h06_exit") and h06_state.stage=="WAKE" and h06_state.build=="h06","h06_exit completes default 1-1..1-5 ascent into WAKE room")
+	check(RULES.submit(h06_state,"h06_exit") and h06_state.stage=="COMPLETE" and h06_state.complete and h06_state.build=="h06","h06_exit completes default 1-1..1-5 ascent directly to COMPLETE")
 	check(RULES.submit(state,"wake") and state.stage=="COAST" and not state.complete,"bedside F enters coast before day completion")
 	check(not RULES.submit(state,"coast_exit"),"cannot leave without reading signal")
 	check(not RULES.submit(state,"signal",{"id":"ch3_key"}),"wrong chapter fragment rejected")

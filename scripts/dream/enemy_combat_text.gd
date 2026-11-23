@@ -1,11 +1,13 @@
 extends Node
-## Event-driven, floor-owned display only. No enemy polling or combat RNG changes.
+## Floor-owned combat text and its accompanying audience reactions.
 const COMIC=preload("res://scripts/ui/comic_pixel_text.gd")
+const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const HOLD:=.6
 const LIFETIME:=.85
 const MAX_RECORDS:=48
 const ALERT_INK := Color("#ff4149")
 const KILL_WORD_CHANCE := .35
+const LAUGHTER_CHANCE := 0.02
 const CRITICAL_FILL=preload("res://shaders/comic_critical_fill.gdshader")
 const KILL_WORDS: Array[String] = [
 	"干得好", "爆了", "有意思", "就这", "太慢了", "秒了",
@@ -18,6 +20,7 @@ var shadow: Control
 var records: Dictionary={}
 var status_marks: Dictionary = {}
 var rng:=RandomNumberGenerator.new()
+var _audience_rng := RandomNumberGenerator.new()
 var last_kill:=-1
 var kill_streak_count := 0
 var last_kill_timestamp := -INF
@@ -26,6 +29,7 @@ var critical_surfaces: Dictionary={}
 
 func configure(owner_world: Node3D) -> void:
 	world=owner_world; process_mode=Node.PROCESS_MODE_ALWAYS; rng.randomize()
+	_audience_rng.randomize()
 	layer=CanvasLayer.new(); layer.name="EnemyCombatTextHUD"; layer.layer=38; add_child(layer)
 	shadow=Control.new(); surface=Control.new()
 	for canvas in [shadow,surface]:
@@ -135,6 +139,7 @@ func accept(snapshot: Dictionary,enemy: Node,result: Dictionary) -> void:
 	# Keep the existing critical word, but never create numeric damage text.
 	if text.is_empty() and not critical and not (previous.get("critical",false) and float(previous.get("crit_age",LIFETIME)) < LIFETIME): return
 	records[id]={"age":0.0,"total":total,"text":text,"origin":origin,"up":camera.global_basis.y.normalized(),"units":units,"critical":critical,"crit_age":0.0 if critical else float(previous.get("crit_age",LIFETIME)),"killed":killed,"scale":1.0 if show_kill_word else damage_scale(total)}
+	records[id].audience_pending = show_kill_word
 	if not critical and not killed and previous.get("critical",false): records[id].critical=true
 	if records[id].critical and not critical_surfaces.has(id):
 		var canvas:=Control.new(); canvas.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -217,7 +222,13 @@ func _draw(target: Control,shadow_pass: bool) -> void:
 		var point: Vector3=record.origin+record.up*record.units*(22+maxf(0,t-HOLD)*35)
 		if world.camera_3d.is_position_behind(point): continue
 		var position:=_screen_position(record)
-		if not record.text.is_empty(): COMIC.draw(target,record.text,position,t,shadow_pass,record.scale)
+		if not record.text.is_empty():
+			COMIC.draw(target, record.text, position, t, shadow_pass, record.scale)
+			if not shadow_pass and record.audience_pending and target.get_viewport_rect().has_point(position):
+				record.audience_pending = false
+				SFX.trigger_multi_kill_reaction(&"audience_applause")
+				if _audience_rng.randf() < LAUGHTER_CHANCE:
+					SFX.play_event(&"canned_laughter")
 		if shadow_pass and record.critical and record.crit_age<LIFETIME:
 			COMIC.draw(target,"暴击",position+Vector2(0,-24),record.crit_age,true,.8)
 

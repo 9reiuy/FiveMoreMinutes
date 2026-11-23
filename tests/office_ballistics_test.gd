@@ -3,6 +3,7 @@ const SCENE = preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
 const BULLET = preload("res://scenes/entities/basic_projectile.tscn")
 const GLASS = preload("res://scripts/dream/continuous_office_glass.gd")
 const DOOR = preload("res://scenes/dream/3d/PhysicalDoor3D.tscn")
+const PICKUP = preload("res://scenes/dream/world_weapon_pickup.tscn")
 var checks := 0
 var failures := 0
 var world: Node3D
@@ -15,7 +16,15 @@ class Barrier extends StaticBody2D:
 
 class Victim extends StaticBody2D:
 	var hits := 0
+	var dead := false
+	var remove_on_hit := false
 	func receive_damage(_amount: float,_kind: StringName,_point: Vector2,_direction: Vector2) -> void: hits += 1
+	func take_damage(_amount: float, _point: Vector2, _force: float, _source: StringName) -> void:
+		hits += 1
+		if remove_on_hit:
+			dead = true
+			remove_from_group(&"dream_enemies")
+			set_deferred("collision_layer", 0)
 
 func _init() -> void: call_deferred("run")
 
@@ -79,56 +88,42 @@ func run() -> void:
 	world.set_process(false)
 	world.player.set_physics_process(false)
 	var origin := Vector2(100000,100000)
-	for index in 8:
-		var start := origin+Vector2(0,index*120)
-		var direction := Vector2.RIGHT.rotated(index*PI/4.0)
-		var door := barrier(start+direction*8.0,"door")
-		var glass := barrier(start+direction*17.0,"glass")
-		var target := Victim.new()
-		target.add_to_group(&"dream_player")
-		target.position=start+direction*34.0
-		shape(target)
-		await physics_frame
-		var shot := bullet(start,direction)
-		shot._physics_process(1.0/60.0)
-		check(door.hits==1,"direction %d door damaged once"%index)
-		check(glass.hits==1,"direction %d glass damaged once"%index)
-		check(target.hits==1,"direction %d same tick reaches victim"%index)
-		check(shot.consumed,"direction %d stops at victim"%index)
-		door.queue_free(); glass.queue_free(); target.queue_free()
-		await process_frame
-	# Keep the faster 2500 stress cases above; verify production 1500 across ticks.
-	for index in 8:
-		var start := origin+Vector2(1500,index*120)
-		var direction := Vector2.RIGHT.rotated(index*PI/4.0)
-		var door := barrier(start+direction*8.0,"door")
-		var glass := barrier(start+direction*17.0,"glass")
-		var target := Victim.new()
-		target.add_to_group(&"dream_player")
-		target.position = start+direction*41.0
-		shape(target)
-		await physics_frame
-		var shot := bullet(start,direction,1536.0,true,1500.0)
-		shot._physics_process(1.0/60.0)
-		check(door.hits==1 and glass.hits==1,"1500 penetrates door and glass once")
-		check(absf(shot.traveled-25.0)<.01,"1500 advances 25 px per tick")
-		check(target.hits==0,"1500 does not prematurely hit farther victim")
-		shot._physics_process(1.0/60.0)
-		check(target.hits==1 and shot.consumed,"1500 next tick hits victim")
-		door.queue_free(); glass.queue_free(); target.queue_free()
-		await process_frame
+	for speed: float in [1500.0, 2500.0]:
+		for index in 8:
+			var start := origin + Vector2(0, index * 120)
+			var direction := Vector2.RIGHT.rotated(index * PI / 4.0)
+			var near_kind := "door" if index % 2 == 0 else "glass"
+			var far_kind := "glass" if near_kind == "door" else "door"
+			var near := barrier(start + direction * 16.0, near_kind)
+			var far := barrier(start + direction * 35.0, far_kind)
+			var target := Victim.new()
+			target.add_to_group(&"dream_player")
+			target.position = start + direction * 56.0
+			shape(target)
+			await physics_frame
+			var shot := bullet(start, direction, 1536.0, true, speed)
+			for tick in 3:
+				shot._physics_process(1.0 / 60.0)
+			var label := "%s at %.0f px/s, direction %d" % [near_kind, speed, index]
+			check(near.hits == 1, label + " receives one hit")
+			check(far.hits == 0 and target.hits == 0, label + " protects everything behind it")
+			check(shot.consumed and shot.traveled < 20.0, label + " terminates the shot on impact")
+			shot.queue_free()
+			near.queue_free()
+			far.queue_free()
+			target.queue_free()
+			await process_frame
 	for kind in ["wall","furniture"]:
 		var start := origin+Vector2(300,0)
-		var door := barrier(start+Vector2(8,0),"door")
 		var solid := barrier(start+Vector2(25,0),kind)
 		var behind := barrier(start+Vector2(34,0),"glass")
 		await physics_frame
 		var shot := bullet(start,Vector2.RIGHT)
 		shot._physics_process(1.0/60.0)
-		check(door.hits==1,"penetrates door before "+kind)
 		check(shot.consumed and shot.global_position.x<start.x+26,"solid stops fast bullet: "+kind)
 		check(behind.hits==0,"no hit behind "+kind)
-		door.queue_free(); solid.queue_free(); behind.queue_free()
+		shot.queue_free()
+		solid.queue_free(); behind.queue_free()
 		await process_frame
 	for distance in [640.0,1024.0,1536.0]:
 		var shot := bullet(origin+Vector2(600,0),Vector2.RIGHT,distance)
@@ -142,6 +137,7 @@ func run() -> void:
 			if shot.consumed: break
 		check(is_equal_approx(shot.traveled,distance),"exact authored range %.0f"%distance)
 		check(is_equal_approx(shot.global_position.distance_to(initial),distance),"range not lifetime truncated")
+		shot.queue_free()
 		await process_frame
 	var legacy_door := barrier(origin+Vector2(900,8),"door")
 	await physics_frame
@@ -163,7 +159,15 @@ func run() -> void:
 	pane_shot.set_meta(&"shot_height_pixels",25.0)
 	pane_shot._physics_process(0.05)
 	check(pane.is_shattered,"real continuous glass shatters")
-	check(pane_target.hits==1,"real glass allows same-frame hit behind it")
+	check(pane_shot.consumed and pane_target.hits == 0, "the shattering shot stops at the pane")
+	await process_frame
+	await physics_frame
+	var follow_up := bullet(pane_start, Vector2.RIGHT)
+	follow_up.set_meta(&"shot_height_pixels", 25.0)
+	follow_up._physics_process(0.05)
+	check(follow_up.consumed and pane_target.hits == 1, "a new shot can cross the broken pane")
+	pane_shot.queue_free()
+	follow_up.queue_free()
 	pane.queue_free(); pane_target.queue_free()
 	await process_frame
 	var hinge: Node3D = DOOR.instantiate()
@@ -176,13 +180,13 @@ func run() -> void:
 	var leaf_start := leaf.global_position-Vector2(0,20)
 	var leaf_health: float = hinge.current_health
 	var door_shot := bullet(leaf_start,Vector2.DOWN)
+	door_shot.set_meta(&"shot_height_pixels", 38.0)
 	door_shot._physics_process(1.0/60.0)
 	check(hinge.current_health<leaf_health,"real door takes damage")
-	check(not door_shot.consumed and door_shot.global_position.y>leaf.global_position.y+10,"real door does not consume shot")
+	check(door_shot.consumed and door_shot.global_position.y < leaf.global_position.y, "real door stops a shot above desk height")
 	check(leaf.collision_layer!=0,"intact door still blocks people")
 	door_shot.queue_free(); hinge.queue_free()
-	# Weapon muzzle can be beyond thin geometry at point blank. The mandatory
-	# shooter-to-muzzle sweep must still stop at solid walls, but pass doors.
+	# The muzzle can be beyond thin geometry at point blank.
 	for kind in ["wall","door"]:
 		var source := Node2D.new()
 		world.gameplay_world.add_child(source)
@@ -192,11 +196,11 @@ func run() -> void:
 		var shot := bullet(source.position+Vector2(30,0),Vector2.RIGHT)
 		shot.setup(Vector2.RIGHT,10,1024,2500,&"enemy",source)
 		shot._physics_process(1.0/60.0)
-		check(shot.consumed if kind=="wall" else not shot.consumed,"point-blank spawn guard respects "+kind)
+		check(shot.consumed and shot.global_position.x < source.position.x + 11, "point-blank spawn guard stops at " + kind)
 		if kind=="door":
 			check(blocker.hits==1,"point-blank door damaged only once")
-			check(absf(shot.traveled-2500.0/60.0)<0.01,"point-blank penetration retains tick travel budget")
-		if not shot.consumed: shot.queue_free()
+			check(is_zero_approx(shot.traveled), "the blocked muzzle consumes no extra flight range")
+		shot.queue_free()
 		blocker.queue_free(); source.queue_free()
 		await process_frame
 	var real := BULLET.instantiate() as Node2D
@@ -206,7 +210,103 @@ func run() -> void:
 	check(real.office_ballistics,"normal world projectile path opts in")
 	check(real.has_meta(&"shot_visual_origin"),"normal path retains formal muzzle snapshot")
 	real.queue_free()
+	await check_thrown_weapon(origin + Vector2(2000, 0), "basic")
+	await check_throw_at_wall(origin + Vector2(2000, 400), "basic")
+	await check_thrown_weapon(origin + Vector2(2000, 800), "melee_pipe")
+	await check_throw_at_wall(origin + Vector2(2000, 1200), "books")
+	await check_recoverable_melee_throw(origin + Vector2(2000, 1600), "furniture")
+	await check_recoverable_melee_throw(origin + Vector2(2000, 2000), "")
+	# Let approach sensors release the player while the camera still exists.
+	world.player.collision_layer = 0
+	await physics_frame
+	await physics_frame
 	world.queue_free()
 	await create_timer(1.0).timeout
 	print("OFFICE BALLISTICS: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures else 0)
+
+func check_thrown_weapon(origin: Vector2, weapon_id: String) -> void:
+	var front := Victim.new()
+	front.add_to_group(&"dream_enemies")
+	front.remove_on_hit = true
+	front.position = origin + Vector2(43, 0)
+	shape(front)
+	front.collision_layer = 2
+	var rear := Victim.new()
+	rear.add_to_group(&"dream_enemies")
+	rear.position = origin + Vector2(65, 0)
+	shape(rear)
+	rear.collision_layer = 2
+	var weapon := PICKUP.instantiate() as WorldWeaponPickup
+	weapon.weapon_id = weapon_id
+	world.world_weapon_root.add_child(weapon)
+	weapon.global_position = origin
+	await physics_frame
+	weapon.set_thrown(Vector2(1200, 0), 10.0, 460.0, 0)
+	for tick in 55:
+		await physics_frame
+	check(front.hits == 1 and rear.hits == 0, "real high-speed throw hits only the first actor even if that actor dies")
+	if weapon_id == "basic":
+		check(not weapon.thrown_active and weapon.linear_velocity.is_zero_approx(), "real throw no longer travels after impact")
+		check(weapon.global_position.x < front.global_position.x, "weapon lands on the near side of the first actor")
+		check(weapon.throw_fake_height == 0.0 and weapon.is_available_for(world.player), "landed firearm can be picked up")
+		weapon.queue_free()
+	else:
+		check(not is_instance_valid(weapon), "melee throw destroys the weapon even when the hit kills the enemy")
+	front.queue_free()
+	rear.queue_free()
+
+func check_throw_at_wall(origin: Vector2, weapon_id: String) -> void:
+	var thrower := Node2D.new()
+	world.gameplay_world.add_child(thrower)
+	thrower.global_position = origin
+	var wall := barrier(origin + Vector2(15, 0), "wall")
+	wall.collision_layer = 4
+	var rear := Victim.new()
+	rear.add_to_group(&"dream_enemies")
+	rear.position = origin + Vector2(54, 0)
+	shape(rear)
+	rear.collision_layer = 2
+	for spawn_offset: float in [0.0, 31.0]:
+		var weapon := PICKUP.instantiate() as WorldWeaponPickup
+		weapon.weapon_id = weapon_id
+		world.world_weapon_root.add_child(weapon)
+		weapon.global_position = origin + Vector2(spawn_offset, 0)
+		await physics_frame
+		weapon.set_thrown(Vector2(1200, 0), 10.0, 460.0, thrower.get_instance_id())
+		for tick in 36:
+			await physics_frame
+		if weapon_id == "basic":
+			check(not weapon.thrown_active and weapon.global_position.x < wall.global_position.x and rear.hits == 0,
+				"thin wall stops a fast throw on the near side, including a release pose beyond the wall")
+			weapon.queue_free()
+		else:
+			check(not is_instance_valid(weapon) and rear.hits == 0, "the wall destroys a melee throw before it can reach the enemy")
+		await physics_frame
+	thrower.queue_free()
+	wall.queue_free()
+	rear.queue_free()
+
+func check_recoverable_melee_throw(origin: Vector2, obstacle: String) -> void:
+	var prop: Barrier
+	if not obstacle.is_empty():
+		prop = barrier(origin + Vector2(44, 0), obstacle)
+		# Some solid props share the wall layer with architectural collision.
+		prop.collision_layer = 4
+	var weapon := PICKUP.instantiate() as WorldWeaponPickup
+	weapon.weapon_id = "lucille"
+	world.world_weapon_root.add_child(weapon)
+	weapon.global_position = origin
+	await physics_frame
+	weapon.set_thrown(Vector2(300, 0), 10.0, 460.0, 0)
+	for tick in 210:
+		await physics_frame
+		if not is_instance_valid(weapon) or (not weapon.thrown_active and weapon.throw_fake_height <= 0.0):
+			break
+	check(is_instance_valid(weapon) and weapon.is_available_for(world.player),
+		"melee throw can be picked up " + ("after missing" if obstacle.is_empty() else "after hitting furniture"))
+	if is_instance_valid(weapon):
+		weapon.queue_free()
+	if is_instance_valid(prop):
+		check(prop.hits == 1, "furniture still receives the throw impact once")
+		prop.queue_free()

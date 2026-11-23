@@ -190,12 +190,12 @@ func run() -> void:
 		for pixelated in [true, false]:
 			display.set_selective_enabled(pixelated)
 			await frames(4)
-			var point: Vector2 = world.player.get_presentation_hud_position(world.camera_3d.unproject_position(world.to_global(world._map_gameplay_to_world(world.player.global_position + Vector2(32,0))))) + world.INTERACTION_PROMPT_OFFSET
+			var point: Vector2 = world.player_depth_bridge.get_player_head_hud_position()
 			print("CAPTURE_LAYOUT pixel=",pixelated," camera_size=",world.camera_3d.get_viewport().get_visible_rect().size," display_rect=",display.content_rect," point=",point)
-			check(display.content_rect.has_point(point + world.INTERACTION_PROMPT_SIZE * 0.5), "prompt anchor maps inside the active display")
+			check(display.content_rect.has_point(point), "player head maps inside the active display")
 			for word in ["替换","进入","交流","断电","送电"]:
 				world.interaction_prompt.dismiss(true)
-				world.interaction_prompt.present(word,point,word.hash())
+				world.interaction_prompt.present_above(word,point,word.hash())
 				world.interaction_prompt._process(PROMPT.DURATION)
 				world.interaction_prompt.set_process(false)
 				await frames(4)

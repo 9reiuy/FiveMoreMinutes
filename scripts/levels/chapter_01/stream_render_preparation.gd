@@ -6,7 +6,9 @@ const REAR_VIEW := Vector3(-4.1,1.15,13.5)
 const VIEWS := {
 	PLAN.Visit.WEST:[Vector3(-5.5,3.04,-28),Vector3(-21,3.04,-29),Vector3(-37,3.04,-30),Vector3(-37,3.04,-12),Vector3(-20,3.04,-12),Vector3(-33,0,3)],
 	PLAN.Visit.EMPTY_HANGAR:[Vector3(5.3,1.28,0.7),Vector3(-8.8,0,7.5),Vector3(0,0,10.5)],
-	PLAN.Visit.FREIGHT:[Vector3(0,0,18),REAR_VIEW,Vector3(-2,0,41),Vector3(40,0,90),Vector3(58,0,32)]}
+	PLAN.Visit.FREIGHT:[Vector3(0,0,18),REAR_VIEW,Vector3(-2,0,41),Vector3(40,0,90),Vector3(58,0,32)],
+	PLAN.Visit.STAFF:[Vector3(44.5,0,34),Vector3(41.7,0,15.4)],
+	PLAN.Visit.ARENA:[Vector3(38,0,8),Vector3(38,0,-12)]}
 
 static func _compiles() -> int:
 	return int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)+Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH)+Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS)+Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW))
@@ -34,17 +36,18 @@ static func run(world: Node3D, progress: Callable=Callable()) -> Dictionary:
 	var player_ground:Vector3=world._player_ground_anchor_position_3d() if world.has_method("_player_ground_anchor_position_3d") else Vector3(world._feet().x,world._floor_height_at(world._feet()),world._feet().y)
 	var rig_offset:Vector3=saved_rig.origin-world.to_global(player_ground)
 	var current=world.blockout
-	if current.visit>PLAN.Visit.FREIGHT:return {"ready":true,"ms":0.0,"visits":[]}
+	if current.visit==PLAN.Visit.ARENA:return {"ready":true,"ms":0.0,"visits":[]}
 	var content_rng:int=world._content_rng.state
 	var layout_rng:int=world._rng.state
 	var player_bridge_visible:bool=world.player_depth_bridge.visible
+	var resume_evacuation:bool=is_instance_valid(current.evacuation) and current.evacuation.is_processing()
 	world.player_depth_bridge.hide()
 	current.set_live(false)
 	var sources:=Node2D.new()
 	sources.name="ChapterLoadingPoses"
 	sources.process_mode=Node.PROCESS_MODE_DISABLED
 	world.collision_root.add_child(sources)
-	var actors:Array[Node2D]=[]
+	var actors:Array[EmployeeEnemy]=[]
 	var bridges:Array[Node3D]=[]
 	for spec:Array in [["employee","basic"],["employee","lucille"],["engineer","lucille"],["scientist",""]]:
 		var kind:String=spec[0]
@@ -64,28 +67,33 @@ static func run(world: Node3D, progress: Callable=Callable()) -> Dictionary:
 	var receipts:Array[Dictionary]=[]
 	var visits: Array[int] = []
 	var work_units := 1 # Restore the player's region and camera after the last view.
-	for visit: int in [PLAN.Visit.WEST, PLAN.Visit.EMPTY_HANGAR, PLAN.Visit.FREIGHT]:
+	for visit: int in [PLAN.Visit.WEST, PLAN.Visit.EMPTY_HANGAR, PLAN.Visit.FREIGHT, PLAN.Visit.STAFF, PLAN.Visit.ARENA]:
 		if visit >= current.visit:
 			visits.append(visit)
 			work_units += 1 + VIEWS[visit].size()
 	var completed_units := 0
 	for visit in visits:
 		if progress.is_valid(): progress.call(float(completed_units) / work_units, "正在准备第一章场景...")
+		var before:=_compiles()
+		var views: Array = VIEWS[visit]
 		var area=world._plan_region(visit) if visit!=current.visit else current
 		while not area.build_steps.is_empty():
 			area.prepare_budget(4000)
 			await tree.process_frame
 			if not _valid(world,generation):return {"cancelled":true}
 		if visit==PLAN.Visit.WEST and current.visit<PLAN.Visit.WEST:world.stage_warehouse_people(area)
+		if visit==PLAN.Visit.ARENA: world.prepare_boarding_attack_fx(area.inclined_lift)
 		area.set_lower(visit!=PLAN.Visit.WEST)
+		# The camera can render the real rooms while the world is frozen.
+		# Evacuation, boarding and combat are activated by actual passage only.
 		area.set_live(true)
+		if visit==PLAN.Visit.STAFF: actors[1].equip_weapon("assault_rifle",0)
 		if visit==PLAN.Visit.EMPTY_HANGAR:
 			area.play_spotlight_reveal(true)
 			if is_instance_valid(area.hangar_crew) and is_instance_valid(area.hangar_crew.blood_scenery):area.hangar_crew.blood_scenery.show()
-		var before:=_compiles()
 		var view_index:=0
 		completed_units += 1
-		for view:Vector3 in VIEWS[visit]:
+		for view:Vector3 in views:
 			if progress.is_valid(): progress.call(float(completed_units) / work_units, "正在准备第一章场景...")
 			world.camera_rig.global_position=world.to_global(view)+rig_offset
 			var rear_view := view==REAR_VIEW
@@ -150,7 +158,10 @@ static func run(world: Node3D, progress: Callable=Callable()) -> Dictionary:
 	if not _valid(world,generation):return {"cancelled":true}
 	world._content_rng.state=content_rng
 	world._rng.state=layout_rng
+	var surface_blood := world.office_art_root.get_node_or_null("SurfaceBlood") as Node
+	if is_instance_valid(surface_blood): surface_blood.sync_scene()
 	current.set_live(true)
+	if resume_evacuation: current.evacuation.activate()
 	world.player_depth_bridge.visible=player_bridge_visible
 	world._sync_height_immediate()
 	world.camera_rig.global_transform=saved_rig

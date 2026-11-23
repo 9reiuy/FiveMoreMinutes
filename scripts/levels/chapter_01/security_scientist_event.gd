@@ -60,6 +60,7 @@ func build(art,room:Node3D)->void:
 		started=true
 		elapsed=7.0
 		chair.rotation.y=chair_start+PI
+		actor.seating.request(&"sit")
 		actor.set_seated_facing(true)
 
 func set_active(value:bool)->void:
@@ -70,10 +71,12 @@ func set_active(value:bool)->void:
 
 func _process(delta:float)->void:
 	if not active or not is_instance_valid(actor) or actor.dead:return
+	actor.advance_seated_pose(delta)
 	_align_seat()
 	if not started:
 		if world.on_lower_floor or not PLAN.UPPER.observation.has_point(world._feet()):return
 		started=true
+		actor.seating.request(&"sit")
 		world.staff_story.monitoring_shutter_open=true
 		world.queue_story_checkpoint()
 	if elapsed>=7.0:return
@@ -95,9 +98,8 @@ func _process(delta:float)->void:
 		_dismiss()
 
 func _align_seat()->void:
-	# Billboards tilt with the real Camera. Keep the two hip joints on the
-	# actual 3D seat instead of fixing an offset which only fits one angle.
-	var hips:Vector3=(bridge.get_attached_part_world_position(actor.left_leg)+bridge.get_attached_part_world_position(actor.right_leg))*.5
+	# Follow the registered contact inside the jacket as the actual camera tilts.
+	var hips:Vector3=bridge.get_attached_part_world_position(actor.seat_contact)
 	bridge.ground_surface_height+=seat_height-hips.y
 
 func _anchor()->Vector2:

@@ -297,8 +297,8 @@ func _build_west_monitoring() -> void:
 	kit.box(self, "SignPaper", Vector3(0.96, 0.25, 0.042), sign_pos + Vector3(0, 0, 0.004), paper)
 	var sign_lbl := Label3D.new()
 	sign_lbl.name = "CalligraphyLabel"
-	sign_lbl.text = "生  行"
-	sign_lbl.font_size = 42
+	sign_lbl.text = "OHI · 206"
+	sign_lbl.font_size = 30
 	sign_lbl.pixel_size = 0.0042
 	sign_lbl.outline_size = 0
 	sign_lbl.modulate = Color("23272b")

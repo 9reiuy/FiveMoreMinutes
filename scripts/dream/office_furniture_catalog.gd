@@ -3,7 +3,6 @@ extends RefCounted
 
 ## One footprint/height contract shared by layout, 2D collision and 3D presentation.
 const SCALE := 32.0
-const MAX_PROJECTILE_FURNITURE_PASSES := 1
 const PIXEL_MATERIALS = preload("res://scripts/dream/office_pixel_materials.gd")
 const MODEL_ROOT := "res://art/Dream/office_lowpoly/kenney/"
 const DEFINITIONS := {
@@ -96,18 +95,16 @@ static func height_offset(source: Node2D) -> float:
 			result = maxf(result, float(value))
 	return result
 
-static func allows_projectile_pass_through(source: Node2D) -> bool:
-	# Architectural glass/sills have their own explicit ballistic policy.
+static func allows_auto_vault(source: Node2D) -> bool:
+	var kind := resolved_kind(source)
+	if kind == "plant":
+		return true
 	if source.has_method("get_projectile_blocking_height") or source.get("destroyed") == true:
 		return false
-	# Body height, not footprint: conference tables are low, servers are high.
-	# Uncatalogued large props must not inherit the fallback desk profile.
+	# Uncatalogued large props must not inherit the fallback desk height.
 	if not source.has_meta(&"office_furniture_kind") and source.has_method("get_size_category") and int(source.call("get_size_category")) == 3:
 		return false
-	return size_of(resolved_kind(source)).y < 1.1
-
-static func allows_auto_vault(source: Node2D) -> bool:
-	return resolved_kind(source)=="plant" or allows_projectile_pass_through(source)
+	return size_of(kind).y < 1.1
 
 
 static func shot_hit(source: Node2D, start: Vector2, end: Vector2, height_pixels: float) -> Dictionary:

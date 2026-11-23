@@ -418,8 +418,6 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 @export_range(0.25, 1.0, 0.05) var basic_projectile_visual_scale: float = 0.75
 @export_range(1, 99, 1) var basic_magazine_size: int = 15
 @export var basic_recoil_multiplier: float = 1.0
-@export_range(0.0, 1.0, 0.01) var projectile_penetration_chance: float = 0.10
-@export_range(0, 1, 1) var projectile_max_penetrations: int = 1
 @export_group("Assault Rifle")
 ## 低于手枪单发伤害，但以高射速维持压制；普通 Employee 约三发失去战斗能力。
 @export var assault_rifle_damage: float = 6.0
@@ -429,10 +427,12 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 ## the requested 50% projectile-speed reduction.
 @export var assault_rifle_projectile_speed: float = 550.0
 @export_range(0.25, 1.0, 0.05) var assault_rifle_projectile_visual_scale: float = 0.60
-@export_range(1, 99, 1) var assault_rifle_magazine_size: int = 30
+@export_range(1, 99, 1) var assault_rifle_magazine_size: int = 20
+@export_range(1, 99, 1) var mp5_magazine_size: int = 30
 @export var assault_rifle_recoil_multiplier: float = 1.5
 @export_group("")
 @export var shotgun_pellet_count: int = 9
+@export_range(1, 99, 1) var shotgun_magazine_size: int = 5
 ## 近距离一轮霰弹应明显高于手枪；9 颗弹丸合计最高 36 伤害。
 @export var shotgun_pellet_damage: float = 4.0
 @export var shotgun_attack_interval: float = 0.8
@@ -470,8 +470,6 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 @export_range(2.0, 24.0, 1.0) var books_trail_width: float = 7.0
 ## 视觉第4阶段的命中时刻；必须早于一次近战攻击间隔。
 @export_range(0.04, 0.20, 0.01) var melee_swing_impact_delay: float = 0.12
-## 当前Run内的弹丸武器共用同一默认弹匣规格；每把武器各自保存剩余弹量。
-@export_range(1, 99, 1) var default_weapon_magazine_size: int = 12
 @export_range(0.1, 10.0, 0.05) var weapon_reload_duration: float = 0.75
 @export_range(8.0, 64.0, 1.0) var crosshair_reload_bar_width: float = 24.0
 @export_range(2.0, 8.0, 1.0) var crosshair_reload_bar_height: float = 3.0
@@ -600,9 +598,6 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 @export_range(0.5, 6.0, 0.1) var world_weapon_throw_max_duration: float = 2.8
 @export_range(20.0, 300.0, 5.0) var world_weapon_throw_minimum_speed: float = 72.0
 @export_range(0.1, 1.5, 0.05) var world_weapon_throw_pickup_lockout: float = 0.45
-## A melee weapon gets one break roll after its first valid high-speed throw
-## impact.  Firearms never use this chance.
-@export_range(0.0, 1.0, 0.01) var world_weapon_throw_melee_break_chance: float = 0.50
 
 @export_group("Shell Ejection")
 @export_range(8, 96, 1) var shell_effect_max_visible: int = 48

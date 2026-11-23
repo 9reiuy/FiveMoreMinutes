@@ -24,7 +24,7 @@ func run() -> void:
 	check(not room.has_node("GameplayCanvas/GameplayWorld/TutorialGuide"),"No tutorial person is instantiated")
 	check(not room.dialogue_bubble.visible,"Dialogue starts hidden")
 	var speech: AudioStreamPlayer=room.tv_speech_audio
-	check(speech != null and not speech.playing and speech.stream.resource_path=="res://sfx/preview/screen_wall_static.res" and speech.bus==&"UI","Tutorial owns one quiet player using the selected television-static resource")
+	check(speech != null and not speech.playing and speech.stream.resource_path=="res://sfx/tutorial/tv_speech_noise.res" and speech.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and speech.bus==&"UI","Tutorial owns one quiet player using the approved looping television noise")
 	room.terminal.request_interaction(room.player)
 	check(not room.dialogue_controller.is_active() and not training.talked,"Remote interaction cannot answer the television")
 	room.player.global_position=room.terminal.global_position+Vector2(36,0)
@@ -36,7 +36,7 @@ func run() -> void:
 	await frames(3)
 	check(room.dialogue_controller.is_active() and room.dialogue_bubble.visible,"Actual television request starts its dialogue")
 	var intro:=TextContent.get_dialogue(&"tutorial_tv_intro")
-	check(intro.lines.size()==2 and intro.lines.map(func(row):return row.text)==["这里简单做个入职测试","到隔壁房间去"] and room.dialogue_bubble._current_text==intro.lines[0].text,"Television begins the requested two-line introduction")
+	check(intro.lines.size()==2 and intro.lines.map(func(row):return row.text)==["这里做一下今日出勤核验","到隔壁房间去"] and room.dialogue_bubble._current_text==intro.lines[0].text,"Television begins the requested two-line introduction")
 	check(room.dialogue_controller.blip_sound==&"" and speech.playing and speech.volume_db<=-26.0,"Television typing replaces the old blips with low-volume static")
 	check(room.monitor_feed.stations[0].speaking and bool(room.monitor_feed.stations[0].screen_material.get_shader_parameter("speech_static")),"The speaking television switches its actual screen material to snow")
 	check(not room.monitor_feed.stations[1].speaking and not room.monitor_feed.stations[2].speaking,"Only the speaking television switches to snow")

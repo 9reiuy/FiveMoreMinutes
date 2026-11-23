@@ -29,7 +29,7 @@ func commit(event: String,payload: Dictionary={}) -> bool:
 	return true
 func sleep() -> void:
 	if not commit("sleep"):
-		if state.get("complete",false): message("第一章已完成","第一段信号已保留。后续章节尚未开放。")
+		if state.get("complete",false): message("第一章 完","后续章节尚未开放。")
 		return
 	resume()
 func show_evening() -> void:
@@ -41,7 +41,10 @@ func resume() -> void:
 		else:
 			state.clear(); state.merge(before)
 	match str(state.get("stage","EVENING")):
-		"EVENING","COMPLETE": main._show_bedroom(false)
+		"EVENING": main._show_bedroom(false)
+		"COMPLETE":
+			if str(state.get("build",""))=="h06": _show_h06_completion()
+			else: main._show_bedroom(false)
 		"TUTORIAL","PROLOGUE": main._show_prologue()
 		"RECEPTION": main._show_reception(main._validated_story_weapon_id())
 		"ASCENT","RETURN": main._show_dream(main._validated_story_weapon_id())
@@ -144,7 +147,21 @@ func message(title: String,text: String) -> void:
 	var panel:=UI.new(); main.add_child(panel)
 	panel.offer(title,text,[["close","继续"]]); panel.choice_selected.connect(func(_id): panel.queue_free())
 
+func _show_h06_completion() -> void:
+	var ending: Node = main.OPENING_SCENE.instantiate()
+	ending.ending_mode = true
+	ending.setup_paragraphs(["第一章 完", "后续章节开发中。"])
+	ending.ready.connect(func():
+		if is_instance_valid(ending.city_night):
+			ending.city_night.hide()
+		var bg := ending.get_node_or_null("Background") as ColorRect
+		if is_instance_valid(bg):
+			bg.color = Color.BLACK
+	, CONNECT_ONE_SHOT)
+	ending.return_to_menu_requested.connect(main._return_from_ending_to_main_menu)
+	main._transition_to(ending)
+
 func _show_completion() -> void:
 	main._show_bedroom(false)
 	await get_tree().create_timer(.7).timeout
-	message("第一章 · 盲目执行","清理已结束。海边的三个光点留在记忆里。\n第一章完成，后续章节尚未开放。")
+	message("第一章 完","后续章节尚未开放。")

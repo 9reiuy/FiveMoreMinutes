@@ -82,20 +82,11 @@ func run() -> void:
 	else:
 		main.current_screen._on_wall_action(&"new_game")
 		if main.current_screen.has_save: main.current_screen._on_primary()
-	if not await wait_for(func(): return main.current_screen.has_signal("opening_finished") and not main.transition_running, "New Game enters the opening"): quit(1); return
-	var opening: Node = main.current_screen
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	for i in 90:
-		if not is_instance_valid(opening) or main.transition_running: break
-		opening._gui_input(click)
-		await ticks(2)
-	if not await wait_for(func(): return main._supported_dream_world is PROLOGUE and not main.transition_running, "Opening leads straight to the authored prologue"): quit(1); return
+	if not await wait_for(func(): return main._supported_dream_world is PROLOGUE and not main.transition_running, "New Game enters the authored prologue directly"): quit(1); return
 	var pro: PROLOGUE = main._supported_dream_world
 	check(pro.is_tutorial_active() and not main.game_phone.can_open(), "Ceiling-terminal tutorial owns input on a fresh run")
 	var terminal: Node = pro._tutorial_stage.crt_intro
-	if not await wait_for(func(): return terminal.phase == terminal.Phase.S0_BOOT, "The hanging terminal finishes deploying before check-in"): quit(1); return
+	check(terminal.phase == terminal.Phase.S0_BOOT and pro._tutorial_stage.facility.tv_stations[0].display_arm.is_at_stop(true), "The hanging terminal opens directly on BIOS check-in without lowering animation")
 	await ticks(22)
 	await camera_shot("01-tutorial")
 	pro.skip_tutorial_to_maintenance()
@@ -103,6 +94,8 @@ func run() -> void:
 	if not await continue_via_menu(): quit(1); return
 	pro = main._supported_dream_world
 	check(not pro.is_tutorial_active() and pro.opening_complete and pro.player.selected_weapon_id == "basic", "Continuing 0-1 restores the shot aftermath and the pistol")
+	var sfx: Node = root.get_node_or_null("SFXManager")
+	check(sfx == null or (not sfx.music_player.playing and sfx.current_music_id == &""), "Prologue 0-1 plays without background music")
 	pro.player.dash_invulnerability_left = 600.0
 	await clear_wave(pro)
 	await place_in_prologue(pro, Vector2(41.36,5.5))
@@ -166,6 +159,7 @@ func run() -> void:
 	var chapter: CHAPTER = main._supported_dream_world
 	check(chapter.blockout.visit==PLAN.Visit.GALLERY and chapter.stage==CHAPTER.Stage.GALLERY and chapter.player.helmet_equipped and chapter.player.selected_weapon_id=="assault_rifle", "1-1 first visit has the equipment from 0-6")
 	check(int(chapter.player.ammo_states.assault_rifle.current)==7, "Crossing into 1-1 carries actual remaining ammunition")
+	check(sfx == null or (not sfx.music_player.playing and sfx.current_music_id == &""), "Chapter 1 plays without background music")
 	await camera_shot("02-hangar")
 	chapter.player.dash_invulnerability_left=600.0
 	chapter._place_feet(PLAN.UPPER.observation.get_center())
@@ -206,31 +200,21 @@ func run() -> void:
 	if not await wait_for(func(): return chapter._viewing_lift_exterior(), "The defeated H06 gives way to the city ride"): quit(1); return
 	await ticks(170)
 	await camera_shot("04-city")
-	if not await wait_for(func(): return main.chapter_one.state.stage=="WAKE" and not main.transition_running, "The full city ride and platform arrival lead to the bedroom", 3600): quit(1); return
-	var room: Node = main._supported_dream_world
-	check(room.wake_mode and room.has_node("Interactions/Bed"), "Chapter ending uses the bedside wake-up scene")
-	var day: int = main.persistent_day_state.calendar_day_id
-	room.player.global_position = room.destination
-	await ticks(5)
-	var key := InputEventKey.new()
-	key.pressed = true
-	key.physical_keycode = KEY_F
-	room._unhandled_input(key)
-	if not await wait_for(func(): return main.chapter_one.state.stage=="COAST" and not main.transition_running, "Bedside F opens the coast without advancing the day"): quit(1); return
-	var shore: Node = main.current_screen
-	shore.coast.player_position = Vector3(-3,0,6.3)
-	shore.coast._place_character()
-	shore.coast.update_camera(0., true)
-	if not await wait_for(func(): return main.chapter_one.state.stage=="COAST_READ", "The coastal signal is observed and saved", 4000): quit(1); return
-	await camera_shot("05-coast")
-	if not await continue_via_menu(): quit(1); return
-	check(main.current_screen.already_observed, "Continue remembers the coastal signal")
-	key.physical_keycode = KEY_E
-	main.current_screen._unhandled_input(key)
-	await wait_for(func(): return main.chapter_one.state.complete and not main.transition_running, "Coast exit completes the chapter")
-	check(main.persistent_day_state.calendar_day_id==day+1 and disk_chapter().stage=="COMPLETE", "Chapter completion and calendar are saved exactly once")
-	await ticks(65)
-	await camera_shot("06-complete")
+	if not await wait_for(func(): return main.chapter_one.state.stage=="COMPLETE" and main.chapter_one.state.complete and not main.transition_running, "The full city ride ends Chapter 1 cleanly", 3600): quit(1); return
+	check(disk_chapter().stage=="COMPLETE", "Chapter 1 completion is saved to disk")
+	check(main.current_screen.has_signal("return_to_menu_requested"), "Chapter 1 shows completion card without bedroom or coast transition")
+	var ending_card: Node = main.current_screen
+	await wait_for(func(): return ending_card.get("input_enabled") == true, "Ending card accepts input", 120)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	for i in 40:
+		if not is_instance_valid(ending_card) or main.current_screen != ending_card: break
+		if not main.transition_running: ending_card._gui_input(click)
+		await ticks(4)
+	if not await wait_for(func(): return is_instance_valid(main.current_screen) and main.current_screen.has_signal("new_game_requested") and not main.transition_running, "Clicking completion card returns to the main menu", 600): quit(1); return
+	await ticks(30)
+	await camera_shot("05-complete")
 	print("FORMAL_CHAPTER_LOOP checks=",checks," failures=",failures)
 	main.queue_free()
 	await ticks(6)

@@ -9,7 +9,10 @@ uniform bool use_terminal_feed = false;
 uniform float noise_time = 0.0;
 uniform vec2 glass_size = vec2(1.4, .95);
 uniform bool ceiling_terminal = false;
-uniform sampler2D face_strip : filter_nearest, repeat_disable;
+uniform int display_content = 0; // 0 smile, 1 listening, 2 speech spectrum.
+uniform float spectrum_bands[12];
+uniform float signal_snow = 0.0;
+uniform float signal_frame = 0.0;
 
 // Physical CRT tube parameters (OHI terminal monitor, tuned for pitch-black tube & zero center RGB split)
 uniform float curvature : hint_range(0.0, 0.25) = 0.055;
@@ -37,6 +40,47 @@ float hash12(vec2 p) {
 
 float snow_value(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+vec3 dot_face(vec2 uv) {
+	vec2 cell = floor(clamp(uv, vec2(0.0), vec2(0.999)) * vec2(20.0, 15.0));
+	float x = min(cell.x, 19.0 - cell.x);
+	float y = cell.y;
+	bool arch = (y == 5.0 && x >= 4.0 && x <= 6.0)
+		|| (y >= 6.0 && y <= 8.0 && (x == 3.0 || x == 7.0));
+	bool listening_eye = y == 7.0 && x >= 4.0 && x <= 6.0;
+	bool smile = (y == 12.0 && x >= 4.0) || (y == 11.0 && x == 3.0);
+	bool listening_mouth = y == 11.0 && x >= 7.0;
+	bool cheek = y == 9.0 && x >= 1.0 && x <= 2.0;
+	bool face = display_content == 0 ? arch || smile : listening_eye || listening_mouth;
+
+	vec3 lime = vec3(0.39, 1.0, 0.012);
+	vec3 tint = mix(lime, vec3(0.68, 1.0, 0.038), step(cell.x, 6.0) * 0.58);
+	float brightness = face ? 1.0 : (display_content == 0 && cheek ? 0.39 : 0.0);
+	return mix(tint, vec3(0.15, 0.66, 0.026), cheek ? 0.70 : 0.0) * brightness;
+}
+
+vec3 speech_spectrum(vec2 uv) {
+	vec2 cell = floor(uv * vec2(60.0, 44.0));
+	float column = cell.x - 6.0;
+	if (column < 0.0 || column >= 48.0) {
+		return vec3(0.0);
+	}
+	int band = int(floor(column / 4.0));
+	float height = floor(spectrum_bands[band] * 12.0 + 0.5);
+	float midline = abs(cell.y - 21.5);
+	float behind = midline < 1.0 ? 0.14 : 0.0;
+	float bar = mod(column, 4.0) < 3.0 && midline <= height && height > 0.0 ? 1.0 : 0.0;
+	float tip = bar * smoothstep(0.0, 10.0, midline);
+	return mix(vec3(0.34, 0.88, 0.017), vec3(0.68, 1.0, 0.035), tip) * max(behind, bar);
+}
+
+vec3 switch_snow(vec2 uv) {
+	vec2 pixel = floor(uv * vec2(82.0, 60.0));
+	float grain = hash12(pixel + vec2(signal_frame * 2.0, signal_frame * 23.0));
+	float streak = step(0.86, hash12(vec2(floor(pixel.y / 2.0), signal_frame)));
+	float level = 0.024 + grain * grain * 0.36 + streak * 0.13;
+	return vec3(0.72, 0.83, 0.67) * level;
 }
 
 void fragment() {
@@ -95,19 +139,20 @@ void fragment() {
 			EMISSION = col * emission_strength;
 		}
 	} else if (ceiling_terminal) {
-		// Three glyph frames share the check-in's green phosphor. Only the mouth
-		// changes while the instructor speaks; the dark glass stays clear.
-		float blink = step(3.42, mod(TIME, 3.60));
-		float talking = speech_static ? mod(floor(TIME * 4.5), 2.0) : 0.0;
-		float frame = blink > 0.0 ? 1.0 : 2.0 * talking;
-		vec2 face_uv = clamp(curve_uv(UV, curvature), vec2(0.001), vec2(0.999));
-		float ink = texture(face_strip, vec2((face_uv.x + frame) / 3.0, face_uv.y)).r;
-		float raster = 1.0 - 0.075 * (0.5 + 0.5 * cos(UV.y * 170.0 * PI))
-			* (1.0 - smoothstep(0.0015, 0.007, fwidth(UV.y)));
 		ALBEDO = vec3(0.003);
 		ROUGHNESS = 0.54;
 		SPECULAR = glass_reflection * 0.10;
-		EMISSION = screen_power ? vec3(0.15, 1.0, 0.35) * (0.0012 + ink * 1.35 * raster) : vec3(0.0);
+		EMISSION = vec3(0.0);
+		if (screen_power) {
+			vec2 uv = curve_uv(UV, curvature);
+			vec3 content = display_content == 2 ? speech_spectrum(uv) : dot_face(uv);
+			if (signal_snow > 0.0) {
+				content = mix(content, switch_snow(uv), signal_snow);
+			}
+			float raster = 1.0 - 0.056 * (0.5 + 0.5 * cos(UV.y * 170.0 * PI))
+				* (1.0 - smoothstep(0.0015, 0.007, fwidth(UV.y)));
+			EMISSION = vec3(0.0004, 0.0012, 0.00010) + content * 1.02 * raster;
+		}
 	} else {
 		vec2 at = UV;
 		vec3 colour = vec3(0.0);

@@ -6,6 +6,7 @@ const TAKEOFF := 0.285
 const TOUCHDOWN := 0.875
 const JUMP_HEIGHT := 17.0
 const BREATH_PERIOD := 2.70
+const READY_BARREL_DEGREES := 76.0
 
 var active := false
 var air := 0.0
@@ -18,6 +19,7 @@ var barrel_angle := 0.0
 var palm_column := -1
 var palm_frame := 0
 var off_side := false
+var wave_weight := 0.0
 
 static func uses(clip: StringName) -> bool:
 	return clip in [&"jump", &"wave", &"gun_breathe", &"gun_ready_up"]
@@ -33,6 +35,7 @@ func clear() -> void:
 	air = 0.0
 	draw_amount = 0.0
 	raised = 0.0
+	wave_weight = 0.0
 
 func sample(clip: StringName, age: float, clock: float, style: int, left_handed: bool, delta: float) -> void:
 	active = true
@@ -40,6 +43,7 @@ func sample(clip: StringName, age: float, clock: float, style: int, left_handed:
 	air = 0.0
 	posture = Vector3.ZERO
 	hands = Vector4.ZERO
+	wave_weight = 0.0
 	off_side = left_handed
 	if clip in [&"gun_breathe", &"gun_ready_up"] or (draw_amount > 0.0 and clip in [&"stand", &"idle"]):
 		_sample_prop(clip,clock,style,delta)
@@ -50,6 +54,11 @@ func sample(clip: StringName, age: float, clock: float, style: int, left_handed:
 		&"jump": _sample_jump(age)
 		&"wave": _sample_wave(age)
 		_: clear()
+
+func sample_jump_wave(jump_time: float, wave_time: float) -> void:
+	_sample_jump(jump_time)
+	off_side = false
+	_sample_wave(wave_time)
 
 func _sample_jump(t: float) -> void:
 	var preparation := _pulse(t,0.0,.18,.21,TAKEOFF)
@@ -66,6 +75,7 @@ func _sample_jump(t: float) -> void:
 
 func _sample_wave(t: float) -> void:
 	var lifted := _pulse(t,.025,.42,1.53,1.96)
+	wave_weight = lifted
 	var sweep := _pulse(t,.40,.58,.65,.82) + .88*_pulse(t,.83,1.0,1.055,1.22)
 	sweep += .56*_pulse(t,1.23,1.38,1.42,1.55)
 	var out := (6.6+3.9*sweep)*lifted
@@ -97,7 +107,7 @@ func _sample_prop(clip: StringName, clock: float, style: int, delta: float) -> v
 		hands = Vector4(-free.x,free.y,-grip.x,grip.y)*present
 	else:
 		hands = Vector4(grip.x,grip.y,free.x,free.y)*present
-	barrel_angle = deg_to_rad(lerpf(-24.0+4.0*breath,76.0+1.2*breath,high))
+	barrel_angle = deg_to_rad(lerpf(-24.0+4.0*breath,READY_BARREL_DEGREES+1.2*breath,high))
 
 func bind_prop(material: ShaderMaterial, centres: Vector4) -> void:
 	material.set_shader_parameter("stage_posture",posture)

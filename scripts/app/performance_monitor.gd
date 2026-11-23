@@ -642,7 +642,7 @@ func _report_extras() -> Dictionary:
 
 
 func generate_report_text() -> String:
-	var report := "五分钟后｜整局性能与事件记录\n\n一、整局运行概况\n"
+	var report := "Five More Minutes｜整局性能与事件记录\n\n一、整局运行概况\n"
 	report += "记录目录：" + ProjectSettings.globalize_path(recorder.directory) + "\n"
 	report += "隐藏 F3 不停止记录；F4/正常退出保存。时间单位 ms。百分位向上取整到 0.1ms。\n"
 	for pair in [["alive_gameplay", "存活游玩（含死亡当帧，支持复活/重开）"], ["alive_steady", "存活稳态游玩"], ["gameplay", "全部游玩标签（含死亡后停留）"], ["dead_gameplay", "死亡后停留"], ["steady", "预热后游玩"], ["warmup", "加载后2.5秒游玩"], ["loading", "加载"], ["paused", "暂停"], ["unfocused", "失焦/切出"], ["report", "查看/保存报告"], ["menu", "菜单/非关卡"]]:

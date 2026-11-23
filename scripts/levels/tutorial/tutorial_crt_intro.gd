@@ -27,7 +27,8 @@ const SFX_HOVER_BLIP := preload("res://sfx/Kenno_Deep Tech Vol 1.zip/DS/Deep Tec
 const SFX_MOUSE_CLICK := preload("res://sfx/Kenno_Deep Tech Vol 1.zip/DS/Deep Tech_DS_Scifi_UI_Mouse Click Designer.wav")
 const SFX_CONFIRM_DING := preload("res://sfx/elevator_candidates/ding_bright_single.wav")
 const SFX_CRT_HUM := preload("res://sfx/computer_fault_candidates/clip_06_psu_buzz.wav")
-const SFX_VENT_AMBIENCE := preload("res://sfx/elevator_candidates/rumble_motor_air.wav")
+const SFX_VENT_AMBIENCE := preload("res://sfx/tutorial/room_air.res")
+const VENT_VOLUME_DB := -26.428879
 const SFX_RIGHT_CHIME := preload("res://sfx/elevator_candidates/ding_soft_modern.wav")
 
 const S2_DURATION := 0.90
@@ -93,12 +94,9 @@ func setup(owner_world: Node3D, primary_tv: Node3D, guide_tv: Node3D) -> void:
 
 	_setup_audio()
 	if tv_station.get("display_arm") != null:
-		terminal.set_process(false)
 		tv_station.display_arm.latched.connect(_on_first_monitor_latched)
-		tv_station.set_deployed(true)
-		_enter_phase(Phase.LOWER_TERMINAL)
-	else:
-		_enter_phase(Phase.S0_BOOT)
+		tv_station.call("snap_deployed", true)
+	_enter_phase(Phase.S0_BOOT)
 	call_deferred("_sync_locked_mouse_and_crosshair")
 
 
@@ -143,7 +141,8 @@ func _setup_audio() -> void:
 
 	var hum_stream := _make_looping_wav(SFX_CRT_HUM)
 	_crt_hum_2d = _make_player_2d("IntroCRTHum2D", hum_stream, &"SFX", -17.0, 1.0)
-	_vent_ambience = _make_player_2d("IntroVentAmbience", _make_looping_wav(SFX_VENT_AMBIENCE), &"SFX", -80.0, 0.88)
+	_vent_ambience = _make_player_2d("IntroVentAmbience", SFX_VENT_AMBIENCE, &"SFX", -80.0)
+	_vent_ambience.process_mode = Node.PROCESS_MODE_PAUSABLE
 
 	var tv_node := tv_station.call("get_television_node") as Node3D if is_instance_valid(tv_station) else null
 	if is_instance_valid(tv_node):
@@ -247,7 +246,7 @@ func _enter_phase(next_phase: int) -> void:
 			if is_instance_valid(_crt_hum_3d):
 				_crt_hum_3d.volume_db = -12.0
 			if is_instance_valid(_vent_ambience):
-				_vent_ambience.volume_db = -23.0
+				_vent_ambience.volume_db = VENT_VOLUME_DB
 			pullback_landed.emit()
 		Phase.DONE:
 			handoff_ready.emit()
@@ -306,7 +305,7 @@ func _update_pullback_audio(u: float) -> void:
 	if is_instance_valid(_crt_hum_3d):
 		_crt_hum_3d.volume_db = lerpf(-76.0, -12.0, smoothstep(0.05, 0.95, t))
 	if is_instance_valid(_vent_ambience):
-		_vent_ambience.volume_db = lerpf(-78.0, -23.0, smoothstep(0.10, 0.95, t))
+		_vent_ambience.volume_db = lerpf(-78.0, VENT_VOLUME_DB, smoothstep(0.10, 0.95, t))
 
 
 func _apply_glass_reflection(w: float) -> void:

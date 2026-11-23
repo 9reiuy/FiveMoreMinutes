@@ -3,7 +3,7 @@ extends SceneTree
 const DUNGEON_SCENE = preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
 const PROJECTILE_SCENE = preload("res://scenes/entities/basic_projectile.tscn")
 
-const PENETRABLE_PROPS := [
+const PROPS := [
 	"res://scenes/dream/props/trash_can_01.tscn",
 	"res://scenes/dream/props/parcel_box_01.tscn",
 	"res://scenes/dream/props/small_table_01.tscn",
@@ -13,9 +13,6 @@ const PENETRABLE_PROPS := [
 	"res://scenes/dream/props/chair_02.tscn",
 	"res://scenes/dream/props/floor_lamp_01.tscn",
 	"res://scenes/dream/props/office_chair_01.tscn",
-]
-
-const SOLID_LARGE_PROPS := [
 	"res://scenes/dream/props/fridge_01.tscn",
 	"res://scenes/dream/props/wardrobe_01.tscn",
 	"res://scenes/dream/props/filing_cabinet_01.tscn",
@@ -23,7 +20,7 @@ const SOLID_LARGE_PROPS := [
 	"res://scenes/dream/props/storage_cabinet_01.tscn",
 ]
 
-class PenetrationDummyTarget extends StaticBody2D:
+class RearTarget extends StaticBody2D:
 	var hp: float = 100.0
 	func _init() -> void:
 		add_to_group(&"damageable_props")
@@ -51,92 +48,48 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	print("=== STARTING FURNITURE BULLET PENETRATION TEST ===")
+	print("=== STARTING FURNITURE PROJECTILE BLOCKING TEST ===")
 	var world = DUNGEON_SCENE.instantiate()
 	world.generate_on_ready = false
 	world.spawn_content = false
+	world.persist_profile = false
+	world.enable_game_start_cab_exit = false
 	root.add_child(world)
-	world.regenerate(42001)
-	for i in range(10):
-		await process_frame
-
-	var base_pos: Vector2 = world.player.global_position
-
-	# 1. Test Small and Medium furniture: bullet must pass through and damage both prop and dummy behind
-	for path in PENETRABLE_PROPS:
+	world.set_process(false)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	var start := Vector2(10000, 10000)
+	for path in PROPS:
 		var prop_scene: PackedScene = load(path)
 		var prop: RigidBody2D = prop_scene.instantiate()
-		prop.global_position = base_pos + Vector2(30.0, 0.0)
 		world.furniture_root.add_child(prop)
-
-		var dummy := PenetrationDummyTarget.new()
-		dummy.name = "DummyTarget"
-		dummy.global_position = base_pos + Vector2(100.0, -12.0)
+		prop.global_position = start + Vector2(50, 0)
+		prop.freeze = true
+		var line_start := Vector2(start.x, prop.get_node("CollisionShape2D").global_position.y)
+		var dummy := RearTarget.new()
 		world.furniture_root.add_child(dummy)
-
-		for i in range(3):
-			await process_frame
-
+		dummy.global_position = line_start + Vector2(185, 0)
+		await physics_frame
+		await physics_frame
 		var prop_init_hp: float = prop.hp
 		var dummy_init_hp: float = dummy.hp
 
 		var proj = PROJECTILE_SCENE.instantiate()
-		proj.global_position = base_pos + Vector2(0.0, -12.0)
-		world.add_child(proj)
+		world.gameplay_world.add_child(proj)
+		proj.global_position = line_start
 		proj.setup(Vector2.RIGHT, 15.0, 300.0, 600.0, &"player")
-
-		for f in range(25):
-			await process_frame
-
-		check(prop.hp < prop_init_hp, "%s took damage from projectile (HP: %.1f < %.1f)" % [path.get_file(), prop.hp, prop_init_hp])
-		check(dummy.hp < dummy_init_hp, "Bullet penetrated %s and hit dummy behind it (Dummy HP: %.1f < %.1f)" % [path.get_file(), dummy.hp, dummy_init_hp])
+		for tick in 26:
+			await physics_frame
+		check(prop.hp < prop_init_hp, "%s takes damage" % path.get_file())
+		check(dummy.hp == dummy_init_hp, "%s shields the rear target" % path.get_file())
+		check(not is_instance_valid(proj) or proj.consumed, "Bullet is consumed on impact with %s" % path.get_file())
 
 		if is_instance_valid(proj):
 			proj.queue_free()
 		prop.queue_free()
 		dummy.queue_free()
-		for i in range(2):
-			await process_frame
-
-	# 2. Test Large furniture: bullet must hit prop, damage it, and DESPAWN without hitting dummy behind
-	for path in SOLID_LARGE_PROPS:
-		var prop_scene: PackedScene = load(path)
-		var prop: RigidBody2D = prop_scene.instantiate()
-		prop.global_position = base_pos + Vector2(30.0, 0.0)
-		world.furniture_root.add_child(prop)
-
-		var dummy := PenetrationDummyTarget.new()
-		dummy.name = "DummyTarget"
-		dummy.global_position = base_pos + Vector2(100.0, -12.0)
-		world.furniture_root.add_child(dummy)
-
-		for i in range(3):
-			await process_frame
-
-		var prop_init_hp: float = prop.hp
-		var dummy_init_hp: float = dummy.hp
-
-		var proj = PROJECTILE_SCENE.instantiate()
-		proj.global_position = base_pos + Vector2(0.0, -12.0)
-		world.add_child(proj)
-		proj.setup(Vector2.RIGHT, 15.0, 300.0, 600.0, &"player")
-
-		for f in range(25):
-			await process_frame
-
-		check(prop.hp < prop_init_hp, "Solid large prop %s took damage (HP: %.1f < %.1f)" % [path.get_file(), prop.hp, prop_init_hp])
-		check(dummy.hp == dummy_init_hp, "Solid large prop %s BLOCKED bullet from reaching dummy (Dummy HP: %.1f == %.1f)" % [path.get_file(), dummy.hp, dummy_init_hp])
-		check(not is_instance_valid(proj) or proj.consumed, "Bullet despawned on solid prop %s" % path.get_file())
-
-		if is_instance_valid(proj):
-			proj.queue_free()
-		prop.queue_free()
-		dummy.queue_free()
-		for i in range(2):
-			await process_frame
-
-	print("\n=== PENETRATION SUMMARY: %d FAILURES ===" % failures.size())
-	if not failures.is_empty():
-		for f in failures:
-			print("  - ", f)
-	quit()
+		await physics_frame
+	world.queue_free()
+	await process_frame
+	print("FURNITURE PROJECTILE BLOCKING: %d checks, %d failures" % [PROPS.size() * 3, failures.size()])
+	quit(0 if failures.is_empty() else 1)

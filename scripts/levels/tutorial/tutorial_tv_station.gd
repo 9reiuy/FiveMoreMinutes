@@ -6,8 +6,10 @@ const TELEVISION=preload("res://scripts/preview/screen_wall_builder.gd")
 const FEED_SHADER=preload("res://shaders/dream3d/tutorial_tv_feed.gdshader")
 const TERMINAL=preload("res://scripts/levels/tutorial/tutorial_terminal.gd")
 const ARM := preload("res://scripts/levels/tutorial/ceiling_display_arm.gd")
-const FACES := preload("res://art/story/tutorial/ceiling_terminal/terminal_faces.png")
 const PHOSPHOR_GREEN := Color("#28FF7A")
+const SNOW_SECONDS := 0.118
+const SPECTRUM_RELEASE := 0.14
+enum Content { SMILE, LISTEN, SPECTRUM }
 @export var table_enabled := true
 @export var conversation_enabled := false
 @export var ceiling_suspended := false
@@ -26,6 +28,11 @@ var _screen_requested := false
 var power_available := true
 var speaking := false
 var custom_terminal_mode := false
+var _display_content := Content.SMILE
+var _listening := false
+var _spectrum_left := 0.0
+var _snow_left := 0.0
+var _switch_count := 0
 
 func set_power_available(enabled: bool) -> void:
 	if power_available == enabled:
@@ -50,7 +57,6 @@ func _ready() -> void:
 	screen_material.set_shader_parameter(&"glass_reflection", 0.55)
 	if ceiling_suspended:
 		screen_material.set_shader_parameter(&"ceiling_terminal", true)
-		screen_material.set_shader_parameter(&"face_strip", FACES)
 	screen_mesh.material_override = screen_material
 	screen_mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	anchor_tv = Marker3D.new()
@@ -112,6 +118,13 @@ func set_deployed(extend: bool) -> void:
 		_update_moving_equipment()
 
 
+func snap_deployed(extend: bool) -> void:
+	if is_instance_valid(display_arm):
+		display_arm.snap_deployed(extend)
+		_sync_screen_power(true)
+		_update_moving_equipment()
+
+
 func _apply_light_colour() -> void:
 	if custom_terminal_mode:
 		screen_light.light_color = PHOSPHOR_GREEN
@@ -137,6 +150,8 @@ func set_terminal_feed(texture: Texture2D) -> void:
 	if is_instance_valid(screen_light):
 		_apply_light_colour()
 	if custom_terminal_mode:
+		if ceiling_suspended and screen_material != null:
+			_reset_screen_signal()
 		set_screen_active(true)
 
 func set_glass_reflection_weight(weight: float) -> void:
@@ -162,17 +177,68 @@ func get_speaker_position() -> Vector3:
 		return television.to_global(Vector3(0, -.48, .09))
 	return television.global_position
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if is_instance_valid(display_arm) and (display_arm.motion.is_playing() or _grounded != display_arm.deployed):
 		_update_moving_equipment()
-	if speaking and not ceiling_suspended:
-		screen_material.set_shader_parameter("noise_time",float(Time.get_ticks_msec()%120000)/1000.0)
+	if ceiling_suspended:
+		if screen_active and not custom_terminal_mode and not get_tree().paused:
+			_update_screen_signal(minf(delta / maxf(Engine.time_scale, 0.001), 0.1))
+	elif speaking:
+		screen_material.set_shader_parameter("noise_time", float(Time.get_ticks_msec() % 120000) / 1000.0)
 
-func set_speaking(enabled: bool) -> void:
-	enabled=enabled and power_available and screen_active
-	if speaking==enabled:return
-	speaking=enabled
-	if screen_material!=null:screen_material.set_shader_parameter("speech_static",enabled)
+
+func look_toward_player(player_world_position: Vector3, seconds: float) -> void:
+	if not ceiling_suspended or not screen_active or custom_terminal_mode:
+		return
+	if display_arm.track_player(player_world_position, minf(seconds, 0.1)):
+		_update_moving_equipment()
+
+
+func displays_spectrum() -> bool:
+	return screen_active and not custom_terminal_mode and _display_content == Content.SPECTRUM
+
+
+func set_frequency_bands(bands: PackedFloat32Array) -> void:
+	screen_material.set_shader_parameter(&"spectrum_bands", bands)
+
+
+func _update_screen_signal(seconds: float) -> void:
+	_spectrum_left = SPECTRUM_RELEASE if speaking else maxf(0.0, _spectrum_left - seconds)
+	var next := Content.LISTEN if _listening else Content.SMILE
+	if _spectrum_left > 0.0:
+		next = Content.SPECTRUM
+	if next != _display_content:
+		_display_content = next
+		_snow_left = SNOW_SECONDS
+		_switch_count += 1
+		screen_material.set_shader_parameter(&"display_content", next)
+	if _snow_left > 0.0:
+		var age := SNOW_SECONDS - _snow_left
+		var strength := 1.0 - smoothstep(0.042, SNOW_SECONDS - 0.012, age)
+		screen_material.set_shader_parameter(&"signal_snow", strength)
+		screen_material.set_shader_parameter(&"signal_frame", _switch_count * 11.0 + floorf(age * 48.0))
+		_snow_left = maxf(0.0, _snow_left - seconds)
+		if _snow_left == 0.0:
+			screen_material.set_shader_parameter(&"signal_snow", 0.0)
+
+
+func _reset_screen_signal() -> void:
+	_display_content = Content.SMILE
+	_listening = false
+	_spectrum_left = 0.0
+	_snow_left = 0.0
+	screen_material.set_shader_parameter(&"display_content", _display_content)
+	screen_material.set_shader_parameter(&"signal_snow", 0.0)
+
+
+func set_speaking(enabled: bool, listening := false) -> void:
+	enabled = enabled and power_available and screen_active
+	_listening = listening and power_available and screen_active
+	if speaking == enabled:
+		return
+	speaking = enabled
+	if screen_material != null and not ceiling_suspended:
+		screen_material.set_shader_parameter(&"speech_static", enabled)
 
 func set_screen_active(enabled: bool) -> void:
 	if _screen_requested == enabled:
@@ -193,6 +259,8 @@ func _sync_screen_power(force := false) -> void:
 	screen_material.set_shader_parameter(&"screen_power", enabled)
 	if not enabled:
 		set_speaking(false)
+		if ceiling_suspended:
+			_reset_screen_signal()
 	if is_instance_valid(screen_light):
 		screen_light.visible = enabled
 		var material := _status_led.material_override as StandardMaterial3D
@@ -215,6 +283,8 @@ func _update_moving_equipment() -> void:
 		if _grounded:
 			var centre := television.to_global(Vector3(0, -.12, -.18))
 			collision_body.global_position = Vector2(centre.x, centre.z) * 32.0
+			var forward := television.global_basis.z
+			collision_body.global_rotation = -atan2(forward.x, forward.z)
 
 
 func bind_gameplay(root: Node2D) -> void:

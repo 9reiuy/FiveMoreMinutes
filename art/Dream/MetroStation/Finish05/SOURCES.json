@@ -1,0 +1,79 @@
+{
+  "materials": [
+    {
+      "archive": "https://ambientcg.com/get?file=Tiles043_1K-JPG.zip",
+      "asset": "Tiles043",
+      "license": "CC0-1.0",
+      "maps": [
+        {
+          "resource": "Tiles043_Color.res",
+          "role": "Color",
+          "sha256": "551b1941ef558428d5b86eed72a19519c18d8300d62bf0e30693059bf2d86856",
+          "size": "512x512 with mipmaps",
+          "source_file": "Tiles043_1K-JPG_Color.jpg"
+        },
+        {
+          "resource": "Tiles043_NormalGL.res",
+          "role": "NormalGL",
+          "sha256": "03f2d9144e414f531dcae8a6f009ac1e349fb9806c585679dcab6ebd60ddf5a8",
+          "size": "512x512 with mipmaps",
+          "source_file": "Tiles043_1K-JPG_NormalGL.jpg"
+        },
+        {
+          "resource": "Tiles043_Roughness.res",
+          "role": "Roughness",
+          "sha256": "728252a27ee52fc336fd173e943551aa1978434f9c464a1ece3afe0882e53778",
+          "size": "512x512 with mipmaps",
+          "source_file": "Tiles043_1K-JPG_Roughness.jpg"
+        }
+      ],
+      "normal": "OpenGL +Y",
+      "page": "https://ambientcg.com/view?id=Tiles043",
+      "provider": "ambientCG"
+    },
+    {
+      "archive": "https://ambientcg.com/get?file=Tiles107_1K-JPG.zip",
+      "asset": "Tiles107",
+      "license": "CC0-1.0",
+      "maps": [
+        {
+          "resource": "Tiles107_Color.res",
+          "role": "Color",
+          "sha256": "09bc9cf6e08dc4a58df668df0f2cb30fea54eee48ece77263419222497a05d66",
+          "size": "512x512 with mipmaps",
+          "source_file": "Tiles107_1K-JPG_Color.jpg"
+        },
+        {
+          "resource": "Tiles107_NormalGL.res",
+          "role": "NormalGL",
+          "sha256": "9056b78a5e9d6021d54783a4674caadc0647abf43d6ef056d61afea0c31a0915",
+          "size": "512x512 with mipmaps",
+          "source_file": "Tiles107_1K-JPG_NormalGL.jpg"
+        },
+        {
+          "resource": "Tiles107_Roughness.res",
+          "role": "Roughness",
+          "sha256": "24b5813de52fc167c6dcefcaf45ee1097c3323f10c3196a547df0ac9cd6b7fbd",
+          "size": "512x512 with mipmaps",
+          "source_file": "Tiles107_1K-JPG_Roughness.jpg"
+        }
+      ],
+      "normal": "OpenGL +Y",
+      "page": "https://ambientcg.com/view?id=Tiles107",
+      "provider": "ambientCG"
+    }
+  ],
+  "notes": "Tiles043 color retains the original 8x8 grid with legible seams, reduced aggregate contrast and broad wear derived from Concrete Floor Worn 001. Roughness maps retain sampled variation within a satin-stone or glazed-ceramic range.",
+  "reused": [
+    {
+      "license": "CC0-1.0",
+      "page": "https://ambientcg.com/a/Metal012",
+      "source_manifest": "art/Dream/ReceptionLobby/metro_metal012/SOURCE.json"
+    },
+    {
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/concrete_floor_worn_001",
+      "source_manifest": "art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_SOURCE.json"
+    }
+  ]
+}

@@ -19,5 +19,4 @@ static func restore(player: PLAYER, config: DemoConfig, upgrades: Dictionary, lo
 		if not weapon.is_empty():
 			player.equip_weapon(weapon, config, upgrades, int(loadout.get(slot + "_skin", -1)))
 	if loadout.get("ammo") is Dictionary:
-		player.ammo_states = loadout.ammo.duplicate(true)
-		player._emit_ammo_state()
+		player.restore_ammo_states(loadout.ammo)

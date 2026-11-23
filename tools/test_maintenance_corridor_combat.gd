@@ -1,6 +1,6 @@
 extends SceneTree
 ## Basement contract: prefired bullet, poster-only .05 opening until first death,
-## industrial equipment, five cold pools and a moving bounded exit gunner.
+## industrial equipment, five cold pools and a posted exit gunner.
 var checks: Array[Dictionary]=[]
 var artifact_dir := "res://.runtime/megastructure_rebuild_20261107/validation"
 
@@ -122,26 +122,34 @@ func _run() -> void:
 	check(world.opening_gun_collected and player.selected_weapon_id=="basic","Walking over the real dropped gun commits pickup")
 	for frame in 5:await process_frame
 	check(is_equal_approx(Engine.time_scale,1.0),"Gun pickup after the first kill preserves x1.0 speed")
-	# Final shooter uses real perception and firing while its movement is bounded.
+	# Exercise sight and firing from both sides of the authored post.
 	var guard: EmployeeEnemy=world.exit_guard
-	player.global_position=Vector2(25.5,5.5)*32.0
-	var minimum_guard_x := guard.global_position.x
 	var guard_origin := guard.global_position
 	var guard_displacement := 0.0
 	var guard_fired := false
 	var guard_original_speed := true
-	for frame in 300:
-		await physics_frame
-		minimum_guard_x=minf(minimum_guard_x,guard.global_position.x)
-		guard_displacement=maxf(guard_displacement,guard_origin.distance_to(guard.global_position))
-		for projectile in get_nodes_in_group(&"dream_projectiles"):
-			if int(projectile.shooter_instance_id)==guard.get_instance_id():
-				guard_fired=true
-				guard_original_speed=guard_original_speed and is_equal_approx(projectile.speed,world.config.basic_projectile_speed)
-	check(guard_fired,"Exit guard fires native projectiles into the corridor")
+	var guard_faced_rei := true
+	var guard_still := true
+	for offset: Vector2 in [Vector2(-112, 0), Vector2(34, -54)]:
+		player.global_position = guard_origin + offset
+		var shots_before := guard.ranged_attack_shot_serial
+		for frame in 140:
+			await physics_frame
+			guard_displacement = maxf(guard_displacement, guard_origin.distance_to(guard.global_position))
+			guard_still = guard_still and guard.velocity.is_zero_approx()
+			for projectile in get_nodes_in_group(&"dream_projectiles"):
+				if int(projectile.shooter_instance_id)==guard.get_instance_id():
+					guard_fired=true
+					guard_original_speed=guard_original_speed and is_equal_approx(projectile.speed,world.config.basic_projectile_speed)
+		guard_faced_rei = guard_faced_rei and guard.ranged_attack_shot_serial > shots_before \
+			and guard.last_facing_direction.dot(guard_origin.direction_to(player.global_position)) > 0.98
+	check(guard_fired,"Exit guard fires native projectiles from his post")
 	check(guard_fired and guard_original_speed,"Live exit-guard shots retain their original speed")
 	if not guard_fired:print("GUARD_PROBE state=",guard.state," seen=",guard.can_see_target," active=",guard.room_runtime_active," physics=",guard.is_physics_processing()," pos=",guard.global_position," ammo=",guard.current_ammo," cooldown=",guard.attack_cooldown_left," reaction=",guard.reaction_left," windup=",guard.ranged_attack_windup_pending," time=",Engine.time_scale)
-	check(minimum_guard_x>=30.75*32.0-.1 and guard.movement_speed>0.0 and guard_displacement>12.0,"Exit guard moves and fires inside the right arena without entering the narrow corridor")
+	check(guard.holds_combat_position and guard_still and guard_displacement < 0.01 and guard_faced_rei,
+		"Exit guard stays at the same point as Rei moves behind him, turns and fires (peak displacement %.3f px)" % guard_displacement)
+	player.global_position=Vector2(25.5,5.5)*32.0
+	world.level_cleared=false
 	world._begin_elevator_entry_transition()
 	var corridor_blocked: bool = not world.level_cleared
 	player.global_position=Vector2(36,5.5)*32.0
@@ -154,6 +162,8 @@ func _run() -> void:
 	check(bool(routes.no_void_escape),"Outer wall prevents walking into the void")
 	for enemy in world.enemy_root.get_children():
 		if not enemy.dead:enemy.take_damage(10000.0,player.global_position,0.0,&"whitebox_validation")
+	# The authored guard starts a separate wounded conversation on lethal damage.
+	world.wounded_guard_dialogue.cancel()
 	for frame in 8:await process_frame
 	player.global_position=Vector2(36,5.5)*32.0
 	world._begin_elevator_entry_transition()

@@ -4,6 +4,7 @@ import argparse
 import math
 from PIL import Image, ImageChops, ImageDraw
 from pixel_emotion_frames import bake as bake_emotions
+from pixel_seat_frames import bake as bake_seating
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art/characters/workers"
@@ -123,6 +124,15 @@ def rigid_leg(strip,hip,axes):
         (a,b,2-a*hip[0]-b*hip[1],d,e,-d*hip[0]-e*hip[1]),Image.Resampling.NEAREST)
 
 
+def stride_axes_table():
+    """Export the same two pixel axes used to bake each walking and running leg."""
+    rows = []
+    for frame in range(2 * STRIDE_FRAMES):
+        u, v = leg_basis(frame, 0)
+        rows.append("    Vector4(%.8f, %.8f, %.8f, %.8f)," % (*u, *v))
+    return "const STRIDE_AXES := [\n" + "\n".join(rows) + "\n]\n"
+
+
 def legs_for(frame, top, strips):
     lower=Image.new("RGBA",(CELL,CELL))
     seated=max(0.0,(frame-2*STRIDE_FRAMES)/(SEAT_FRAMES-1))
@@ -233,11 +243,15 @@ def render(check, registered=None, output=None):
     emit_image("performance.png",atlas)
     emit_image("steps.png",motion)
     text=header+f"const GAIT_FRAMES := {STRIDE_FRAMES}\nconst SEATED_FRAMES := {SEAT_FRAMES}\nconst STOMP_FRAMES := {STOMP_FRAMES}\nconst STOMP_ROW_OFFSET := {2*len(costumes)}\n"+table("CONTOURS",outlines)+table("STEP_CONTOURS",contacts)
+    if not registered:
+        text += stride_axes_table()
     target=(art/"contours.gd") if registered else (DATA/"worker_contours.gd")
     if check: assert target.read_text(encoding="utf8")==text
     else: target.write_text(text,encoding="utf8")
     emotion_contacts = art/"emotion_contours.gd" if registered else DATA/"pixel_emotion_contours.gd"
     bake_emotions(costumes, art, emotion_contacts, hull, rigid_leg, check)
+    seat_registration = art/"seat_registration.gd" if registered else DATA/"worker_seat_registration.gd"
+    bake_seating(costumes, art, seat_registration, check)
     if registered:
         resource = """[gd_resource type="Resource" format=3]
 
@@ -247,6 +261,8 @@ def render(check, registered=None, output=None):
 [ext_resource type="Script" path="contours.gd" id="4"]
 [ext_resource type="Texture2D" path="emotions.png" id="5"]
 [ext_resource type="Script" path="emotion_contours.gd" id="6"]
+[ext_resource type="Texture2D" path="seated.png" id="7"]
+[ext_resource type="Script" path="seat_registration.gd" id="8"]
 
 [resource]
 script = ExtResource("1")
@@ -255,6 +271,8 @@ step_atlas = ExtResource("3")
 contours = ExtResource("4")
 emotion_atlas = ExtResource("5")
 emotion_contours = ExtResource("6")
+seated_atlas = ExtResource("7")
+seat_registration = ExtResource("8")
 """
         if check: assert (art/"appearance.tres").read_text(encoding="utf8")==resource
         else: (art/"appearance.tres").write_text(resource,encoding="utf8")

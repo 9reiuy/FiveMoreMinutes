@@ -17,52 +17,37 @@ func _run() -> void:
 	world.run_interface.auto_open_upgrades = false
 	anchor = Vector2(world.rooms[world.spawn_room_id].center_cell)*32
 	player.position = anchor-Vector2(140,0)
-	# Statistical check of the ONE shared probability gate.
 	seed(8472)
-	var bullet: Node2D = BULLET.instantiate()
-	bullet.setup(Vector2.RIGHT,37,300,1800,&"enemy",player,&"basic")
-	var successes := 0
-	for i in 10000:
-		bullet.penetration_count = 0
-		if bullet._roll_enemy_penetration():
-			successes += 1
-			check(not bullet._roll_enemy_penetration(),"max one penetration")
-	check(successes > 700 and successes < 1300,"10 percent shared gate distribution")
-	print("PENETRATION ",successes,"/10000")
-	bullet.position = anchor
-	bullet.penetration_count = 0
-	bullet.penetration_chance = 1.0
-	world.add_projectile(bullet)
-	bullet.set_physics_process(false)
-	var a := enemy_at(anchor,1000)
-	var b := enemy_at(anchor+Vector2(40,0),1000)
-	bullet._handle_collision(a)
-	check(not bullet.consumed and bullet._should_ignore_collider(a.get_node("Hurtbox")),"penetration ignores same Enemy colliders")
-	bullet._handle_collision(b)
-	check(bullet.consumed and a.current_health==963 and b.current_health==963,"second target same damage then terminate")
-	a.queue_free()
-	b.queue_free()
-	await frames(25)
-	var broken := 0
-	for i in 500:
+	for faction: StringName in [&"player", &"enemy"]:
+		var a := enemy_at(anchor, 1000, 0.0)
+		var b := enemy_at(anchor + Vector2(40, 0), 1000)
+		await frames(2)
+		var bullet: Node2D = BULLET.instantiate()
+		bullet.setup(Vector2.RIGHT, 37, 300, 1800, faction)
+		bullet.position = a.get_node("Hurtbox").global_position - Vector2(40, 0)
+		world.add_projectile(bullet, player)
+		bullet.set_physics_process(false)
+		bullet._physics_process(0.08)
+		check(bullet.consumed and a.current_health < 1000, "%s projectile stops at the first enemy" % faction)
+		check(b.current_health == 1000, "%s projectile leaves the rear enemy untouched" % faction)
+		bullet.queue_free()
+		a.queue_free()
+		b.queue_free()
+		await frames(25)
+	var throw_target := enemy_at(anchor + Vector2(60, 0), 1000)
+	for weapon_id: String in ["books", "lucille", "melee_pipe"]:
 		var weapon: WorldWeaponPickup = PICKUP.instantiate()
-		weapon.weapon_id = "books" if i%2==0 else "lucille"
+		weapon.weapon_id = weapon_id
 		world.world_weapon_root.add_child(weapon)
 		weapon.position = anchor
 		weapon.set_thrown(Vector2(800,0),10,1000,player.get_instance_id())
-		weapon._handle_melee_throw_impact(800)
-		check(weapon.throw_break_checked,"one throw break gate")
-		var was_broken := weapon.is_queued_for_deletion()
-		if was_broken:
-			broken += 1
-			check(not weapon.is_in_group("world_weapon_pickups") and not weapon.thrown_active,"broken pickup/damage disabled immediately")
-		else:
-			weapon._handle_melee_throw_impact(800)
-			check(not weapon.is_queued_for_deletion(),"same throw never re-rolls")
+		weapon._stop_throw_at(throw_target, weapon.global_position)
+		check(weapon.is_queued_for_deletion(), weapon_id + " breaks on enemy contact")
+		check(not weapon.is_in_group("world_weapon_pickups") and not weapon.thrown_active
+			and not weapon.is_available_for(player), "broken weapon is immediately unavailable")
 		weapon.free()
-	check(broken > 205 and broken < 295,"50 percent melee break distribution")
-	print("MELEE BREAK ",broken,"/500")
-	# The shadow is a separate world-ground capture throughout weapon spin.
+	throw_target.queue_free()
+	# World weapons use their retained sprite endpoint without a fake shadow.
 	var weapon: WorldWeaponPickup = PICKUP.instantiate()
 	weapon.weapon_id = "assault_rifle"
 	world.world_weapon_root.add_child(weapon)
@@ -70,8 +55,7 @@ func _run() -> void:
 	world.register_depth_visual(weapon,[^"Shadow",^"WeaponSprite"])
 	weapon.rotation = 1.4
 	weapon._physics_process(0.01)
-	check(is_zero_approx(weapon.shadow.global_rotation),"weapon shadow does not spin")
-	check(weapon.shadow.global_position.is_equal_approx(weapon.global_position+weapon.shadow_ground_offset),"weapon shadow remains ground anchored")
+	check(not weapon.shadow.visible and weapon.shadow.texture == null, "the pickup omits the fixed oval")
 	weapon.queue_free()
 	# Capacity is per room and counts ONLY debris, never blood/shatter pieces.
 	world.config = CONFIG.duplicate()

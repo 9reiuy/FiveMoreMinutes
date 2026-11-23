@@ -35,7 +35,7 @@ const SETTINGS_SFX_SLIDER := Rect2(16, 182, 128, 22)
 const APP_IDS := ["online", "quicklink", "settings"]
 const APP_NAMES := [
 	["在线！™", "ONLINE!™"],
-	["速联跑腿™", "QUICKLINK™"],
+	["大岛配给™", "OHI-SUPPLY"],
 	["设置", "SETTINGS"]
 ]
 const APP_ICONS := [
@@ -733,7 +733,7 @@ func _merge_online_templates() -> void:
 		if not message is Dictionary:
 			continue
 		if str(message.get("category", "")) == "生活": message.category = "妈妈"
-		elif str(message.get("category", "")) == "工作": message.category = "项目组长-速联科技控股"
+		elif str(message.get("category", "")) == "工作": message.category = "部门主管-大岛重工"
 	var known_ids: Dictionary = {}
 	for message in existing:
 		if not message is Dictionary:
@@ -877,7 +877,7 @@ func _draw_screen(canvas: CanvasItem) -> void:
 # 速联跑腿™ 只在此绘制共用的顶部返回按钮与标题；商品列表由
 # QuicklinkScroll/QuicklinkContent 自绘（支持滚动）。
 func _draw_quicklink_header(canvas: CanvasItem, font: Font) -> void:
-	PhoneShopUI.draw_app_header(canvas, SCREEN_RECT, BACK_BUTTON, get_local_mouse_position(), "速联跑腿™", "QUICKLINK™", font, config.phone_app_chinese_title_font_size, config.phone_app_english_title_font_size)
+	PhoneShopUI.draw_app_header(canvas, SCREEN_RECT, BACK_BUTTON, get_local_mouse_position(), "大岛配给™", "OHI-SUPPLY", font, config.phone_app_chinese_title_font_size, config.phone_app_english_title_font_size)
 
 
 func _draw_lock_screen(canvas: CanvasItem, font: Font) -> void:

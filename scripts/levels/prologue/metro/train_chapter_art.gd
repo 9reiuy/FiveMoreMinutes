@@ -6,6 +6,7 @@ const SURFACE := preload("res://shaders/dream3d/transit_surfaces.gdshader")
 const CONSIST := preload("res://scripts/levels/prologue/metro/train_chapter_consist.gd")
 const CUTOUT := preload("res://scripts/dream/authored_occlusion_cutout.gd")
 const PERF := preload("res://scripts/app/performance_markers.gd")
+const EXTERIOR_BLUR := preload("res://shaders/dream3d/train_exterior_motion_blur.gdshader")
 const OFFSET := Vector2i(136, 0)
 const CAR_COUNT := CONSIST.CAR_COUNT
 const CABIN_EDGE := CONSIST.CABIN_EDGE
@@ -28,6 +29,7 @@ const ACTOR_EDGE := CONSIST.ACTOR_EDGE
 
 var world: Node3D
 var root: Node3D
+var _exterior: Node3D
 var station: Node3D
 var tunnels: Array[Node3D] = []
 var player_train: CONSIST
@@ -47,6 +49,8 @@ var _ties: Array[MultiMeshInstance3D] = []
 var _rival_track: Node3D
 var _turnout: Node3D
 var _sleeper: BoxMesh
+var _exterior_blur_quad: MeshInstance3D
+var _exterior_blur_material: ShaderMaterial
 
 
 func _init(owner: Node3D, whitebox: bool) -> void:
@@ -77,6 +81,10 @@ func begin_preparation() -> void:
 	root.set_meta(&"train_reference_art_enabled", not _whitebox and not world.get_meta(&"test_train_reference_art_disabled", false))
 	root.hide()
 	world.floor_root.add_child(root)
+	_exterior = Node3D.new()
+	_exterior.name = "TrainExterior"
+	_exterior.set_meta(&"surface_blood_excluded", true)
+	root.add_child(_exterior)
 	_build_steps.append(_build_tracks)
 	for index in TRACK_SECTIONS:
 		_build_steps.append(_build_tunnel_section.bind(index))
@@ -140,21 +148,63 @@ func _finish_preparation() -> void:
 	fill.light_color = Color("c6d7dc")
 	fill.light_cull_mask = 2 | 8
 	root.add_child(fill)
+	_prepare_exterior_blur()
 	set_travel(0.0, true, true)
+
+
+func _prepare_exterior_blur() -> void:
+	_exterior_blur_material = ShaderMaterial.new()
+	_exterior_blur_material.shader = EXTERIOR_BLUR
+	# The opaque scenery is softened before transparent glass and sprites.
+	_exterior_blur_material.render_priority = -120
+	_exterior_blur_material.set_shader_parameter(&"world_to_train", root.global_transform.affine_inverse())
+	_exterior_blur_material.set_shader_parameter(&"train_axis", root.global_basis.x.normalized())
+	var half_width := CABIN_EDGE + .28
+	_exterior_blur_material.set_shader_parameter(&"player_train_bounds", Vector4(
+		CONSIST.center(0) - CONSIST.D.HALF_CAR - .3, CONSIST.center(CAR_COUNT - 1) + CONSIST.D.HALF_CAR + .3,
+		-half_width, half_width))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	quad.material = _exterior_blur_material
+	_exterior_blur_quad = MeshInstance3D.new()
+	_exterior_blur_quad.name = "ExteriorMotionBlur"
+	_exterior_blur_quad.mesh = quad
+	_exterior_blur_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_exterior_blur_quad.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	_exterior_blur_quad.extra_cull_margin = 1000.0
+	_exterior_blur_quad.hide()
+	_exterior.add_child(_exterior_blur_quad)
+
+
+func set_exterior_speed(speed: float) -> void:
+	var exposure_travel := speed * Engine.time_scale / 24.0
+	_exterior_blur_quad.visible = exposure_travel > .015
+	if not _exterior_blur_quad.visible:
+		return
+	_exterior_blur_material.set_shader_parameter(&"travel_during_exposure", exposure_travel)
+	var rival_visible := rival_train.root.visible
+	_exterior_blur_material.set_shader_parameter(&"rival_visible", rival_visible)
+	if rival_visible:
+		var rear := root.to_local(rival_train._car(0).global_position)
+		var front := root.to_local(rival_train._car(CAR_COUNT - 1).global_position)
+		var half_width := CABIN_EDGE + .28
+		_exterior_blur_material.set_shader_parameter(&"rival_train_bounds", Vector4(
+			minf(rear.x, front.x) - CONSIST.D.HALF_CAR - .3, maxf(rear.x, front.x) + CONSIST.D.HALF_CAR + .3,
+			minf(rear.z, front.z) - half_width, maxf(rear.z, front.z) + half_width))
 
 
 func _build_tracks() -> void:
 	var length := TRACK_SECTION * TRACK_SECTIONS
 	var center := TRACK_FIRST + length * .5
-	_box(root, "TrackBed", Vector3(length, .30, 11.8), Vector3(center, -.67, 1.55), _rubber)
+	_box(_exterior, "TrackBed", Vector3(length, .30, 11.8), Vector3(center, -.67, 1.55), _rubber)
 	_rival_track = Node3D.new()
 	_rival_track.name = "RightTrack"
 	_rival_track.position.z = CONSIST.TRACK_GAP
-	root.add_child(_rival_track)
+	_exterior.add_child(_rival_track)
 	_sleeper = BoxMesh.new()
 	_sleeper.size = Vector3(.22, .065, 2.39)
 	_sleeper.material = _trim
-	for bank in [root, _rival_track]:
+	for bank in [_exterior, _rival_track]:
 		for rail: float in [-RAIL_GAUGE_HALF, RAIL_GAUGE_HALF]:
 			_box(bank, "RunningRail", Vector3(length, .11, .12), Vector3(center, -.46, rail), _steel)
 		var sleepers := _track_instances(bank, "TrackSleepers", _sleeper, SLEEPERS_PER_TRACK)
@@ -167,7 +217,7 @@ func _build_tracks() -> void:
 func _build_tunnel_section(index: int) -> void:
 	var section := Node3D.new()
 	section.name = "TunnelSection_%d" % index
-	root.add_child(section)
+	_exterior.add_child(section)
 	tunnels.append(section)
 	for side: float in [-1.0, 1.0]:
 		var bank := Node3D.new()
@@ -201,7 +251,7 @@ func build_turnout(at: float) -> void:
 	_turnout = Node3D.new()
 	_turnout.name = "RightTurnout"
 	_turnout.position = Vector3(at, 0.0, CONSIST.TRACK_GAP)
-	root.add_child(_turnout)
+	_exterior.add_child(_turnout)
 	var rail_mesh := BoxMesh.new()
 	rail_mesh.size = Vector3(1.0, .11, .12)
 	rail_mesh.material = _steel

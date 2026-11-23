@@ -10,6 +10,7 @@ const REGION_AMBIENCE := {
 	PLAN.Visit.STAFF: &"1-4",
 }
 const BLOCKOUT := preload("res://scripts/levels/chapter_01/chapter_art.gd")
+const INTERACTION_KEY_HINT := preload("res://scripts/ui/interaction_key_hint.gd")
 const OBSERVATION := preload("res://scripts/levels/chapter_01/observation_window.gd")
 const CRAWLER := preload("res://scripts/levels/chapter_01/crawler_boss.gd")
 const CRAWLER_MOTION := preload("res://scripts/levels/chapter_01/crawler_motion.gd")
@@ -46,6 +47,7 @@ var mech_path := Curve2D.new()
 var vehicle_obstacles: Array[Rect2]
 var forklift_obstacle_index := -1
 var forklift_restore_state := {}
+var _forklift_key_hint: INTERACTION_KEY_HINT
 var escape_path := Curve3D.new()
 var chase_distance := 0.0
 var _chase_jump_offsets: Array[Vector2] = []
@@ -380,6 +382,7 @@ func _retire_room_content() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	_update_forklift_key_hint()
 	if get_meta(&"h06_streaming_budget",true):
 		_prepare_ahead()
 		if prepared!=null:prepared.prepare_budget(1500)
@@ -390,6 +393,26 @@ func _process(delta: float) -> void:
 		var ref: WeakRef = unload_queue.pop_back()
 		var node: Node = ref.get_ref()
 		if is_instance_valid(node) and not node.is_queued_for_deletion(): node.queue_free()
+
+
+func _update_forklift_key_hint() -> void:
+	var truck: DrivableForklift = blockout.forklift if blockout != null and blockout.visit == PLAN.Visit.WEST else null
+	# Boarding physics already checks the range, obstruction and player state for the outline.
+	if not is_instance_valid(truck) or not is_instance_valid(truck.visual) or not truck.boarding_outline.highlighted \
+			or restart_queued or player.dead or not player.movement_enabled \
+			or not is_instance_valid(player_depth_bridge) \
+			or floor_transition_in_progress or transition_phase != &"IDLE" or get_tree().paused:
+		if is_instance_valid(_forklift_key_hint):
+			_forklift_key_hint.hide()
+		return
+	if not is_instance_valid(_forklift_key_hint):
+		_forklift_key_hint = INTERACTION_KEY_HINT.new()
+		_forklift_key_hint.name = "ForkliftKeyHint"
+		ui_layer.add_child(_forklift_key_hint)
+	_forklift_key_hint.present_above(player_depth_bridge.get_player_head_hud_position())
+	if _forklift_key_hint.visible:
+		interaction_prompt.dismiss(true)
+
 
 func _prepare_ahead() -> void:
 	if prepared!=null or blockout==null:return
@@ -708,17 +731,19 @@ func _stock_armory() -> void:
 		pickup.set_meta(&"on_armory_shelf",true)
 	_notify_room_weapon_available(0)
 
-func _swap_world_weapon(pickup: Node2D) -> void:
+func _swap_world_weapon(pickup: Node2D) -> bool:
 	var on_shelf := is_instance_valid(pickup) and pickup.has_meta(&"on_armory_shelf")
-	var previous := String(pickup.get("weapon_id")) if on_shelf else ""
-	super._swap_world_weapon(pickup)
-	if not on_shelf or pickup.is_queued_for_deletion() or String(pickup.get("weapon_id"))==previous: return
+	if not super._swap_world_weapon(pickup):
+		return false
+	if not on_shelf or pickup.is_queued_for_deletion():
+		return true
 	# The shared swap reuses this pickup for the discarded gun on the floor.
 	pickup.remove_meta(&"on_armory_shelf")
 	pickup.set("freeze",false)
 	var bridge = pickup.get_meta(&"depth_visual_bridge").get_ref()
 	if is_instance_valid(bridge): bridge.actor_center_height -= .56
 	_remember_weapons()
+	return true
 
 func _remember_weapons() -> void:
 	saved_loadout = STORY_LOADOUT.capture(player, has_meta(&"story_checkpoint"))
@@ -2110,15 +2135,17 @@ func is_player_dash_landing_allowed(point: Vector2) -> bool:
 			if PLAN.visit_contains(id,prop_rect.get_center(),on_lower_floor) and _crosses_rect(feet,p,prop_rect.grow(.12)): return false
 	return true
 
+func prepare_boarding_attack_fx(lift: Node3D) -> void:
+	if is_instance_valid(boarding_attack_fx) or not get_meta(&"h06_boss_patterns",true) or not get_meta(&"h06_physical_crawler",true): return
+	boarding_attack_fx = CRAWLER_FX.new()
+	boarding_attack_fx.hide()
+	lift.get_parent().add_child(boarding_attack_fx)
+	boarding_attack_fx.configure(self, null, lift)
+	boarding_attack_fx.shield.set_process(false)
+
 func _update_boss_approach(feet: Vector2, _delta: float) -> void:
 	if blockout.visit != PLAN.Visit.ARENA or is_instance_valid(boarding): return
-	# Prepare the presentation while the deck is docked. The combat body only exists at handoff.
-	if not is_instance_valid(boarding_attack_fx) and is_instance_valid(blockout.mech) and get_meta(&"h06_boss_patterns",true) and get_meta(&"h06_physical_crawler",true):
-		boarding_attack_fx = CRAWLER_FX.new()
-		boarding_attack_fx.hide()
-		floor_root.add_child(boarding_attack_fx)
-		boarding_attack_fx.configure(self,blockout.mech)
-		boarding_attack_fx.shield.set_process(false)
+	if is_instance_valid(blockout.mech): prepare_boarding_attack_fx(blockout.inclined_lift)
 	if not blockout.inclined_lift.is_docked or not PLAN.ARENA_DECK.grow(-1.30).has_point(feet): return
 	blockout.set_gate("boarding",true)
 	blockout.set_gate("arena",true)
@@ -2209,7 +2236,7 @@ func _begin_crawler_boss() -> void:
 	layer.add_child(boss_bar)
 	boss_bar.anchor_top = .085
 	boss_bar.anchor_bottom = .085
-	boss_bar.get_node("BossName").text = "H06 六足战术爬虫"
+	boss_bar.get_node("BossName").text = "OHI-H06 六足清理机甲"
 	boss.health_changed.connect(boss_bar.set_health_ratio)
 	boss.defeated.connect(_boss_down,CONNECT_ONE_SHOT)
 

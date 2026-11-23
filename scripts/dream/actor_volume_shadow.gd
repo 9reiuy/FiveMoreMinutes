@@ -69,7 +69,7 @@ func _make_caster(label: String, mesh: Mesh, caster_layers: int) -> MeshInstance
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	return instance
 
-func sync_pose(ground: Vector3, map_basis: Basis, height: float, grip: Variant, muzzle: Variant) -> void:
+func sync_pose(ground: Vector3, map_basis: Basis, height: float, grip: Variant, muzzle: Variant, travel_lean := Vector2.ZERO, prone := 0.0) -> void:
 	if not is_instance_valid(source):
 		hide()
 		return
@@ -91,6 +91,11 @@ func sync_pose(ground: Vector3, map_basis: Basis, height: float, grip: Variant, 
 	# The existing 2D pose rotation is the roll/knockdown authority. Rotate the
 	# complete volume around its torso; do not mistake that rotation for yaw.
 	body.basis = orientation * Basis(Vector3.FORWARD, tilt)
+	if travel_lean.length_squared() > .00000001:
+		var travel := map_basis * Vector3(travel_lean.x,0,travel_lean.y)
+		body.basis = Basis(Vector3.UP.cross(travel).normalized(),travel_lean.length()) * body.basis
+	if prone > 0.0:
+		body.basis = Basis(Vector3.UP.cross(forward), smoothstep(0.0, 1.0, prone) * 1.51) * orientation
 	var char_scale := clampf(absf(visual.scale.y), 0.5, 2.0) if visual != null else 1.0
 	body.scale *= char_scale
 	var legacy_pose := bool(source.get_meta(&"test_legacy_volume_pose", false))
@@ -132,7 +137,7 @@ func sync_pose(ground: Vector3, map_basis: Basis, height: float, grip: Variant, 
 			var half_size := bounds.size * 0.5
 			var radius := absf(projected_basis.x.y) * half_size.x + absf(projected_basis.y.y) * half_size.y + absf(projected_basis.z.y) * half_size.z
 			lowest = minf(lowest, center.y - radius)
-	body.position = Vector3.UP * -lowest
+	body.position = Vector3.UP * -lowest - forward * (0.52 * prone * char_scale)
 	if weapon == null:
 		return
 	weapon.visible = grip is Vector3 and muzzle is Vector3 and not bool(source.get("dead"))

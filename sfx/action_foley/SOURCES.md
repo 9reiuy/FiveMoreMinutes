@@ -35,3 +35,24 @@ B2 的蹬地、肩背触地和落脚使用三段 CC0 1.0 实录。三段保留�
 | 翻滚蹬地 | `roll_push.res` | 14.311–14.394 秒 | fedsmoker · [boot steps on concrete foley](https://freesound.org/people/fedsmoker/sounds/208531/) |
 | 肩背触地 | `roll_body.res` | 0.405–0.659 秒 | leonelmail · [BODY FALL - V HVY - DIRT](https://freesound.org/people/leonelmail/sounds/504626/) |
 | 翻滚落脚 | `roll_feet.res` | 1.129–1.249 秒 | leonelmail · [BODY FALL - V HVY - DIRT](https://freesound.org/people/leonelmail/sounds/504626/) |
+
+## 收枪、办公椅脚轮、安全帽和踢空
+
+四段均取自 Freesound 的 CC0 1.0 实录，使用试听确认的 48 kHz 单声道剪辑。办公椅用 90 毫秒交叉淡化衔接循环。
+
+| 游戏动作 | 资源 | 原录音区间 | 录音作者与来源 |
+|---|---|---|---|
+| 把手枪收回布套 | `pistol_holster.res` | 3.117–3.520 秒 | NoonerBear · [Taurus G2c Fabric Holster](https://freesound.org/people/NoonerBear/sounds/589846/) |
+| 推动办公椅 | `office_chair_roll.res` | 12.077–13.398 秒 | MWsfx · [Office Chair - Rolling (Various).wav](https://freesound.org/people/MWsfx/sounds/573720/) |
+| 戴上安全帽 | `helmet_fasten.res` | 3.325–3.572 秒 | julianosp · [helmet safety strap.wav](https://freesound.org/people/julianosp/sounds/649405/) |
+| 踢空时衣料甩动 | `kick_miss.res` | 1.548–1.809 秒 | Nox_Sound · [Foley_Whoosh_Clothes.wav](https://freesound.org/people/Nox_Sound/sounds/495390/) |
+
+## 拿出书本、踢开办公室金属门和上叉车
+
+以下 CC0 1.0 录音保留试听版的剪辑和音量，均以 48 kHz 单声道 PCM 单次播放。
+
+| 游戏动作 | 资源 | 播放增益 | 原录音区间 | 录音作者与来源 |
+|---|---|---|---|---|
+| 切换装备时拿出书本 | `book_draw.res` | -12.0 dB | 11.548–11.907 秒 | Abolla · [Books01.wav](https://freesound.org/people/Abolla/sounds/202535/) |
+| 踢开关闭的办公室金属门 | `metal_door_kick.res` | -8.8 dB | 0.019–0.540 秒 | DeqstersLab · [Metal Door Impacted, Swings open](https://freesound.org/people/DeqstersLab/sounds/767041/) |
+| 登上叉车 | `forklift_board.res` | -11.2 dB | 4.508–4.907 秒 | IENBA · [Footsteps on Metal](https://freesound.org/people/IENBA/sounds/698697/) |

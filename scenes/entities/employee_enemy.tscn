@@ -60,13 +60,13 @@ scale = Vector2(1, 1)
 
 [node name="LeftFoot" type="Sprite2D" parent="CharacterVisual" unique_id=1736521119]
 texture_filter = 1
-position = Vector2(-5, -9)
+position = Vector2(-5, -7)
 texture = SubResource("Atlas_employee_left_foot")
 centered = false
 
 [node name="RightFoot" type="Sprite2D" parent="CharacterVisual" unique_id=612057715]
 texture_filter = 1
-position = Vector2(0, -9)
+position = Vector2(0, -7)
 texture = SubResource("Atlas_employee_right_foot")
 centered = false
 

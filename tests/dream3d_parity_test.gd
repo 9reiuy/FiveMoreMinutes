@@ -101,7 +101,6 @@ func _run() -> void:
 		bridge._process(0)
 		check(is_instance_valid(bullet) and bullet.position.x > -400, str(spec[0])+" moves")
 		check(is_instance_valid(bridge) and bridge.source_actor == bullet, str(spec[0])+" one visual owner")
-		check(is_equal_approx(bullet.penetration_chance, 0.1) and bullet.max_penetrations == 1, str(spec[0])+" shared penetration")
 		bullet.set_physics_process(true)
 		await frames(30)
 		check(not is_instance_valid(bullet) and not is_instance_valid(bridge), str(spec[0])+" range cleanup incl visual")

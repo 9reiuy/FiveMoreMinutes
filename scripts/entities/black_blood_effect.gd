@@ -1495,6 +1495,8 @@ func _is_pool_cell_allowed(cell: Vector2, block_cache: Dictionary) -> bool:
 							any_floor = true
 						else:
 							all_floor = false
+				if all_floor and ctx.has(&"floor_clip"):
+					all_floor = bool(ctx[&"floor_clip"].call(bounds))
 				if not any_floor:
 					status = -1
 				else:
@@ -1546,6 +1548,8 @@ func _is_pool_cell_allowed(cell: Vector2, block_cache: Dictionary) -> bool:
 			var cell_size: float = context[&"cell_size"]
 			if not cells.has(Vector2i(roundi(point.x / cell_size), roundi(point.y / cell_size))):
 				return false
+			if context.has(&"floor_clip") and not bool(context[&"floor_clip"].call(Rect2(point, Vector2.ZERO))):
+				return false
 			if block_status == 2:
 				return true
 			var ray: PhysicsRayQueryParameters2D = context[&"ray"]
@@ -1565,6 +1569,8 @@ func _is_pool_cell_allowed(cell: Vector2, block_cache: Dictionary) -> bool:
 		var cells: Dictionary = context[&"floor"]
 		var cell_size: float = context[&"cell_size"]
 		if not cells.has(Vector2i(roundi(point.x/cell_size),roundi(point.y/cell_size))): return false
+		if context.has(&"floor_clip") and not bool(context[&"floor_clip"].call(Rect2(point, Vector2.ZERO))):
+			return false
 		var point_query: PhysicsPointQueryParameters2D = context[&"point"]
 		point_query.position = point
 		var point_space: PhysicsDirectSpaceState2D = context[&"point_space"]

@@ -6,6 +6,8 @@ uniform sampler2D capture_texture : source_color, filter_nearest, repeat_disable
 uniform sampler2D step_texture : source_color, filter_nearest, repeat_disable;
 // Each trouser leg and its shoe pivot together in the baked lower-body frame.
 uniform sampler2D emotion_texture : source_color, filter_nearest, repeat_disable;
+uniform sampler2D seat_texture : source_color, filter_nearest, repeat_disable;
+uniform vec2 seat_origin = vec2(-1.0,0.0);
 uniform vec2 emotion_origin = vec2(-1.0,0.0);
 uniform vec2 step_origin = vec2(-1.0, 0.0);
 uniform vec4 glove_centres;
@@ -71,6 +73,10 @@ vec4 prop_at(vec2 p) {
 vec4 actor_at(vec2 point) {
 	if (any(lessThan(point, vec2(0.0))) || any(greaterThanEqual(point, vec2(48.0)))) {
 		return vec4(0.0);
+	}
+	if (seat_origin.x >= 0.0) {
+		vec4 seated = texelFetch(seat_texture,ivec2(seat_origin + floor(point)),0);
+		return over(glove_at(point,glove_centres.zw,5),over(glove_at(point,glove_centres.xy,4),seated));
 	}
 	vec2 source = point;
 	if (any(notEqual(stage_posture,vec3(0.0)))) { source.y = posture_row(source); }

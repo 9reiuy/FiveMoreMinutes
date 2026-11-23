@@ -16,7 +16,11 @@ func run() -> void:
 	preload("res://tests/support/background_gpu.gd").start(self)
 	root.size = Vector2i(1280,720)
 	Engine.max_fps = 60
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUTPUT))
+	var output := ProjectSettings.globalize_path(OUTPUT)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--artifact-dir="):
+			output = arg.trim_prefix("--artifact-dir=")
+	DirAccess.make_dir_recursive_absolute(output)
 	main = load("res://scenes/app/main.tscn").instantiate()
 	root.add_child(main)
 	await ready_main()
@@ -33,6 +37,7 @@ func run() -> void:
 		existing.set_process(false)
 	var player: Node2D = world.player
 	player.set_physics_process(false)
+	player.set_meta(&"aim_direction_override", Vector2.RIGHT)
 	player.maximum_health = 1000000.0
 	player.current_health = 1000000.0
 	var found := false
@@ -52,6 +57,7 @@ func run() -> void:
 		quit(2)
 		return
 	await frames(35)
+	player._update_held_weapon_aim()
 	var start: Vector2 = player.get_projectile_origin()
 	var prop: Node2D = load("res://scenes/dream/props/desk.tscn").instantiate()
 	preload("res://scripts/dream/office_furniture_catalog.gd").configure(prop,"coffee_table")
@@ -68,20 +74,26 @@ func run() -> void:
 	var shot: Node2D = load("res://scenes/entities/basic_projectile.tscn").instantiate()
 	shot.position = start
 	shot.setup(Vector2.RIGHT,10.0,400.0,1500.0,&"player",player)
-	shot.penetration_chance = 0.0
 	world.add_projectile(shot,player)
+	var flight_height: float = shot.get_meta(&"shot_height_pixels")
+	var contact: Dictionary = shot._cast_movement_segment(player.get_aim_origin(), start + Vector2(55, 0))
+	print("LOW_COVER_AIM start=",start," aim=",player.get_aim_origin()," height=",flight_height,
+		" contact=",contact.get("collider")," prop=",prop.global_position)
 	var hit_table := false
+	var stopped := false
 	var crossed := false
 	var captures := 0
 	for i in 18:
 		await process_frame
 		if prop.hp < hp: hit_table = true
-		if is_instance_valid(shot) and shot.global_position.x>prop.global_position.x+20: crossed = true
-		if hit_table and captures<6:
+		if is_instance_valid(shot):
+			if shot.consumed and shot.global_position.x < prop.global_position.x: stopped = true
+			if shot.global_position.x > prop.global_position.x + 20: crossed = true
+		if hit_table and stopped and captures == 0:
 			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png(OUTPUT+"/formal_contact_%02d.png" % captures)
+			root.get_texture().get_image().save_png(output.path_join("formal_contact_%02d.png" % captures))
 			captures += 1
-	print("LOW_COVER_FORMAL hit_table=",hit_table," crossed=",crossed," captures=",captures," gpu=",RenderingServer.get_video_adapter_name())
+	print("LOW_COVER_FORMAL hit_table=",hit_table," stopped=",stopped," crossed=",crossed," captures=",captures," gpu=",RenderingServer.get_video_adapter_name())
 	main.free()
 	await frames(5)
-	quit(0 if hit_table and crossed else 1)
+	quit(0 if hit_table and stopped and not crossed and captures == 1 else 1)

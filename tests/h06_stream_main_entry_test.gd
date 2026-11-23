@@ -17,7 +17,7 @@ func run() -> void:
 	world=main._supported_dream_world
 	check(is_instance_valid(world) and world.scene_file_path==WORLD,"actual Main uses the first-chapter world")
 	if not is_instance_valid(world):quit(1);return
-	check(world.chapter_stream_ready and world.chapter_staged_regions.size()==3,"Main covered loading prepares the three future visits")
+	check(world.chapter_stream_ready and world.chapter_staged_regions.keys()==[PLAN.Visit.WEST,PLAN.Visit.EMPTY_HANGAR,PLAN.Visit.FREIGHT,PLAN.Visit.STAFF,PLAN.Visit.ARENA],"Main covered loading prepares the five future visits")
 	check(world.last_firearm_render_preparation.get("chapter_streaming",{}).get("ready",false) and world.is_loading_render_ready(),"shared loading transaction includes chapter and formal firearm render receipts")
 	check(not paused and world.can_process() and not main.loading_overlay.visible,"Main releases pause control and the existing loading overlay")
 	check(world.enemy_count==0 and world.warehouse_squads.is_empty(),"future enemies remain outside the current encounter")

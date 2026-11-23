@@ -138,7 +138,7 @@ func _style_row(button: Button, width: float) -> void:
 	material.set_shader_parameter(&"disabled", float(button.disabled))
 
 
-func reveal() -> void:
+func reveal(default_index := 0) -> void:
 	if interactive or _slide != null:
 		return
 	interactive = false
@@ -154,17 +154,19 @@ func reveal() -> void:
 	_slide.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_slide.tween_property(_rows, "position:x", _rest_position.x, SLIDE_SECONDS)
 	_slide.tween_property(_rows, "modulate:a", 1.0, SLIDE_SECONDS * 0.78)
-	_slide.finished.connect(_finish_slide, CONNECT_ONE_SHOT)
+	_slide.finished.connect(_finish_slide.bind(default_index), CONNECT_ONE_SHOT)
 
 
-func _finish_slide() -> void:
+func _finish_slide(default_index: int) -> void:
 	_slide = null
 	interactive = true
 	_navigation.set_hover_suppressed(false)
 	for button in _options:
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
 	if _navigation.get_active_index() < 0:
-		_navigation.activate_delta(1, false)
+		_navigation.activate_index(default_index, false)
+		if _navigation.get_active_index() < 0:
+			_navigation.activate_delta(1, false)
 	_paint_selection(_navigation.get_active_index())
 	set_process(true)
 

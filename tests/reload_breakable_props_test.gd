@@ -43,40 +43,36 @@ func _test_reload_state_and_visual() -> void:
 	add_child(player)
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	_assert(player.get_node_or_null("WeaponRoot/HandAnchor/WeaponMotion/ReloadVisualPivot") != null, "ReloadVisualPivot is missing")
-	_assert(int(player.get_ammo_status().current) == 12, "Pistol did not start at 12/12")
+	var capacities := {"basic": 15, "shotgun": 5, "assault_rifle": 20}
+	for weapon_id: String in capacities:
+		player.equip_weapon(weapon_id, CONFIG)
+		var rounds: int = capacities[weapon_id]
+		var initial: Dictionary = player.get_ammo_status()
+		_assert(initial.current == rounds and initial.capacity == rounds and initial.reserve == 0, "Wrong starting ammo for " + weapon_id)
+		for _shot in rounds:
+			_assert(player.try_consume_ammo_for_attack(), "Magazine ran out early for " + weapon_id)
+		_assert(not player.try_consume_ammo_for_attack() and not player.request_reload(), "Empty gun fired or reloaded without reserve")
+		player._update_ammo(CONFIG.weapon_reload_duration)
+		_assert(player.get_ammo_status().current == 0 and not player.get_ammo_status().reloading, "Empty gun gained ammunition")
 
-	_assert(player.request_reload(), "Full magazine did not accept active reload")
-	var full_reload: Dictionary = player.get_ammo_status()
-	_assert(bool(full_reload.reloading), "Full magazine active reload did not enter shared reload state")
-	var reload_left_before_repeat := float(full_reload.reload_left)
+	player.equip_weapon("basic", CONFIG, {}, -1, 5)
+	player.ammo_states["basic"]["reserve"] = 3
+	player._update_direction_animation(Vector2.UP, 0.016)
+	var aim_before: float = player.hand_anchor.rotation
+	var draw_behind_before: bool = player.weapon_root.show_behind_parent
+	_assert(player.request_reload(), "Partial magazine with reserve did not enter reload state")
+	var reload_left_before_repeat := float(player.get_ammo_status().reload_left)
 	_assert(not player.request_reload(), "Repeated R restarted an active reload")
 	_assert(is_equal_approx(float(player.get_ammo_status().reload_left), reload_left_before_repeat), "Repeated R changed reload time")
 	_assert(not player.try_consume_ammo_for_attack(), "Weapon fired during reload")
 	_assert(player.reload_visual_tween != null, "Active reload did not start the visual spin tween")
-	player._update_ammo(CONFIG.weapon_reload_duration)
-	_assert(int(player.get_ammo_status().current) == 12 and not bool(player.get_ammo_status().reloading), "Full magazine reload did not finish at 12/12")
-	_assert(is_zero_approx(player.reload_visual_pivot.rotation), "Reload visual did not reset to zero rotation")
-
-	for _shot in range(7):
-		_assert(player.try_consume_ammo_for_attack(), "Failed to consume a pistol round before partial reload")
-	_assert(int(player.get_ammo_status().current) == 5, "Partial magazine setup did not reach 5/12")
-	_assert(player.request_reload(), "5/12 active reload was rejected")
-	player._update_ammo(CONFIG.weapon_reload_duration)
-	_assert(int(player.get_ammo_status().current) == 12 and not bool(player.get_ammo_status().reloading), "5/12 active reload did not restore 12/12")
-
-	for _shot in range(12):
-		_assert(player.try_consume_ammo_for_attack(), "Failed to consume a round while testing automatic reload")
-	_assert(int(player.get_ammo_status().current) == 0 and bool(player.get_ammo_status().reloading), "Empty magazine automatic reload regressed")
-	player._update_ammo(CONFIG.weapon_reload_duration)
-	_assert(int(player.get_ammo_status().current) == 12, "Automatic reload did not refill the magazine")
-
-	player._update_direction_animation(Vector2.UP, 0.016)
-	var aim_before: float = player.hand_anchor.rotation
-	_assert(player.request_reload(), "Back-facing active reload was rejected")
-	_assert(player.weapon_root.show_behind_parent, "Back-facing reload broke weapon-behind-body drawing")
+	_assert(player.weapon_root.show_behind_parent == draw_behind_before, "Reload changed the weapon draw order")
 	_assert(is_equal_approx(player.hand_anchor.rotation, aim_before), "Reload spin changed the AimPivot rotation")
 	_assert(player.reload_visual_pivot.get_parent() == player.weapon_motion, "Reload spin is not isolated below WeaponMotion")
-	player._cancel_all_reloads()
+	player._update_ammo(CONFIG.weapon_reload_duration)
+	var reloaded: Dictionary = player.get_ammo_status()
+	_assert(reloaded.current == 8 and reloaded.reserve == 0 and not reloaded.reloading, "Reload did not transfer exactly three reserve rounds")
+	_assert(is_zero_approx(player.reload_visual_pivot.rotation), "Reload visual did not reset to zero rotation")
 	player.queue_free()
 
 

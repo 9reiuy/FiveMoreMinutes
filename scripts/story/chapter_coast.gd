@@ -41,7 +41,24 @@ func _process(delta: float) -> void:
 		var hint: String="已记下楼顶短闪 · E 结束这一天" if coast.atmosphere.city_signal else "已记下远处光点 · E 结束这一天"
 		if coast.atmosphere.horizon_signal: hint="已记下岸线短闪 · E 结束这一天"
 		if coast.atmosphere.static_horizon: hint="已记下远岸光点 · E 结束这一天"
-		return_hint.present(hint, Vector2(320, 296))
+		return_hint.present_above(hint, _get_player_head_hud_position())
+
+func _get_player_head_hud_position() -> Vector2:
+	var head: Sprite2D = coast.walker.head
+	var bounds: Rect2 = head.global_transform * head.get_rect()
+	var character: Sprite3D = coast.character
+	var pixel := Vector2(bounds.get_center().x, bounds.position.y) - Vector2(character.texture.get_size()) * 0.5
+	pixel = (pixel + character.offset) * character.pixel_size
+	var camera: Camera3D = coast.camera
+	var basis := camera.global_basis.orthonormalized()
+	var world_head := character.global_position + basis * Vector3(pixel.x, -pixel.y, 0.0)
+	if not camera.is_position_in_frustum(world_head):
+		return Vector2.INF
+	var viewport_size := Vector2(view.size)
+	var draw_scale := minf(image.size.x / viewport_size.x, image.size.y / viewport_size.y)
+	var margin := (image.size - viewport_size * draw_scale) * 0.5
+	return image.get_global_transform() * (margin + camera.unproject_position(world_head) * draw_scale)
+
 func _exit_tree() -> void:
 	authored_cutout.clear_slots()
 func _unhandled_input(event: InputEvent) -> void:

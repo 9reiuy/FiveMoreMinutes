@@ -1,6 +1,7 @@
 extends SceneTree
 ## Actual 0-6 world: window trigger, inside-car contact, timed curved departure.
 const TRAIN := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
+const PROJECTILE := preload("res://scenes/entities/basic_projectile.tscn")
 var display: Control
 var world: Node3D
 var train: TRAIN
@@ -24,6 +25,7 @@ func pose_contact(at: Vector2) -> void:
 	var offset: Vector2=world.player.body_collision.global_position-world.player.global_position
 	world.player.global_position=train._pixels(at)-offset
 	world.player.velocity=Vector2.ZERO
+	train._ride_contact = at # Each teleported fixture starts a new movement sample.
 	world._update_camera_and_actor_projection(0.0)
 	await ticks(3)
 func wait_phase(target: int,limit: float) -> void:
@@ -57,6 +59,13 @@ func boss_contact_inside(label: String) -> void:
 	check(contact.is_equal_approx(train._boss_seat),"Visual contact follows the actual carriage anchor: "+label)
 	check(absf(contact.z)<.70 and absf(contact.x)<TRAIN.CONSIST.D.HALF_CAR-.7 and absf(contact.y-.12)<.005,"Boss contact remains inside the cabin and on its floor: "+label)
 	print("BOSS_CONTACT ",label," local=",contact," actor=",train._local(train.boss.global_position)," rival_offset=",train.art.rival_train.root.position.x)
+
+func flight_probe(at: Vector2, direction: Vector2, faction: StringName) -> Node2D:
+	var shot := PROJECTILE.instantiate() as Node2D
+	shot.position = train._pixels(at)
+	shot.setup(direction, 100.0, 180.0, 320.0, faction)
+	world.add_projectile(shot)
+	return shot
 
 func run() -> void:
 	create_timer(100.0,true,false,true).timeout.connect(func() -> void:quit(2))
@@ -92,20 +101,31 @@ func run() -> void:
 	check(RenderingServer.get_current_rendering_method()=="forward_plus","Project uses Forward+ for the actual 0-6 world")
 	world.player.set_physics_process(false)
 	world.player.dash_invulnerability_left=1000.0
-	train.active_car=2
-	for i in [0,1]:TRAIN.CONSIST.open_gate(train.art.player_train.car_gates[i],1.0)
-	await pose_contact(Vector2(TRAIN.CONSIST.joint(1)+.6,.92))
-	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"Third-car connection does not trigger the boss")
-	await pose_contact(Vector2(TRAIN.CONSIST.center(2),.92))
+	train.active_car=TRAIN.BOSS_TRIGGER_CAR
+	for i in range(TRAIN.BOSS_TRIGGER_CAR):TRAIN.CONSIST.open_gate(train.art.player_train.car_gates[i],1.0)
+	check(TRAIN.BOSS_TRIGGER_CAR == TRAIN.CONSIST.CAR_COUNT - 3 and train.crews[TRAIN.BOSS_TRIGGER_CAR].is_empty()
+		and world.enemy_root.get_children().all(func(enemy: Node) -> bool:
+			return int(enemy.get_meta(&"dream_room_id", -1)) != TRAIN.BOSS_TRIGGER_CAR),
+		"The third-from-last car contains no regular enemies")
+	await pose_contact(Vector2(TRAIN.CONSIST.center(TRAIN.BOSS_TRIGGER_CAR-1)+4.25,.92))
+	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"The prior car's facing glass does not trigger")
+	await pose_contact(Vector2(TRAIN.CONSIST.joint(TRAIN.BOSS_TRIGGER_CAR-1)+.6,.92))
+	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"The third-from-last car's gangway does not trigger")
+	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_CENTER,.92))
 	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"Central window mullion does not trigger")
 	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_CENTER+2.5,.92))
 	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"Solid wall infill does not trigger the glass encounter")
-	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_X,0.0))
-	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"Third-car middle aisle does not trigger")
-	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_X,-.92))
+	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_X-.2,0.0))
+	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"Aisle before the forward glass does not trigger early")
+	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_X-.2,-.92))
 	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"Opposite-side window does not trigger")
-	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_X,.92))
-	check(train.phase==TRAIN.Phase.APPROACH and is_instance_valid(train.boss),"Facing glass in car three triggers the encounter")
+	var rear_pane: Vector2 = TRAIN.CONSIST.WINDOW_SPANS[1]
+	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_CENTER + rear_pane.x - .13, .92))
+	# Cross the rearward pane before the forward-aisle trigger can apply.
+	var contact_offset: Vector2 = world.player.body_collision.global_position - world.player.global_position
+	world.player.global_position = train._pixels(Vector2(TRAIN.BOSS_TRIGGER_CENTER + rear_pane.y + .16, .92)) - contact_offset
+	await ticks(3)
+	check(train.phase==TRAIN.Phase.APPROACH and is_instance_valid(train.boss),"Moving across a facing pane triggers even when the step ends past it")
 	var captured_arrival:=false
 	var captured_talk:=false
 	var end:=Time.get_ticks_usec()+12000000
@@ -130,13 +150,27 @@ func run() -> void:
 		for enemy in crew:
 			if is_instance_valid(enemy) and not enemy.dead:alive_before+=1
 	check(alive_before>0 and train._local(world.player.global_position).x<TRAIN.CONSIST.joint(TRAIN.FRONT-1),"Early defeat fixture still has frontward combat and is far from the first carriage")
+	var player_at := train._local(world.player.body_collision.global_position)
+	var player_shot := flight_probe(player_at + Vector2(0.0,-.55),Vector2.LEFT,&"player")
+	var enemy_shot := flight_probe(player_at + Vector2(-.85,0.0),Vector2.RIGHT,&"enemy")
+	world.player.dash_invulnerability_left = 0.0
+	world.player.invulnerability_left = 0.0
+	var player_hp: float = world.player.current_health
 	var defeated_at:=Time.get_ticks_usec()
 	DirAccess.make_dir_recursive_absolute(output.path_join("frames"))
 	recording=true
 	recording_start=defeated_at
-	train.boss.take_damage(TRAIN.BOSS_HEALTH+100.0,world.player.global_position,0.0,&"boss_window_test")
+	world.request_hit_stop(&"heavy")
+	world.resolve_player_hit(train.boss, TRAIN.BOSS_HEALTH+100.0, world.player.global_position, &"player_projectile")
 	check(train.phase==TRAIN.Phase.FALL and not world.player.movement_enabled,"Defeat immediately starts the timed cinematic wait")
-	check(not train._intro_frozen.is_empty(),"Nearby guards and shots pause during the departure cinematic")
+	check(not train._intro_frozen.is_empty(),"Nearby guards wait during the departure cinematic")
+	check(player_shot.is_physics_processing() and enemy_shot.is_physics_processing(),"In-flight shots retain simulation at the moment of defeat")
+	await ticks(4)
+	check(is_instance_valid(player_shot) and player_shot.traveled > 8.0 and is_equal_approx(Engine.time_scale,1.0),
+		"A live shot advances at normal speed during the Boss fall")
+	await ticks(8)
+	check((not is_instance_valid(enemy_shot) or enemy_shot.consumed) and world.player.current_health == player_hp,
+		"A live enemy shot finishes its flight safely while controls are held")
 	await seconds(1.65)
 	check(train.phase==TRAIN.Phase.FALL,"Train remains parallel during the two-second defeat pause")
 	await wait_phase(TRAIN.Phase.SPLIT,2.0)
@@ -174,18 +208,18 @@ func run() -> void:
 	await world.begin_train_chapter(true)
 	train=world._train
 	world.player.set_physics_process(false)
-	train.active_car=2
-	await pose_contact(Vector2(TRAIN.CONSIST.joint(1)+.6,.92))
+	train.active_car=TRAIN.BOSS_TRIGGER_CAR
+	await pose_contact(Vector2(TRAIN.CONSIST.joint(TRAIN.BOSS_TRIGGER_CAR-1)+.6,.92))
 	check(train.phase==TRAIN.Phase.RIDE,"Repeat entry does not retain an old boss trigger")
 	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_X,.92))
 	check(train.phase==TRAIN.Phase.APPROACH,"Repeat entry still triggers at the glass")
 	world.regenerate(world.seed)
 	await ticks(5)
-	check(world._train==null and world.player.movement_enabled,"Reset during dialogue restores player control")
+	check(world._train==null and world.player.movement_enabled and not world.player.combat_dialogue_active,"Reset during dialogue restores player control")
 	await world.begin_train_chapter(true)
 	train=world._train
 	world.player.set_physics_process(false)
-	train.active_car=2
+	train.active_car=TRAIN.BOSS_TRIGGER_CAR
 	await pose_contact(Vector2(TRAIN.BOSS_TRIGGER_CENTER+.8,.92))
 	check(train.phase==TRAIN.Phase.APPROACH,"Restored central glass also triggers, without requiring one particular pane")
 	world.regenerate(world.seed)

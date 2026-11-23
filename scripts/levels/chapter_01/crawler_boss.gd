@@ -134,8 +134,8 @@ func _physics_process(delta: float) -> void:
 		winding = false
 		wait = 1.5
 
-func blocks_projectile_penetration(at: Vector2, direction: Vector2, height: float) -> bool:
-	return not dead and attacks != null and attacks.blocks_projectile_penetration(at, direction, height)
+func present_projectile_shield_impact(at: Vector2, direction: Vector2, height: float) -> bool:
+	return not dead and attacks != null and attacks.present_projectile_shield_impact(at, direction, height)
 
 func take_damage(amount: float,hit_at: Vector2=Vector2.ZERO,_force: float=1.0,source: StringName=&"") -> void:
 	if dead or amount <= 0: return

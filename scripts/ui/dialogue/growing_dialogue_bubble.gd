@@ -11,12 +11,17 @@ const MIN_PANEL_HEIGHT := 32.0
 const HORIZONTAL_PADDING := 16.0
 const TOP_PADDING := 7.0
 const BOTTOM_PADDING := 8.0
+const SHAKE_PADDING := Vector2(4.0, 4.0)
 
 var _fade: Tween
 var _prefix := ""
 var arrow_tip := Vector2.ZERO
 var _below := false
 var text_clip: Control
+var _shaking_label: RichTextLabel
+var _shake_text := false
+var _highlight_text := ""
+var _highlight_color := Color.WHITE
 var _text_width := MIN_PANEL_WIDTH - HORIZONTAL_PADDING * 2.0
 var _hint := false
 var _compact_mode := true
@@ -76,13 +81,69 @@ func _setup_font() -> void:
 	dialogue_label.add_theme_constant_override(&"outline_size", 1)
 
 
-func present_hint(speaker: Vector2, text: String = "...") -> void:
+func present_hint(speaker: Vector2, text: String = "...", shake_text: bool = false) -> void:
 	if not visible or _is_dismissing or _current_text!=text:
 		show_dialogue(text, speaker, [])
 		_hint = true
 		set_typing_progress(0, text.length())
 		progress_bar_container.hide()
+	if shake_text:
+		if not _shake_text:
+			set_line_emphasis(true)
+	else:
+		_clear_line_emphasis()
 	set_speaker_hud_position(speaker)
+
+
+func set_line_emphasis(shake: bool, highlight: String = "", color: Color = Color.WHITE) -> void:
+	_shake_text = shake
+	_highlight_text = highlight
+	_highlight_color = color
+	_update_emphasized_text(_prefix)
+	_layout()
+
+
+func _update_emphasized_text(prefix: String) -> void:
+	if not _shake_text and _highlight_text.is_empty():
+		return
+	if _shaking_label == null:
+		_shaking_label = RichTextLabel.new()
+		_shaking_label.name = "ShakingText"
+		_shaking_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_shaking_label.scroll_active = false
+		_shaking_label.bbcode_enabled = true
+		_shaking_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_shaking_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_shaking_label.autowrap_mode = dialogue_label.autowrap_mode
+		_shaking_label.add_theme_font_override(&"normal_font", dialogue_label.get_theme_font(&"font"))
+		_shaking_label.add_theme_font_size_override(&"normal_font_size", dialogue_label.get_theme_font_size(&"font_size"))
+		_shaking_label.add_theme_color_override(&"default_color", dialogue_label.get_theme_color(&"font_color"))
+		_shaking_label.add_theme_color_override(&"font_outline_color", dialogue_label.get_theme_color(&"font_outline_color"))
+		_shaking_label.add_theme_constant_override(&"outline_size", dialogue_label.get_theme_constant(&"outline_size"))
+		_shaking_label.hide()
+		add_child(_shaking_label)
+	var styled := prefix.replace("[", "[lb]")
+	if not _highlight_text.is_empty():
+		var start := _current_text.find(_highlight_text)
+		if start >= 0 and prefix.length() > start:
+			var end := mini(prefix.length(), start + _highlight_text.length())
+			styled = "%s[color=#%s]%s[/color]%s" % [prefix.left(start).replace("[", "[lb]"),
+				_highlight_color.to_html(false), prefix.substr(start, end - start).replace("[", "[lb]"),
+				prefix.substr(end).replace("[", "[lb]")]
+	if _shake_text:
+		styled = "[shake rate=18 level=10 connected=0]%s[/shake]" % styled
+	_shaking_label.text = styled
+	dialogue_label.hide()
+	_shaking_label.show()
+
+
+func _clear_line_emphasis() -> void:
+	_shake_text = false
+	_highlight_text = ""
+	if _shaking_label != null and _shaking_label.visible:
+		_shaking_label.hide()
+		_shaking_label.text = ""
+		dialogue_label.show()
 
 
 func _setup_options() -> void:
@@ -96,6 +157,7 @@ func _setup_options() -> void:
 
 
 func show_dialogue(text: String, speaker: Vector2, choices: Array, interrupt_text: String = "") -> void:
+	_clear_line_emphasis()
 	if _fade and _fade.is_valid():
 		_fade.kill()
 	if _dismiss_tween and _dismiss_tween.is_valid():
@@ -129,6 +191,7 @@ func set_typing_progress(progress_ratio: float, visible_chars: int) -> void:
 		_prefix = prefix
 		dialogue_label.text = prefix
 		dialogue_label.visible_characters = -1
+		_update_emphasized_text(prefix)
 		var font: Font = DIALOGUE_FONT.get_font()
 		var longest_line := 0.0
 		for line in prefix.split("\n"):
@@ -162,6 +225,9 @@ func _layout() -> void:
 		text_clip.size = Vector2(maxf(1, size.x - HORIZONTAL_PADDING * 2.0), maxf(1, size.y - TOP_PADDING - BOTTOM_PADDING))
 		dialogue_label.position = Vector2.ZERO
 		dialogue_label.size = Vector2(_text_width, dialogue_label.get_minimum_size().y)
+		if _shaking_label != null and _shaking_label.visible:
+			_shaking_label.position = text_clip.position - SHAKE_PADDING
+			_shaking_label.size = dialogue_label.size + SHAKE_PADDING * 2.0
 	progress_bar_container.position = Vector2(HORIZONTAL_PADDING, roundf(size.y - 5.0))
 	progress_bar_container.size = Vector2(maxf(1, size.x - HORIZONTAL_PADDING * 2.0), 1.0)
 	_update_progress_bar(_progress)
@@ -203,6 +269,7 @@ func dismiss(fade_time: float = 0.18) -> void:
 		_fade.kill()
 	if fade_time <= 0.0:
 		hide()
+		_clear_line_emphasis()
 		options_container.hide()
 		_is_dismissing = false
 		return
@@ -213,6 +280,7 @@ func dismiss(fade_time: float = 0.18) -> void:
 		_fade.tween_property(options_container, "modulate:a", 0.0, fade_time)
 	_fade.chain().tween_callback(func():
 		hide()
+		_clear_line_emphasis()
 		options_container.hide()
 		_is_dismissing = false
 	)

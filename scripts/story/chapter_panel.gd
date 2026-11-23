@@ -62,7 +62,7 @@ func command(text: String) -> void:
 	skin.border_width_top=1; skin.border_width_bottom=1; skin.content_margin_left=14; skin.content_margin_top=6
 	banner.add_theme_stylebox_override("panel",skin)
 	var box:=VBoxContainer.new(); box.mouse_filter=Control.MOUSE_FILTER_IGNORE; banner.add_child(box)
-	var prefix:=Label.new(); prefix.text="[VLNK::DIRECTIVE]"; prefix.add_theme_font_override("font",FONT.get_font()); prefix.add_theme_font_size_override("font_size",12); prefix.add_theme_color_override("font_color",Color("a98691")); box.add_child(prefix)
+	var prefix:=Label.new(); prefix.text="[OHI::DIRECTIVE]"; prefix.add_theme_font_override("font",FONT.get_font()); prefix.add_theme_font_size_override("font_size",12); prefix.add_theme_color_override("font_color",Color("a98691")); box.add_child(prefix)
 	var caption:=Label.new(); caption.text=text; caption.add_theme_font_override("font",FONT.get_font()); caption.add_theme_font_size_override("font_size",24); caption.add_theme_color_override("font_color",Color("dfd9d9")); caption.add_theme_color_override("font_shadow_color",Color(.24,.40,.48,.5)); caption.add_theme_constant_override("shadow_offset_x",1); box.add_child(caption)
 	for y in range(2,60,4):
 		var scan:=ColorRect.new(); scan.position=Vector2(0,y); scan.size=Vector2(608,1); scan.color=Color(0,0,0,.10); scan.mouse_filter=Control.MOUSE_FILTER_IGNORE; banner.add_child(scan)

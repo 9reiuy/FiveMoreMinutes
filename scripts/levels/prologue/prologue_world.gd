@@ -8,6 +8,7 @@ const METRO_AREA := preload("res://scripts/levels/prologue/metro/linked_metro_ar
 const TRAIN_CHAPTER := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
 const VAN_AMBUSH := preload("res://scripts/levels/prologue/level_02/parking_van_ambush.gd")
 const TUTORIAL_STAGE := preload("res://scripts/levels/tutorial/prologue_tutorial_stage.gd")
+const MAINTENANCE_ENTRY_ORDERS := preload("res://scripts/levels/prologue/level_01/maintenance_entry_orders.gd")
 const STORY_LOADOUT := preload("res://scripts/story/chapter_loadout.gd")
 const LINK := Rect2i(38, 5, 3, 2)
 const GARAGE_OFFSET := Vector2i(43, -19)
@@ -81,8 +82,9 @@ var _garage_return_zoom := -1.0
 var _tutorial_stage: Node
 var _tutorial_active := false
 var _tutorial_post_cut_hold := false
+var _entry_orders: MAINTENANCE_ENTRY_ORDERS
 var _had_tutorial_hard_cut := false
-var _skip_tutorial_next_regenerate := false
+var _resume_maintenance_after_death := false
 var _maintenance_cutout: AUTHORED_CUTOUT
 var _maintenance_environment: Environment
 var _tutorial_environment: Environment
@@ -93,8 +95,6 @@ var _tutorial_camera_aim_scale := 1.0
 var _tutorial_camera_tween: Tween
 var _tutorial_aim_tween: Tween
 var _tutorial_empty_cue_shown := false
-var _tutorial_empty_fire_armed := false
-var _tutorial_hard_cut_frame := -1
 var _default_camera_local_transform := Transform3D.IDENTITY
 var _default_camera_near := 0.05
 var _has_default_camera_pose := false
@@ -102,9 +102,9 @@ var _has_default_camera_pose := false
 
 func should_start_in_tutorial() -> bool:
 	# A continued story uses the same dormant 0-1 guard as the tutorial hard cut.
-	if story_mode:
+	if story_mode or _resume_maintenance_after_death:
 		return true
-	return start_in_tutorial and not _skip_tutorial_next_regenerate \
+	return start_in_tutorial \
 		and not OS.get_cmdline_user_args().has("--skip-tutorial") \
 		and not OS.get_cmdline_user_args().has("--train-only")
 
@@ -114,6 +114,8 @@ func is_tutorial_active() -> bool:
 
 
 func is_intro_input_locked() -> bool:
+	if _tutorial_post_cut_hold or is_wounded_guard_dialogue_active():
+		return true
 	if not _tutorial_active or not is_instance_valid(_tutorial_stage):
 		return false
 	var intro: Node = _tutorial_stage.get("crt_intro")
@@ -379,6 +381,9 @@ func _spawn_elevator() -> bool:
 
 
 func _clear_generated_building() -> void:
+	if _entry_orders != null:
+		_entry_orders.finish()
+		_entry_orders = null
 	if _train != null:
 		_train.reset()
 		_train = null
@@ -425,8 +430,6 @@ func _clear_generated_building() -> void:
 	_tutorial_active = false
 	_tutorial_post_cut_hold = false
 	_tutorial_empty_cue_shown = false
-	_tutorial_empty_fire_armed = false
-	_tutorial_hard_cut_frame = -1
 	if is_instance_valid(player):
 		if player.has_meta(&"no_reload_weapon_lock"):
 			player.remove_meta(&"no_reload_weapon_lock")
@@ -447,6 +450,8 @@ func _clear_generated_building() -> void:
 
 func regenerate(requested_seed: int = seed) -> bool:
 	var generated := super.regenerate(requested_seed)
+	var resume_maintenance := _resume_maintenance_after_death
+	_resume_maintenance_after_death = false
 	if generated:
 		if story_mode and not story_checkpoint.is_empty():
 			# Initial map generation precedes the shared combat UI. Restoring the
@@ -455,6 +460,8 @@ func regenerate(requested_seed: int = seed) -> bool:
 				_restore_story_checkpoint()
 			else:
 				ready.connect(_restore_story_checkpoint, CONNECT_ONE_SHOT)
+		elif resume_maintenance:
+			_resume_maintenance_combat()
 		elif should_start_in_tutorial():
 			_activate_tutorial_stage()
 	return generated
@@ -490,10 +497,7 @@ func _restore_story_checkpoint() -> void:
 	player.set_attacking_enabled(true)
 	player.set_dash_enabled(true)
 	if level == 1:
-		if player.selected_weapon_id != "basic":
-			player.configure_weapon("basic", config, permanent_upgrades)
-		commit_tutorial_hard_cut_to_maintenance()
-		finish_tutorial_post_cut_hold()
+		_resume_maintenance_combat()
 	elif level == 6:
 		begin_train_chapter.call_deferred(true)
 	else:
@@ -504,6 +508,13 @@ func _restore_story_checkpoint() -> void:
 		set_current_room_id(GARAGE_ROOM_ID + level - 2)
 	_restoring_story_checkpoint = false
 	_update_camera_and_actor_projection(0.0)
+
+
+func _resume_maintenance_combat() -> void:
+	if player.selected_weapon_id != "basic":
+		player.configure_weapon("basic", config, permanent_upgrades)
+	commit_tutorial_hard_cut_to_maintenance()
+	finish_tutorial_post_cut_hold()
 
 
 func _activate_tutorial_stage() -> void:
@@ -569,7 +580,7 @@ func restart_current_floor_after_death() -> bool:
 		_tutorial_stage.handle_player_death()
 		return true
 	if _had_tutorial_hard_cut:
-		_skip_tutorial_next_regenerate = true
+		_resume_maintenance_after_death = true
 		if is_instance_valid(run_interface):
 			run_interface._clear_death_presentation()
 			run_interface.kills = 0
@@ -768,8 +779,6 @@ func commit_tutorial_hard_cut_to_maintenance() -> void:
 	_tutorial_post_cut_hold = true
 	_had_tutorial_hard_cut = true
 	_tutorial_empty_cue_shown = false
-	_tutorial_empty_fire_armed = false
-	_tutorial_hard_cut_frame = Engine.get_process_frames()
 	opening_complete = true
 	opening_gun_collected = true
 
@@ -793,13 +802,14 @@ func commit_tutorial_hard_cut_to_maintenance() -> void:
 
 	player.remove_meta(&"tutorial_loan_weapon")
 	# Force empty magazine upon hard-cut arrival so player must throw the gun
-	player.ammo_states["basic"] = {"current": 0, "reload_left": 0.0}
+	player.ammo_states["basic"] = {"current": 0, "reserve": 0, "reload_left": 0.0}
 	player.set_meta(&"no_reload_weapon_lock", true)
 	player.set_meta(&"tutorial_manual_reload", true)
 	player._emit_ammo_state()
-	player.movement_enabled = true
-	player.set_attacking_enabled(true)
-	player.set_dash_enabled(true)
+	player.velocity = Vector2.ZERO
+	player.movement_enabled = false
+	player.set_attacking_enabled(false, true)
+	player.set_dash_enabled(false)
 
 	_set_maintenance_enemies_stage(true, true, false)
 	if is_instance_valid(opening_enemy) and not opening_enemy.dead:
@@ -814,6 +824,8 @@ func commit_tutorial_hard_cut_to_maintenance() -> void:
 			opening_enemy.set("knockback_velocity", Vector2(opening_enemy.get("knockback_velocity")) * 0.30)
 		_enforce_dead_enemy_nonblocking(opening_enemy)
 		spawn_black_blood(opening_enemy.global_position, shot_dir, true, 0, 1.45)
+	_entry_orders = MAINTENANCE_ENTRY_ORDERS.new()
+	_entry_orders.prepare(self, _tutorial_stage.talk_prompt if is_instance_valid(_tutorial_stage) else null)
 
 
 func set_tutorial_camera_push(target_fov: float, target_aim_scale: float, duration := 0.24, punch_dip := 1.4) -> void:
@@ -852,27 +864,29 @@ func reset_tutorial_camera_push(duration := 0.65) -> void:
 func finish_tutorial_post_cut_hold() -> void:
 	if not _tutorial_post_cut_hold:
 		return
+	if _entry_orders != null:
+		_entry_orders.finish()
+		_entry_orders = null
 	_tutorial_post_cut_hold = false
 	reset_tutorial_camera_push(0.65)
 	_set_maintenance_enemies_stage(true, true, true)
+	if not player.dead:
+		player.movement_enabled = true
+		player.set_attacking_enabled(true)
+		player.set_dash_enabled(true)
 	if is_instance_valid(level_ambience) and not OS.get_cmdline_user_args().has("--train-only"):
 		level_ambience.play_level(&"0-1")
+	if is_instance_valid(_tutorial_stage):
+		_tutorial_stage.finish_maintenance_handoff()
 
 
 func _on_player_empty_fire_attempted() -> void:
-	if not _had_tutorial_hard_cut or _tutorial_active or _tutorial_empty_cue_shown:
+	if not _had_tutorial_hard_cut or _tutorial_active or _tutorial_post_cut_hold or _tutorial_empty_cue_shown:
 		return
-	if not is_instance_valid(player) or player.dead:
+	if not is_instance_valid(player) or not bool(player.get_meta(&"no_reload_weapon_lock", false)):
 		return
-	if not _tutorial_empty_fire_armed or Engine.get_process_frames() <= _tutorial_hard_cut_frame + 1:
-		return
-	if not bool(player.get_meta(&"no_reload_weapon_lock", false)) or not player.is_weapon_empty_for_attack():
-		return
-	if _tutorial_post_cut_hold:
-		finish_tutorial_post_cut_hold()
-	if is_instance_valid(run_interface):
-		if run_interface.play_player_cue("扔出去", 2.0, OPENING_THROW_ART, "没子弹了"):
-			_tutorial_empty_cue_shown = true
+	if is_instance_valid(run_interface) and run_interface.play_player_cue("扔出去", 2.0, OPENING_THROW_ART, "没子弹了"):
+		_tutorial_empty_cue_shown = true
 
 
 func skip_tutorial_to_maintenance() -> void:
@@ -906,7 +920,7 @@ func add_projectile(projectile: Node2D, source_actor: Node2D = null) -> void:
 
 
 func _update_world_weapon_interaction() -> void:
-	if _tutorial_active:
+	if _tutorial_active or _tutorial_post_cut_hold:
 		return
 	super._update_world_weapon_interaction()
 
@@ -919,18 +933,14 @@ func get_player_footstep_event(feet: Vector2) -> StringName:
 
 
 func _physics_process(delta: float) -> void:
-	super._physics_process(delta)
 	if _tutorial_active:
 		return
-	if _had_tutorial_hard_cut and not _tutorial_empty_cue_shown and not _tutorial_empty_fire_armed and is_instance_valid(player):
-		var attack_down: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
-			or (InputMap.has_action("attack") and Input.is_action_pressed("attack"))
-		if not attack_down:
-			_tutorial_empty_fire_armed = true
-			if is_instance_valid(player.auto_weapon) and player.selected_weapon_id == "basic" and player.is_weapon_empty_for_attack():
-				player.auto_weapon.cooldown_left = 0.0
-	if _tutorial_post_cut_hold and not player.dead and player.global_position.x >= 7.2 * CELL_PIXELS:
-		finish_tutorial_post_cut_hold()
+	if _tutorial_post_cut_hold:
+		if player.dead:
+			finish_tutorial_post_cut_hold()
+		elif _entry_orders != null:
+			_entry_orders.advance(delta)
+		return
 	if _train_transfer:
 		return
 	if _train != null:
@@ -978,7 +988,8 @@ func _physics_process(delta: float) -> void:
 		if cleared and x >= STORAGE_REVEAL_X and room_id == STORAGE_ROOM_ID:
 			_arrive_in_storage()
 	else:
-		var cleared := not spawn_content or (opening_complete and _get_alive_employee_count() == _get_alive_employee_count_in_room(GARAGE_ROOM_ID))
+		var cleared := not spawn_content or (opening_complete and not is_wounded_guard_dialogue_active()
+			and _get_alive_employee_count() == _get_alive_employee_count_in_room(GARAGE_ROOM_ID) + get_spared_exit_guard_count())
 		_set_exit_access(_backstop, cleared)
 		if cleared and x >= GARAGE_REVEAL_X and room_id == GARAGE_ROOM_ID:
 			_arrive_in_garage()
@@ -1078,8 +1089,8 @@ func _arrive_in_metro() -> void:
 	_transit_cutout = null
 	_transit_backstop = null
 	var environment: Environment = $Lighting/WorldEnvironment.environment
-	environment.ambient_light_color = Color("9abdb4")
-	environment.ambient_light_energy = .16
+	environment.ambient_light_color = Color("bac6d9")
+	environment.ambient_light_energy = .175
 	if spawn_content:
 		var pickup := (Vector2(METRO_OFFSET) + Vector2(.92, 8.36)) * CELL_PIXELS
 		_spawn_room_drop(METRO_ROOM_ID, {"type": &"weapon", "weapon_id": "basic", "ground_position": pickup})
@@ -1327,6 +1338,22 @@ func get_projected_projectile_wall_layer() -> int:
 	return TRAIN_CHAPTER.CONSIST.PROJECTED_BALLISTIC_WALL if _train != null else 0
 
 
+func _is_blood_ground_allowed(point: Vector2) -> bool:
+	return ((_train == null or _train.supports_blood_stamp(Rect2(point, Vector2.ZERO)))
+		and super._is_blood_ground_allowed(point))
+
+
+func _is_blood_ground_block_allowed(bounds: Rect2) -> bool:
+	return (_train == null or _train.supports_blood_stamp(bounds)) and super._is_blood_ground_block_allowed(bounds)
+
+
+func _begin_blood_ground_query_batch() -> Dictionary:
+	var context := super._begin_blood_ground_query_batch()
+	if _train != null and not context.is_empty():
+		context[&"floor_clip"] = _train.supports_blood_stamp
+	return context
+
+
 func _update_camera_aim_offset(ground: Vector2, delta: float) -> Vector3:
 	if _train != null and _train.phase == TRAIN_CHAPTER.Phase.APPROACH:
 		var weight := 1.0 - exp(-maxf(config.camera_aim_smoothing, .01) * delta)
@@ -1379,6 +1406,8 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 			gameplay_canvas.transform = Transform2D(Vector2.RIGHT, Vector2.DOWN, screen_position - gameplay_position)
 	elif camera_3d != null and _has_default_camera_pose and not is_equal_approx(camera_3d.near, _default_camera_near):
 		camera_3d.near = _default_camera_near
+	if _entry_orders != null:
+		_entry_orders.update_bubble()
 	if _metro != null and is_instance_valid(_metro.departure):
 		_metro.departure.update_speech_anchor()
 	if _train != null:

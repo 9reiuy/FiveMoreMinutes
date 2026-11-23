@@ -28,7 +28,7 @@ func run() -> void:
 	check((enemy.head.texture as AtlasTexture).region == Rect2(32, 64, 32, 32), "turning front restores the selected front frame")
 	check(not enemy.body.visible and enemy.head.visible,"live enemy draws one upper body without old torso")
 	check(enemy.head.position==Vector2(-16,-17) and enemy.left_hand_base_position.y==6,"new upper body and hands match assembled reference anchors")
-	check(enemy.left_leg.position==Vector2(-5,-9) and enemy.right_leg.position==Vector2(0,-9),"foot sockets stay aligned with authored legs")
+	check(enemy.left_leg.position==Vector2(-5,-7) and enemy.right_leg.position==Vector2(0,-7),"black uniform uses the same hip row as the workwear")
 	enemy.configure_archetype(&"waitress")
 	enemy._apply_live_facing(Vector2.UP)
 	var waitress_pixels:=WAITRESS.get_image()
@@ -48,7 +48,7 @@ func run() -> void:
 	enemy._apply_live_facing(Vector2.UP)
 	enemy.configure_archetype(&"employee")
 	check(not enemy.body.visible and enemy.head_base_position==Vector2(-16,-17) and enemy.body_base_position==Vector2(-16,6),"switching back refreshes animation bases and combined torso visibility")
-	check(enemy.head.offset==Vector2.ZERO and enemy.left_leg_base_position==Vector2(-5,-9) and enemy.right_leg_base_position==Vector2(0,-9),"switching back restores the employee rear registration and foot sockets")
+	check(enemy.head.offset==Vector2.ZERO and enemy.left_leg_base_position==Vector2(-5,-7) and enemy.right_leg_base_position==Vector2(0,-7),"switching back restores the employee rear registration and foot sockets")
 	enemy.velocity=Vector2(80,0)
 	var walking_correct:=true
 	for i in 30:

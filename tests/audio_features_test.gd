@@ -141,31 +141,16 @@ func run() -> void:
 	check(not manager.music_player.playing, "Music stopped completely after player death tape stop")
 	check(is_equal_approx(manager.music_player.pitch_scale, 1.0), "Pitch restored to 1.0 after death tape stop")
 
-	# 11. Test Run Interface Streak Logic & Death Integration
+	# 11. Run statistics and audience feedback have separate triggers.
 	var run_interface_script = preload("res://scripts/dream/dream_3d_run_interface.gd")
 	var run_if = run_interface_script.new()
 	root.add_child(run_if)
 
 	played_events.clear()
-	# First kill: streak = 1, no reaction
-	run_if.record_kill()
-	check(run_if.kill_streak_count == 1, "First kill: streak count = 1")
-	check(played_events.is_empty(), "First kill does not trigger reaction")
-
-	# Second kill within window: streak = 2, golf_clap
-	run_if.record_kill()
-	check(run_if.kill_streak_count == 2, "Second kill: streak count = 2")
-	check(played_events.has(&"golf_clap"), "Double kill triggered golf_clap")
-
-	# Third kill: streak = 3, canned_laughter
-	run_if.record_kill()
-	check(run_if.kill_streak_count == 3, "Third kill: streak count = 3")
-	check(played_events.has(&"canned_laughter"), "Triple kill triggered canned_laughter")
-
-	# Fourth kill: streak = 4, audience_applause
-	run_if.record_kill()
-	check(run_if.kill_streak_count == 4, "Fourth kill: streak count = 4")
-	check(played_events.has(&"audience_applause"), "Quad kill triggered audience_applause")
+	for i in 6:
+		run_if.record_kill()
+	check(run_if.kills == 6, "Every kill still counts toward the run total")
+	check(played_events.is_empty(), "Counting kills alone does not play an audience reaction")
 
 	# 12. Test Elevator Music ("降E大调夜曲Op.9 No.2") & Floor Badge Finish
 	check(sfx.MUSIC_STREAMS.has(&"elevator"), "MUSIC_STREAMS has 'elevator'")

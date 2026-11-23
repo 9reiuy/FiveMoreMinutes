@@ -46,7 +46,7 @@ func run() -> void:
 	var catalog:=load("res://scripts/dream/office_furniture_catalog.gd")
 	catalog.configure(plant,"plant"); plant.freeze=true; world.furniture_root.add_child(plant)
 	check(plant.vaultable and catalog.allows_auto_vault(plant),"Potted plant explicitly supports automatic vault")
-	check(not catalog.allows_projectile_pass_through(plant) and is_equal_approx(catalog.size_of("plant").y,1.3),"Plant retains original model and ballistic height")
+	check(is_equal_approx(catalog.size_of("plant").y,1.3),"Plant retains original model and ballistic height")
 	world.player.global_position=origin-Vector2(160,0)
 	var shape: CollisionShape2D=plant.get_node("CollisionShape2D")
 	plant.global_position=world.player.body_collision.global_position+Vector2(world.player.body_collision.shape.radius+shape.shape.get_rect().size.x*.5+2,0)

@@ -342,7 +342,7 @@ func _draw() -> void:
 		ammo_col.a *= 0.65
 
 	var font := _get_ammo_font()
-	var ammo_text := "%d / %d" % [int(ammo.get("current", 0)), int(ammo.get("capacity", 0))]
+	var ammo_text := str(ammo.current)
 	var text_pos := center + Vector2(13.0, 18.0)
 	var use_outline := style_variant == StyleVariant.HAIRLINE_WHITE or style_variant == StyleVariant.DUAL_ACCENT_CRIMSON
 	if use_outline:

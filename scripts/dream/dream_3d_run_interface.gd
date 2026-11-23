@@ -13,8 +13,6 @@ var card: Control
 var crosshair: Control
 var profile: Dictionary = {}
 var kills := 0
-var kill_streak_count := 0
-var last_kill_timestamp := 0.0
 const KILL_STREAK_WINDOW := 3.0
 var seconds := 0.0
 var host: Node
@@ -195,20 +193,6 @@ func _change_profile(next: Dictionary) -> void:
 
 func record_kill() -> void:
 	kills += 1
-	var now := Time.get_ticks_msec() / 1000.0
-	if now - last_kill_timestamp <= KILL_STREAK_WINDOW:
-		kill_streak_count += 1
-	else:
-		kill_streak_count = 1
-	last_kill_timestamp = now
-
-	if kill_streak_count >= 2:
-		var reaction: StringName = &"golf_clap"
-		if kill_streak_count == 3:
-			reaction = &"canned_laughter"
-		elif kill_streak_count >= 4:
-			reaction = &"audience_applause" if (kill_streak_count % 2 == 0) else &"canned_laughter"
-		SFX.trigger_multi_kill_reaction(reaction)
 
 func _save() -> void:
 	if not world.persist_profile:

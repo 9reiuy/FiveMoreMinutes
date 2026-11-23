@@ -48,6 +48,9 @@ func prepare(lift: Node3D, deck: Rect2) -> void:
 	transform.basis = Basis(Vector3.UP, deg_to_rad(-22.0))
 	position = Vector3(deck_center.x, 0, deck_center.y) - basis * DECK_IN_SHOT
 	city = CITY.instantiate()
+	# The skyline and its guideway are outside the playable deck. Deck blood
+	# remains attached to the real platform when the exterior shot begins.
+	city.set_meta(&"surface_blood_excluded", true)
 	_traffic = city.get_node("AirTraffic")
 	_deck = lift.get_node("OnePieceBattleDeck")
 	for source: Light3D in city.get_node("StreetMist").find_children("*", "Light3D", true, false):

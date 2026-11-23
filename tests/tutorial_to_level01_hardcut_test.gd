@@ -23,6 +23,16 @@ func check(ok: bool, title: String) -> void:
 	print(("PASS " if ok else "FAIL "), title)
 
 
+func check_keyboard_hint(layout: StringName, expected_size: Vector2, title: String) -> void:
+	var hint = stage_node.control_hint
+	var icons: Control = hint.key_icons
+	var bottom_center := icons.global_position + Vector2(icons.size.x * 0.5, icons.size.y)
+	var head: Vector2 = world.player_depth_bridge.get_player_head_hud_position()
+	check(icons.is_visible_in_tree() and hint.keyboard_layout == layout and icons.size == expected_size
+		and bottom_center.distance_to(head - Vector2(0, 8)) < 1.0
+		and hint.position == Vector2(10, 40) and not hint.content.is_visible_in_tree(), title)
+
+
 func ticks(count: int) -> void:
 	for _i in count:
 		await physics_frame
@@ -224,12 +234,18 @@ func shoot_at_target() -> void:
 
 func click_empty_attack() -> void:
 	await aim_at_world(Vector2(9.0, 5.5))
-	if not InputMap.has_action("attack"):
-		InputMap.add_action("attack")
-	Input.action_press("attack")
-	await process_frame
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.position = root.get_visible_rect().get_center()
+	press.global_position = press.position
+	press.pressed = true
+	Input.parse_input_event(press)
+	Input.flush_buffered_events()
 	await ticks(4)
-	Input.action_release("attack")
+	var release := press.duplicate() as InputEventMouseButton
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
 
 
 func glide_terminal_cursor_to(intro: Node, target_pos: Vector2, steps := 6) -> void:
@@ -266,6 +282,123 @@ func click_terminal_left(intro: Node) -> void:
 	else:
 		Input.parse_input_event(mb_up)
 	await ticks(2)
+
+
+func check_maintenance_orders() -> void:
+	var orders = world._entry_orders
+	if orders == null:
+		check(false, "The third shot starts the maintenance encounter")
+		return
+	var team: Array = orders.responders.duplicate()
+	var expected := ["...?", "她有武器!", "控制住她"]
+	var spoken: Array[String] = []
+	var crossed: Dictionary = {}
+	var safe_during_speech := true
+	var right_camera := true
+	var correct_text_shake := true
+	var start_hp: float = player.current_health
+	var guard: EmployeeEnemy = world.exit_guard
+	var guard_post := guard.global_position
+	var gunman_stays := true
+	var gunman_faces_rei := true
+	var max_muzzle_pitch := 0.0
+	var max_leap := 0.0
+	var waves_in_air := false
+	var hands_back_on_weapon := false
+	var gunman_eyes: Array[Array] = [[], []]
+	var responder_blinks: Dictionary = {}
+	var faces_door := false
+	var pause_checked := false
+	Input.action_press("attack")
+	for i in 750:
+		await physics_frame
+		if not world._tutorial_post_cut_hold:
+			break
+		gunman_stays = gunman_stays and guard.global_position.distance_to(guard_post) < 0.01
+		if i == 14:
+			Input.action_release("attack")
+		if DisplayServer.get_name() != "headless" and guard.pixel_actions.armed_cue_active:
+			var bridge: Node3D = world._actor_bridge(guard)
+			var weapon: Node2D = bridge.clone_roots[bridge.source_roots.find(guard.weapon_root)]
+			var barrel := weapon.global_transform.x.normalized()
+			var left_hand: Sprite2D = weapon.get_node(guard.weapon_root.get_path_to(guard.hand_presentation.grip_left))
+			var right_hand: Sprite2D = weapon.get_node(guard.weapon_root.get_path_to(guard.hand_presentation.grip_right))
+			if orders.beat == orders.Beat.DIALOGUE and orders.line_index >= orders.FIRST_GUNMAN_LINE:
+				var body: Node2D = bridge.clone_roots[bridge.source_roots.find(guard.character_visual)]
+				var upper := body.get_node(^"BodyPivot/Head") as Sprite2D
+				var eye_frame := guard.enemy_head_frames.find(upper.texture)
+				var seen: Array = gunman_eyes[orders.line_index - orders.FIRST_GUNMAN_LINE]
+				if seen.is_empty() or seen.back() != eye_frame:
+					seen.append(eye_frame)
+			if orders.beat == orders.Beat.DIALOGUE and orders.line_index == orders.FIRST_GUNMAN_LINE:
+				max_muzzle_pitch = maxf(max_muzzle_pitch, rad_to_deg(asin(clampf(-barrel.y, -1.0, 1.0))))
+			if orders.beat == orders.Beat.DIALOGUE and orders.line_index == orders.SIGNAL_LINE:
+				var air := -guard.pixel_actions.root_delta.y
+				max_leap = maxf(max_leap, air)
+				waves_in_air = waves_in_air or (air > 12.0 and left_hand.global_position.y < right_hand.global_position.y - 11.0)
+			if orders.beat == orders.Beat.RETURN:
+				var normal_grip := weapon.to_global(guard.weapon_root.to_local(guard.hand_presentation.grip_left.global_position))
+				hands_back_on_weapon = hands_back_on_weapon or (absf(guard.pixel_actions.root_delta.y) < 0.01
+					and guard.pixel_actions.muzzle_lift == 0.0 and left_hand.global_position.distance_to(normal_grip) < 0.01)
+		if orders.beat == orders.Beat.DIALOGUE:
+			var speech = orders.bubble
+			if orders.line_index == 0 and not pause_checked:
+				var before_pause: float = orders.elapsed
+				paused = true
+				await process_frame
+				await process_frame
+				paused = false
+				check(is_equal_approx(before_pause, orders.elapsed), "Pausing holds the dialogue on its current line")
+				pause_checked = true
+			var line: String = speech.dialogue_label.text
+			if speech.visible and not line.is_empty() and (spoken.is_empty() or spoken.back() != line):
+				spoken.append(line)
+				var shaking_label := speech.get_node_or_null("ShakingText") as RichTextLabel
+				var shaking := shaking_label != null and shaking_label.is_visible_in_tree()
+				if line == expected[2]:
+					correct_text_shake = correct_text_shake and shaking and not speech.dialogue_label.visible \
+						and shaking_label.get_parsed_text() == line
+				else:
+					correct_text_shake = correct_text_shake and not shaking and speech.dialogue_label.visible
+				if line in [expected[1], expected[2]]:
+					right_camera = right_camera and world.dialogue_camera.current_speaker == world.exit_guard \
+						and world.camera_rig.position.x > world.LINK_START_X - 5.0
+					gunman_faces_rei = gunman_faces_rei and guard.last_facing_direction.dot(
+						guard_post.direction_to(player.global_position)) > 0.98
+			safe_during_speech = safe_during_speech and not player.attacking_enabled and not player.movement_enabled \
+				and not world.exit_guard.room_runtime_active and not world._tutorial_empty_cue_shown
+			for enemy in team:
+				safe_during_speech = safe_during_speech and not enemy.room_runtime_active \
+					and not enemy.visible and enemy.global_position.x > world.GARAGE_MOUTH_X * world.CELL_PIXELS
+		if orders.beat in [orders.Beat.ENTRANCE, orders.Beat.RETURN]:
+			for enemy in team:
+				if enemy.visible and enemy.enemy_head_frame_index == 2:
+					responder_blinks[enemy.get_instance_id()] = true
+				if enemy.visible and enemy.velocity.x < 0.0 and enemy.global_position.x < world.GARAGE_MOUTH_X * world.CELL_PIXELS:
+					crossed[enemy.get_instance_id()] = true
+					faces_door = faces_door or world.dialogue_camera.current_speaker == world.exit_guard
+	Input.action_release("attack")
+	check(spoken == expected, "Three actor bubbles in order: " + str(spoken))
+	check(correct_text_shake, "Only the command uses shaking text and preserves its punctuation")
+	check(safe_during_speech and is_equal_approx(start_hp, player.current_health), "The cast waits for the order; held input cannot cut off the dialogue")
+	check(right_camera and faces_door, "Camera cuts to the real right gunman and shows the doorway entrance")
+	check(team.size() == 3 and crossed.size() == 3, "All three original melee actors run through the doorway")
+	if DisplayServer.get_name() != "headless":
+		check(max_muzzle_pitch > 72.0, "The real pistol raises about 76 degrees at the warning")
+		check(max_leap > 15.0 and waves_in_air, "The signal combines the jump with a separate free-hand wave")
+		check(hands_back_on_weapon and not guard.pixel_actions.armed_cue_active, "Gunman lands and returns the free hand to its grip before combat")
+		check(gunman_eyes == [[0, 1, 2, 0], [0, 1, 2, 0]], "Rendered gunman closes and reopens his eyes during both lines: " + str(gunman_eyes))
+	check(responder_blinks.size() == team.size(), "The three responders blink during their scripted entrance")
+	check(not world._tutorial_post_cut_hold and player.movement_enabled and player.attacking_enabled and player.dash_enabled, "Camera and controls return to live combat")
+	var before: Array[float] = []
+	for enemy in team:
+		before.append(enemy.global_position.distance_to(player.global_position))
+	await ticks(35)
+	check(gunman_stays and gunman_faces_rei and guard.holds_combat_position and guard.velocity.is_zero_approx()
+		and guard.global_position.distance_to(guard_post) < 0.01, "Gunman faces Rei from the same post through the speech and gameplay handoff")
+	for i in team.size():
+		var enemy = team[i]
+		check(enemy.room_runtime_active and enemy.hostile and enemy.global_position.distance_to(player.global_position) < before[i] - 16.0, "Responder %d keeps chasing Rei under normal combat AI" % (i + 1))
 
 
 func run() -> void:
@@ -318,8 +451,9 @@ func run() -> void:
 	check(stage_node.facility.root.has_node("ExteriorTopBlack/MonitorRecess"),
 		"Tutorial uses an opaque architectural recess for the overhead carriage")
 	for station in stage_node.facility.tv_stations:
-		check(station.screen_material.get_shader_parameter(&"face_strip") != null
-			and station.screen_mesh.gi_mode == GeometryInstance3D.GI_MODE_DISABLED and not station.custom_terminal_mode,
+		check(station.screen_material.get_shader_parameter(&"display_content") == station.Content.SMILE
+			and station.screen_mesh.gi_mode == GeometryInstance3D.GI_MODE_DISABLED
+			and (station.custom_terminal_mode if station == tv0 else not station.custom_terminal_mode),
 			"Face glyphs belong to the CRT glass: %s" % station.name)
 		check(station.find_children("*", "Light3D", true, false).is_empty()
 			and station.display_arm.lift.get_parent().get_node_or_null("Dock") == null,
@@ -331,44 +465,19 @@ func run() -> void:
 	check(is_instance_valid(stage_node.pickup) and stage_node.pickup.visible,
 		"Pistol is visible in Range cabinet by default before Room 3 dialogue")
 
-	# --- S0: OHI BIOS Self-Check & Stuttering Disk Load (Anchor_TV locked, CAPTURED mouse, crosshair hidden, reflection=0.0) ---
+	# --- S0: OHI BIOS Self-Check & Stuttering Disk Load (opens directly flush on screen, no deploy anim) ---
 	var intro: Node = stage_node.crt_intro
 	var env: Environment = world._tutorial_environment
-	check(intro.phase == intro.Phase.LOWER_TERMINAL and not player.movement_enabled
-		and not arm.terminal.global_transform.is_equal_approx(arm.lift.global_transform),
-		"Intro opens on the ceiling deployment before accepting check-in input")
-	var saw_extension := false
-	var first_screen_dark := true
-	var clear_stroke := false
-	var hinge_drift := 0.0
-	var lift_drift := 0.0
-	var pin_drift := 0.0
-	var shoulder: Node3D = arm.lift.get_node("Shoulder")
-	var axle: Node3D = arm.terminal.get_parent()
-	var folded_shoulder := shoulder.basis
-	var folded_pitch := axle.basis
-	for frame in 300:
-		if intro.phase == intro.Phase.S0_BOOT:
-			break
-		var travel: float = arm.extension()
-		if not arm.is_at_stop(true):
-			first_screen_dark = first_screen_dark and not tv0.screen_active and not bool(tv0.screen_material.get_shader_parameter(&"screen_power"))
-		saw_extension = saw_extension or (travel > .25 and travel < .80)
-		if travel > .05 and travel < .30:
-			clear_stroke = true
-			hinge_drift = maxf(hinge_drift, folded_shoulder.get_rotation_quaternion().angle_to(shoulder.quaternion))
-			hinge_drift = maxf(hinge_drift, folded_pitch.get_rotation_quaternion().angle_to(axle.quaternion))
-		if travel > .51:
-			lift_drift = maxf(lift_drift, absf(arm.lift.position.y - 2.885))
-		pin_drift = maxf(pin_drift, axle.global_position.distance_to(arm.terminal.to_global(Vector3(.945, .02, -.30))))
-		await physics_frame
-	check(saw_extension and is_equal_approx(arm.extension(), 1.0),
-		"Arm visibly traverses intermediate poses and latches before BIOS boot")
-	check(first_screen_dark and tv0.screen_active, "Initial deployment keeps the CRT dark until it locks")
-	check(clear_stroke and hinge_drift < .005 and lift_drift < .01 and pin_drift < .005,
-		"Carriage clears first and the tube stays bolted to its pivot (angle %.4f rad, carriage %.4f m, pin %.4f m)" % [hinge_drift, lift_drift, pin_drift])
-	check(is_instance_valid(intro) and int(intro.phase) == intro.Phase.S0_BOOT,
-		"Check-in starts in S0_BOOT after the terminal settles")
+	var sfx_mgr := root.get_node_or_null("SFXManager")
+	check(sfx_mgr == null or (not sfx_mgr.music_player.playing and sfx_mgr.current_music_id == &""),
+		"Tutorial starts without background music")
+	check(intro.phase == intro.Phase.S0_BOOT and not player.movement_enabled,
+		"Intro opens directly on BIOS boot without lowering animation")
+	check(arm.is_at_stop(true) and is_equal_approx(arm.extension(), 1.0),
+		"Terminal arm starts latched in position before first frame")
+	check(tv0.screen_active and bool(tv0.screen_material.get_shader_parameter(&"screen_power"))
+		and bool(tv0.screen_material.get_shader_parameter(&"use_terminal_feed")),
+		"Direct check-in CRT lights its glass immediately for the interactive OHI display")
 	check(intro.terminal.viewport.size == Vector2i(640, 360),
 		"Terminal SubViewport renders at native retro 640x360 resolution")
 	var is_headless := DisplayServer.get_name() == "headless"
@@ -506,6 +615,8 @@ func run() -> void:
 	await create_timer(0.58, false, false, true).timeout
 	check(int(intro.phase) == intro.Phase.DONE and stage_node.intro_handoff_ready,
 		"S4 releases the signed-in player and begins the monitor handoff")
+	check_keyboard_hint(&"move", Vector2(52, 34), "Room 1 displays only WASD keycaps above the player")
+	await capture("t01_room1_wasd")
 	check(not tv0.custom_terminal_mode and not arm.deployed,
 		"Signing in returns the first tube to its face for retraction")
 	check(not intro._crt_hum_2d.playing and intro._crt_hum_3d.playing,
@@ -542,12 +653,33 @@ func run() -> void:
 	await advance_active_dialogue()
 	await create_timer(0.35, false, false, true).timeout
 	check(stage_node.stage == stage_node.Stage.JUMP_TEST, "Room 2 TV advances automatically to JUMP_TEST")
+	check_keyboard_hint(&"roll", Vector2(82, 16), "Room 2 displays only Space + D keycaps above the player")
 	check(stage_node.facility.zone_states.get(1, false), "Room 2 powers on cleanly")
 	check(bool(stage_node.facility.room_top_blacks[0].get("covered", false)),
 		"Room 1 top_black restores after entering Room 2")
+	var roll_key_frame: int = stage_node.control_hint._key_frame
 	await capture("t02_room2_movement")
+	await create_timer(0.52, false, false, true).timeout
+	check(stage_node.control_hint._key_frame > roll_key_frame, "Bare keycaps continue to alternate after the roll briefing")
+	await capture("t02_room2_key_cycle")
 
-	# Horizontal left -> right dash across pure-white ruler track (z = 5.0)
+	# Walk-across triggers amber fault -> return -> roll across pure-white ruler track within time window
+	await walk_to(Vector2(-7.5, 5.0))
+	check(stage_node.runway_state == stage_node.RunwayState.ARMED,
+		"Standing inside start zone arms the timed runway sensor")
+	var saw_fault := false
+	for _walk_tick in 50:
+		var delta_walk := Vector2(-3.5, 5.0) * FACILITY.CELL_PIXELS - player.global_position
+		if delta_walk.length() <= 12.0:
+			break
+		_press_move(delta_walk.normalized())
+		await physics_frame
+		if stage_node.runway_state == stage_node.RunwayState.FAULT and stage_node.facility.dash_strip_mode == &"fault":
+			saw_fault = true
+	_release_move()
+	await ticks(4)
+	check(saw_fault and not stage_node.dashed and stage_node.stage == stage_node.Stage.JUMP_TEST,
+		"Plain walking across Room 2 runway trips amber sensor fault instead of passing")
 	await walk_to(Vector2(-7.5, 5.0))
 	await aim_at_world(Vector2(-1.0, 5.0))
 	_press_move(Vector2.RIGHT)
@@ -561,7 +693,7 @@ func run() -> void:
 	_release_move()
 	if stage_node.dialogue_busy:
 		await advance_active_dialogue()
-	check(stage_node.dashed and stage_node.stage == stage_node.Stage.RANGE_CALL, "Horizontal dash crosses 3.0m pass line and unlocks Room 3")
+	check(stage_node.dashed and stage_node.runway_state == stage_node.RunwayState.PASSED and stage_node.stage == stage_node.Stage.RANGE_CALL, "Timed roll crosses 3.0m pass line within window and unlocks Room 3")
 	check(stage_node.facility.gates["EntryToDash"].is_open, "EntryToDash re-opens once Room 2 task is complete")
 	await check_guide_handoff(1, 2)
 	check(stage_node.room_tv_spoke[2] and not bool(stage_node.facility.room_top_blacks[2].get("covered", true)),
@@ -600,18 +732,42 @@ func run() -> void:
 
 	await advance_active_dialogue()
 	check(stage_node.stage == stage_node.Stage.RANGE_PICKUP, "Room 3 TV advances stage to RANGE_PICKUP")
+	check(not stage_node.pickup_key_hint.visible, "Pistol E icon is hidden out of pickup range")
+	var text_hint: Control = stage_node.control_hint
+	check(text_hint.background.is_visible_in_tree() and text_hint.position == Vector2(10, 40)
+		and not text_hint.key_icons.is_visible_in_tree(), "Room 3 text can still use the scanned panel in the top left")
 
 	# Pick up pistol from WeaponCabinet -> thick TrainingMannequin standee flips upright from floor with 30 HP (3 shots)
+	await walk_to(Vector2(3.55, 2.35))
+	var pickup_hint: TextureRect = stage_node.pickup_key_hint
+	var pickup_hint_bottom := pickup_hint.position + Vector2(pickup_hint.size.x * 0.5, pickup_hint.size.y)
+	var player_head: Vector2 = world.player_depth_bridge.get_player_head_hud_position()
+	check(pickup_hint.is_visible_in_tree() and pickup_hint_bottom.distance_to(player_head - Vector2(0, 6)) < 1.0,
+		"Approaching the cabinet shows the E icon above the player")
+	await walk_to(Vector2(3.55, 4.2))
+	check(not stage_node.pickup_key_hint.visible, "Leaving the pistol's pickup range hides the E icon")
 	await walk_to(Vector2(3.55, 2.35))
 	await press_e()
 	await create_timer(0.50, false, false, true).timeout
 	check(stage_node.picked and player.selected_weapon_id == "basic", "Picked up basic pistol from WeaponCabinet")
+	check(not stage_node.pickup_key_hint.visible, "Picking up the pistol clears its E icon")
 	check(stage_node.facility.target_board_raised and absf(stage_node.facility.target_board_hinge.rotation.x) < 0.08,
 		"TrainingMannequin standee stands upright from floor after gun pickup")
 	check(is_instance_valid(stage_node.training_target)
 		and is_equal_approx(stage_node.training_target.current_health, 30.0)
 		and stage_node.training_target.global_position.distance_to(Vector2(6.0, 5.5) * 32.0) < 2.0,
 		"TrainingMannequin hitbox placed at (6.0, 5.5) with 30 HP (3 shots)")
+
+	var range_target: Node2D = stage_node.training_target
+	check(player.get_ammo_status().current == 15 and player.get_ammo_status().reserve == 0, "Training pistol starts with 15 rounds and no reserve")
+	for _miss in 15:
+		player.try_consume_ammo_for_attack()
+	await ticks(2)
+	check(player.get_ammo_status().current == 0, "Training range does not top up an empty magazine")
+	await click_empty_attack()
+	check(player.ranged_weapon_id.is_empty() and is_instance_valid(stage_node.pickup), "Throwing the exhausted training pistol puts a fresh one in the cabinet")
+	await press_e()
+	check(player.get_ammo_status().current == 15 and range_target == stage_node.training_target, "Replacement pistol lets the player continue the same exercise")
 
 	# Position near shooting line facing upright TrainingMannequin standee
 	await walk_to(Vector2(2.9, 5.5))
@@ -701,18 +857,23 @@ func run() -> void:
 	check(fov3 < fov2 - 2.0, "Shot 3 pushes camera closest (fov2=%.2f -> fov3=%.2f)" % [fov2, fov3])
 	var cue_pre: CanvasLayer = world.run_interface.player_cue
 	check(cue_pre == null or not cue_pre.active, "Fullscreen cue does NOT trigger before pressing Left Click on empty gun")
-	check(is_equal_approx(Engine.time_scale, 1.0), "Normal speed (1.0x) maintained prior to dry-fire attempt")
+	check(is_equal_approx(Engine.time_scale, 1.0), "Normal speed (1.0x) maintained prior to the throw")
 	var hardcut_img := await capture("t07_beat3_hardcut_corpse")
 	if hardcut_img != null:
 		check(mean_luminance(hardcut_img) > 0.02, "Beat 3 hard cut has ZERO black screen")
 
-	# Wait for clean post-cut handoff (no CalibrationFeedbackBanner at all)
-	await create_timer(0.60, false, false, true).timeout
-	check(not world._tutorial_post_cut_hold, "0-1 corridor enemies and ambience handed off live without CalibrationFeedbackBanner")
+	await check_maintenance_orders()
 	check(world.camera_3d.fov > 33.0, "Camera eases back to standard 0-1 FOV (%.2f)" % world.camera_3d.fov)
+	check(sfx_mgr == null or (not sfx_mgr.music_player.playing and sfx_mgr.current_music_id == &""),
+		"Prologue 0-1 runs without background music after hard cut")
 
-	# Press Left Click with 0/12 empty pistol -> dry fire triggers "没子弹了" / "扔出去" with Engine.time_scale == 0.05 for >= 2.0s
+	# The first empty press commits the actual throw and the authored cue.
+	var throws: Array[Dictionary] = []
+	player.weapon_drop_requested.connect(func(data: Dictionary): throws.append(data))
 	await click_empty_attack()
+	check(throws.size() == 1 and throws[0].weapon_id == "basic" and throws[0].loaded_rounds == 0
+		and player.ranged_weapon_id.is_empty() and not player.has_meta(&"no_reload_weapon_lock"),
+		"The same left click directly throws the empty pistol")
 	var cue_shown := [false]
 	for _w in 25:
 		if is_instance_valid(world.run_interface) and is_instance_valid(world.run_interface.player_cue) \
@@ -720,7 +881,7 @@ func run() -> void:
 			cue_shown[0] = true
 			break
 		await create_timer(0.02, false, false, true).timeout
-	check(cue_shown[0], "Dry-fire Left Click on empty pistol triggers fullscreen throw cue")
+	check(cue_shown[0], "Left click on the empty pistol triggers the fullscreen throw cue")
 	if cue_shown[0]:
 		var cue: CanvasLayer = world.run_interface.player_cue
 		check(cue.current_message == "扔出去"
@@ -728,7 +889,7 @@ func run() -> void:
 			"Fullscreen cue pairs red '没子弹了' with white '扔出去'")
 	check(is_equal_approx(Engine.time_scale, 0.05),
 		"Engine.time_scale slows to 0.05x during empty-gun fullscreen cue (actual=%.3f)" % Engine.time_scale)
-	await capture("t08_empty_dryfire_cue")
+	await capture("t08_empty_throw_cue")
 
 	# Confirm cue stays active and time stays 0.05x for >= 2.0s real time
 	await create_timer(1.50, false, false, true).timeout
@@ -757,6 +918,16 @@ func run() -> void:
 	await walk_to(Vector2(7.5, 5.5), 65)
 	check(not player.dead, "Player stays alive stepping across dead guard into live 0-1 corridor")
 	await capture("t09_live_01_corridor")
+
+	check(world.restart_current_floor_after_death(), "Retry rebuilds the maintenance battle")
+	await ticks(3)
+	var retry_team := 0
+	for enemy in world.enemy_root.get_children():
+		if enemy is EmployeeEnemy and enemy._weapon_is_melee() and int(enemy.get_meta(&"dream_room_id", -1)) == 2 \
+				and enemy.room_runtime_active and enemy.global_position.x > 32.0 * world.CELL_PIXELS:
+			retry_team += 1
+	check(retry_team == 3 and world.opening_enemy.dead and not world.is_tutorial_active() \
+		and not world._tutorial_post_cut_hold and player.attacking_enabled, "Retry resumes with exactly three responders inside the right door and no repeated dialogue")
 
 	print("SUMMARY checks=%d failures=%d" % [checks, failures.size()])
 	for f in failures:

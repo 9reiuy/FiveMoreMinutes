@@ -13,13 +13,22 @@ const DEBRIS := preload("res://scripts/dream/destruction_floor_debris.gd")
 const PERF := preload("res://scripts/app/performance_markers.gd")
 const PREPARATION_USEC := 2400
 const FRONT := CONSIST.CAR_COUNT - 1
-const BOSS_TRIGGER_CAR := 2
+const BOSS_TRIGGER_CAR := CONSIST.CAR_COUNT - 3
 const RIVAL_OVERTAKE_SPEED := 2.1
 const BOSS_WINDOW_Z := CONSIST.TRACK_GAP-.30
 const BOSS_TRIGGER_CENTER := CONSIST.FIRST_CENTER+BOSS_TRIGGER_CAR*CONSIST.D.CAR_SPACING
 const BOSS_TRIGGER_X := BOSS_TRIGGER_CENTER+4.25
 const BOSS_TRIGGER_AREA := Rect2(BOSS_TRIGGER_CENTER-5.0,.58,10.0,.72)
+const BOSS_TRIGGER_PANES: Array[Vector2] = [
+	CONSIST.WINDOW_SPANS[1],
+	Vector2(-CONSIST.MIDDLE_WINDOW_HALF + CONSIST.WINDOW_FRAME_HALF, -CONSIST.WINDOW_FRAME_HALF),
+	Vector2(CONSIST.WINDOW_FRAME_HALF, CONSIST.MIDDLE_WINDOW_HALF - CONSIST.WINDOW_FRAME_HALF),
+	CONSIST.WINDOW_SPANS[4],
+]
 const BOSS_DEFEAT_DELAY := 2.0
+const BLOOD_DECK_INSET := .08
+const BLOOD_STAMP_MARGIN := 4.0
+const GANGWAY_INNER_HALF := .54
 const PLATFORM_ROOM := CONSIST.CAR_COUNT
 const RIVAL_ROOM := PLATFORM_ROOM + 1
 const ENTRY := Vector2(3.60, 0.0)
@@ -48,7 +57,7 @@ const CREWS := [
 	[],
 	[["lucille", Vector2(-4.3, .24)], ["basic", Vector2(1.62, -.26)]],
 	[["lucille", Vector2(-3.5, -.24)], ["basic", Vector2(3.12, .26)]],
-	[["lucille", Vector2(-4.5, .22)], ["lucille", Vector2(.40, -.25)], ["shotgun", Vector2(5.8, .26)]],
+	[], # The window encounter takes place in this car.
 	[["lucille", Vector2(-2.6, -.25)], ["basic", Vector2(5.80, .30)]],
 	[["lucille", Vector2(-3.5, .24)], ["shotgun", Vector2(4.30, -.26)]],
 ]
@@ -59,6 +68,7 @@ var world: Node3D
 var art: ART
 var phase := Phase.RIDE
 var active_car := 0
+var _ride_contact := ENTRY
 var derailment: DERAILMENT
 var _boss_defeated_pending := false
 var _boss_defeated_usec := 0
@@ -93,6 +103,7 @@ var _walk_shape_offset := Vector2.ZERO
 var _saved_aim: Variant
 var _stage_controls := Vector3i.ONE
 var _controls_held := false
+var _saved_combat_dialogue := false
 var _aim_ray := PhysicsRayQueryParameters2D.new()
 var _glass_worker: DEBRIS
 var _glass_sources: Array[MeshInstance3D] = []
@@ -202,7 +213,7 @@ func advance(delta: float) -> void:
 			_advance_cars(local,delta)
 			if _ready_for_station(local):
 				_hold_controls(true)
-				_freeze_intro_combat()
+				_freeze_intro_combat(false)
 				_begin_coast()
 		Phase.COAST:
 			_scroll_past_turnout(ROLL_SPEED * delta)
@@ -239,6 +250,14 @@ func present() -> void:
 	derailment.set_travel(travel)
 	if phase <= Phase.DOCK:
 		art.set_travel(travel, phase < Phase.DOCK or _phase_elapsed < DOCK_SECONDS, phase == Phase.RIDE)
+	var scenery_speed := ROLL_SPEED
+	if world.player.dead or phase > Phase.DOCK:
+		scenery_speed = 0.0
+	elif phase == Phase.SPLIT:
+		scenery_speed = SWITCH_SCROLL_SPEED
+	elif phase == Phase.DOCK:
+		scenery_speed *= 1.0 - clampf(_phase_elapsed / DOCK_SECONDS, 0.0, 1.0)
+	art.set_exterior_speed(scenery_speed)
 	if phase == Phase.BOSS and is_instance_valid(_boss_bar) and is_instance_valid(boss):
 		_boss_bar.set_health_ratio(boss.current_health / boss.maximum_health)
 
@@ -309,7 +328,8 @@ func _advance_cars(local: Vector2, delta: float) -> void:
 	for enemy in crews[active_car]:
 		if is_instance_valid(enemy) and not enemy.dead:
 			return
-	if active_car == FRONT:
+	# The next car must stay closed until the window encounter starts.
+	if active_car == FRONT or (active_car == BOSS_TRIGGER_CAR and phase == Phase.RIDE):
 		return
 	var gate := art.player_train.car_gates[active_car]
 	if gate.fraction <= 0.0 and local.x < CONSIST.joint(active_car) - 1.65:
@@ -357,19 +377,34 @@ func _weapon_pickup(room: int, weapon: String, at: Vector2) -> void:
 
 func _at_boss_glass() -> bool:
 	var contact := _local(world.player.body_collision.global_position)
-	if active_car < BOSS_TRIGGER_CAR or not BOSS_TRIGGER_AREA.has_point(contact):
+	var previous := _ride_contact
+	_ride_contact = contact
+	if active_car < BOSS_TRIGGER_CAR:
 		return false
-	# Match the actual facing panes, including the restored central half-window.
-	# Keep the solid infills, door jambs and end vestibules outside the trigger.
-	var along := absf(contact.x-BOSS_TRIGGER_CENTER)
-	var side_pane: Vector2 = CONSIST.WINDOW_SPANS[4]
-	return (along > side_pane.x and along < side_pane.y) or (along > CONSIST.WINDOW_FRAME_HALF and along < CONSIST.MIDDLE_WINDOW_HALF-CONSIST.WINDOW_FRAME_HALF)
+	# The forward glass also gates the entire aisle. Any landing beyond it
+	# starts the encounter, even after a fast roll through the middle.
+	if contact.x >= BOSS_TRIGGER_X and absf(contact.y) <= CONSIST.CABIN_EDGE:
+		return true
+	if not BOSS_TRIGGER_AREA.intersects(Rect2(previous, Vector2.ZERO).expand(contact), true):
+		return false
+	# Check the movement across this tick, including when a roll crosses an
+	# entire pane. Only the glass facing the rival train counts.
+	var from := Vector3(previous.x - BOSS_TRIGGER_CENTER, 0.0, previous.y)
+	var to := Vector3(contact.x - BOSS_TRIGGER_CENTER, 0.0, contact.y)
+	for span: Vector2 in BOSS_TRIGGER_PANES:
+		var approach := AABB(Vector3(span.x, -.5, BOSS_TRIGGER_AREA.position.y),
+			Vector3(span.y - span.x, 1.0, BOSS_TRIGGER_AREA.size.y))
+		if approach.has_point(to) or approach.intersects_segment(from, to) != null:
+			return true
+	return false
 
 
 func _start_approach() -> void:
 	if phase != Phase.RIDE: return
 	phase = Phase.APPROACH
 	_phase_elapsed = 0.0
+	if world.spawn_content:
+		_hold_controls(true)
 	# Align the speaker's window with the player's actual trigger position,
 	# rather than aligning carriage centers and leaving the speaker ahead.
 	_rival_intro_offset = minf(0.0,_local(world.player.body_collision.global_position).x-BOSS_START_X)
@@ -406,7 +441,6 @@ func _start_approach() -> void:
 	world.boss_room_id = RIVAL_ROOM
 	world.boss_defeated = false
 	art.rival_train.begin_collision_preparation(world.collision_root, _pixels(Vector2.ZERO), world.CELL_PIXELS, true, true)
-	_hold_controls(true)
 
 
 func _advance_approach(delta: float) -> void:
@@ -479,12 +513,11 @@ func _clear_taunt_presentation() -> void:
 		_taunt_camera_started = false
 
 
-func _freeze_intro_combat() -> void:
-	# The old intro ran after every guard was dead. It now happens in car three,
-	# so live guards and existing shots must wait while player controls are held.
+func _freeze_intro_combat(freeze_projectiles := true) -> void:
 	var actors: Array[Node] = []
 	actors.assign(world.enemy_root.get_children())
-	for projectile: Node in world.get_tree().get_nodes_in_group(&"dream_projectiles"): actors.append(projectile)
+	if freeze_projectiles:
+		actors.append_array(world.get_tree().get_nodes_in_group(&"dream_projectiles"))
 	for actor: Node in actors:
 		if actor == boss: continue
 		_intro_frozen.append({"node":weakref(actor),"process":actor.is_processing(),"physics":actor.is_physics_processing()})
@@ -657,6 +690,10 @@ func _finish_dodge_intro() -> void:
 func _on_boss_defeated(_at: Vector2, _legacy: int) -> void:
 	_boss_defeated_pending = true
 	_boss_defeated_usec = Time.get_ticks_usec()
+	var clock: Node = world._get_dream_time_controller()
+	if is_instance_valid(clock):
+		clock.clear_reaction_time()
+		clock.reset_hit_stop()
 	_finish_dodge_intro()
 	if is_instance_valid(_boss_bar):
 		_boss_bar.dismiss()
@@ -669,7 +706,7 @@ func _on_boss_defeated(_at: Vector2, _legacy: int) -> void:
 func _begin_boss_fall() -> void:
 	phase = Phase.FALL
 	_phase_elapsed = 0.0
-	_freeze_intro_combat()
+	_freeze_intro_combat(false)
 	_hold_controls(true)
 
 
@@ -679,7 +716,7 @@ func _start_split() -> void:
 	boss.set_physics_process(false)
 	boss.set_process(false)
 	# Put the switch at the rival's actual leading bogie, including its current
-	# relative offset. Turning starts now even if it was defeated in car three.
+	# relative offset. Turning starts here, before the player reaches the front.
 	_turn_x = CONSIST.center(FRONT)+art.rival_train.root.position.x+CONSIST.BOGIE_OFFSET
 	_split_reference = 0.0
 	art.build_turnout(_turn_x)
@@ -759,7 +796,10 @@ func _hold_controls(keep_weapon_pose := false) -> void:
 	var player: CharacterBody2D = world.player
 	if not _controls_held:
 		_stage_controls = Vector3i(int(player.movement_enabled), int(player.attacking_enabled), int(player.dash_enabled))
+		_saved_combat_dialogue = player.combat_dialogue_active
 		_controls_held = true
+	# Existing shots can complete their flight while controls are held.
+	player.combat_dialogue_active = true
 	player.movement_enabled = false
 	player.set_attacking_enabled(false, keep_weapon_pose)
 	player.set_dash_enabled(false)
@@ -772,6 +812,7 @@ func _release_controls() -> void:
 	world.player.movement_enabled = bool(_stage_controls.x)
 	world.player.set_attacking_enabled(bool(_stage_controls.y))
 	world.player.set_dash_enabled(bool(_stage_controls.z))
+	world.player.combat_dialogue_active = _saved_combat_dialogue
 	_controls_held = false
 
 
@@ -821,6 +862,46 @@ func dash_landing_allowed(position: Vector2) -> bool:
 			return absf(crossing.x - _exit_x) <= .49
 		return true
 	return room <= active_car
+
+
+func supports_blood_stamp(bounds: Rect2) -> bool:
+	# A landed point can expand and be rounded again when stains are merged.
+	return blood_floor_contains(bounds.grow(BLOOD_STAMP_MARGIN))
+
+
+func blood_floor_contains(bounds: Rect2) -> bool:
+	var area := Rect2(_local(bounds.position), bounds.size / world.CELL_PIXELS)
+	if _consist_contains_blood(area, derailment.next_car):
+		return true
+	if phase == Phase.BOSS or phase == Phase.FALL:
+		var rival_area := area
+		rival_area.position -= Vector2(art.rival_train.root.position.x, CONSIST.TRACK_GAP)
+		if _consist_contains_blood(rival_area, 0):
+			return true
+	if phase < Phase.PLATFORM or not is_instance_valid(art.station):
+		return false
+	area.position.x -= art.station.position.x
+	var platform := Rect2(Vector2(ART.PLATFORM.position) - Vector2.ONE * .5, Vector2(ART.PLATFORM.size))
+	var stairs := Rect2(Vector2(ART.STAIRS.position) - Vector2.ONE * .5, Vector2(ART.STAIRS.size))
+	var bridge := Rect2(ART.EXIT_X - CONSIST.DOOR_WIDTH * .5, -2.60, CONSIST.DOOR_WIDTH, 1.20)
+	return (platform.grow(-BLOOD_DECK_INSET).encloses(area)
+		or stairs.grow(-BLOOD_DECK_INSET).encloses(area)
+		or bridge.grow(-BLOOD_DECK_INSET).encloses(area))
+
+
+func _consist_contains_blood(area: Rect2, first_car: int) -> bool:
+	var width := maxf(absf(area.position.y), absf(area.end.y))
+	var half_car := CONSIST.D.HALF_CAR - BLOOD_DECK_INSET
+	if (first_car > FRONT or width > CONSIST.CABIN_EDGE - BLOOD_DECK_INSET
+		or area.position.x < CONSIST.center(first_car) - half_car
+		or area.end.x > CONSIST.center(FRONT) + half_car):
+		return false
+	var index := roundi((area.position.x - CONSIST.FIRST_CENTER) / CONSIST.D.CAR_SPACING)
+	var center := CONSIST.center(index)
+	# The coarse gameplay tiles cover the whole width at a coupling. Only the
+	# actual narrow gangway has a deck for splashes between the cars.
+	return ((area.position.x >= center - half_car and area.end.x <= center + half_car)
+		or width <= GANGWAY_INNER_HALF - BLOOD_DECK_INSET)
 
 
 func rooms_open(a: int, b: int) -> bool:

@@ -110,6 +110,7 @@ func configure(owner_boss: Node2D, prepared_effects: FX = null) -> void:
 	rig.configure(boss.model)
 	if is_instance_valid(prepared_effects):
 		fx = prepared_effects
+		fx.shield.model = boss.model
 		fx.shield._follow_model()
 		fx.shield.set_process(true)
 		fx.show()
@@ -785,7 +786,7 @@ func _is_full_damage_hit(at: Vector2, source: StringName) -> bool:
 func damage_factor(at: Vector2, source: StringName) -> float:
 	return 1.0 if _is_full_damage_hit(at, source) else ARMOR_FACTOR
 
-func blocks_projectile_penetration(at: Vector2, direction: Vector2, height: float) -> bool:
+func present_projectile_shield_impact(at: Vector2, direction: Vector2, height: float) -> bool:
 	if not fx.shield.is_shield_active(): return false
 	var point := at/MOTION.PIXELS-direction*.06
 	var impact := Vector3(point.x, clampf(height,.65,1.45)+boss.model.position.y, point.y)

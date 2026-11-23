@@ -51,12 +51,7 @@ func _process(delta: float) -> void:
 		current_spread_degrees = move_toward(current_spread_degrees, base_spread_degrees * spread_scale, recovery_rate * maxf(delta, 0.0))
 	if cooldown_left > 0.0 or not trigger_held:
 		return
-	var empty_before_attempt := false
-	if get_parent().has_method("is_weapon_empty_for_attack"):
-		empty_before_attempt = bool(get_parent().call("is_weapon_empty_for_attack"))
 	if not get_parent().try_consume_ammo_for_attack():
-		if empty_before_attempt:
-			SFX.play_weapon_dry_fire()
 		return
 	cooldown_left = attack_interval
 	_fire(get_parent().get_aim_direction(), true)
@@ -73,12 +68,12 @@ func _dream_world() -> Node:
 	return _cached_dream_world
 
 
-func _fire(direction: Vector2, allow_extra: bool) -> void:
+func _fire(direction: Vector2, allow_extra: bool, centered := false) -> void:
 	var world := _dream_world()
 	var origin: Vector2 = get_parent().get_projectile_origin()
 	var projectile := PROJECTILE_SCENE.instantiate()
 	var projectile_spawned := false
-	var shot_direction: Vector2 = FIREARM_RULES.directions(direction, 1, current_spread_degrees)[0]
+	var shot_direction: Vector2 = FIREARM_RULES.directions(direction, 1, 0.0 if centered else current_spread_degrees)[0]
 	FIREARM_RULES.setup_projectile(projectile, shot_direction, damage, attack_range, projectile_speed, &"player", get_parent() as Node2D, StringName(weapon_id))
 	# Register the bridge only after the real 2D projectile has its muzzle origin;
 	# the projectile itself remains the authoritative moving gameplay object.

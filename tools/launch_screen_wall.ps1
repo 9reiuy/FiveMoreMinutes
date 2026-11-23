@@ -10,7 +10,7 @@ $projectRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $presentations = @{
     main = @{Scene='res://scenes/app/main.tscn'; Profile='.runtime\screen_wall_play'}
     tutorial = @{Scene='res://scenes/levels/tutorial/Tutorial.tscn'; Profile='.runtime\tutorial_maintenance\user_data'}
-    level01 = @{Scene='res://scenes/levels/prologue/level_01/MaintenanceCorridor.tscn'; Profile='.runtime\megastructure_whitebox\user_data'}
+    level01 = @{Scene='res://scenes/levels/prologue/Prologue.tscn'; Profile='.runtime\megastructure_whitebox\user_data'; UserArgs=@('--maintenance-last-shot')}
     level02 = @{Scene='res://scenes/levels/prologue/level_02/ParkingGarage.tscn'; Profile='.runtime\parking_garage\user_data'}
     level02vehicles = @{Scene='res://scenes/testing/ParkingVehiclePreview.tscn'; Profile='.runtime\parking_vehicle_preview\user_data'}
     prologue = @{Scene='res://scenes/levels/prologue/Prologue.tscn'; Profile='.runtime\linked_0102\user_data'}

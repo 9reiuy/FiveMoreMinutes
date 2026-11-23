@@ -1,5 +1,6 @@
 extends RigidBody2D
 
+const CASTER_ROLL := preload("res://scripts/audio/office_chair_roll.gd")
 const HIT_FLASH_SHADER := preload("res://shaders/sprite_alpha_outline.gdshader")
 const CONFIG := preload("res://resources/demo_config.tres")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
@@ -51,6 +52,7 @@ const AUTO_MEDIUM_MAX_AREA := 700.0
 @export var seat_angular_damp: float = 2.5
 @export var seat_spin_sensitivity: float = 16.0
 
+var caster_roll: CASTER_ROLL
 var hp: float
 var authored_max_hp: float = 0.0
 var seat_rotation: float = 0.0
@@ -277,6 +279,12 @@ func apply_player_push(direction: Vector2, base_force: float, alignment: float =
 		* clampf(alignment, 0.0, 1.0),
 		contact_point
 	)
+	if is_swivel_chair and room_runtime_active and sky_drop_height <= 0.0 and alignment > 0.0:
+		if caster_roll == null:
+			caster_roll = CASTER_ROLL.new()
+			caster_roll.name = &"CasterRoll"
+			add_child(caster_roll)
+		caster_roll.on_player_push()
 	return true
 
 
@@ -311,6 +319,8 @@ func set_room_runtime_active(active: bool) -> void:
 	var hurtbox := get_node_or_null("Hurtbox") as Area2D
 	var hurt_collision := hurtbox.get_node_or_null("CollisionShape2D") as CollisionShape2D if hurtbox != null else null
 	if not active:
+		if caster_roll != null:
+			caster_roll.stop_rolling()
 		room_saved_collision_layer = collision_layer
 		room_saved_collision_mask = collision_mask
 		room_saved_freeze = freeze
@@ -420,6 +430,8 @@ func _physics_process(_delta: float) -> void:
 
 
 func start_sky_drop(height_pixels: float = 96.0, delay_seconds: float = 0.0) -> void:
+	if caster_roll != null:
+		caster_roll.stop_rolling()
 	wake_furniture_physics()
 	if _cached_sprite == null:
 		_cached_sprite = get_node_or_null(^"Sprite2D") as Sprite2D
@@ -915,6 +927,8 @@ func destroy() -> void:
 		return
 
 	destroyed = true
+	if caster_roll != null:
+		caster_roll.stop_rolling()
 	notify_visual_dirty()
 	if hit_flash_tween != null and hit_flash_tween.is_valid():
 		hit_flash_tween.kill()

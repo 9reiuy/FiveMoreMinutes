@@ -247,7 +247,7 @@ func _update_detection(delta: float) -> void:
 
 
 ## 只有在「窗口内侧 → 玩家」真的通视时才开火。
-## 玻璃不算遮挡（子弹本来就穿过玻璃），墙体、门、家具算。
+## 玻璃允许索敌，开火时仍需先击碎窗格。
 func _can_see_player() -> bool:
 	if _smoke_blocks_player():return false
 	if _muzzle_2d == null or not is_instance_valid(_muzzle_2d):

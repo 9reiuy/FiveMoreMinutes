@@ -74,7 +74,7 @@ func hover_message(message: Dictionary) -> void:
 
 func get_products() -> Array[Dictionary]:
 	return [
-		{"id": &"melatonin", "title": "褪黑素", "price": CONFIG.melatonin_price, "description": "延长梦境时间", "status": "库存 %d/%d" % [int(profile.get("melatonin_inventory", 0)), CONFIG.melatonin_inventory_cap]},
+		{"id": &"melatonin", "title": "OHI-MED", "price": CONFIG.melatonin_price, "description": "劳保助眠剂", "status": "库存 %d/%d" % [int(profile.get("melatonin_inventory", 0)), CONFIG.melatonin_inventory_cap]},
 		{"id": &"cheap_meal", "title": "廉价便当", "price": CONFIG.cheap_meal_price, "description": "简单的能量摄入", "status": "配送中" if profile.get("delivery_state", "NONE") == "DELIVERING" else "今日 %d/%d" % [int(profile.get("cheap_meal_purchases_today", 0)), CONFIG.cheap_meal_daily_purchase_limit]},
 		{"id": &"sunshade", "title": "遮阳帘", "price": CONFIG.sunshade_price, "description": "屏蔽闹钟白曝光", "status": "已购买" if bool(profile.get("sunshade_purchased", false)) else "限购一次"}
 	]

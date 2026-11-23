@@ -4,7 +4,6 @@ const ENEMY = preload("res://scenes/entities/employee_enemy.tscn")
 const PICKUP = preload("res://scenes/dream/world_weapon_pickup.tscn")
 var checks := 0
 var failures := 0
-var contacts := 0
 var drop_events := 0
 var during_drop_count := -1
 var requested_position := Vector2.ZERO
@@ -28,6 +27,8 @@ func run() -> void:
 	root.add_child(world)
 	world.set_process(false)
 	world.set_physics_process(false)
+	world.floor_cells[Vector2i.ZERO] = &"building"
+	world.floor_cells[Vector2i(1, 0)] = &"building"
 	var employee := ENEMY.instantiate() as EmployeeEnemy
 	world.enemy_root.add_child(employee)
 	employee.global_position = Vector2.ZERO
@@ -50,17 +51,14 @@ func run() -> void:
 	world.world_effects_root.add_child(thrown)
 	thrown.global_position = Vector2(-70, 0)
 	thrown.set_weapon_id("basic", 0)
-	thrown.body_entered.connect(func(body: Node) -> void:
-		if body == employee: contacts += 1
-	)
 	thrown.set_thrown(Vector2(500, 0), 1000, 40, 0)
 	for frame in 120:
 		await physics_frame
 		if employee.dead: break
 	await process_frame
-	check(contacts > 0, "Real rigid-body body_entered reaches employee")
+	check(not thrown.thrown_active and thrown.linear_velocity.is_zero_approx(), "Real throw stops on the employee before emitting a second impact")
 	check(employee.dead and drop_events == 1, "Thrown impact kills actual employee and requests one held weapon")
-	check(during_drop_count == 0, "Physics signal does not insert a new physics pickup during query flush")
+	check(during_drop_count == 0, "Physics impact defers insertion of the held weapon")
 	var invalidated := "--invalidate-drop-floor" in OS.get_cmdline_user_args()
 	check(world.world_weapon_root.get_child_count() == (0 if invalidated else 1), "Old-floor pending drop is rejected" if invalidated else "After flush exactly one held-weapon pickup is committed")
 	if not invalidated and world.world_weapon_root.get_child_count() == 1:

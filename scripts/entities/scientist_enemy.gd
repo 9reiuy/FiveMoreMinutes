@@ -61,9 +61,6 @@ func _setup_character_parts() -> void:
 	right_leg.texture = _make_employee_atlas_texture(Rect2(113,44,4,9))
 	left_hand.texture = _make_employee_atlas_texture(Rect2(102,79,5,4))
 	right_hand.texture = _make_employee_atlas_texture(Rect2(117,79,5,4))
-	# Column one shows the two feet at (10,26)/(15,26) relative to the upper cell.
-	left_leg.position = body_pivot.position + head.position + Vector2(10,26)
-	right_leg.position = body_pivot.position + head.position + Vector2(15,26)
 
 func _weapon_max_range() -> float:
 	return THROW_RANGE
@@ -89,6 +86,9 @@ func _sync_enemy_hands_visibility() -> void:
 		right_hand.show()
 	if hand_presentation != null:
 		hand_presentation.refresh_visibility()
+
+func supports_pixel_action_pose() -> bool:
+	return throw_age < 0.0 and super.supports_pixel_action_pose()
 
 func _apply_live_facing(direction: Vector2) -> void:
 	if dead or direction.length_squared() < .001:

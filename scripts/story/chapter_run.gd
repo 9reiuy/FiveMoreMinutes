@@ -4,6 +4,7 @@ const RULES=preload("res://scripts/story/chapter_one_state.gd")
 const UI=preload("res://scripts/story/chapter_panel.gd")
 const STAGING=preload("res://scripts/story/chapter_room_staging.gd")
 const FX=preload("res://scripts/story/chapter_stage_fx.gd")
+const TERMINAL_INTERACTION_RANGE := 75.0
 var maintenance_site: Dictionary={}
 var boss_room_started:=false
 var boss_edge_lights: Array[OmniLight3D]=[]
@@ -37,11 +38,15 @@ func _process(_delta: float) -> void:
 	_apply_build()
 	var role: String=RULES.FLOOR_ROLES[clampi(world.floor_index,0,3)]
 	if role=="rest":
-		var prompt: String="[E] 使用工作台" if world.player.global_position.distance_to(terminal_position)<75. else "寻找亮着屏幕的工作台"
-		panel.show_status("休息层  ·  "+prompt if coordinator.state.build=="" else "构筑已保存  ·  领取电梯卡，前往上层")
-		if not modal and not get_tree().paused and world.player.global_position.distance_to(terminal_position)<125.:
-			var at: Vector2=world.player.get_presentation_hud_position(world.camera_3d.unproject_position(world.get_gameplay_world_position(terminal_position,1.3)))
-			terminal_hint.present("[E] 使用维护台" if coordinator.state.build=="" else "构筑已保存 · 领取电梯卡",at+Vector2(0,-20))
+		var has_build: bool = coordinator.state.build != ""
+		var distance: float = world.player.global_position.distance_to(terminal_position)
+		var near_terminal := distance < TERMINAL_INTERACTION_RANGE
+		var status := "休息层" if near_terminal else "休息层  ·  寻找亮着屏幕的工作台"
+		panel.show_status("构筑已保存  ·  领取电梯卡，前往上层" if has_build else status)
+		var show_hint := distance < 125.0 if has_build else near_terminal
+		if not modal and not get_tree().paused and show_hint:
+			var head: Vector2 = world.player_depth_bridge.get_player_head_hud_position()
+			terminal_hint.present_above("构筑已保存 · 领取电梯卡" if has_build else "[E] 使用维护台", head)
 	elif role=="boss":
 		if coordinator.state.stage=="RETURN":
 			world.set_meta(&"chapter_one_return",true)
@@ -51,7 +56,7 @@ func _process(_delta: float) -> void:
 			boss=world.boss_enemy
 			if is_instance_valid(boss):
 				if not boss_room_started: _boss_arrival()
-				panel.show_status("报废宿主 01  ·  " + ("维护协议" if boss_phase==0 else "异常过载"))
+				panel.show_status("异常工号 01  ·  " + ("维护协议" if boss_phase==0 else "异常过载"))
 				if not boss.dead and boss_phase==0 and boss.current_health<boss.maximum_health*.5:
 					boss_phase=1; boss.equip_weapon("assault_rifle"); boss.attack_cooldown_left=1.25
 					panel.command("警告 / 宿主过载")
@@ -153,7 +158,7 @@ func _build_terminal() -> void:
 	preload("res://scripts/audio/sfx_manager.gd").finish_combat_music()
 func _input(event: InputEvent) -> void:
 	if not ready_floor or world.floor_transition_in_progress or get_tree().paused or world.floor_index!=2: return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_E and coordinator.state.build=="" and world.player.global_position.distance_to(terminal_position)<75.:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_E and coordinator.state.build=="" and world.player.global_position.distance_to(terminal_position)<TERMINAL_INTERACTION_RANGE:
 		get_viewport().set_input_as_handled(); modal=true
 		get_node("/root/PauseManager").request_pause(&"UPGRADE")
 		world.player.movement_enabled=false; world.player.set_attacking_enabled(false)
@@ -213,7 +218,7 @@ func _boss_arrival() -> void:
 		flicker.tween_property(node,"light_energy",node.light_energy*.8,.06)
 		flicker.tween_property(node,"light_energy",node.light_energy*.32,.12)
 		flicker.parallel().tween_property(node,"light_color",Color(.63,.43,.25),.25)
-	panel.command("报废宿主 01 / 隔离启动")
+	panel.command("异常工号 01 / 隔离启动")
 	for site in STAGING.wall_sites(world,world.boss_room_id).slice(0,3):
 		var light:=OmniLight3D.new(); light.position=Vector3(site.point.x+site.inward.x*.15,1.5,site.point.y+site.inward.y*.15)
 		light.light_color=Color(.85,.48,.16); light.light_energy=.35; light.omni_range=3.2; light.light_specular=0.; cameras.add_child(light); boss_edge_lights.append(light)

@@ -75,7 +75,8 @@ static func submit(state: Dictionary,event: String,payload: Dictionary={}) -> bo
 			state.erase("h06_checkpoint")
 			state.floor=3
 			if str(state.build).is_empty(): state.build="h06"
-			state.stage="WAKE" if int(state.get("flow_revision",1))>=2 else "BED"
+			state.stage="COMPLETE"
+			state.complete=true
 		"lie_down":
 			if stage!="BED": return false
 			state.stage="COAST"

@@ -44,15 +44,7 @@ func _process(delta: float) -> void:
 		return
 	if not get_parent().has_method("should_trigger_weapon_attack") or not get_parent().should_trigger_weapon_attack():
 		return
-	var empty_before_attempt := false
-	if get_parent().has_method("is_weapon_empty_for_attack"):
-		empty_before_attempt = bool(get_parent().call("is_weapon_empty_for_attack"))
 	if not get_parent().try_consume_ammo_for_attack():
-		if empty_before_attempt:
-			SFX.play_weapon_dry_fire()
-			cooldown_left = 0.20
-			if get_parent().has_method("notify_empty_fire_attempted"):
-				get_parent().call("notify_empty_fire_attempted")
 		return
 	cooldown_left = attack_interval
 	_fire(get_parent().get_aim_direction(), true)

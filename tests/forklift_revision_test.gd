@@ -184,11 +184,23 @@ func run() -> void:
 		and absf(dock_wrecks[0].basis.y.normalized().y) < .001 and dock_wrecks[0].has_node("WreckWarningLamp"),
 		"the receiving dock wreck keeps its full vehicle scale, side-resting pose and warning lamp")
 	check_follow_camera("1-2 west")
+	check(not is_instance_valid(world._forklift_key_hint) or not world._forklift_key_hint.visible,
+		"The forklift E icon is hidden outside boarding range")
+	place_feet(PLAN.FORKLIFT_START + Vector2(-1.2, 0.0))
+	await frames(3)
+	check(lift.can_board(world.player) and is_instance_valid(world._forklift_key_hint)
+		and world._forklift_key_hint.is_visible_in_tree(), "The forklift displays E once it can be boarded")
+	place_feet(PLAN.FORKLIFT_START + Vector2(-2.6, 0.0))
+	await frames(3)
+	check(not is_instance_valid(world._forklift_key_hint) or not world._forklift_key_hint.visible,
+		"Walking out of boarding range hides the forklift's E icon")
 	place_feet(PLAN.FORKLIFT_START + Vector2(-1.2, 0.0))
 	await frames(3)
 	await key(KEY_E)
 	await key(KEY_E, false)
 	check(lift.driver == world.player, "the initially parked forklift boards from its open side")
+	check(not is_instance_valid(world._forklift_key_hint) or not world._forklift_key_hint.visible,
+		"Boarding with E clears the prompt")
 	await frames(10)
 	await capture("00-entrance-driving")
 	await key(KEY_E)

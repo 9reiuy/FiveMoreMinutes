@@ -30,6 +30,10 @@ func uses_office_night_lighting() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
+func uses_level_music() -> bool:
+	return false
+
+
 func uses_office_wall_cutaway() -> bool:
 	return false
 

@@ -29,6 +29,12 @@ var shadow_manager: Node3D
 ## Approved surface spray and carved pixel drag; legacy switches are test-only.
 @export var surface_blood_enabled := true
 @export var pixel_drag_enabled := true
+## A world can opt into the wounded crawl during review. Regular levels use zero.
+@export_range(0.0, 1.0, 0.01) var enemy_wounded_crawl_chance := 0.0:
+	set(value):
+		enemy_wounded_crawl_chance = clampf(value, 0.0, 1.0)
+		if enemy_wounded_crawl_chance > 0.0:
+			EmployeeEnemy.WOUNDED_CRAWL.prewarm()
 var drag_art_reports: Array[Dictionary] = []
 
 func uses_office_real_colour() -> bool:
@@ -37,6 +43,9 @@ func uses_office_real_colour() -> bool:
 func uses_office_night_lighting() -> bool:
 	return (uses_office_real_colour() and sparse_lighting_enabled
 		and dynamic_shadows_enabled and RenderingServer.get_current_rendering_method() == "forward_plus")
+
+func uses_level_music() -> bool:
+	return true
 
 var sparse_lighting: Node3D
 ## Main sets this before attachment: the initial elevator must wait until
@@ -64,8 +73,6 @@ const WEAPON_NAME_POPUP_FADE_DURATION := 0.20
 const WEAPON_NAME_POPUP_SIZE := Vector2(180.0, 22.0)
 const WEAPON_NAME_POPUP_OFFSET := Vector2(-90.0, -52.0)
 var interaction_resolver: DreamInteractionResolver
-## 交互提示相对世界锚点的屏幕偏移，沿用原 2D Label 的 offset。
-const INTERACTION_PROMPT_OFFSET := Vector2(-64.0, -32.0)
 const INTERACTION_PROMPT_SIZE := Vector2(128.0, 18.0)
 
 @export var persist_profile := true
@@ -1283,7 +1290,10 @@ func _ready() -> void:
 			player_shadow_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	# The standalone random building is still a real combat scene.  Reuse the
 	# existing global music manager so this scene never creates a second player.
-	SFX.play_battle_music(false, get_instance_id())
+	if uses_level_music():
+		SFX.play_battle_music(false, get_instance_id())
+	else:
+		SFX.stop_music(0.0)
 	if player_physics_proxy != null:
 		player_physics_proxy.set_meta(&"prototype_only", true)
 	if generate_on_ready:
@@ -1510,30 +1520,27 @@ func _update_dungeon_minimap_player() -> void:
 	pass
 
 
-## 交互提示：世界只提供"当前可交互对象 + 锚点"，文字画在最顶层 HUD 上。
-## 世界跟踪（unproject_position）+ 屏幕渲染，因此不受夜灯、手电、枪口火光
-## 影响，也不会被墙、角色、家具、门等 3D 物体遮挡。
+## The target supplies the action. The clear HUD follows the displayed player head.
 func _update_interaction_prompt() -> void:
 	if interaction_prompt == null or not is_instance_valid(interaction_prompt):
 		return
-	if floor_transition_in_progress or transition_phase != &"IDLE" or get_tree().paused or not player.movement_enabled:
+	if (floor_transition_in_progress or transition_phase != &"IDLE" or get_tree().paused
+			or not is_instance_valid(player_depth_bridge) or not player.movement_enabled):
 		interaction_prompt.dismiss(true)
 		return
 	var state: Dictionary = {}
 	var target := current_world_weapon_target
 	if target != null and is_instance_valid(target) and target.has_method("get_interaction_prompt_state"):
 		state = target.call("get_interaction_prompt_state")
-	if state.is_empty() or camera_3d == null:
-		if elevator_prompt_active and camera_3d != null:
-			var entry_point := to_global(_map_gameplay_to_world(Vector2(elevator_anchor_cell) * CELL_PIXELS))
-			interaction_prompt.present("进入", player.get_presentation_hud_position(camera_3d.unproject_position(entry_point)) + INTERACTION_PROMPT_OFFSET, -1)
-		else:
+	if state.is_empty():
+		if elevator_prompt_active:
+			interaction_prompt.present_above("进入", player_depth_bridge.get_player_head_hud_position(), -1)
+		elif interaction_prompt.visible:
+			interaction_prompt.follow_head(player_depth_bridge.get_player_head_hud_position())
 			interaction_prompt.dismiss()
 		return
-	var anchor: Vector2 = state.get("position", Vector2.ZERO)
-	var world_position := to_global(_map_gameplay_to_world(anchor))
 	var verb: String=String(state.get("text","")) if target.is_in_group(&"floor_power_switches") else COMPACT_PROMPT.pickup_verb(target, player)
-	interaction_prompt.present(verb, player.get_presentation_hud_position(camera_3d.unproject_position(world_position)) + INTERACTION_PROMPT_OFFSET, target.get_instance_id())
+	interaction_prompt.present_above(verb, player_depth_bridge.get_player_head_hud_position(), target.get_instance_id())
 
 
 func _on_player_active_weapon_changed_for_popup(weapon_id: String) -> void:
@@ -1691,6 +1698,13 @@ func _update_world_weapon_interaction() -> void:
 		else:
 			category_slot_empty = String(player.get("selected_weapon_id")).is_empty()
 	if category_slot_empty:
+		# Empty guns stay available for an explicit pickup. Walking over a
+		# just-discarded gun must not re-equip it as soon as it lands.
+		if nearest is WorldWeaponPickup and nearest.loaded_rounds == 0 and pickup_category == WEAPON_VISUALS.CATEGORY_RANGED:
+			if Input.is_action_just_pressed("pickup_weapon") and not weapon_interaction_consumed_until_release:
+				weapon_interaction_consumed_until_release = true
+				_swap_world_weapon(nearest)
+			return
 		# Empty-hand is the selected weapon state.  Auto-pickup may equip only in
 		# that state; holding any melee/ranged weapon must preserve the current
 		# selection and use inventory-only storage.
@@ -1721,7 +1735,7 @@ func _update_world_weapon_interaction() -> void:
 
 
 func _update_player_weapon_throw() -> void:
-	# DreamPlayer emits weapon_drop_requested for the unified RMB interaction.
+	# DreamPlayer emits weapon_drop_requested when a throw commits.
 	# The old world polling path stays inert to avoid a duplicate throw/block.
 	return
 
@@ -1929,7 +1943,7 @@ func _is_throw_prediction_world_blocker(collider: Node) -> bool:
 func _on_player_weapon_drop_requested(drop_data: Dictionary) -> void:
 	## Player owns only the inventory extraction.  This world callback reuses the
 	## same pickup initializer as an active throw.  Only knockdown/death payloads
-	## carry forced_drop; a manual RMB throw must retain the high-speed state and
+	## carry forced_drop; a throw must retain the high-speed state and
 	## original-thrower pickup lockout.
 	_spawn_player_weapon_into_world(
 		drop_data,
@@ -1952,6 +1966,7 @@ func _spawn_player_weapon_into_world(drop_data: Dictionary, forced_drop: bool) -
 		return
 	pickup.set("weapon_id", weapon_id)
 	pickup.set("skin_index", WEAPON_VISUALS.normalize_skin_index(weapon_id, int(drop_data.get("skin_index", 0))))
+	pickup.set("loaded_rounds", int(drop_data.get("loaded_rounds", -1)))
 	pickup.set("visual_scale_override", maxf(float(drop_data.get("visual_scale", -1.0)), -1.0))
 	pickup.set("interaction_radius", EMPLOYEE_CONFIG.world_weapon_interaction_radius)
 	pickup.set("mass", WEAPON_VISUALS.get_world_mass(weapon_id))
@@ -1987,17 +2002,17 @@ func project_player_death_weapon(drop: Node2D, rest_height: float) -> void:
 			Vector3.ZERO, false, true)
 
 
-func _swap_world_weapon(pickup: Node2D) -> void:
+func _swap_world_weapon(pickup: Node2D) -> bool:
 	if pickup == null or not is_instance_valid(pickup) or not player.has_method("equip_weapon"):
-		return
+		return false
 	# Explicit Player E is the authoritative ownership commit.  This atomically
 	# overrides an Enemy's soft reservation and makes the result independent of
 	# which callback happened to run first this tick.
 	if pickup.has_method("request_player_pickup"):
 		if not bool(pickup.call("request_player_pickup", player)):
-			return
+			return false
 	elif pickup.has_method("is_available_for") and not bool(pickup.call("is_available_for", player)):
-		return
+		return false
 	# A Player commit supersedes every queued Enemy soft request for this node.
 	# Cancel before recycling the pickup as the old weapon; otherwise an Enemy
 	# request from the same tick could consume the recycled item at the Player's
@@ -2007,35 +2022,40 @@ func _swap_world_weapon(pickup: Node2D) -> void:
 	if not _is_pickup_weapon_id_allowed(new_weapon_id):
 		if pickup.has_method("release_reservation"):
 			pickup.call("release_reservation", player)
-		return
+		return false
 	var category := WEAPON_VISUALS.get_category(new_weapon_id)
 	var old_weapon_id := String(player.call("get_weapon_in_category", category)) if player.has_method("get_weapon_in_category") else ""
-	if old_weapon_id == new_weapon_id:
+	var old_rounds: int = player.get_weapon_loaded_rounds(old_weapon_id)
+	var new_rounds: int = pickup.get_loaded_rounds(config) if pickup is WorldWeaponPickup else -1
+	if old_weapon_id == new_weapon_id and new_rounds <= old_rounds:
 		if pickup.has_method("release_reservation"):
 			pickup.call("release_reservation", player)
-		return
+		return false
 	var old_skin := int(player.call("get_weapon_skin_index", old_weapon_id)) if player.has_method("get_weapon_skin_index") and not old_weapon_id.is_empty() else 0
 	var upgrades: Dictionary = {}
 	var upgrades_variant: Variant = player.get("runtime_permanent_upgrades")
 	if upgrades_variant is Dictionary:
 		upgrades = upgrades_variant.duplicate(true)
-	player.call("equip_weapon", new_weapon_id, config, upgrades, int(pickup.get("skin_index")))
+	player.call("equip_weapon", new_weapon_id, config, upgrades, int(pickup.get("skin_index")), new_rounds)
 	SFX.play_weapon_pickup()
 	weapon_equipped.emit(new_weapon_id)
 	if old_weapon_id.is_empty():
 		pickup.queue_free()
 		current_world_weapon_target = null
-		return
+		return true
 	if pickup.has_method("release_reservation"):
 		# The node is recycled as the old weapon after the swap; return it to
 		# WORLD ownership before publishing that new item to Enemy AI.
 		pickup.call("release_reservation", player)
 	if pickup.has_method("set_weapon_id"):
 		pickup.call("set_weapon_id", old_weapon_id, old_skin)
+	if pickup is WorldWeaponPickup:
+		pickup.loaded_rounds = old_rounds
 	pickup.set("mass", WEAPON_VISUALS.get_world_mass(old_weapon_id))
 	var drop_direction: Vector2 = -player.last_move_direction.normalized() if player.last_move_direction.length_squared() > 0.001 else Vector2.LEFT
 	var drop_position := _find_safe_world_weapon_drop_position(pickup)
 	pickup.call_deferred("place_after_swap", drop_position, drop_direction * 10.0)
+	return true
 
 
 func _store_world_weapon(pickup: Node2D) -> void:
@@ -2064,7 +2084,8 @@ func _store_world_weapon(pickup: Node2D) -> void:
 	var upgrades_variant: Variant = player.get("runtime_permanent_upgrades")
 	if upgrades_variant is Dictionary:
 		upgrades = upgrades_variant.duplicate(true)
-	var stored := bool(player.call("store_weapon_in_category", weapon_id, config, upgrades, int(pickup.get("skin_index"))))
+	var loaded_rounds: int = pickup.get_loaded_rounds(config) if pickup is WorldWeaponPickup else -1
+	var stored := bool(player.call("store_weapon_in_category", weapon_id, config, upgrades, int(pickup.get("skin_index")), loaded_rounds))
 	if not stored:
 		if pickup.has_method("release_reservation"):
 			pickup.call("release_reservation", player)
@@ -2281,7 +2302,7 @@ func regenerate(requested_seed: int = seed) -> bool:
 		_set_building_exterior_visible(true)
 	_startup_profile_record_time("regenerate_total_ms", regenerate_started_usec)
 	_startup_profile_emit("regenerate")
-	generation_progress.emit(1.0, "神经同步完成")
+	generation_progress.emit(1.0, "终端同步完成")
 	if is_instance_valid(objective_guidance):
 		objective_guidance.reset_floor()
 	if not loading_render_preparation_pending and enable_game_start_cab_exit and floor_index == 0 and not player_has_left_elevator_cab and elevator_floor_door != null and player != null:
@@ -5681,6 +5702,8 @@ func wake_room_enemies(room_id: int, alert_pos: Vector2 = Vector2.ZERO) -> void:
 			if int(child.get_meta(&"dream_room_id", -1)) != room_id:
 				continue
 			if child is EmployeeEnemy:
+				if child.is_wounded_crawling():
+					continue
 				child.call("set_room_runtime_active", true)
 				child.set("hostile", true)
 				if child.get("state") != null:
@@ -9220,7 +9243,8 @@ func _begin_elevator_entry_transition() -> void:
 	_set_muzzle_smoke_visible(false)
 
 	# 2. Open floor sliding doors (music starts immediately upon door opening)
-	SFX.play_elevator_music(get_instance_id())
+	if uses_level_music():
+		SFX.play_elevator_music(get_instance_id())
 	if elevator_floor_door != null and is_instance_valid(elevator_floor_door):
 		await elevator_floor_door.open_doors(0.40)
 	else:
@@ -9338,7 +9362,8 @@ func _create_transition_cab() -> void:
 	_clear_muzzle_and_burning_vfx()
 	_set_muzzle_smoke_visible(false)
 	_set_elevator_ride_rumbling(true)
-	SFX.play_elevator_music(get_instance_id())
+	if uses_level_music():
+		SFX.play_elevator_music(get_instance_id())
 
 	# Hide current floor exterior
 	_set_building_exterior_visible(false)
@@ -9477,7 +9502,8 @@ func _commit_staged_transition_exit(token: int, notify_floor_change: bool=true) 
 
 	if is_instance_valid(objective_guidance):
 		objective_guidance.reset_floor()
-	SFX.play_battle_music(false, get_instance_id())
+	if uses_level_music():
+		SFX.play_battle_music(false, get_instance_id())
 	if notify_floor_change: elevator_floor_transition_completed.emit(floor_index)
 
 
@@ -9904,7 +9930,8 @@ func _perform_game_start_cab_exit() -> void:
 	floor_transition_in_progress = false
 	transition_phase = &"IDLE"
 	player_has_left_elevator_cab = true
-	SFX.play_battle_music(false, get_instance_id())
+	if uses_level_music():
+		SFX.play_battle_music(false, get_instance_id())
 
 
 func _spawn_ambient_debris() -> void:
@@ -10414,7 +10441,15 @@ func apply_door_impact_near(origin: Vector2, direction: Vector2, radius_pixels: 
 		return false
 	var door := candidates[0]
 	var center := door.get_closest_leaf_point_2d(origin)
-	return apply_door_impact_to_node(door, center, origin.direction_to(center), gameplay_force, impact_source, -1, instigator_id)
+	var was_latched := door.latched
+	var applied := apply_door_impact_to_node(door, center, origin.direction_to(center), gameplay_force, impact_source, -1, instigator_id)
+	if (
+		applied and impact_source == &"kick" and was_latched and not door.latched
+		and not door.is_destroyed and bool(door.get_meta(&"office_metal_door", false))
+		and is_instance_valid(player) and instigator_id == player.get_instance_id()
+	):
+		SFX.play_world_sfx_3d(&"metal_door_kick", get_gameplay_world_position(center, 0.65), 0.0, SFX.ACTION_FOLEY_DISTANCE)
+	return applied
 
 
 func apply_door_impact_to_node(door: PhysicalDoor3D, impact_position_pixels: Vector2, impact_direction_pixels: Vector2, gameplay_force: float, impact_source: StringName, leaf_index: int = -1, instigator_id: int = 0) -> bool:
@@ -13538,11 +13573,6 @@ func spawn_firearm_impact_visual(hit_position: Vector2, hit_normal: Vector2, col
 	var normal_2d := hit_normal.normalized() if hit_normal.length_squared() > 0.0001 else Vector2.UP
 	var normal_world := (global_basis * Vector3(normal_2d.x, 0.0, normal_2d.y)).normalized()
 	var height := shot_height_pixels / CELL_PIXELS if shot_height_pixels > 0.0 else 0.65
-	if target is Node2D and target.is_in_group(&"damageable_props") and OfficeFurnitureCatalog.allows_projectile_pass_through(target):
-		# The projectile retains its muzzle plane; only passive contact pixels
-		# move to the low furniture surface rather than floating above it.
-		var top := OfficeFurnitureCatalog.height_offset(target) / CELL_PIXELS + OfficeFurnitureCatalog.size_of(OfficeFurnitureCatalog.resolved_kind(target)).y
-		height = minf(height, top)
 	var contact_world := get_gameplay_world_position(hit_position, height) + normal_world * 0.015
 	if _uses_firearm_flash_fx():
 		_firearm_fx().impact(contact_world, normal_world, surface_kind)
@@ -13846,7 +13876,6 @@ func is_furniture_shot_path_clear(from_position: Vector2, to_position: Vector2, 
 	if source_actor == null or not source_actor.is_inside_tree():
 		return false
 	var height_pixels := NAN
-	var low_furniture_passes := 0
 	var excluded: Array[RID] = []
 	if source_actor is CollisionObject2D:
 		excluded.append(source_actor.get_rid())
@@ -13866,17 +13895,14 @@ func is_furniture_shot_path_clear(from_position: Vector2, to_position: Vector2, 
 		var collider := hit.get("collider") as Node2D
 		if collider == null or not collider.is_in_group(&"damageable_props"):
 			return false
+		if bool(collider.get_meta(&"physical_door", false)):
+			return false
 		# An occupied vehicle is the intended target, not cover that prevents firing at its driver.
 		if collider.has_method("is_combat_target_for") and bool(collider.call("is_combat_target_for", source_actor)):
 			return true
 		if is_nan(height_pixels):
 			height_pixels = _actor_muzzle_visual_plane(source_actor, from_position).x * CELL_PIXELS
-		if OfficeFurnitureCatalog.allows_projectile_pass_through(collider):
-			if height_pixels >= OfficeFurnitureCatalog.height_offset(collider):
-				low_furniture_passes += 1
-				if low_furniture_passes > OfficeFurnitureCatalog.MAX_PROJECTILE_FURNITURE_PASSES:
-					return false
-		elif not OfficeFurnitureCatalog.shot_hit(collider, from_position, to_position, height_pixels).is_empty():
+		if not OfficeFurnitureCatalog.shot_hit(collider, from_position, to_position, height_pixels).is_empty():
 			return false
 		if collider is CollisionObject2D:
 			excluded.append(collider.get_rid())

@@ -6,10 +6,24 @@ extends Resource
 @export var contours: Script
 @export var emotion_atlas: Texture2D
 @export var emotion_contours: Script
+@export var seated_atlas: Texture2D
+@export var seat_registration: Script
 @export_range(0, 255) var atlas_row := 0
 ## Source-pixel offsets from the common left/right glove sockets.
 @export var left_glove_offset := Vector2.ZERO
 @export var right_glove_offset := Vector2.ZERO
+
+func has_seating() -> bool:
+	if not seated_atlas or not seat_registration: return false
+	var table := seat_registration.get_script_constant_map()
+	var count := int(table.get("SIT_END",0)) + int(table.get("DOZE_END",0)) + 1
+	var columns := int(table.get("COLUMNS",0))
+	var rows: Array = table.get("FRAMES",[])
+	if columns<=0 or seated_atlas.get_width()<48*columns or rows.size()<4*atlas_row+4 or table.get("GRIPS",[]).size()<count:
+		return false
+	for i in range(4*atlas_row,4*atlas_row+4):
+		if rows[i].size()<count: return false
+	return true
 
 func is_registered() -> bool:
 	if not body_atlas or not step_atlas or not contours:

@@ -6,6 +6,7 @@ static var _pickup_group_cache: Array = []
 static var _pickup_group_cache_frame: int = -1
 
 const DREAM_GUN_ATLAS := preload("res://scripts/data/dream_gun_atlas.gd")
+const FIREARM_RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
 const CONFIG := preload("res://resources/demo_config.tres")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const PICKUP_SHINE_SHADER := preload("res://shaders/world_weapon_pickup_shine.gdshader")
@@ -17,7 +18,8 @@ const DEFAULT_THROW_FAKE_HEIGHT_LAUNCH_VELOCITY := 220.0
 const DEFAULT_THROW_FAKE_HEIGHT_GRAVITY := 540.0
 const THROW_COLLISION_SHAPE_SIZE := Vector2(26.0, 12.0)
 const MAX_DROP_SPEED := 240.0
-const DROP_SCENERY_MASK := 4 | (1 << 6)
+const WORLD_WALL_LAYER := 1 << 2
+const DROP_SCENERY_MASK := WORLD_WALL_LAYER | (1 << 6)
 
 @export_enum("basic", "shotgun", "lucille", "assault_rifle", "mp5", "books", "melee_plank", "melee_pipe", "melee_pipe_wrench", "melee_wrench", "melee_crowbar", "melee_machete") var weapon_id := "basic"
 @export_range(0, 3, 1) var skin_index := 0
@@ -29,6 +31,8 @@ const DROP_SCENERY_MASK := 4 | (1 << 6)
 @onready var interaction_collision: CollisionShape2D = $InteractionArea/CollisionShape2D
 
 var player_in_range := false
+## Authored guns start loaded. Dropped guns carry the rounds that were left in them.
+var loaded_rounds := -1
 var interaction_targeted := false
 var pickup_shine_material: ShaderMaterial
 var pickup_shine_phase_offset := 0.0
@@ -91,7 +95,6 @@ var thrower_instance_id := 0
 var throw_pickup_lockout_left := 0.0
 var thrower_left_pickup_radius := false
 var throw_elapsed := 0.0
-var thrown_hit_targets: Dictionary = {}
 ## A thrown pickup temporarily uses the authored world collision mask (walls,
 ## doors and furniture remain solid) and opts out of collisions with the other
 ## WorldWeaponPickup bodies.  Ground/LANDED items use no solid body mask.
@@ -100,13 +103,13 @@ var thrown_hit_targets: Dictionary = {}
 var thrown_weapon_collision_exceptions: Dictionary = {}
 var thrown_collision_exception_refresh_left := 0.0
 var previous_linear_velocity := Vector2.ZERO
+var _launch_pending := false
+var _throw_motion_query: PhysicsTestMotionParameters2D
+var _throw_motion_hit: PhysicsTestMotionResult2D
 ## Cosmetic disarming/scatter is not a damaging player throw. It still stops
 ## at walls and floor edges, without making floor loot block any actors.
 var drop_motion_active := false
 var drop_last_safe_position := Vector2.ZERO
-## A melee weapon gets at most one break roll during one held -> thrown cycle.
-## Firearms never enter this path.
-var throw_break_checked := false
 
 
 
@@ -306,6 +309,15 @@ func _apply_collision_policy() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if thrown_active:
+		if _launch_pending:
+			# The solid mask is applied deferred. Keep the weapon at the held
+			# pose until it can check the whole path before moving.
+			if collision_mask != thrown_collision_mask:
+				return
+			_start_throw_flight()
+		if thrown_active:
+			_sweep_throw(global_transform, linear_velocity * delta)
 	previous_linear_velocity = linear_velocity
 	var visual_height := 0.0
 	if sky_drop_delay > 0.0:
@@ -357,6 +369,7 @@ func _physics_process(delta: float) -> void:
 		if thrown_collision_exception_refresh_left <= 0.0:
 			_refresh_thrown_weapon_collision_policy()
 			thrown_collision_exception_refresh_left = 0.10
+	if thrown_active:
 		throw_elapsed += delta
 		if (
 			throw_elapsed >= CONFIG.world_weapon_throw_max_duration
@@ -390,6 +403,7 @@ func set_weapon_id(new_weapon_id: String, new_skin_index: int = -1) -> void:
 	# The registry is authoritative.  Unknown/deleted IDs intentionally load as
 	# an empty pickup instead of silently granting a basic weapon.
 	weapon_id = DREAM_GUN_ATLAS.sanitize_weapon_id(new_weapon_id)
+	loaded_rounds = -1
 	if new_skin_index >= 0:
 		skin_index = DREAM_GUN_ATLAS.normalize_skin_index(weapon_id, new_skin_index)
 	elif weapon_id != "books":
@@ -410,7 +424,7 @@ func is_player_in_range() -> bool:
 
 func try_reserve(requester: Node) -> bool:
 	_cleanup_stale_ownership()
-	if not room_runtime_active or not is_instance_valid(requester) or _is_player_requester(requester):
+	if is_queued_for_deletion() or not room_runtime_active or not is_instance_valid(requester) or _is_player_requester(requester):
 		return false
 	if ownership_state != OwnershipState.WORLD:
 		return false
@@ -442,11 +456,18 @@ func is_reserved_for(requester: Node) -> bool:
 	return is_instance_valid(reserved_by) and reserved_by == requester
 
 
+func get_loaded_rounds(config: Resource) -> int:
+	var capacity := FIREARM_RULES.magazine_capacity(config, StringName(weapon_id))
+	return capacity if loaded_rounds < 0 else mini(loaded_rounds, capacity)
+
+
 func is_available_for(requester: Node) -> bool:
 	_cleanup_stale_ownership()
-	if not room_runtime_active or weapon_id.is_empty():
+	if is_queued_for_deletion() or not room_runtime_active or weapon_id.is_empty():
 		return false
 	if not is_instance_valid(requester):
+		return false
+	if loaded_rounds == 0 and DREAM_GUN_ATLAS.has_firearm(weapon_id) and not _is_player_requester(requester):
 		return false
 	if _is_throw_airborne():
 		return false
@@ -649,18 +670,47 @@ func set_thrown(
 		else maxf(lockout_seconds, 0.0)
 	)
 	throw_elapsed = 0.0
-	thrown_hit_targets.clear()
-	throw_break_checked = false
 	thrown_collision_exception_refresh_left = 0.0
 	linear_damp = CONFIG.world_weapon_throw_linear_damp
 	angular_damp = CONFIG.world_weapon_throw_angular_damp
 	continuous_cd = RigidBody2D.CCD_MODE_CAST_SHAPE
 	sleeping = false
-	linear_velocity = initial_velocity.limit_length(CONFIG.maximum_knockback_speed)
-	previous_linear_velocity = linear_velocity
-	angular_velocity = clampf(linear_velocity.length() * 0.035, 4.0, 18.0)
+	linear_velocity = Vector2.ZERO
+	angular_velocity = 0.0
+	previous_linear_velocity = initial_velocity.limit_length(CONFIG.maximum_knockback_speed)
+	_launch_pending = true
 	_refresh_thrown_weapon_collision_policy()
 	_update_pickup_shine_state()
+
+
+func _start_throw_flight() -> void:
+	_launch_pending = false
+	if _throw_motion_query == null:
+		_throw_motion_query = PhysicsTestMotionParameters2D.new()
+		_throw_motion_query.recovery_as_collision = true
+		_throw_motion_hit = PhysicsTestMotionResult2D.new()
+	var has_thrower := is_instance_id_valid(thrower_instance_id)
+	_throw_motion_query.exclude_objects = [thrower_instance_id] if has_thrower else []
+	linear_velocity = previous_linear_velocity
+	angular_velocity = clampf(linear_velocity.length() * 0.035, 4.0, 18.0)
+	if not has_thrower:
+		return
+	var thrower := instance_from_id(thrower_instance_id) as Node2D
+	if not is_instance_valid(thrower):
+		return
+	var from := global_transform
+	from.origin = thrower.get_aim_origin() if thrower.has_method("get_aim_origin") else thrower.global_position
+	_sweep_throw(from, global_position - from.origin)
+
+
+func _sweep_throw(from: Transform2D, motion: Vector2) -> void:
+	if motion.length_squared() < 0.0001:
+		return
+	_throw_motion_query.from = from
+	_throw_motion_query.motion = motion
+	if PhysicsServer2D.body_test_motion(get_rid(), _throw_motion_query, _throw_motion_hit):
+		var body := _throw_motion_hit.get_collider() as Node
+		_stop_throw_at(body, from.origin + _throw_motion_hit.get_travel())
 
 
 func _finish_throw() -> void:
@@ -670,12 +720,13 @@ func _finish_throw() -> void:
 	if throw_fake_height <= 0.0:
 		_clear_thrown_weapon_collision_policy()
 	thrown_active = false
+	_launch_pending = false
+	linear_velocity = Vector2.ZERO
+	angular_velocity = 0.0
 	_apply_collision_policy()
 	throw_damage = 0.0
 	throw_force = 0.0
 	throw_elapsed = 0.0
-	thrown_hit_targets.clear()
-	throw_break_checked = false
 	thrown_collision_exception_refresh_left = 0.0
 	linear_damp = default_linear_damp
 	angular_damp = default_angular_damp
@@ -684,7 +735,15 @@ func _finish_throw() -> void:
 
 
 func _on_physics_body_entered(body: Node) -> void:
-	if not thrown_active or body == null:
+	if thrown_active and not _launch_pending:
+		_stop_throw_at(body, global_position)
+
+
+func _stop_throw_at(body: Node, impact_position: Vector2) -> void:
+	if not thrown_active or (is_instance_valid(body) and body.is_in_group(&"world_weapon_pickups")):
+		return
+	var target := _resolve_damage_owner(body) if is_instance_valid(body) else null
+	if is_instance_valid(target) and target.get_instance_id() == thrower_instance_id:
 		return
 	# body_entered may be delivered after the solver has already reduced the
 	# rigid body's velocity.  Keep the pre-contact velocity so a real high-speed
@@ -693,55 +752,40 @@ func _on_physics_body_entered(body: Node) -> void:
 	if impact_velocity.length_squared() < previous_linear_velocity.length_squared():
 		impact_velocity = previous_linear_velocity
 	var speed := impact_velocity.length()
-	if speed < CONFIG.world_weapon_throw_minimum_speed:
+	# A lethal impact can remove its target from the enemy group immediately.
+	var breaks_weapon := _should_break_on_throw_impact(body, target)
+	# Several contact signals can arrive from one tick. End the damaging flight
+	# before calling target code.
+	thrown_active = false
+	global_position = impact_position
+	throw_fake_vertical_velocity = -absf(throw_fake_vertical_velocity)
+	if speed >= CONFIG.world_weapon_throw_minimum_speed:
+		_apply_throw_impact(body, target, impact_velocity / speed)
+	if is_queued_for_deletion():
 		return
-	var world := _dream_world()
-	# A thrown weapon is also an explicit impact source.  The DoorLeaf remains
-	# solid and terminal; only its accepted physical impulse is delegated to the
-	# shared Door API.  Firearms pass through this call with zero break chance.
-	if body.has_meta(&"physical_door") and bool(body.get_meta(&"physical_door", false)):
-		var door_target_id := body.get_instance_id()
-		if thrown_hit_targets.has(door_target_id):
-			return
-		# One thrown weapon gets one impact event per physical door.  This mirrors
-		# the Enemy/Furniture de-duplication below and prevents a bouncing leaf
-		# from repeatedly applying force during the same throw.
-		thrown_hit_targets[door_target_id] = true
+	if breaks_weapon:
+		_break_after_throw_impact()
+	else:
+		_finish_throw()
+
+
+func _apply_throw_impact(body: Node, target: Node, direction: Vector2) -> void:
+	if is_instance_valid(body) and bool(body.get_meta(&"physical_door", false)):
+		var world := _dream_world()
 		if world != null and world.has_method("resolve_door_impact_from_collision"):
 			world.call(
 				"resolve_door_impact_from_collision",
 				body,
 				global_position,
-				impact_velocity.normalized(),
+				direction,
 				throw_force,
 				StringName("thrown_%s" % weapon_id),
 				thrower_instance_id
 			)
-		_handle_melee_throw_impact(speed)
 		return
-	var target := _resolve_damage_owner(body)
 	if not is_instance_valid(target):
-		# TileMap walls may be returned directly rather than through a damage
-		# owner.  They still count as the first valid high-speed melee impact.
-		if _is_world_wall(body):
-			_handle_melee_throw_impact(speed)
 		return
-	if target.get_instance_id() == thrower_instance_id:
-		return
-	if target.is_in_group(&"world_weapon_pickups"):
-		return
-	var target_id := target.get_instance_id()
-	if thrown_hit_targets.has(target_id):
-		return
-
-	var direction := impact_velocity.normalized()
-	if direction.length_squared() <= 0.0001:
-		return
-	thrown_hit_targets[target_id] = true
-	var valid_impact := false
-
 	if target.is_in_group(&"dream_enemies"):
-		valid_impact = true
 		if target.has_method("take_damage"):
 			target.take_damage(
 				throw_damage,
@@ -755,7 +799,6 @@ func _on_physics_body_entered(body: Node) -> void:
 			elif target.has_method("apply_external_knockback"):
 				target.apply_external_knockback(direction, throw_force)
 	elif target.is_in_group(&"damageable_props"):
-		valid_impact = true
 		if target.has_method("take_damage"):
 			target.take_damage(
 				throw_damage,
@@ -764,13 +807,6 @@ func _on_physics_body_entered(body: Node) -> void:
 			)
 		if target.has_method("apply_combat_impulse"):
 			target.apply_combat_impulse(direction, throw_force * 0.35)
-	elif _is_world_wall(body):
-		valid_impact = true
-
-	if valid_impact:
-		# Damage/knockback above deliberately happens before this roll.  A
-		# broken melee weapon still completes the impact that caused the break.
-		_handle_melee_throw_impact(speed)
 
 
 func _resolve_damage_owner(collider: Node) -> Node:
@@ -779,39 +815,26 @@ func _resolve_damage_owner(collider: Node) -> Node:
 	return collider
 
 
-func _is_melee_weapon() -> bool:
-	return DREAM_GUN_ATLAS.get_category(weapon_id) == DREAM_GUN_ATLAS.CATEGORY_MELEE
-
-
-func _is_world_wall(collider: Node) -> bool:
-	var current: Node = collider
-	for _step in range(8):
-		if current == null:
-			break
-		if current.name in [&"WallLayer", &"DoorBlocker", &"DoorLayer", &"DoorForegroundLayer"]:
+func _should_break_on_throw_impact(body: Node, target: Node) -> bool:
+	if DREAM_GUN_ATLAS.get_category(weapon_id) != DREAM_GUN_ATLAS.CATEGORY_MELEE:
+		return false
+	if is_instance_valid(target):
+		if target.is_in_group(&"dream_enemies"):
 			return true
-		if current is CollisionObject2D:
-			var collision_object := current as CollisionObject2D
-			if collision_object.get_collision_layer_value(1) or collision_object.get_collision_layer_value(3):
-				return true
-		current = current.get_parent()
-	return false
-
-
-func _handle_melee_throw_impact(speed: float) -> void:
-	if throw_break_checked or not _is_melee_weapon():
-		return
-	if speed < CONFIG.world_weapon_throw_minimum_speed:
-		return
-	throw_break_checked = true
-	if randf() < clampf(CONFIG.world_weapon_throw_melee_break_chance, 0.0, 1.0):
-		_break_after_throw_impact()
+		if target.is_in_group(&"damageable_props") or target.is_in_group(&"glass_windows"):
+			return false
+	return (
+		body is StaticBody2D
+		and (body.collision_layer & WORLD_WALL_LAYER) != 0
+		and not bool(body.get_meta(&"physical_door", false))
+	)
 
 
 func _break_after_throw_impact() -> void:
 	# Remove every gameplay hook before freeing so a queued signal cannot make
 	# this weapon damage, collide or be picked up again in the same frame.
 	thrown_active = false
+	_launch_pending = false
 	_clear_thrown_weapon_collision_policy()
 	throw_damage = 0.0
 	throw_force = 0.0
@@ -846,8 +869,10 @@ func _refresh_thrown_weapon_collision_policy() -> void:
 		_pickup_group_cache_frame = frame
 		_pickup_group_cache = get_tree().get_nodes_in_group(&"world_weapon_pickups")
 	for pickup_variant in _pickup_group_cache:
+		if not is_instance_valid(pickup_variant):
+			continue
 		var pickup := pickup_variant as CollisionObject2D
-		if pickup == null or pickup == self or not is_instance_valid(pickup):
+		if pickup == null or pickup == self:
 			continue
 		var pickup_id := pickup.get_instance_id()
 		# Re-apply instead of trusting the local cache: another pickup can finish

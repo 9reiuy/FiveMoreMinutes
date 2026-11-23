@@ -4,6 +4,7 @@ const MAINTENANCE_LAYOUT = preload("res://scripts/levels/prologue/level_01/maint
 const MAINTENANCE_GEOMETRY = preload("res://scripts/levels/prologue/level_01/maintenance_geometry.gd")
 const MAINTENANCE = preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
 const MAINTENANCE_PROP = preload("res://scenes/levels/prologue/level_01/MaintenanceProp.tscn")
+const WOUNDED_GUARD := preload("res://scripts/levels/prologue/level_01/maintenance_wounded_guard.gd")
 const LEVEL_AMBIENCE := preload("res://scripts/audio/level_ambience.gd")
 const OPENING_SLOW_SECONDS := 3.0
 const OPENING_THROW_ART := preload("res://resources/level01_throw_print.tres")
@@ -19,6 +20,7 @@ var _opening_waiting_for_frame := false
 var _opening_clock_ready := false
 var opening_enemy: EmployeeEnemy
 var exit_guard: EmployeeEnemy
+var wounded_guard_dialogue: WOUNDED_GUARD
 var opening_projectile: Node2D
 var level_ambience: LEVEL_AMBIENCE
 
@@ -59,6 +61,9 @@ func uses_office_night_lighting() -> bool:
 	# Keep the production linear-lit actor carrier, with basement-owned lights.
 	return RenderingServer.get_current_rendering_method()=="forward_plus"
 
+func uses_level_music() -> bool:
+	return false
+
 func _build_ceiling_lights() -> void:
 	MAINTENANCE.build_lighting(self)
 	$Lighting/WorldEnvironment.environment.background_color = Color.BLACK
@@ -98,6 +103,9 @@ func _spawn_elevator() -> bool:
 	return true
 
 func _clear_generated_building() -> void:
+	if is_instance_valid(wounded_guard_dialogue):
+		wounded_guard_dialogue.cancel()
+	exit_guard = null
 	if is_instance_valid(level_ambience):
 		level_ambience.stop_immediately()
 	level_cleared = false
@@ -115,6 +123,7 @@ func _spawn_random_content() -> void:
 	super._spawn_random_content()
 	var in_tutorial := should_start_in_tutorial()
 	opening_enemy = _spawn_regular_employee(0,Vector2(6,5.5)*32.0,&"employee",false,"basic")
+	opening_enemy.set_meta(&"instant_scripted_death", true)
 	# Per-instance firearm data: neither the world nor other actors share this
 	# copy. Setup derives flight lifetime from the reduced speed and same range.
 	var opening_firearms := opening_enemy.feedback_config.duplicate(true) as DemoConfig
@@ -157,7 +166,14 @@ func _spawn_random_content() -> void:
 				enemy.set_room_runtime_active(false)
 		elif room_id == 2:
 			exit_guard=enemy
-			exit_guard.set_meta(&"maintenance_exit_guard",true)
+			exit_guard.holds_combat_position = true
+			if not is_instance_valid(wounded_guard_dialogue):
+				EmployeeEnemy.WOUNDED_CRAWL.prewarm()
+				wounded_guard_dialogue = WOUNDED_GUARD.new()
+				wounded_guard_dialogue.name = "WoundedGuardDialogue"
+				wounded_guard_dialogue.world = self
+				add_child(wounded_guard_dialogue)
+			wounded_guard_dialogue.bind_guard(exit_guard)
 			exit_guard.last_facing_direction=Vector2.LEFT
 			exit_guard._apply_live_facing(Vector2.LEFT)
 			if not in_tutorial:
@@ -171,20 +187,6 @@ func _spawn_random_content() -> void:
 func are_rooms_openly_connected(a: int, b: int) -> bool:
 	# These are phases along one continuous path, with no intervening doors.
 	return a>=0 and a<3 and b>=0 and b<3
-
-func get_employee_navigation_target(employee: EmployeeEnemy, destination: Vector2) -> Vector2:
-	var target := super.get_employee_navigation_target(employee,destination)
-	if bool(employee.get_meta(&"maintenance_exit_guard",false)):
-		target.x=clampf(target.x,30.75*32.0,36.7*32.0)
-		target.y=clampf(target.y,.8*32.0,10.8*32.0)
-	return target
-
-func _physics_process(_delta: float) -> void:
-	# Stage direction only: the guard keeps the real perception/fire/hit AI.
-	if is_instance_valid(exit_guard) and not exit_guard.dead:
-		if exit_guard.global_position.x<30.75*32.0:
-			exit_guard.global_position.x=30.75*32.0
-			exit_guard.velocity.x=maxf(0,exit_guard.velocity.x)
 
 func _apply_opening_time() -> void:
 	if opening_complete: return
@@ -248,10 +250,12 @@ func _settle_opening_speed() -> void:
 	controller.set_slow_time_enabled(false)
 	controller.reset_hit_stop()
 
-func _swap_world_weapon(pickup: Node2D) -> void:
+func _swap_world_weapon(pickup: Node2D) -> bool:
 	var opening_gun := bool(pickup.get_meta(&"whitebox_opening_gun",false))
-	super._swap_world_weapon(pickup)
+	if not super._swap_world_weapon(pickup):
+		return false
 	if opening_gun and player.selected_weapon_id=="basic":opening_gun_collected=true
+	return true
 
 func _commit_employee_weapon_drop(request: Dictionary) -> void:
 	super._commit_employee_weapon_drop(request)
@@ -260,6 +264,8 @@ func _commit_employee_weapon_drop(request: Dictionary) -> void:
 			if String(pickup.weapon_id)=="basic": pickup.set_meta(&"whitebox_opening_gun",true)
 
 func _update_world_weapon_interaction() -> void:
+	if is_wounded_guard_dialogue_active():
+		return
 	# During the opening, walking over the disarmed gun commits its real pickup.
 	# Afterward all weapon interactions retain the normal production E behavior.
 	if not opening_gun_collected and player.is_empty_handed():
@@ -418,6 +424,8 @@ func _process(delta: float) -> void:
 		if opening_elapsed_real >= OPENING_SLOW_SECONDS: _finish_opening_time()
 	_apply_opening_time()
 	super._process(delta)
+	if is_instance_valid(wounded_guard_dialogue):
+		wounded_guard_dialogue.advance(_get_presentation_delta(delta))
 	if not should_start_in_tutorial():
 		_try_opening_throw_cue()
 	if player.global_position.x>35.0*32.0:
@@ -425,8 +433,15 @@ func _process(delta: float) -> void:
 
 func _begin_elevator_entry_transition() -> void:
 	# The standalone maintenance corridor ends at this exit.
-	if level_cleared or player.global_position.x<35.0*32.0: return
+	if level_cleared or is_wounded_guard_dialogue_active() or player.global_position.x<35.0*32.0: return
 	level_cleared = true
+
+func is_wounded_guard_dialogue_active() -> bool:
+	return is_instance_valid(wounded_guard_dialogue) and wounded_guard_dialogue.is_active()
+
+func get_spared_exit_guard_count() -> int:
+	return int(is_instance_valid(wounded_guard_dialogue) and wounded_guard_dialogue.spared
+		and is_instance_valid(exit_guard) and exit_guard.is_wounded_crawling())
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F5:

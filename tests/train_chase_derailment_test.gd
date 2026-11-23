@@ -87,8 +87,17 @@ func defeat_crew(index: int) -> void:
 func pose(at: Vector2) -> void:
 	world.player.global_position = train._pixels(at)
 	world.player.velocity = Vector2.ZERO
+	train._ride_contact = train._local(world.player.body_collision.global_position)
 	world._update_camera_and_actor_projection(0.0)
 	await ticks(3)
+
+
+func roll_forward() -> void:
+	WALK.hold(world.player, Vector2.RIGHT)
+	press(KEY_SPACE, true)
+	await ticks(2)
+	press(KEY_SPACE, false)
+	WALK.release()
 
 
 func opening_and_keys() -> void:
@@ -182,12 +191,28 @@ func chase_and_derailment() -> void:
 	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"The third-car connection does not trigger the boss")
 	await pose(Vector2(TRAIN.CONSIST.center(2),0))
 	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"Standing in the middle of car three does not trigger the window scene")
-	await pose(Vector2(TRAIN.BOSS_TRIGGER_X,.92)-world.player.body_collision.position/world.CELL_PIXELS)
+	defeat_crew(2)
+	await pose(Vector2(TRAIN.CONSIST.center(2)+3.7,.92))
+	await roll_forward()
+	await ticks(30)
+	check(world.player.phase_dash.landed and train.phase==TRAIN.Phase.RIDE and train.boss==null,
+		"A Space roll past the previous car's glass does not start the encounter")
+	await pose(Vector2(TRAIN.CONSIST.joint(TRAIN.BOSS_TRIGGER_CAR-1)-1,0))
+	await ticks(50)
+	check(train.active_car==TRAIN.BOSS_TRIGGER_CAR and train.crews[TRAIN.BOSS_TRIGGER_CAR].is_empty(),
+		"The third-from-last car opens with no regular enemies")
+	await pose(Vector2(TRAIN.BOSS_TRIGGER_CENTER+2.55,0.0))
+	await roll_forward()
+	for tick in 32:
+		if train.phase!=TRAIN.Phase.RIDE:break
+		await physics_frame
 	var intro_player_x: float=train._local(world.player.global_position).x
-	check(train.phase == TRAIN.Phase.APPROACH and is_instance_valid(train.boss),"Reaching the third-car facing window starts the boss train")
+	check(train.phase == TRAIN.Phase.APPROACH and is_instance_valid(train.boss) and world.player.phase_dash.dive_roll,
+		"A second Space roll along the aisle triggers the Boss when it passes the facing glass")
+	if train.phase!=TRAIN.Phase.APPROACH:return
 	check(absf(TRAIN.BOSS_START_X+train._rival_intro_offset-intro_player_x)<.01,"Enemy's arrival targets the player's actual longitudinal position")
 	check(not train._intro_frozen.is_empty() and not world.player.movement_enabled,"Nearby combat waits during the close-up dialogue")
-	await capture("01_third_car_approach")
+	await capture("01_window_approach")
 	var stopped_clock: float = train.derailment.elapsed_real
 	var deadline := Time.get_ticks_msec()+12000
 	var arrival_captured := false
@@ -331,7 +356,7 @@ func run() -> void:
 	frames.sort()
 	var timing := {}
 	for q: float in [.5,.95,.99,1.0]: timing[str(q)] = frames[clampi(ceili(frames.size()*q)-1,0,frames.size()-1)]
-	FileAccess.open(output.path_join("result.json"),FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"audio":AudioServer.get_driver_name(),"frames":frames.size(),"frame_ms_percentiles":timing,"scope":"Opening timeout, real keys, third-car chase, actual first 20s deadline, later injected deadline, walking gates and docking/death/restart; not whole-game performance"},"\t"))
+	FileAccess.open(output.path_join("result.json"),FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"audio":AudioServer.get_driver_name(),"frames":frames.size(),"frame_ms_percentiles":timing,"scope":"Repeat Space rolls, third-from-last window encounter, actual first 20s deadline, later injected deadline, walking gates and docking/death/restart; not whole-game performance"},"\t"))
 	print("TRAIN CHASE checks=",checks," failures=",failures)
 	if is_instance_valid(display): display.free()
 	await ticks(3)

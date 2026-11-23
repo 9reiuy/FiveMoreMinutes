@@ -14,6 +14,7 @@ const FAR_SPLASH_START := 1.30
 var camera: Camera3D
 var receivers: Array[Dictionary] = []
 var _receiver_ids: Dictionary = {}
+var _reclaim_cursor := 0
 var faces: Array[Dictionary] = []
 var drops: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
@@ -71,40 +72,60 @@ func _ready() -> void:
 	mat.set_shader_parameter("large_colour",ORANGE)
 	batch.material_override = mat; batch.top_level = true; add_child(batch)
 
-func register_receiver(owner: Node3D, label: String, include_hidden := false) -> int:
+func register_receiver(owner: Node3D, label: String, include_hidden := false, shared_shapes: Dictionary = {}) -> int:
 	var id := owner.get_instance_id()
 	if _receiver_ids.has(id): return int(_receiver_ids[id])
 	var mesh_nodes: Array[Node] = owner.find_children("*", "MeshInstance3D", true, false)
 	if owner is MeshInstance3D: mesh_nodes.push_front(owner)
+	# Instances of the same mesh can share its exact local triangles. Each
+	# instance still has its own collision body, visibility, layers and paint.
+	var single_mesh: Mesh
+	if owner is MeshInstance3D and mesh_nodes.size() == 1:
+		single_mesh = owner.mesh
+	var shape: ConcavePolygonShape3D
+	if single_mesh != null:
+		shape = shared_shapes.get(single_mesh)
 	var triangles := PackedVector3Array()
 	var originals: Array[Dictionary] = []
-	var bounds := AABB(); var first := true
+	var bounds := AABB()
 	for item in mesh_nodes:
 		var mesh_node := item as MeshInstance3D
-		if bool(mesh_node.get_meta(&"surface_blood_excluded", false)): continue
+		if _blood_excluded(mesh_node, owner): continue
 		if mesh_node.mesh == null or (not include_hidden and not mesh_node.is_visible_in_tree()): continue
 		if mesh_node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
 		var node_name := String(mesh_node.name).to_lower()
 		if "shadow" in node_name or "reflection" in node_name or "glow" in node_name: continue
-		var xform := owner.global_transform.affine_inverse() * mesh_node.global_transform
-		var vertices := mesh_node.mesh.get_faces()
-		if vertices.is_empty(): continue
-		for vertex in vertices:
-			var p: Vector3 = xform * vertex
-			triangles.append(p)
-			if first: bounds = AABB(p,Vector3.ZERO); first = false
-			else: bounds = bounds.expand(p)
+		var local := Transform3D.IDENTITY
+		if mesh_node != owner:
+			local = owner.global_transform.affine_inverse() * mesh_node.global_transform
+		if shape == null:
+			var vertices := mesh_node.mesh.get_faces()
+			if vertices.is_empty(): continue
+			if mesh_node != owner: vertices = local * vertices
+			triangles.append_array(vertices)
+		var part_bounds := local * mesh_node.mesh.get_aabb()
+		bounds = part_bounds if originals.is_empty() else bounds.merge(part_bounds)
 		originals.append({"ref":weakref(mesh_node),"layers":mesh_node.layers})
 		LAYERS.apply(mesh_node, mesh_node.layers | RECEIVER_LAYER)
-	if triangles.is_empty(): return -1
+	if originals.is_empty(): return -1
+	if shape == null:
+		shape = ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(triangles)
+		if single_mesh != null: shared_shapes[single_mesh] = shape
 	var body := StaticBody3D.new(); body.name = "BloodOnlySurfaceQueries"
 	body.collision_layer = QUERY_LAYER if owner.is_visible_in_tree() else 0; body.collision_mask = 0
-	var shape := ConcavePolygonShape3D.new(); shape.set_faces(triangles); shape.backface_collision = true
 	var collision := CollisionShape3D.new(); collision.shape = shape; body.add_child(collision)
-	var index := -1
-	for i in receivers.size():
-		if not is_instance_valid(receivers[i].owner.get_ref()): index = i; break
-	if index < 0: index = receivers.size()
+	var index := receivers.size()
+	# Reuse retired records without a full weak-reference scan for every mesh
+	# of an incoming district. Reparenting a live owner preserves its index.
+	for i in mini(4, receivers.size()):
+		_reclaim_cursor %= receivers.size()
+		var candidate := _reclaim_cursor
+		_reclaim_cursor += 1
+		if not is_instance_valid(receivers[candidate].owner.get_ref()):
+			index = candidate
+			break
 	body.set_meta(&"blood_receiver", index)
 	owner.add_child(body)
 	var record := {"id":id,"owner":weakref(owner),"body":weakref(body),"name":label,"bounds":bounds,"originals":originals}
@@ -116,6 +137,14 @@ func register_receiver(owner: Node3D, label: String, include_hidden := false) ->
 	owner.visibility_changed.connect(_receiver_visibility_changed.bind(index))
 	owner.tree_entered.connect(_receiver_visibility_changed.bind(index))
 	return index
+
+static func _blood_excluded(mesh_node: Node, through: Node) -> bool:
+	var node := mesh_node
+	while node != null:
+		if bool(node.get_meta(&"surface_blood_excluded", false)): return true
+		if node == through: break
+		node = node.get_parent()
+	return false
 
 func _receiver_visibility_changed(index: int) -> void:
 	if index<0 or index>=receivers.size(): return

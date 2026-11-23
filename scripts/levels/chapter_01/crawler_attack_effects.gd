@@ -63,9 +63,9 @@ static func landing_dust(host: Node3D, at: Vector3, feet: Array = [], radius := 
 		var foot: Vector3=leg.ankle.global_position
 		effects.emit_smoke(effects.to_local(foot+Vector3.UP*.06),2,.85)
 
-func configure(host: Node3D, model: Node3D) -> void:
+func configure(host: Node3D, model: Node3D, lift: Node3D = null) -> void:
 	world=host
-	_lift=world.blockout.inclined_lift
+	_lift=lift if is_instance_valid(lift) else world.blockout.inclined_lift
 	name="H06AttackEffects"
 	soft_warnings=world.get_meta(&"h06_soft_warnings",true)
 	red=_material(Color(1,.08,.025,.30),1.1)

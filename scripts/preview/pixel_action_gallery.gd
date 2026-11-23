@@ -2,9 +2,10 @@ extends Node3D
 ## Standalone rehearsal. The three actors are the same scene used by level directors.
 const ACTOR := preload("res://scripts/story/pixel_actor_performance.gd")
 const CAST := preload("res://scenes/story/pixel_actor.tscn")
+const BENCH := preload("res://scripts/preview/worker_bench.gd")
 const BASIC := {
 	&"stand": "站立", &"idle": "待机", &"walk": "走路", &"run": "跑步",
-	&"sit_down": "坐下", &"sit": "坐姿", &"stand_up": "起身", &"jump": "原地起跳",
+	&"sit_down": "坐下", &"sit": "坐姿", &"bench_doze": "长椅打盹", &"stand_up": "起身", &"jump": "原地起跳",
 }
 const SCENE_ACTIONS := {
 	&"stomp": "跺脚", &"mock": "嘲笑", &"shiver": "害怕发抖",
@@ -13,10 +14,10 @@ const SCENE_ACTIONS := {
 	&"signal": "示意过来", &"rear": "回身", &"ride": "稳住身体", &"relief": "松一口气",
 	&"flinch": "受惊", &"contact": "侧倒", &"rest": "倒地停留", &"wait": "等候",
 }
-const SEATING := [&"sit_down", &"sit", &"stand_up"]
+const SEATING := [&"sit_down", &"sit", &"bench_doze", &"stand_up"]
 const SPACING := 1.72
 var actors: Array[ACTOR] = []
-var seats: Array[Node3D] = []
+var seats: Array[BENCH] = []
 var contact_marks: Array[MeshInstance3D] = []
 var picker := OptionButton.new()
 var wardrobe := OptionButton.new()
@@ -54,8 +55,6 @@ func _ready() -> void:
 	_box(self, Vector3(0,-0.11,0), Vector3(28,0.2,12), ground)
 	for i in range(-14,15): _box(self,Vector3(i*0.68,-0.006,0),Vector3(0.012,0.005,12),line)
 	for i in range(-6,7): _box(self,Vector3(0,-0.006,i*0.7),Vector3(28,0.005,0.012),line)
-	var seat_top := _material("655849")
-	var rail := _material("414447")
 	var contact := CylinderMesh.new()
 	contact.top_radius = 1
 	contact.bottom_radius = 1
@@ -76,12 +75,8 @@ func _ready() -> void:
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(shadow)
 		contact_marks.append(shadow)
-		var seat := Node3D.new()
+		var seat := BENCH.new()
 		add_child(seat)
-		_box(seat,Vector3(0,0.108,0.0),Vector3(0.44,0.045,0.27),seat_top)
-		for leg_x in [-0.18,0.18]:
-			for leg_z in [-0.06,0.16]:
-				_box(seat,Vector3(leg_x,0.054,leg_z-0.05),Vector3(0.035,0.106,0.035),rail)
 		seats.append(seat)
 	_make_controls()
 	select_action(&"idle")
@@ -149,7 +144,6 @@ func _place_cast() -> void:
 		marks[i] = (i - 1) * SPACING if wardrobe.selected == 0 else 0.0
 		actors[i].visible = wardrobe.selected == 0 or wardrobe.selected == i+1
 		actors[i].position = Vector3(marks[i],0,0)
-		seats[i].position = Vector3(marks[i]+0.08,0,-0.24)
 		seats[i].visible = actors[i].visible and selected in SEATING
 
 func _apply_heading() -> void:
@@ -158,14 +152,19 @@ func _apply_heading() -> void:
 		actor.face_right = direction > 0
 		actor.face_away = heading >= 2
 		actor.travel_direction = Vector3.RIGHT * direction if selected in [&"walk",&"run"] else Vector3.ZERO
+	if selected in SEATING:
+		for i in actors.size():
+			var a:=actors[i]
+			seats[i].fit(a.position,a.card.pixel_size,a.face_right,a.face_away,get_viewport().get_camera_3d())
 
 func select_action(clip: StringName) -> void:
 	var armed := [&"gun_breathe", &"gun_ready_up"]
 	var carry_prop := clip != selected and clip in armed and selected in armed
+	var keep_seat := clip!=selected and clip in SEATING and selected in SEATING
 	selected = clip
 	for i in picker.item_count:
 		if picker.get_item_metadata(i) == clip: picker.select(i)
-	if carry_prop:
+	if carry_prop or keep_seat:
 		for actor in actors:
 			actor.play(clip)
 		return
@@ -184,6 +183,7 @@ func select_action(clip: StringName) -> void:
 
 func _process(_delta: float) -> void:
 	for i in actors.size():
+		if seats[i].visible: seats[i].set_pressure(smoothstep(.12,.84,actors[i].seat_amount))
 		contact_marks[i].scale.x = 0.25 * (1.0 - 0.035 * actors[i].air_pixels) if selected == &"jump" else 0.25
 		contact_marks[i].visible = actors[i].visible
 		contact_marks[i].position = actors[i].position + Vector3(0,0.002,-0.02)

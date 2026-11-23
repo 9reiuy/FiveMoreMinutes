@@ -152,15 +152,15 @@ func _run() -> void:
 		var texture := weapon.weapon_sprite.texture
 		var scale := weapon.weapon_sprite.global_scale
 		weapon.set_thrown(Vector2(800,0),10,1000,player.get_instance_id())
-		weapon._on_physics_body_entered(e)
+		weapon._stop_throw_at(e, weapon.global_position)
 		check(is_equal_approx(e.current_health,990),weapon_id+" throw damage before break")
-		weapon._on_physics_body_entered(e)
+		weapon._stop_throw_at(e, weapon.global_position)
 		check(is_equal_approx(e.current_health,990),weapon_id+" one impact per target")
 		check(weapon.weapon_sprite.texture==texture and weapon.weapon_sprite.global_scale==scale,weapon_id+" skin/scale retained")
 		if weapon_id in ["basic","shotgun","assault_rifle"]:
-			check(not weapon.throw_break_checked and not weapon.is_queued_for_deletion(),weapon_id+" no firearm break")
+			check(not weapon.is_queued_for_deletion(),weapon_id+" no firearm break")
 		else:
-			check(weapon.throw_break_checked,weapon_id+" one melee break roll")
+			check(weapon.is_queued_for_deletion(),weapon_id+" breaks on enemy contact")
 		if not weapon.is_queued_for_deletion(): weapon.queue_free()
 		e.queue_free()
 		await frames(25)

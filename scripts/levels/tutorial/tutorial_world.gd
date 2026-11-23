@@ -880,7 +880,10 @@ func _update_interaction_prompt() -> void:
 	for index in 3:
 		var source:=get_tutorial_terminal(index)
 		if target==source and source.interaction_enabled:
-			interaction_prompt.present_hint(get_terminal_hud_position(index),"交谈");return
+			var head: Vector2 = player_depth_bridge.get_player_head_hud_position()
+			if head.is_finite():
+				interaction_prompt.present_hint(head, "交谈")
+				return
 	interaction_prompt.dismiss()
 
 

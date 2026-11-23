@@ -49,8 +49,6 @@ func shot_at(from: Vector2, at: Vector2) -> WeakRef:
 	shot.position = from*32.
 	RULES.setup_projectile(shot, from.direction_to(at), 9., 30.*32., 29.*32., &"player", world.player, &"assault_rifle")
 	world.add_projectile(shot, world.player)
-	shot.max_penetrations = 3
-	shot.penetration_chance = 1.0
 	return weakref(shot)
 
 func facing_error() -> float:
@@ -431,7 +429,7 @@ func run() -> void:
 	var armored_hp: float = world.boss.current_health
 	var blocked := shot_at(front,PLAN.BOSS_MARK)
 	for i in 38: await physics_frame
-	check(blocked.get_ref()==null and events(&"shield_block").size()==1 and is_equal_approx(world.boss.current_health,armored_hp-.9),"phase two shield stops penetration and allows one tenth damage to the armor")
+	check(blocked.get_ref()==null and events(&"shield_block").size()==1 and is_equal_approx(world.boss.current_health,armored_hp-.9),"phase two shield shows an impact and allows one tenth damage to the armor")
 	var front_hit := Vector3(shield.impacts[0].x,shield.impacts[0].y,shield.impacts[0].z)
 	check(is_equal_approx(front_hit.length(),1.) and front_hit.z>.85,
 		"the blocked front shot places its flash on the surface in front of H06")

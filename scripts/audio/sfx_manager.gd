@@ -42,6 +42,12 @@ const SURFACE_FOOTSTEPS := [&"footstep_wood", &"footstep_steel", &"footstep_grat
 const STREAMS := {
 	&"flashlight_on": preload("res://sfx/action_foley/flashlight_on.res"),
 	&"flashlight_off": preload("res://sfx/action_foley/flashlight_off.res"),
+	&"book_draw": preload("res://sfx/action_foley/book_draw.res"),
+	&"metal_door_kick": preload("res://sfx/action_foley/metal_door_kick.res"),
+	&"forklift_board": preload("res://sfx/action_foley/forklift_board.res"),
+	&"pistol_holster": preload("res://sfx/action_foley/pistol_holster.res"),
+	&"helmet_fasten": preload("res://sfx/action_foley/helmet_fasten.res"),
+	&"kick_miss": preload("res://sfx/action_foley/kick_miss.res"),
 	&"pistol_draw": preload("res://sfx/action_foley/pistol_draw.res"),
 	&"vault_land": preload("res://sfx/action_foley/vault_land.res"),
 	&"roll_push": preload("res://sfx/action_foley/roll_push.res"),
@@ -211,6 +217,12 @@ const EVENT_BUSES := {
 	&"roll_body": &"Characters",
 	&"roll_feet": &"Characters",
 	&"carton_kick": &"Characters",
+	&"book_draw": &"Weapons",
+	&"metal_door_kick": &"Environment",
+	&"forklift_board": &"Environment",
+	&"pistol_holster": &"Weapons",
+	&"helmet_fasten": &"Characters",
+	&"kick_miss": &"Characters",
 	&"pistol_draw": &"Weapons",
 	&"player_hurt": &"Characters",
 	&"weapon_fire": &"Weapons",
@@ -340,6 +352,11 @@ var last_muffle_paused := false
 
 const WORLD_SFX_BUS: StringName = &"WorldSFX"
 const ACTION_FOLEY_DISTANCE := 36.0
+const PLAYER_FOLEY_PANNING := 0.45
+const CLOSE_PLAYER_FOLEY := [
+	&"pistol_holster", &"helmet_fasten", &"kick_miss",
+	&"book_draw", &"metal_door_kick", &"forklift_board",
+]
 const QUIET_POSITIONAL_EVENTS := [
 	&"weapon_land", &"extinguisher_bounce",
 	&"office_door_push", &"power_switch_off", &"power_switch_on", &"shell_land",
@@ -1507,7 +1524,9 @@ func _play_world_sfx_3d(
 	# The selected quiet effects retain panning and linear range falloff,
 	# without inverse-distance amplification beside the listener. Reset this
 	# on every reuse so the shared pool keeps all other events unchanged.
-	selected.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED if event_id in QUIET_POSITIONAL_EVENTS else AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	var close_foley := event_id in CLOSE_PLAYER_FOLEY
+	selected.panning_strength = PLAYER_FOLEY_PANNING if close_foley else 1.0
+	selected.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED if close_foley or event_id in QUIET_POSITIONAL_EVENTS else AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	if EVENT_BUSES.has(event_id):
 		selected.bus = EVENT_BUSES[event_id]
 	else:
@@ -1692,6 +1711,12 @@ func _volume_for(event_id: StringName) -> float:
 		# These clips carry their approved mix levels. The review used the default 80% SFX fader.
 		&"flashlight_on", &"flashlight_off", &"pistol_draw", &"vault_land": return 2.0
 		&"carton_kick", &"phone_lid_close": return 2.0
+		&"book_draw": return -12.0
+		&"metal_door_kick": return -8.8
+		&"forklift_board": return -11.2
+		&"pistol_holster": return -9.0
+		&"helmet_fasten": return -8.5
+		&"kick_miss": return -9.5
 		&"roll_push", &"roll_body", &"roll_feet": return 2.0
 		&"weapon_throw": return CONFIG.sfx_weapon_throw_volume_db
 		&"weapon_land": return -8.0

@@ -34,7 +34,6 @@ const WAITRESS_NPC_POS_2D := Vector2(7.2, 16.9) * CELL_PIXELS
 const LIFT_BANK_CENTRES:=[1.6,5.0,8.4]
 const DIALOGUE_FOCUS_TARGET_3D := Vector3(RECEPTION_DESK_POS_3D.x, 0.0, RECEPTION_DESK_POS_3D.z + 0.5)
 
-const INTERACTION_PROMPT_OFFSET := Vector2(-64.0, -32.0)
 const COMPACT_PROMPT = preload("res://scripts/ui/compact_interaction_prompt.gd")
 const GAMEPLAY_CAMERA_FOV := 35.0
 # Main gameplay camera: (19.5, 11.25) at rig scale 0.8, pitch 60 degrees.
@@ -704,10 +703,7 @@ func _update_interaction_prompt(presentation_delta: float=0.0) -> void:
 
 	if elevator_approach_active:
 		npc_hint_bubble.dismiss()
-		var inward: Vector2=elevator_floor_door.get_inward_2d()
-		var world_pos := elevator_floor_door.global_position+Vector3(-inward.x*.4,1.2,-inward.y*.4)
-		var hud_point: Vector2 = player.get_presentation_hud_position(camera_3d.unproject_position(world_pos))
-		interaction_prompt.present("进入", hud_point + INTERACTION_PROMPT_OFFSET, -1)
+		interaction_prompt.present_above("进入", player_depth_bridge.get_player_head_hud_position(), -1)
 		return
 
 	var target := interaction_resolver.current_target if interaction_resolver != null else null
@@ -717,7 +713,9 @@ func _update_interaction_prompt(presentation_delta: float=0.0) -> void:
 		if near!=npc_hint_was_near:npc_hint_cycle_seconds=0.0
 		npc_hint_was_near=near
 		if near:
-			npc_hint_bubble.present_word(_get_waitress_hud_pos(),"交谈")
+			npc_hint_bubble.present_word(player_depth_bridge.get_player_head_hud_position(), "交谈")
+			interaction_prompt.dismiss(true)
+			return
 		else:
 			npc_hint_cycle_seconds=fmod(npc_hint_cycle_seconds+presentation_delta,4.8)
 			if npc_hint_cycle_seconds<2.4:
@@ -726,28 +724,21 @@ func _update_interaction_prompt(presentation_delta: float=0.0) -> void:
 				npc_hint_bubble.present_word(_get_waitress_hud_pos(),"交流")
 	else:
 		npc_hint_bubble.dismiss()
-	if target==waitress_npc and waitress_npc.conversation_mode==waitress_npc.ConversationMode.PASSIVE:
-		interaction_prompt.dismiss(true)
-		return
 	if target != null and is_instance_valid(target) and target.has_method("get_interaction_prompt_state"):
 		state = target.call("get_interaction_prompt_state")
 
 	if state.is_empty():
-		interaction_prompt.dismiss()
+		if interaction_prompt.visible:
+			interaction_prompt.follow_head(player_depth_bridge.get_player_head_hud_position())
+			interaction_prompt.dismiss()
 		return
-
-	var anchor: Vector2 = state.get("position", Vector2.ZERO)
-	var world_position := get_gameplay_world_position(anchor,1.0)
-	if target.is_in_group(&"reception_npc") or target == waitress_npc:
-		world_position = RECEPTION_DESK_POS_3D + Vector3(0.0, 1.25, 0.0)
 
 	var prompt_text := str(state.get("text", ""))
 	if prompt_text in ["E 交谈","[E] 交谈"]:
 		prompt_text = "交流"
 	elif target.is_in_group(&"world_weapon_pickups") or target.is_in_group(&"employee_badge_pickup"):
 		prompt_text = COMPACT_PROMPT.pickup_verb(target, player)
-	var hud_point: Vector2 = player.get_presentation_hud_position(camera_3d.unproject_position(world_position))
-	interaction_prompt.present(prompt_text, hud_point + INTERACTION_PROMPT_OFFSET, target.get_instance_id())
+	interaction_prompt.present_above(prompt_text, player_depth_bridge.get_player_head_hud_position(), target.get_instance_id())
 
 
 # =============================================================================
