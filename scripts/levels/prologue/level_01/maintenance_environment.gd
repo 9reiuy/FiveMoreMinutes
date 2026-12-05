@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local basement art/lighting. No office dressing or global source changes.
 const CONCRETE = preload("res://shaders/dream3d/maintenance_concrete.gdshader")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 
 static func concrete(floor_surface: bool) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
@@ -18,11 +19,13 @@ static func wall_top_black() -> StandardMaterial3D:
 	material.roughness=1.0;material.metallic_specular=0.0
 	return material
 
-static func metal(colour: Color, roughness: float=.5) -> StandardMaterial3D:
+static func metal(colour: Color, roughness: float=.5, micro_relief := true) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color=colour;material.roughness=roughness
 	material.metallic=.18;material.metallic_specular=.3
 	material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	if micro_relief:
+		NORMALS.apply_plain(material, NORMALS.PAINTED_METAL, 0.28)
 	return material
 
 static func box(parent: Node3D, title: String, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
@@ -58,7 +61,7 @@ static func configure_environment(world: Node3D) -> void:
 
 static func cold_fixture(parent: Node3D, title: String, at: Vector3, index: int, yaw: float=0.0, facing_side: float=1.0) -> Node3D:
 	var steel := metal(Color("29393f"))
-	var tube := metal(Color("91d9ed"),.38)
+	var tube := metal(Color("91d9ed"), .38, false)
 	tube.emission_enabled=true;tube.emission=Color("74bedb");tube.emission_energy_multiplier=1.6
 	var fixture := Node3D.new();fixture.name=title;fixture.position=at;fixture.rotation.y=yaw
 	parent.add_child(fixture)

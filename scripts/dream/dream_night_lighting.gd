@@ -166,7 +166,7 @@ func _process(delta: float) -> void:
 		return
 	if not is_instance_valid(world) or not is_instance_valid(world.player):
 		return
-	if Input.is_action_just_pressed("toggle_flashlight"):
+	if not world.player.phone_input_locked and Input.is_action_just_pressed("toggle_flashlight"):
 		toggle_player_flashlight()
 	if flashlight == null:
 		return

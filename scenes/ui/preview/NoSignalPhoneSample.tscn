@@ -1,0 +1,11 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/preview/phone_settings_sample_launcher.gd" id="1_launcher"]
+[ext_resource type="Script" path="res://scripts/ui/preview/no_signal_phone_screen.gd" id="2_display"]
+[ext_resource type="Script" path="res://scripts/ui/preview/no_signal_phone_shell.gd" id="3_handset"]
+
+[node name="NoSignalPhoneSample" type="Node"]
+script = ExtResource("1_launcher")
+screen_script = ExtResource("2_display")
+shell_script = ExtResource("3_handset")
+lcd_render_scale = 3

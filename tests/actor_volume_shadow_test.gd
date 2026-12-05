@@ -27,6 +27,8 @@ func check(condition: bool, message: String) -> void:
 
 func make_bridge(stage: Node3D, camera: Camera3D, actor: Node2D, enabled: bool, paths: Array) -> Node3D:
 	var bridge := BRIDGE.new()
+	# This fixture manually updates the same frame. Exercise the pose directly.
+	bridge.set_meta(&"test_legacy_character_sync_every_frame", true)
 	stage.add_child(bridge)
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(128, 128)

@@ -76,6 +76,8 @@ static func _finish(colour: Color, roughness: float, specular: float, wear: floa
 	material.set_shader_parameter("finish_roughness", roughness)
 	material.set_shader_parameter("finish_specular", specular)
 	material.set_shader_parameter("surface_wear", wear)
+	var normals := preload("res://scripts/dream/surface_normals.gd")
+	material.set_shader_parameter("stock_normal", normals.pixels(normals.PAINTED_METAL))
 	return material
 
 

@@ -3,6 +3,7 @@ extends Node
 const OPENING_SCENE := preload("res://scenes/ui/opening.tscn")
 const MAIN_MENU_SCENE := preload("res://scenes/ui/main_menu.tscn")
 const BEDROOM_SCENE := preload("res://scenes/bedroom/bedroom.tscn")
+const CHAPTER_BEDROOM_SCENE := preload("res://scenes/story/chapter_bedroom.tscn")
 const TUTORIAL_SCENE := preload("res://scenes/levels/tutorial/TutorialWorld.tscn")
 # The older bedroom-only save format has its own standalone training room.
 const STORY_TUTORIAL_ENABLED := false
@@ -22,6 +23,7 @@ const CURSOR_POINTER: Texture2D = preload("res://art/icon/Computer Systems/1. Po
 const CURSOR_HAND: Texture2D = preload("res://art/icon/Computer Systems/2. Hand Pointer.png")
 const RETURN_TO_MENU_FADE_HALF_DURATION := 0.20
 const GAME_PHONE_SCRIPT := preload("res://scripts/ui/game_phone.gd")
+const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
 
 @onready var scene_container: Node = $SceneContainer
 @onready var fade: ColorRect = $TransitionLayer/Fade
@@ -89,6 +91,9 @@ func _input(event: InputEvent) -> void:
 	# Let it see releases while closed, before gameplay or the old pause menu.
 	if is_instance_valid(game_phone) and bool(game_phone.call("handle_event", event)):
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and is_instance_valid(game_phone) and game_phone.is_open():
+		# Allow native text entry to reach GUI without running Main's hotkeys.
 		return
 	if event is InputEventKey and event.is_action_pressed("toggle_phone") and not event.echo:
 		if not transition_running and is_instance_valid(game_phone) and bool(game_phone.call("can_open")):
@@ -244,7 +249,7 @@ func _continue_game() -> void:
 	day_start_snapshot.capture(persistent_day_state)
 	debug_console.configure(persistent_day_state, _on_debug_ram_changed)
 	if chapter_one.enabled(): chapter_one.resume()
-	else: _show_bedroom(false)
+	else: _show_walkable_bedroom()
 
 
 func _merge_with_defaults(loaded: Dictionary) -> Dictionary:
@@ -379,10 +384,12 @@ func _show_opening() -> void:
 	opening.text_event_id = &"opening_first_night"
 	opening.opening_finished.connect(func():
 		if chapter_one.enabled(): chapter_one.resume()
-		else: _show_bedroom(false))
+		else: _show_walkable_bedroom())
 	_transition_to(opening)
 
 
+## The illustrated bedroom stays loadable for existing previews and tests.
+## Formal evening, continue, and new-day flow uses the walkable bedroom.
 func _show_bedroom(after_dream: bool = false) -> void:
 	var bedroom := BEDROOM_SCENE.instantiate()
 	bedroom.phone_open_requested.connect(_open_game_phone_from_bedroom)
@@ -395,6 +402,16 @@ func _show_bedroom(after_dream: bool = false) -> void:
 	bedroom.summary = last_summary.duplicate(true)
 	bedroom.persistent_state = persistent_day_state
 	bedroom.weekday_name = _get_weekday_name()
+	_transition_to(bedroom)
+
+
+func _show_walkable_bedroom(mode: String = "EVENING") -> void:
+	var bedroom := CHAPTER_BEDROOM_SCENE.instantiate()
+	bedroom.mode = mode
+	bedroom.profile_state = persistent_day_state
+	bedroom.phone_open_requested.connect(_open_game_phone_from_bedroom)
+	bedroom.save_requested.connect(_save_progress)
+	bedroom.sleep_requested.connect(func() -> void: _start_story_dream())
 	_transition_to(bedroom)
 
 
@@ -620,7 +637,7 @@ func _start_new_day() -> void:
 	_apply_day_based_unlocks(persistent_day_state)
 	night_state = _fresh_night_state()
 	_commit_day_start()
-	_show_bedroom(false)
+	_show_walkable_bedroom()
 
 
 func _get_weekday_name() -> String:
@@ -664,6 +681,7 @@ func _reset_dream_time() -> void:
 
 
 func _set_screen(next_screen: Node) -> void:
+	var previous_world := _supported_dream_world
 	if is_instance_valid(game_phone):
 		game_phone.call("abort")
 	if is_instance_valid(current_screen):
@@ -679,7 +697,21 @@ func _set_screen(next_screen: Node) -> void:
 		current_screen = next_screen
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	scene_container.add_child(current_screen)
+	_carry_time_reserve(previous_world, _supported_dream_world)
 	pause_allowed = current_screen.scene_file_path != "res://scenes/ui/main_menu.tscn"
+
+
+func _carry_time_reserve(previous_world: Node3D, next_world: Node3D) -> void:
+	if not is_instance_valid(previous_world) or not is_instance_valid(next_world):
+		return
+	var previous_player := previous_world.get(&"player") as Node2D
+	var next_player := next_world.get(&"player") as Node2D
+	if not is_instance_valid(previous_player) or not is_instance_valid(next_player) or previous_player == next_player or previous_player.get(&"dead") == true:
+		return
+	var previous_reserve := previous_player.get(&"time_reserve") as TIME_RESERVE
+	var next_reserve := next_player.get(&"time_reserve") as TIME_RESERVE
+	if previous_reserve != null and next_reserve != null:
+		next_reserve.reset(previous_reserve.seconds)
 
 
 func _active_pixelation_screen() -> Node:

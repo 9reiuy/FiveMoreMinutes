@@ -48,6 +48,7 @@ var source_faction: StringName = &"player"
 ## 不保留Node强引用，避免延迟命中把previously freed对象传入强类型函数。
 var shooter_instance_id := 0
 var source_weapon_id: StringName = &"basic"
+var _pierced_enemy_ids: Dictionary[int, bool] = {}
 var _initial_spawn_verified := false
 var office_ballistics := false
 const HISTORY_WINDOW_SECONDS := 0.06
@@ -172,6 +173,32 @@ func _enemy_in_flight_view(enemy: Node2D) -> bool:
 		if plane.distance_to(anchor) > 0.00001:
 			return false
 	return true
+
+
+## The reusable aim probe only needs the first surface on the shot's path.
+func preview_m24_laser(world: Node3D, shooter: Node2D, origin: Vector2, heading: Vector2, shot_range: float, world_origin: Vector3) -> Dictionary:
+	shooter_instance_id = shooter.get_instance_id()
+	source_weapon_id = &"m24"
+	set_meta(&"shot_visual_origin", world_origin)
+	set_meta(&"shot_gameplay_origin", origin)
+	set_meta(&"shot_height_pixels", world.to_local(world_origin).y * world.CELL_PIXELS)
+	limit_flight_to_camera(world, Vector2.ZERO)
+	var end := origin + heading * shot_range
+	end = origin.lerp(end, _visible_flight_fraction(origin, end))
+	if end.distance_squared_to(origin) <= 0.01:
+		return {}
+	var start: Vector2 = shooter.get_aim_origin()
+	var hit := _cast_movement_segment(start, origin) if start.distance_squared_to(origin) > 0.01 else {}
+	var reaches_muzzle := hit.is_empty()
+	if reaches_muzzle:
+		hit = _cast_movement_segment(origin, end)
+	end = hit.get("position", end)
+	return {"end": _flight_to_world * Vector3(end.x, 0.0, end.y), "draw_beam": reaches_muzzle,
+		"blocked": is_instance_valid(hit.get("collider") as Node)}
+
+
+func _pierces_enemies() -> bool:
+	return source_faction == &"player" and source_weapon_id == &"m24"
 
 
 func _record_trail_position() -> void:
@@ -403,14 +430,19 @@ func _sweep_office_to(end: Vector2, count_range: bool) -> void:
 	if defense_world != null and defense_world.has_method("get_combat_defense") and defense_world.get_combat_defense().inspect_segment(self, start, end):
 		_disperse_smoke_segment(start,global_position)
 		return
-	var hit := _cast_movement_segment(start, end)
-	global_position = hit.get("position", end)
-	_disperse_smoke_segment(start, global_position)
-	if count_range:
-		traveled += start.distance_to(global_position)
-	if not hit.is_empty():
+	while true:
+		var segment_start := global_position
+		var hit := _cast_movement_segment(segment_start, end)
+		global_position = hit.get("position", end)
+		_disperse_smoke_segment(segment_start, global_position)
+		if count_range:
+			traveled += segment_start.distance_to(global_position)
+		if hit.is_empty():
+			break
 		_handle_collision(hit.get("collider") as Node, hit.get("normal", Vector2.ZERO))
-	elif leaves_view:
+		if consumed or global_position.distance_squared_to(end) <= 0.0001:
+			break
+	if leaves_view and not consumed:
 		_despawn()
 
 func reflect_from_player(player: Node2D, contact: Vector2) -> void:
@@ -472,6 +504,7 @@ func _configure_projectile_visual() -> void:
 
 
 func setup(new_direction: Vector2, new_damage: float, new_max_distance: float = 270.0, new_speed: float = -1.0, new_source_faction: StringName = &"player", new_source_actor: Node2D = null, weapon_id: StringName = &"basic") -> void:
+	_pierced_enemy_ids.clear()
 	consumed = false
 	traveled = 0.0
 	_initial_spawn_verified = false
@@ -597,7 +630,7 @@ func _physics_process(delta: float) -> void:
 				set_physics_process(false)
 				queue_free()
 		return
-	if office_ballistics:
+	if office_ballistics or _pierces_enemies():
 		_physics_process_office(delta)
 		return
 	if not _initial_spawn_verified:
@@ -711,7 +744,7 @@ func _cast_movement_segment(from_position: Vector2, to_position: Vector2) -> Dic
 	_ray_query.from = from_position
 	_ray_query.to = sweep_end
 	_ray_query.collision_mask = PROJECTILE_COLLISION_MASK
-	for _attempt in range(64 if office_ballistics else MAX_IGNORED_COLLIDERS):
+	for _attempt in range(64 if office_ballistics or _pierces_enemies() else MAX_IGNORED_COLLIDERS):
 		_ray_query.exclude = _cast_exclude_rids
 		var hit := space_state.intersect_ray(_ray_query)
 		if hit.is_empty():
@@ -732,7 +765,7 @@ func _cast_movement_segment(from_position: Vector2, to_position: Vector2) -> Dic
 			_cast_exclude_rids.append((collider as CollisionObject2D).get_rid())
 		else:
 			return {}
-	if office_ballistics and nearest_hit.is_empty():
+	if (office_ballistics or _pierces_enemies()) and nearest_hit.is_empty():
 		return {"position":from_position,"collider":null}
 	return nearest_hit
 
@@ -751,6 +784,8 @@ func _should_ignore_collider(collider: Node) -> bool:
 		return true
 	if source_faction == &"player" and target.is_in_group(&"dream_player"):
 		return true
+	if _pierces_enemies() and target.is_in_group(&"dream_enemies") and (_pierced_enemy_ids.has(target.get_instance_id()) or target.get("dead") == true):
+		return true
 	# A hurtbox can protrude over the edge even with its actor out of frame.
 	return _flight_camera_id != 0 and target is Node2D and target.is_in_group(&"dream_enemies") and not _enemy_in_flight_view(target)
 
@@ -767,6 +802,7 @@ func _handle_collision(collider: Node, hit_normal: Vector2 = Vector2.ZERO) -> vo
 		_despawn()
 		return
 	var target := _resolve_damage_owner(collider)
+	var pierces_target := _pierces_enemies() and is_instance_valid(target) and target.is_in_group(&"dream_enemies")
 	var shield_impact := false
 	if is_instance_valid(target) and target.has_method("present_projectile_shield_impact"):
 		var impact_height := float(get_meta(&"shot_height_pixels", 0.0)) / 32.0
@@ -821,6 +857,8 @@ func _handle_collision(collider: Node, hit_normal: Vector2 = Vector2.ZERO) -> vo
 			else:
 				target.take_damage(damage, direction, force_multiplier)
 	elif target.is_in_group(&"dream_enemies"):
+		if pierces_target:
+			_pierced_enemy_ids[target.get_instance_id()] = true
 		if source_faction == &"enemy":
 			# Friendly fire使用原始武器伤害，且不会经过Player暴击/伤害倍率。
 			if world != null and world.has_method("resolve_enemy_projectile_hit"):
@@ -851,7 +889,8 @@ func _handle_collision(collider: Node, hit_normal: Vector2 = Vector2.ZERO) -> vo
 			world.notify_dodged_projectile()
 		if target.has_method("receive_damage"):
 			target.receive_damage(damage, &"employee_projectile", global_position, direction)
-	_despawn()
+	if not pierces_target:
+		_despawn()
 
 
 func _resolve_damage_owner(collider: Node) -> Node:

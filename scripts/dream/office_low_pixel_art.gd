@@ -239,6 +239,10 @@ static func surface(kind: String) -> ShaderMaterial:
 		var rect: Rect2i = REGIONS[kind]
 		result.set_shader_parameter("world_surface", 1 if kind == "floor" else 2)
 		result.set_shader_parameter("tile_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+		if kind == "wall":
+			var normals := preload("res://scripts/dream/surface_normals.gd")
+			result.set_shader_parameter("wall_finish_normal", normals.pixels(normals.PLASTER))
+			result.set_shader_parameter("wall_normal_scale", 0.28)
 		_surfaces[kind] = result
 	return _surfaces[kind]
 

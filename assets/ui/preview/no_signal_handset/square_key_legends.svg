@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="64" viewBox="0 0 320 64">
+  <g fill="none" stroke="#f5f9f4" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round">
+    <!-- The direction triangle is rotated with its position on the rocker. -->
+    <path d="M32 15 L49 44 H15 Z"/>
+    <g transform="translate(64)">
+      <rect x="12" y="14" width="40" height="36" rx="2"/>
+      <path d="M20 23h3m6 0h14m-23 9h3m6 0h14m-23 9h3m6 0h14"/>
+    </g>
+    <g transform="translate(128)">
+      <path d="M49 17v11a7 7 0 0 1-7 7H16m10-10L15 35l11 10"/>
+    </g>
+    <g transform="translate(192)">
+      <rect x="10" y="17" width="44" height="30" rx="2"/>
+      <path d="m12 20 20 15 20-15"/>
+    </g>
+    <g transform="translate(256)">
+      <path d="M10 22h12l4-7h13l4 7h11v27H10z"/>
+      <circle cx="32" cy="34" r="8"/>
+    </g>
+  </g>
+</svg>

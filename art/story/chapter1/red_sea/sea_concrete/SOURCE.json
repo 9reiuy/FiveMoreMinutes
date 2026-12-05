@@ -1,0 +1,48 @@
+{
+  "hacked_concrete": {
+    "source": "https://polyhaven.com/a/hacked_concrete",
+    "author": {
+      "Dimitrios Savva": "All"
+    },
+    "license": "CC0-1.0",
+    "physical_dimensions_mm": [
+      1500.0001192092896,
+      1500.0001192092896
+    ],
+    "maps": {
+      "color": {
+        "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/hacked_concrete/hacked_concrete_diff_1k.jpg",
+        "sha256": "02636270e77f3bc373e46e709878414a87de6c0193ad7cb2a3176c67888e74b2"
+      },
+      "normal": {
+        "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/hacked_concrete/hacked_concrete_nor_gl_1k.jpg",
+        "sha256": "0fd36a211c829d09bfa454fceaf3a23edd88cdf0644ea2ed04139191108af640"
+      },
+      "rough": {
+        "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/hacked_concrete/hacked_concrete_rough_1k.jpg",
+        "sha256": "651e593be6697ece61c3231c9a46e05888a67135726951e910395eae52e74047"
+      }
+    }
+  },
+  "concrete_layers": {
+    "source": "https://polyhaven.com/a/concrete_layers",
+    "author": {
+      "Amal Kumar": "All"
+    },
+    "license": "CC0-1.0",
+    "physical_dimensions_mm": [
+      1549.9999523162842,
+      1549.9999523162842
+    ],
+    "maps": {
+      "color": {
+        "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_layers/concrete_layers_diff_1k.jpg",
+        "sha256": "f9674124394533b6e8284facdfaef396ac3ba7b648a72da0aa2304d46037ff2b"
+      },
+      "normal": {
+        "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_layers/concrete_layers_nor_gl_1k.jpg",
+        "sha256": "3bdfb66b071c5a27eb561ae85359ad5cf6839c49f51082c4e13bb2aca000e82d"
+      }
+    }
+  }
+}

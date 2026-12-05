@@ -1,6 +1,8 @@
 extends Node
 ## Keep enemy captures and pooled blood on the original camera and depth buffer.
 const ACTOR_BRIDGE = preload("res://scripts/dream/dream_3d_actor_depth_bridge.gd")
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
+const UNFILTERED_CARRIER := preload("res://shaders/dream3d/lit_pixel_carrier.gdshader")
 const SOURCE_OUTLINE = preload("res://shaders/sprite_alpha_outline.gdshader")
 const ENEMY_INK_HEADER := """
 #include "res://shaders/preview/hellkind_sample/ink_points.gdshaderinc"
@@ -77,9 +79,10 @@ func _apply_source_ink(material: ShaderMaterial) -> void:
 func _register(owner: Node, material: ShaderMaterial, enemy: bool, authored: bool = false) -> void:
 	if material == null or _materials.has(material): return
 	var source := material.shader
+	var edge := CHARACTER_COVERAGE.get_edge(material)
 	var cache := _solid_body_shaders if authored else _shaders
 	if not cache.has(source):
-		var code := source.code
+		var code := UNFILTERED_CARRIER.code if edge != null else source.code
 		if not code.contains("ALPHA_SCISSOR_THRESHOLD = 0.05;"): return
 		# The original shader has already computed per-pixel coverage.
 		# Explicit discard retains that coverage but lets colour draw later.
@@ -91,10 +94,11 @@ func _register(owner: Node, material: ShaderMaterial, enemy: bool, authored: boo
 		var variant := Shader.new()
 		variant.code = code.replace("ALPHA_SCISSOR_THRESHOLD = 0.05;", tail)
 		cache[source] = variant
-	_materials[material] = {"source": source, "ink": cache[source]}
+	_materials[material] = {"source": source, "ink": cache[source], "edge": edge}
 	owner.tree_exiting.connect(func():_materials.erase(material), CONNECT_ONE_SHOT)
 	if _enabled:
 		_replace_shader(material, cache[source])
+		if edge != null: material.next_pass = null
 
 func set_enabled(value: bool) -> void:
 	if _enabled == value: return
@@ -104,6 +108,12 @@ func set_enabled(value: bool) -> void:
 	for material: ShaderMaterial in _materials:
 		var variants: Dictionary = _materials[material]
 		_replace_shader(material, variants.ink if value else variants.source)
+		var edge: ShaderMaterial = variants.edge
+		if edge == null: continue
+		material.next_pass = null if value else edge
+		if not value:
+			for uniform in edge.shader.get_shader_uniform_list():
+				edge.set_shader_parameter(uniform.name, material.get_shader_parameter(uniform.name))
 
 func _replace_shader(material: ShaderMaterial, shader: Shader) -> void:
 	var saved: Dictionary = {}

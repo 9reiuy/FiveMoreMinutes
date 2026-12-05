@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/preview/phone_settings_sample_launcher.gd" id="1_launcher"]
+[ext_resource type="Script" path="res://scripts/ui/preview/amber_phone_screen.gd" id="2_display"]
+
+[node name="AmberPhoneThemeSample" type="Node"]
+script = ExtResource("1_launcher")
+screen_script = ExtResource("2_display")

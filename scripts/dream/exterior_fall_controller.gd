@@ -110,7 +110,10 @@ func begin_fall(actor: Node2D) -> void:
 			actor.set_meta(&"exterior_fall_wilhelm", true)
 			SFX.play_wilhelm_scream()
 	elif actor.has_method("force_pit_death") and not actor.get("dead"):
-		actor.force_pit_death(point)
+		if actor is EmployeeEnemy:
+			actor.force_pit_death(point, true)
+		else:
+			actor.force_pit_death(point)
 		actor.global_position = point
 	if actor is CollisionObject2D:
 		actor.set_deferred("collision_layer",0)

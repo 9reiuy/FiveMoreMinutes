@@ -50,8 +50,9 @@ func make_enemy(at_position: Vector2, cfg: DemoConfig = CONFIG) -> EmployeeEnemy
 	return enemy
 
 
-func sample(enemy: EmployeeEnemy) -> void:
-	enemy._update_visual_target_perception()
+func sample(enemy: EmployeeEnemy, count: int = 1) -> void:
+	for index in count:
+		enemy._update_visual_target_perception()
 
 
 func _make_layer4_blocker(at_position: Vector2) -> StaticBody2D:
@@ -99,11 +100,23 @@ func _run() -> void:
 
 	var anchor := Vector2(world.rooms[world.spawn_room_id].center_cell) * 32.0
 	var enemy := make_enemy(anchor - Vector2(100.0, 0.0))
-	enemy.last_facing_direction = Vector2.RIGHT
 
-	# Front/Back: FOV is evaluated before the wall/door ray.
+	# An eye-line along the same clear lane first enters a peripheral scan.
+	enemy.last_facing_direction = Vector2.DOWN
 	player.global_position = anchor + Vector2(100.0, 0.0)
+	sample(enemy, 4)
+	check(not enemy.hostile and not enemy.can_see_target and enemy.visual_awareness > 0.2
+		and not enemy.has_last_known_target_position, "peripheral sightings raise awareness before acquiring a combat target")
+	var partial := enemy.visual_awareness
+	player.global_position = enemy.global_position + Vector2(0.0, -130.0)
 	sample(enemy)
+	check(enemy.visual_awareness < partial and enemy.visual_awareness > 0.0, "losing peripheral LOS drains the meter")
+	sample(enemy, 7)
+	check(enemy.visual_awareness == 0.0 and not enemy.hostile, "brief rear exposure never starts combat")
+
+	enemy.last_facing_direction = Vector2.RIGHT
+	player.global_position = anchor + Vector2(100.0, 0.0)
+	sample(enemy, 7)
 	check(enemy.can_see_target, "front target visible")
 	check(enemy.has_last_known_target_position, "visible target position cached")
 	var remembered_front := enemy.last_known_target_position
@@ -112,6 +125,23 @@ func _run() -> void:
 	check(not enemy.can_see_target, "back target rejected by FOV")
 	check(enemy.last_known_target_position.distance_to(remembered_front) < 0.01, "back sample preserves last known position")
 
+	var close := make_enemy(enemy.global_position + Vector2(10.0, 0.0))
+	close.last_facing_direction = Vector2.LEFT
+	player.global_position = close.global_position + Vector2(44.0, 0.0)
+	sample(close)
+	check(close.visual_awareness > 0.25 and not close.hostile, "close rear presence builds suspicion quickly")
+	sample(close, 3)
+	check(close.hostile and close.can_see_target, "close presence fills before the next half-second")
+	sample(close)
+	check(close.can_see_target, "newly confirmed contact gives the enemy time to turn")
+	close.free()
+	var face_to_face := make_enemy(enemy.global_position)
+	face_to_face.last_facing_direction = Vector2.RIGHT
+	player.global_position = face_to_face.global_position + Vector2(88.0, 0.0)
+	sample(face_to_face)
+	check(face_to_face.hostile and face_to_face.can_see_target, "close and centered confirms on the first clear sample")
+	face_to_face.free()
+
 	# Layer-4 wall: only the project's wall/physical-door mask may block this ray.
 	player.global_position = anchor + Vector2(100.0, 0.0)
 	var blocker := _make_layer4_blocker(anchor)
@@ -119,6 +149,13 @@ func _run() -> void:
 	sample(enemy)
 	check(not enemy.can_see_target, "layer-4 wall blocks LOS")
 	check(enemy.last_known_target_position.distance_to(remembered_front) < 0.01, "wall loss keeps memory")
+	var blocked := make_enemy(anchor - Vector2(24.0, 0.0))
+	blocked.last_facing_direction = Vector2.RIGHT
+	player.global_position = anchor + Vector2(20.0, 0.0)
+	sample(blocked, 8)
+	check(blocked.visual_awareness == 0.0 and not blocked.hostile, "a wall blocks even the close instant-discovery test")
+	blocked.free()
+	player.global_position = anchor + Vector2(100.0, 0.0)
 	blocker.collision_layer = 0
 	await frames(2)
 	sample(enemy)

@@ -99,9 +99,9 @@ static func sample(move: int, frame: float, pose: Pose) -> void:
 
 
 static func hand_travel(side: int, facing: Vector2, delta: Vector3) -> Vector2:
-	var rest_phase := facing.angle() + side * 0.8
+	var rest_phase := HAND_POSE.guard_phase(facing) + side * HAND_POSE.GUARD_HALF_GAP
 	var center := HAND_POSE.orbit_center(rest_phase + side * deg_to_rad(delta.y))
-	center += Vector2(facing.x, facing.y * 0.56) * delta.x - Vector2(0, delta.z)
+	center += facing * delta.x - Vector2(0, delta.z)
 	if absf(facing.x) > 0.9 and delta.z > 5.0:
 		center.x = lerpf(center.x, signf(facing.x) * 16.0, clampf((delta.z - 5.0) / 4.0, 0.0, 1.0))
 	var back := clampf((-facing.y - 0.4) / 0.6, 0.0, 1.0)

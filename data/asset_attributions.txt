@@ -103,3 +103,15 @@ Played when a carriage explodes and leaves the rail. The parking van crash is un
 https://freesound.org/people/sndadv/sounds/187286/
 https://creativecommons.org/licenses/by/4.0/
 Adapted as a cropped, filtered, level-adjusted loop with a crossfade at the seam.
+
+Protagonist 1 dialogue voice by Cici Fyre
+"Free Voice Clips Pack (Bright Female)" https://opengameart.org/content/voice-clip-packs-for-visual-novels-and-rpgs
+CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+Five short syllables were excerpted at their recorded pitch and speed, filtered, faded and level matched.
+
+Protagonist 2 dialogue voice by Lemonjolly
+"We did it! in Japanese" https://freesound.org/people/lemonjolly/sounds/273928/
+"This sounds fun! in Japanese" https://freesound.org/people/lemonjolly/sounds/273929/
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Short syllables were excerpted at their recorded pitch, filtered, faded and level matched.

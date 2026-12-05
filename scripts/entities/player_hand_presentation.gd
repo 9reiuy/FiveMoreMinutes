@@ -60,16 +60,20 @@ func apply(melee: Node = null, aim_direction := Vector2.RIGHT) -> void:
 			sprite.position = actor.reload_visual_pivot.global_transform.basis_xform_inv(shoulder_drop)
 		POSE.apply_grips(sprite,String(actor.selected_weapon_id),grip_left,grip_right)
 	else:
-		var angle: float = actor.get_aim_direction().angle()
-		# A rotated gameplay camera can supply the matching body-screen heading.
-		# Weapon/gameplay aim remains in world coordinates.
-		var provider: Callable=actor.get_meta(&"presentation_hand_direction",Callable())
+		var heading: Vector2
 		if actor.punch_active:
-			angle = actor.punch_screen_direction.angle()
-		elif provider.is_valid():
-			var heading: Vector2=provider.call()
-			if heading.length_squared()>.0001:angle=heading.angle()
-		for pair in [[actor.left_hand_part, -0.8, actor.punch_left_hand_offset], [actor.right_hand_part, 0.8, actor.punch_right_hand_offset]]:
+			heading = actor.punch_screen_direction
+		else:
+			heading = actor.character_screen_direction(actor.get_aim_direction(), true)
+			if not actor.has_meta(&"depth_visual_bridge"):
+				var provider: Callable = actor.get_meta(&"presentation_hand_direction", Callable())
+				if provider.is_valid():
+					var supplied: Vector2 = provider.call()
+					if supplied.length_squared() > 0.0001:
+						heading = supplied
+		var angle := POSE.guard_phase(heading)
+		for pair in [[actor.left_hand_part, -POSE.GUARD_HALF_GAP, actor.punch_left_hand_offset],
+				[actor.right_hand_part, POSE.GUARD_HALF_GAP, actor.punch_right_hand_offset]]:
 			var hand: Sprite2D = pair[0]
 			var phase: float = angle + float(pair[1])
 			hand.position = POSE.orbit_center(phase) - hand.texture.get_size() * .5 + Vector2(pair[2])

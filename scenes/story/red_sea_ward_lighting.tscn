@@ -1,0 +1,100 @@
+[gd_scene format=3]
+
+[node name="WardLighting" type="Node3D"]
+
+[node name="ConcourseWindowSpill" type="OmniLight3D" parent="."]
+position = Vector3(5.0, 119.0, -474.0)
+light_color = Color(0.65, 0.80, 0.91, 1)
+light_energy = 8.2
+light_specular = 0.14
+light_volumetric_fog_energy = 0.29
+omni_range = 58.0
+omni_attenuation = 0.83
+shadow_enabled = true
+
+[node name="FreightGallerySpill" type="OmniLight3D" parent="."]
+position = Vector3(48, 28, -222)
+light_color = Color(0.62, 0.80, 0.92, 1)
+light_energy = 3.5
+light_volumetric_fog_energy = 0.18
+omni_range = 36.0
+omni_attenuation = 0.82
+shadow_enabled = true
+
+[node name="EastGallerySpill" type="OmniLight3D" parent="."]
+position = Vector3(103, 71, -200)
+light_color = Color(0.52, 0.70, 0.86, 1)
+light_energy = 4.5
+light_volumetric_fog_energy = 0.30
+omni_range = 43.0
+omni_attenuation = 0.78
+shadow_enabled = true
+
+[node name="WestConcourseSpill" type="SpotLight3D" parent="."]
+position = Vector3(-189.1, 115.7, -1039.5)
+rotation = Vector3(-0.62, -2.36, 0)
+light_color = Color(0.58, 0.75, 0.85, 1)
+light_energy = 11.0
+light_specular = 0.13
+light_volumetric_fog_energy = 0.33
+shadow_enabled = true
+spot_range = 62.0
+spot_attenuation = 0.7
+spot_angle = 38.0
+spot_angle_attenuation = 1.1
+
+[node name="NearInspectionLight" type="SpotLight3D" parent="."]
+position = Vector3(26.31008, 45.9481, -219.657)
+rotation = Vector3(-0.582, 3.108, 0)
+light_color = Color(0.68, 0.84, 0.96, 1)
+light_energy = 82.0
+light_size = 1.2
+light_specular = 0.07
+light_volumetric_fog_energy = 0.020
+shadow_enabled = true
+spot_range = 58.0
+spot_attenuation = 0.92
+spot_angle = 25.5
+spot_angle_attenuation = 1.76
+
+[node name="FarInspectionLight" type="SpotLight3D" parent="."]
+position = Vector3(-29.16, 59.6854, -406.22)
+rotation = Vector3(-0.378, -2.893, 0)
+light_color = Color(0.64, 0.82, 0.96, 1)
+light_energy = 215.0
+light_size = 1.2
+light_specular = 0.08
+light_volumetric_fog_energy = 0.022
+shadow_enabled = true
+spot_range = 142.0
+spot_attenuation = 0.86
+spot_angle = 33.5
+spot_angle_attenuation = 1.64
+
+[node name="GalleryInspectionLight" type="SpotLight3D" parent="."]
+position = Vector3(15.8, 65.6, -216.1)
+rotation = Vector3(-0.321, -1.930, 0)
+light_color = Color(0.66, 0.83, 0.96, 1)
+light_energy = 10.0
+light_size = 1.05
+light_specular = 0.10
+light_volumetric_fog_energy = 0.012
+shadow_enabled = true
+spot_range = 52.0
+spot_attenuation = 0.86
+spot_angle = 35.0
+spot_angle_attenuation = 1.88
+
+[node name="CrownInspectionLight" type="SpotLight3D" parent="."]
+position = Vector3(36, 60.3, -137.5)
+rotation = Vector3(-0.953, -1.957, 0)
+light_color = Color(0.70, 0.85, 0.96, 1)
+light_energy = 1.1
+light_size = 0.88
+light_specular = 0.03
+light_volumetric_fog_energy = 0.006
+shadow_enabled = true
+spot_range = 24.0
+spot_attenuation = 0.96
+spot_angle = 32.0
+spot_angle_attenuation = 2.00

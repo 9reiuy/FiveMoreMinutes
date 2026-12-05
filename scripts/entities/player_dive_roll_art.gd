@@ -1,5 +1,5 @@
 extends RefCounted
-## Dive-roll cels assembled from Rei's original upper, fringe and leg art.
+## Dive-roll cels assembled from the player's upper body, hair and legs.
 const ATLAS := preload("res://scripts/data/player_character_atlas.gd")
 const CELL := Vector2i(72, 72)
 const ANCHOR := Vector2i(36, 54)
@@ -8,6 +8,7 @@ const UPPER_CENTER := Vector2(16, 16)
 const LEG_PIVOT := Vector2i(2, 1)
 const KNEE := Vector2i(2, 4)
 const LEG_ORIGINS := [Vector2i(10, 24), Vector2i(15, 24)]
+const TWINTAIL_LEG_ORIGINS := [Vector2i(10, 28), Vector2i(16, 28)]
 const HAND_PIVOT := Vector2i(2, 2)
 
 enum Cel { LOAD, PUSH, REACH, DIVE, LOWER, PALMS, TRANSFER, TUCK, BACK, HIP, FEET, RISE, GUARD, READY }
@@ -60,28 +61,35 @@ static func source_facing(facing: int, index: int) -> int:
 		return ATLAS.Facing.UP_RIGHT if facing <= ATLAS.Facing.DOWN_RIGHT or facing == ATLAS.Facing.UP_RIGHT else ATLAS.Facing.UP_LEFT
 	return facing
 
-static func build(include_hands := false) -> Dictionary:
-	var source := ATLAS.ART.get_image()
+static func build(include_hands := false, art: Texture2D = ATLAS.ART) -> Dictionary:
+	var source := art.get_image()
+	var twintails := art != ATLAS.ART
 	if source.get_format() != Image.FORMAT_RGBA8:
 		source.convert(Image.FORMAT_RGBA8)
 	var sheet := Image.create_empty(CELL.x * FRAME_COUNT, CELL.y * 8, false, Image.FORMAT_RGBA8)
 	var hand_offsets: Array[PackedVector2Array] = []
+	var heads: Array[Transform2D] = []
 	var left_hand := source.get_region(Rect2i(ATLAS.LEFT_HAND_REGION))
 	var right_hand := source.get_region(Rect2i(ATLAS.RIGHT_HAND_REGION))
 	var views: Array[Array] = []
 	for facing in 8:
 		var back := ATLAS.is_back(facing)
-		views.append([_upper(source, facing),
-			source.get_region(Rect2i(ATLAS.foot_region(back, true))),
-			source.get_region(Rect2i(ATLAS.foot_region(back, false))), left_hand, right_hand])
+		views.append([_upper(source, facing, twintails),
+			source.get_region(Rect2i(ATLAS.foot_region(back, true, twintails))),
+			source.get_region(Rect2i(ATLAS.foot_region(back, false, twintails))), left_hand, right_hand])
 	for facing in 8:
 		for index in FRAME_COUNT:
-			var pose := _pose_cel(views[source_facing(facing, index)], facing, index, include_hands)
+			var pose := _pose_cel(views[source_facing(facing, index)], facing, index, include_hands, twintails)
 			sheet.blit_rect(pose.image, Rect2i(Vector2i.ZERO, CELL), Vector2i(index, facing) * CELL)
 			hand_offsets.append(pose.hands)
-	return {"image": sheet, "hands": hand_offsets}
+			if twintails:
+				heads.append(pose.head)
+	return {"image": sheet, "hands": hand_offsets, "heads": heads}
 
-static func _upper(source: Image, facing: int) -> Image:
+static func _upper(source: Image, facing: int, twintails := false) -> Image:
+	if twintails:
+		# The rolling head carries the live strands; keep them out of the baked cel.
+		return source.get_region(Rect2i(ATLAS.upper_region(facing, 0, true)))
 	var upper := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
 	var fringe := source.get_region(Rect2i(ATLAS.BANGS_REGION))
 	if ATLAS.bangs_mirrored(facing):
@@ -95,8 +103,8 @@ static func _upper(source: Image, facing: int) -> Image:
 		_paste(upper, fringe, fringe_at)
 	return upper
 
-static func _pose_cel(pieces: Array, facing: int, index: int, include_hands: bool) -> Dictionary:
-	var parts := _pose_parts(pieces, facing, index)
+static func _pose_cel(pieces: Array, facing: int, index: int, include_hands: bool, twintails := false) -> Dictionary:
+	var parts := _pose_parts(pieces, facing, index, twintails)
 	var cel: Image = parts.jacket
 	var lower := Image.create_empty(CELL.x, CELL.y, false, Image.FORMAT_RGBA8)
 	for leg in parts.legs:
@@ -127,9 +135,11 @@ static func _pose_cel(pieces: Array, facing: int, index: int, include_hands: boo
 			_paste(grounded, pieces[3 + hand], at)
 		hands.append(Vector2(at - ANCHOR) + Vector2(pieces[3 + hand].get_size()) * 0.5)
 	grounded.blit_rect_mask(lower, lower, bounds, bounds.position + grounded_offset)
-	return {"image": grounded, "hands": hands}
+	var head: Transform2D = parts.head
+	head.origin += Vector2(grounded_offset)
+	return {"image": grounded, "hands": hands, "head": head}
 
-static func _pose_parts(pieces: Array, facing: int, index: int) -> Dictionary:
+static func _pose_parts(pieces: Array, facing: int, index: int, twintails := false) -> Dictionary:
 	var end_on := facing == ATLAS.Facing.UP or facing == ATLAS.Facing.DOWN
 	var pose: Array = SIDE_POSES[index]
 	var side := -1 if facing in [ATLAS.Facing.LEFT, ATLAS.Facing.UP_LEFT, ATLAS.Facing.UP, ATLAS.Facing.DOWN_LEFT] else 1
@@ -143,11 +153,12 @@ static func _pose_parts(pieces: Array, facing: int, index: int) -> Dictionary:
 	var legs: Array[Image] = []
 	var angles := PackedFloat32Array()
 	var hem_drop := mini(2, mini(index, FRAME_COUNT - 1 - index))
-	var foot_offset := ATLAS.foot_offset(source_facing(facing, index))
+	var foot_offset := ATLAS.foot_offset(source_facing(facing, index), twintails)
+	var leg_origins := TWINTAIL_LEG_ORIGINS if twintails else LEG_ORIGINS
 	for leg_index in 2:
-		var in_jacket := Vector2(LEG_ORIGINS[leg_index] + LEG_PIVOT + Vector2i(0, hem_drop))
+		var in_jacket := Vector2(leg_origins[leg_index] + LEG_PIVOT + Vector2i(0, hem_drop))
 		if index == Cel.READY:
-			in_jacket += ATLAS.standing_foot_adjustment(facing, leg_index == 0)
+			in_jacket += ATLAS.standing_foot_adjustment(facing, leg_index == 0, twintails)
 		var root := Vector2(center) + (in_jacket + foot_offset - UPPER_CENTER).rotated(body_angle)
 		var angle_index := leg_index if side > 0 else 1 - leg_index
 		var bend := deg_to_rad(float(pose[LEFT_HIP + angle_index]) * side)
@@ -168,7 +179,8 @@ static func _pose_parts(pieces: Array, facing: int, index: int) -> Dictionary:
 			reach.y += roundi(absf(reach.x) * forward_y * 0.52) if index >= Cel.REACH and index <= Cel.TRANSFER else 0
 		hand_origins.append(Vector2i(chest.round()) + reach - HAND_PIVOT)
 	return {"jacket": jacket, "legs": legs, "hand_origins": hand_origins,
-		"body_angle": body_angle, "leg_angles": angles}
+		"body_angle": body_angle, "leg_angles": angles,
+		"head": Transform2D(body_angle, Vector2(center) - UPPER_CENTER.rotated(body_angle))}
 
 static func _place_leg(cel: Image, part: Image, hip: Vector2, angle: float, bend: float) -> void:
 	if is_zero_approx(bend):
@@ -176,8 +188,8 @@ static func _place_leg(cel: Image, part: Image, hip: Vector2, angle: float, bend
 		return
 	var knee_world := hip + Vector2(KNEE - LEG_PIVOT).rotated(angle)
 	# Reuse two overlapping slices of the same leg at the knee joint.
-	var shin := part.get_region(Rect2i(0, 3, 4, 6))
-	var thigh := part.get_region(Rect2i(0, 0, 4, 6))
+	var shin := part.get_region(Rect2i(0, 3, part.get_width(), 6))
+	var thigh := part.get_region(Rect2i(0, 0, part.get_width(), 6))
 	_place(cel, shin, knee_world, Vector2(KNEE - Vector2i(0, 3)), angle + bend)
 	_place(cel, thigh, hip, LEG_PIVOT, angle)
 

@@ -26,6 +26,7 @@ const INTERRUPT_WINDOW: State = State.TYPING_INTERRUPT
 const TYPING_NORMAL: State = State.NORMAL_OPTIONS
 
 const DEFAULT_TYPEWRITER_SPEED: float = 0.035
+const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
 const DEFAULT_INTERRUPT_THRESHOLD: float = 0.20
 const DEFAULT_COUNTDOWN_EXTRA: float = 4.0
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
@@ -43,6 +44,7 @@ var current_text: String = ""
 var current_choices: Array = []
 var current_speaker_hud_pos: Vector2 = Vector2.ZERO
 var current_player_hud_pos: Vector2 = Vector2.ZERO
+var speaker_resolver := Callable()
 
 var total_chars: int = 0
 var typed_chars: int = 0
@@ -60,6 +62,7 @@ var typewriter_speed: float = DEFAULT_TYPEWRITER_SPEED
 var interrupt_threshold: float = DEFAULT_INTERRUPT_THRESHOLD
 var countdown_extra: float = DEFAULT_COUNTDOWN_EXTRA
 var blip_sound: StringName = &"text_blip"
+var _voice: BLIPS
 var interrupt_sound: StringName = &"confirm"
 
 # Multi-line sequence state
@@ -73,6 +76,7 @@ var _sequence_options: Dictionary = {}
 var _line_start_frame:=0
 var _line_revision := 0
 var _is_transitioning_line: bool = false
+var _speaker_speech_pose := Callable()
 
 
 func _process(delta: float) -> void:
@@ -107,20 +111,18 @@ func _process(delta: float) -> void:
 
 	# Typewriter text reveal & blip sound
 	if typewriter_speed > 0.0:
-		if elapsed < typewriter_duration:
-			var target_chars: int = clampi(int(elapsed / typewriter_speed), 0, total_chars)
-			while typed_chars < target_chars:
-				typed_chars += 1
-				var char_revealed: String = current_text.substr(typed_chars - 1, 1)
-				if not char_revealed.strip_edges().is_empty():
+		var target_chars := total_chars if elapsed >= typewriter_duration else int(elapsed / typewriter_speed)
+		if blip_sound != &"":
+			for i in range(typed_chars, target_chars):
+				if not current_text.substr(i, 1).strip_edges().is_empty():
 					SFX.play_event(blip_sound)
-		else:
-			while typed_chars < total_chars:
-				typed_chars += 1
-				var char_revealed: String = current_text.substr(typed_chars - 1, 1)
-				if not char_revealed.strip_edges().is_empty():
-					SFX.play_event(blip_sound)
+		elif _voice != null and not _is_transitioning_line:
+			_voice.reveal(target_chars)
+		typed_chars = target_chars
 
+	if _speaker_speech_pose.is_valid():
+		var speaking := is_typing() and is_instance_valid(current_bubble) and current_bubble.is_visible_in_tree()
+		_speaker_speech_pose.call(elapsed if speaking else -1.0)
 	_update_bubble_progress()
 
 	# 20% Interrupt Window Gate Check (progress_ratio > 0.20 -> NORMAL_OPTIONS)
@@ -184,6 +186,13 @@ func start_dialogue(
 
 	_cleanup_bubble_connections()
 
+	var speaker := options.get("speaker_actor") as Node
+	var speaker_id := StringName(str(options.get("speaker", "")))
+	if speaker == null and speaker_id != &"" and speaker_resolver.is_valid():
+		speaker = speaker_resolver.call(speaker_id) as Node
+	if is_instance_valid(speaker) and speaker.has_method(&"set_dialogue_speech_time"):
+		_speaker_speech_pose = Callable(speaker, &"set_dialogue_speech_time")
+
 	current_bubble = bubble
 	current_text = text
 	current_choices = choices
@@ -198,6 +207,18 @@ func start_dialogue(
 	interrupt_threshold = float(options.get("interrupt_threshold", DEFAULT_INTERRUPT_THRESHOLD))
 	countdown_extra = float(options.get("countdown_extra", DEFAULT_COUNTDOWN_EXTRA))
 	blip_sound = StringName(options.get("blip_sound", &"text_blip"))
+	var bank := options.get("voice_bank") as AudioStreamRandomizer
+	if bank == null:
+		bank = BLIPS.protagonist_bank(speaker_id, speaker)
+		if bank != null and not bool(options.get("blip", true)):
+			bank = null
+			blip_sound = &""
+	if bank != null and typewriter_speed > 0.0:
+		if _voice == null:
+			_voice = BLIPS.new()
+			add_child(_voice)
+		_voice.begin_line(bank, text)
+		blip_sound = &""
 	interrupt_sound = StringName(options.get("interrupt_sound", &"confirm"))
 
 	total_chars = text.length()
@@ -297,6 +318,7 @@ func trigger_interrupt() -> void:
 		return
 
 	var interrupted_line := _line_revision
+	_stop_speaker()
 	state = State.INTERRUPTED
 	_is_in_sequence = false
 	_is_transitioning_line = false
@@ -493,6 +515,7 @@ func _advance_to_next_sequence_line() -> void:
 		return
 
 	_is_transitioning_line = true
+	_stop_speaker()
 	var ending_line := _line_revision
 	var keep_presentation := is_instance_valid(current_bubble) and current_bubble.has_method("keeps_dialogue_presentation_between_lines") and bool(current_bubble.call("keeps_dialogue_presentation_between_lines"))
 	if bool(_sequence_options.get("compact_dialogue",false)) and is_instance_valid(current_bubble) and not keep_presentation:
@@ -528,11 +551,20 @@ func _on_bubble_option_pressed(index: int) -> void:
 
 
 func _cleanup_bubble_connections() -> void:
+	_stop_speaker()
 	if is_instance_valid(current_bubble):
 		if current_bubble.has_signal("interrupt_pressed") and current_bubble.interrupt_pressed.is_connected(trigger_interrupt):
 			current_bubble.interrupt_pressed.disconnect(trigger_interrupt)
 		if current_bubble.has_signal("option_pressed") and current_bubble.option_pressed.is_connected(_on_bubble_option_pressed):
 			current_bubble.option_pressed.disconnect(_on_bubble_option_pressed)
+
+
+func _stop_speaker() -> void:
+	if _voice != null:
+		_voice.clear_line()
+	if _speaker_speech_pose.is_valid():
+		_speaker_speech_pose.call(-1.0)
+	_speaker_speech_pose = Callable()
 
 
 func _exit_tree() -> void:

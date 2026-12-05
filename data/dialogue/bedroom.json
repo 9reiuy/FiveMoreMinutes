@@ -85,7 +85,7 @@
           "text_color": "#D3E0E8",
           "blip": true,
           "choices": [
-            {"text": "买点什么吃吧", "action_id": "open_quicklink", "next": "close"},
+            {"text": "订一份便当（{meal_price}）", "action_id": "order_cheap_meal", "next": "close"},
             {"text": "算了", "action_id": "defer_food_purchase", "next": "close"}
           ]
         }

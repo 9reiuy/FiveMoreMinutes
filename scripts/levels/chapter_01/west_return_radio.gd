@@ -50,6 +50,7 @@ func approach(feet: Vector2, scientist_alive: bool) -> void:
 	set_process(true)
 
 func _process(delta: float) -> void:
+	bubble.get_parent().visible = not world.player.phone_input_locked
 	age += delta
 	if phase==0 and age>=CALL_CAPTION_SECONDS:
 		phase = 1

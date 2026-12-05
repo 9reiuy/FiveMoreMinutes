@@ -4,10 +4,11 @@ const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const FORMAT := preload("res://scripts/ui/display_format.gd")
 const STATE_RULES := preload("res://scripts/app/game_state_rules.gd")
 const GLITCH_SHADER := preload("res://shaders/glitch_overlay.gdshader")
+const CHAT_UI := preload("res://scripts/ui/phone_chat_ui.gd")
 # 手机时间区域背景壁纸：只在锁屏/主页时间块内 cover 裁剪绘制，不超出手机屏幕区。
 
 enum PhoneState { COLLAPSED, EXPANDING, EXPANDED, COLLAPSING }
-enum ScreenState { LOCKED, HOME, ONLINE, QUICKLINK, SETTINGS }
+enum ScreenState { LOCKED, HOME, ONLINE, COMMS, SETTINGS }
 
 signal balance_changed
 signal state_changed
@@ -32,15 +33,15 @@ const ONLINE_BOTTOM_PADDING := 12.0
 const SETTINGS_MASTER_SLIDER := Rect2(16, 92, 128, 22)
 const SETTINGS_MUSIC_SLIDER := Rect2(16, 137, 128, 22)
 const SETTINGS_SFX_SLIDER := Rect2(16, 182, 128, 22)
-const APP_IDS := ["online", "quicklink", "settings"]
+const APP_IDS := ["news", "comms", "settings"]
 const APP_NAMES := [
-	["在线！™", "ONLINE!™"],
-	["大岛配给™", "OHI-SUPPLY"],
+	["新闻", "NEWS"],
+	["通讯", "CHAT"],
 	["设置", "SETTINGS"]
 ]
 const APP_ICONS := [
 	preload("res://assets/ui/icons/online_icon.png"),
-	preload("res://assets/ui/icons/delivery_icon.png"),
+	null,
 	preload("res://assets/ui/icons/settings_icon.png")
 ]
 
@@ -51,7 +52,8 @@ var screen_state := ScreenState.LOCKED
 var interaction_locked := false
 var fingerprint_progress := 0.0
 var messages: Array = []
-var quicklink_items: Array = []
+var _chat_model := PhoneAppsModel.new()
+var _chat: CHAT_UI
 var persistent_state: Dictionary = {}
 var purchase_locked := false
 var _shake_tween: Tween
@@ -77,8 +79,6 @@ var page_drag_last_y := 0.0
 @onready var online_scroll: PhoneDragScroll = $ScreenClip/OnlineScroll
 @onready var content_safe_margin: MarginContainer = $ScreenClip/OnlineScroll/ContentSafeMargin
 @onready var message_list: VBoxContainer = $ScreenClip/OnlineScroll/ContentSafeMargin/MessageList
-@onready var quicklink_scroll: PhoneDragScroll = $ScreenClip/QuicklinkScroll
-@onready var quicklink_content: Control = $ScreenClip/QuicklinkScroll/QuicklinkContent
 @onready var settings_scrollbar: VScrollBar = $ScreenClip/SettingsScrollBar
 
 
@@ -97,16 +97,6 @@ func _ready() -> void:
 	message_list.custom_minimum_size.x = online_scroll.size.x - config.online_scrollbar_width - config.online_message_right_safe_margin
 	online_scroll.drag_threshold = config.phone_scroll_drag_threshold
 	online_scroll.get_v_scroll_bar().custom_minimum_size.x = slim_scrollbar_width
-	# 速联跑腿™复用与在线！™完全相同的拖动滚动组件、阈值与像素滚动条。
-	var quicklink_horizontal_margin := 8.0
-	quicklink_scroll.position = Vector2(quicklink_horizontal_margin, APP_CONTENT_TOP) - screen_clip.position
-	quicklink_scroll.size = Vector2(size.x - quicklink_horizontal_margin * 2.0, app_content_height)
-	quicklink_scroll.drag_threshold = config.phone_scroll_drag_threshold
-	quicklink_scroll.get_v_scroll_bar().custom_minimum_size.x = slim_scrollbar_width
-	# 商品内容宽度预留滚动条 + 右侧安全边距，避免被滚动条遮挡。
-	quicklink_content.custom_minimum_size.x = quicklink_scroll.size.x - slim_scrollbar_width - config.online_message_right_safe_margin
-	quicklink_content.custom_minimum_size.y = 313.0
-	quicklink_content.phone = self
 	settings_scrollbar.position = Vector2(SCREEN_RECT.end.x - slim_scrollbar_width, APP_CONTENT_TOP) - screen_clip.position
 	settings_scrollbar.size = Vector2(slim_scrollbar_width, app_content_height)
 	settings_scrollbar.custom_minimum_size.x = slim_scrollbar_width
@@ -116,7 +106,7 @@ func _ready() -> void:
 	screen_state = ScreenState.LOCKED if config.phone_lock_on_bedroom_entry else ScreenState.HOME
 	phone_rest_position = Vector2(config.phone_position_x, config.phone_collapsed_y)
 	messages = TextContent.get_initial_phone_messages()
-	quicklink_items = _load_array("res://resources/quicklink_items.json", "items")
+	_chat_model.profile_changed.connect(state_changed.emit)
 	mouse_exited.connect(_clear_app_hover)
 	SettingsManager.setting_changed.connect(_on_setting_changed)
 	if not persistent_state.is_empty():
@@ -132,6 +122,9 @@ func configure_state(meta: Dictionary) -> void:
 		persistent_state.online_messages = message_templates.duplicate(true)
 	_merge_online_templates()
 	_migrate_online_message_schema()
+	_chat_model.configure(persistent_state, self, _chat_clock)
+	if is_instance_valid(_chat):
+		_chat.open_list()
 	messages = persistent_state.online_messages
 	if not persistent_state.has("cheap_meal_purchased_today"):
 		persistent_state.cheap_meal_purchased_today = false
@@ -160,8 +153,6 @@ func _process(delta: float) -> void:
 	if balance_flash_left > 0.0:
 		balance_flash_left = maxf(0.0, balance_flash_left - delta)
 		queue_redraw()
-		if is_instance_valid(quicklink_content):
-			quicklink_content.queue_redraw()
 
 
 func _clear_app_hover() -> void:
@@ -207,17 +198,12 @@ func set_external_ui_active(active: bool) -> void:
 	queue_redraw()
 
 
-func open_quicklink_from_bedroom() -> void:
-	if interaction_locked:
-		return
-	if external_ui_enabled:
-		open_requested.emit(&"shop")
-		return
-	screen_state = ScreenState.QUICKLINK
-	_sync_content_visibility()
-	queue_redraw()
-	if state == PhoneState.COLLAPSED:
-		_animate_phone(true)
+func order_cheap_meal() -> void:
+	_purchase_cheap_meal()
+
+
+func _chat_clock() -> Dictionary:
+	return {"time": RunSettlement.format_time(bedroom_time_minutes), "battery": _get_battery_ratio()}
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -318,9 +304,11 @@ func _gui_input(event: InputEvent) -> void:
 					SFX.play_event(&"phone_operation")
 					_open_app(APP_IDS[index])
 					break
-		ScreenState.ONLINE, ScreenState.QUICKLINK, ScreenState.SETTINGS:
+		ScreenState.ONLINE, ScreenState.COMMS, ScreenState.SETTINGS:
 			if BACK_BUTTON.has_point(event.position):
 				SFX.play_event(&"phone_operation")
+				if screen_state == ScreenState.COMMS and _chat.navigate(&"back"):
+					return
 				screen_state = ScreenState.HOME
 				_sync_content_visibility()
 				queue_redraw()
@@ -331,10 +319,24 @@ func _gui_input(event: InputEvent) -> void:
 
 func _open_app(id: String) -> void:
 	match id:
-		"online":
+		"news", "online":
 			screen_state = ScreenState.ONLINE
 			_mark_online_messages_read()
-		"quicklink": screen_state = ScreenState.QUICKLINK
+		"comms":
+			if external_ui_enabled:
+				open_requested.emit(&"comms")
+				return
+			if not persistent_state.has("online_messages"):
+				configure_state(persistent_state)
+			if not is_instance_valid(_chat):
+				_chat = CHAT_UI.new()
+				_chat.position = online_scroll.position
+				_chat.size = online_scroll.size
+				screen_clip.add_child(_chat)
+				_chat.setup(_chat_model)
+			else:
+				_chat.open_list()
+			screen_state = ScreenState.COMMS
 		"settings": screen_state = ScreenState.SETTINGS
 	_sync_content_visibility()
 	queue_redraw()
@@ -345,15 +347,14 @@ func _sync_content_visibility() -> void:
 		return
 	app_grid.visible = screen_state == ScreenState.HOME
 	online_scroll.visible = screen_state == ScreenState.ONLINE
-	quicklink_scroll.visible = screen_state == ScreenState.QUICKLINK
+	if is_instance_valid(_chat):
+		_chat.visible = screen_state == ScreenState.COMMS
 	settings_scrollbar.visible = screen_state == ScreenState.SETTINGS
-	if quicklink_scroll.visible:
-		quicklink_content.queue_redraw()
 
 
 func _has_unread_online_messages() -> bool:
 	for message in messages:
-		if message is Dictionary and not bool(message.get("is_read", false)):
+		if message is Dictionary and not PhoneAppsModel.is_mother_message(message) and not bool(message.get("is_read", false)):
 			return true
 	return false
 
@@ -361,7 +362,7 @@ func _has_unread_online_messages() -> bool:
 func _mark_online_messages_read() -> void:
 	var changed := false
 	for message in messages:
-		if message is Dictionary:
+		if message is Dictionary and not PhoneAppsModel.is_mother_message(message):
 			if str(message.get("id", "")) == "day5_northern_times" and not bool(message.get("is_read", false)):
 				continue
 			changed = changed or not bool(message.get("is_read", false))
@@ -433,7 +434,7 @@ func _build_online_messages() -> void:
 	var content_width := maxf(64.0, online_scroll.size.x - config.online_scrollbar_width - config.online_message_right_safe_margin)
 	message_list.custom_minimum_size.x = content_width
 	for message in messages:
-		if not message is Dictionary:
+		if not message is Dictionary or PhoneAppsModel.is_mother_message(message):
 			continue
 		var card := VBoxContainer.new()
 		card.custom_minimum_size.x = content_width
@@ -718,13 +719,6 @@ func _set_fingerprint_progress(value: float) -> void:
 	queue_redraw()
 
 
-func _load_array(path: String, key: String) -> Array:
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if parsed is Dictionary and parsed.has(key) and parsed[key] is Array:
-		return parsed[key]
-	return []
-
-
 func _merge_online_templates() -> void:
 	var existing: Array = persistent_state.get("online_messages", [])
 	var templates := TextContent.get_phone_message_templates()
@@ -832,8 +826,6 @@ func _purchase_sunshade() -> void:
 		SFX.play_event(&"purchase")
 		_flash_balance()
 		state_changed.emit()
-		# 购买只刷新当前商品状态；手机、APP和滚动位置保持不变。
-		quicklink_content.queue_redraw()
 	else:
 		SFX.play_event(&"forbidden")
 	purchase_locked = false
@@ -870,14 +862,10 @@ func _draw_screen(canvas: CanvasItem) -> void:
 		ScreenState.LOCKED: _draw_lock_screen(canvas, font)
 		ScreenState.HOME: _draw_home_screen(canvas, font)
 		ScreenState.ONLINE: _draw_online(canvas, font)
-		ScreenState.QUICKLINK: _draw_quicklink_header(canvas, font)
+		ScreenState.COMMS:
+			canvas.draw_rect(Rect2(screen_clip.position + _chat.position, _chat.size), Color("d6e3ec"))
+			PhoneShopUI.draw_app_header(canvas, SCREEN_RECT, BACK_BUTTON, get_local_mouse_position(), _chat.title_text(), "CHAT", font, config.phone_app_chinese_title_font_size, config.phone_app_english_title_font_size)
 		ScreenState.SETTINGS: _draw_settings(canvas, font)
-
-
-# 速联跑腿™ 只在此绘制共用的顶部返回按钮与标题；商品列表由
-# QuicklinkScroll/QuicklinkContent 自绘（支持滚动）。
-func _draw_quicklink_header(canvas: CanvasItem, font: Font) -> void:
-	PhoneShopUI.draw_app_header(canvas, SCREEN_RECT, BACK_BUTTON, get_local_mouse_position(), "大岛配给™", "OHI-SUPPLY", font, config.phone_app_chinese_title_font_size, config.phone_app_english_title_font_size)
 
 
 func _draw_lock_screen(canvas: CanvasItem, font: Font) -> void:
@@ -916,7 +904,7 @@ func _draw_home_screen(canvas: CanvasItem, font: Font) -> void:
 	for index in APP_IDS.size():
 		var rect := _app_rect(index)
 		_draw_app_icon(canvas, rect, APP_NAMES[index][0], APP_NAMES[index][1], index, font, hovered_app_index == index)
-		if index == 0 and _has_unread_online_messages():
+		if (index == 0 and _has_unread_online_messages()) or (index == 1 and _chat_model.get_chat_unread_count() > 0):
 			var icon_top_right := rect.position + Vector2(45.0, 2.0)
 			var dot_center := icon_top_right + config.online_unread_dot_offset
 			canvas.draw_circle(dot_center, config.online_unread_dot_size, Color("d84b56"))
@@ -972,13 +960,21 @@ func _draw_app_icon(canvas: CanvasItem, rect: Rect2, chinese: String, english: S
 		Color("050d16")
 	)
 	var icon_position := rect.position + Vector2(16, -1 if hovered else 0)
-	canvas.draw_texture(APP_ICONS[index], icon_position, icon_modulate)
+	if APP_IDS[index] == "comms":
+		var bubble := icon_position + Vector2(3, 6)
+		canvas.draw_rect(Rect2(bubble + Vector2(8, 6), Vector2(18, 13)), Color("6caeb4"), false, 2)
+		canvas.draw_rect(Rect2(bubble, Vector2(19, 14)), Color("a4dbdc"))
+		canvas.draw_colored_polygon(PackedVector2Array([bubble + Vector2(3, 13), bubble + Vector2(3, 18), bubble + Vector2(9, 13)]), Color("a4dbdc"))
+		for x in [4, 8, 12]:
+			canvas.draw_rect(Rect2(bubble + Vector2(x, 6), Vector2(2, 2)), Color("25485b"))
+	else:
+		canvas.draw_texture(APP_ICONS[index], icon_position, icon_modulate)
 	canvas.draw_string(font, Vector2(rect.position.x, rect.position.y + 39), chinese, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 8, Color("d3e7ed").lightened(brightness))
 	canvas.draw_string(font, Vector2(rect.position.x, rect.position.y + 49), english, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 6, Color("7899a9").lightened(brightness))
 
 
 func _draw_online(canvas: CanvasItem, font: Font) -> void:
-	PhoneShopUI.draw_app_header(canvas, SCREEN_RECT, BACK_BUTTON, get_local_mouse_position(), "在线！™", "ONLINE!™", font, config.phone_app_chinese_title_font_size, config.phone_app_english_title_font_size)
+	PhoneShopUI.draw_app_header(canvas, SCREEN_RECT, BACK_BUTTON, get_local_mouse_position(), "新闻", "NEWS", font, config.phone_app_chinese_title_font_size, config.phone_app_english_title_font_size)
 
 
 func _draw_settings(canvas: CanvasItem, font: Font) -> void:

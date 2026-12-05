@@ -6,6 +6,7 @@ signal save_requested
 signal phone_open_requested(page: StringName)
 const UI=preload("res://scripts/story/chapter_panel.gd")
 const CONFIG=preload("res://resources/demo_config.tres")
+const PHONE_CAMERA = preload("res://scripts/dream/phone_camera_presentation.gd")
 var config: DemoConfig=CONFIG
 var profile_state: Dictionary={}
 var mode: String="RETURN"
@@ -28,6 +29,7 @@ var actor: Node2D:
 var destination: Vector2:
 	get: return Vector2($Interactions/Bed.position.x,$Interactions/Bed.position.z)*32.
 var panel: CanvasLayer
+var _panel_was_visible := true
 var selected: String=""
 var proximity_hint: Label
 var entry_open:=true
@@ -136,7 +138,7 @@ func _process(_delta: float) -> void:
 	_update_entry_collision()
 	phone.visible=not finishing and not computer_overlay.visible and not medicine_ui.visible
 	proximity_hint.hide(); panel.status.hide()
-	if finishing: return
+	if finishing or player.phone_input_locked: return
 	if computer_overlay.visible or medicine_ui.visible:
 		panel.status.hide()
 		return
@@ -152,7 +154,7 @@ func _process(_delta: float) -> void:
 		"Medicine": text="药物已服用" if profile_state.get("chapter_one",{}).get("medicine",false) else "[E] 服用公司配发的助眠药"
 		"Bed": text="[F] 叫醒自己" if mode=="WAKE" else ("[E] 躺回床上" if mode=="RETURN" else "[E] 入睡")
 		"Entry": text="[E] 关门" if entry_open else "[E] 开门"
-	if selected=="Bed" and mode=="EVENING" and not profile_state.get("chapter_one",{}).get("medicine",false): text="先服用床头助眠药"
+	if selected=="Bed" and mode=="EVENING" and _evening_needs_medicine(): text="先服用床头助眠药"
 	if mode=="COMPLETE" and selected=="Bed": text="第一章已完成"
 	if not text.is_empty():
 		var head: Vector2 = player_depth_bridge.get_player_head_hud_position()
@@ -164,15 +166,18 @@ func _process(_delta: float) -> void:
 func _update_projection() -> void:
 	if not is_instance_valid(player): return
 	var ground:=Vector3(player.global_position.x/32.,0,player.global_position.y/32.)
-	camera_3d.size=13.2-2.6*phone_camera_weight
+	camera_3d.size=13.2
 	camera_3d.position=Vector3(9,14,14).lerp(ground+Vector3(6,11,10),phone_camera_weight)
 	camera_3d.look_at(ground*.15*phone_camera_weight)
 	if wake_camera_weight>0.:
 		camera_3d.size=lerpf(camera_3d.size,11.8,wake_camera_weight)
+	camera_3d.h_offset=0.0
+	camera_3d.v_offset=0.0
+	PHONE_CAMERA.frame_player(camera_3d, player_depth_bridge, phone_camera_weight)
 	var projected:=camera_3d.unproject_position(ground)
 	gameplay_canvas.transform=Transform2D(Vector2.RIGHT,Vector2.DOWN,projected-player.global_position)
 func _unhandled_input(event: InputEvent) -> void:
-	if finishing or get_tree().paused or computer_overlay.visible or medicine_ui.visible: return
+	if finishing or player.phone_input_locked or get_tree().paused or computer_overlay.visible or medicine_ui.visible: return
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	var code: int=event.physical_keycode if event.physical_keycode!=0 else event.keycode
 	if code==KEY_F and selected=="Bed" and mode=="WAKE":
@@ -188,18 +193,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		"Bed":
 			if mode=="RETURN": finish()
 			elif mode=="EVENING":
-				if profile_state.get("chapter_one",{}).get("medicine",false): finish()
-				else: proximity_hint.text="先服用床头的助眠药。"
+				if _evening_needs_medicine(): proximity_hint.text="先服用床头的助眠药。"
+				else: finish()
 	get_viewport().set_input_as_handled()
+func _evening_needs_medicine() -> bool:
+	var chapter: Variant = profile_state.get("chapter_one", null)
+	return chapter is Dictionary and int(chapter.get("version", 0)) == 1 and not bool(chapter.get("medicine", false))
 func _medicine_completed() -> void:
-	profile_state.chapter_one.medicine=true; player.movement_enabled=true; save_requested.emit()
+	if profile_state.get("chapter_one") is Dictionary:
+		profile_state.chapter_one.medicine=true
+	player.movement_enabled=true; save_requested.emit()
 func consume_escape() -> bool:
 	if computer_overlay.visible: computer_overlay.close(); return true
 	if medicine_ui.visible: medicine_ui.force_cancel(); player.movement_enabled=true; return true
 	return false
 func set_game_phone_active(active: bool) -> void:
 	phone.set_external_ui_active(active)
-	if is_instance_valid(panel): panel.status.hide()
+	if is_instance_valid(panel):
+		if active: _panel_was_visible=panel.visible
+		panel.visible=not active and _panel_was_visible
 	if is_instance_valid(proximity_hint): proximity_hint.visible=false
 func set_phone_camera_weight(weight: float) -> void: phone_camera_weight=weight
 func refresh_phone_camera_presentation(_delta: float=0.) -> void: _update_projection()

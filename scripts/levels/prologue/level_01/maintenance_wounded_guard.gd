@@ -14,6 +14,8 @@ const LINES := [
 ]
 const MED_COLOR := Color("#9EDCFF")
 const LETTERS_PER_SECOND := 30.0
+const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
+var _voice := BLIPS.new()
 const SPARE_LINGER := 1.25
 const APPROACH_SPEED := 132.0
 const CENTER_LANE_Y := 176.0
@@ -44,6 +46,7 @@ var _aim_before: Variant
 
 func _ready() -> void:
 	layer = 64
+	add_child(_voice)
 	bubble = BUBBLE.instantiate()
 	add_child(bubble)
 	choices = CHOICE_LIST.new()
@@ -147,6 +150,7 @@ func _show_line(index: int) -> void:
 	choices.conceal()
 	var entry: Dictionary = LINES[line]
 	bubble.show_dialogue(entry.text, _get_speech_anchor(), [])
+	_voice.begin_line(BLIPS.EMPLOYEE, entry.text)
 	bubble.call(&"set_line_emphasis", entry.get("shake", false), entry.get("highlight", ""), MED_COLOR)
 	bubble.progress_bar_container.hide()
 
@@ -155,7 +159,9 @@ func _advance_line() -> void:
 	var entry: Dictionary = LINES[line]
 	var text: String = entry.text
 	bubble.set_speaker_hud_position(_get_speech_anchor())
-	bubble.set_typing_progress(1.0, mini(int(_age * LETTERS_PER_SECOND), text.length()))
+	var count := mini(int(_age * LETTERS_PER_SECOND), text.length())
+	bubble.set_typing_progress(1.0, count)
+	_voice.reveal(count)
 	var options: Array = entry.get("choices", [])
 	if _age < float(text.length()) / LETTERS_PER_SECOND:
 		return
@@ -211,6 +217,7 @@ func _choose(index: int) -> void:
 		_attempts = 0
 		choices.conceal()
 		bubble.dismiss(0.12)
+		_voice.clear_line()
 
 
 func _prepare_attack(player: CharacterBody2D, target: Vector2, direction: Vector2) -> void:
@@ -307,6 +314,7 @@ func cancel() -> void:
 
 
 func _finish(immediate := false) -> void:
+	_voice.clear_line()
 	beat = Beat.IDLE
 	choices.conceal()
 	bubble.dismiss(0.0 if immediate else 0.12)

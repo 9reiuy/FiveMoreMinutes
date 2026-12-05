@@ -245,6 +245,7 @@ func _make_player(node_name: String, s: AudioStream, bus_name: StringName, db: f
 func _setup_dialogue() -> void:
 	dialogue_controller = DreamDialogueController.new()
 	dialogue_controller.name = "DreamDialogueController"
+	dialogue_controller.speaker_resolver = Callable(world, &"resolve_dialogue_speaker")
 	add_child(dialogue_controller)
 	dialogue_controller.dialogue_line_started.connect(_on_controller_line_started)
 	dialogue_controller.progress_updated.connect(func(_r, _c): _update_tv_speech_audio())

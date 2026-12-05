@@ -189,6 +189,7 @@ func try_start(target_direction: Vector2 = Vector2.ZERO, use_dive_roll: bool = f
 	if is_instance_valid(player.held_weapon_sprite): player.held_weapon_sprite.visible = not player.selected_weapon_id.is_empty()
 	if not is_instance_valid(effect): effect = null
 	if dive_roll:
+		player.time_reserve.spend_roll()
 		if effect != null and effect.visible: effect.fade(0.0)
 		player.dive_roll_pose.begin(direction)
 	else:

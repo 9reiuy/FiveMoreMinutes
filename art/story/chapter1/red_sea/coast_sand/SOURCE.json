@@ -1,0 +1,15 @@
+{
+  "asset": "Coast Sand 01",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/coast_sand_01",
+  "license": "CC0-1.0",
+  "meters_per_tile": 15,
+  "source_resolution": 1024,
+  "maps": {
+    "Diffuse": "58af2e40100f7f405703a86d593af64379f822c4786850def23ecfc921450d54",
+    "nor_gl": "fe4d045aec99e71e80f682fcf0ad958d2dff1fe614b73178b304d1bac047b54a",
+    "arm": "eeb552fb26de45ae5c52d3db6f96f8f0414fdbfa335c1d27ef5f59b6ef01a5c8"
+  },
+  "hash_type": "SHA-256 of the original 1k JPEGs from the Poly Haven asset API",
+  "processing": "Mipmapped Godot textures, retaining all color, OpenGL normal and packed occlusion/roughness/metalness channels."
+}

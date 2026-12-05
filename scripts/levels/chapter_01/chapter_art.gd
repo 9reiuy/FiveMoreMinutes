@@ -493,6 +493,7 @@ func _build_forklift() -> void:
 	var at: Vector2 = state.get("position", PLAN.FORKLIFT_START)
 	var height := float(state.get("height", PLAN.upper_height(at)))
 	var model := MINI_FORKLIFT.new()
+	model.apply_service_finish()
 	model.position = Vector3(at.x, height, at.y)
 	model.rotation.y = -float(state.get("heading", PLAN.FORKLIFT_HEADING))
 	floor_root.add_child(model)

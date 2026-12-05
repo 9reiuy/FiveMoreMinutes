@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/dream3d/passage_end_fade.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 
 // Dark brushed gunmetal steel-plate industrial bunker deck for Chapter 1-4:
 // - Staggered rectangular bolted steel deck plates (RockLow_Metal12 PBR grain + BrushedIron wear)
@@ -56,7 +57,8 @@ float sd_box(vec2 p, vec2 b) {
 	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
-void apply_floor_grate(vec4 rect, vec2 p_world, float aa, float tone, inout vec3 finish, inout float rough_out, inout float metal_out) {
+void apply_floor_grate(vec4 rect, vec2 p_world, float aa, float tone, inout vec3 finish,
+		inout float rough_out, inout float metal_out, inout float relief) {
 	if (rect.z <= rect.x) { return; }
 	vec2 size = rect.zw - rect.xy;
 	vec2 p = p_world - rect.xy;
@@ -80,6 +82,9 @@ void apply_floor_grate(vec4 rect, vec2 p_world, float aa, float tone, inout vec3
 	finish = mix(finish, steel, inset);
 	rough_out = mix(rough_out, 0.60, inset);
 	metal_out = mix(metal_out, 0.34, inset);
+	float rib_height = .005 * fine_bar + .002 * cross_wire;
+	float grate_height = mix(-.010 + rib_height, -.003, joint_plate);
+	relief = mix(relief, grate_height, inset);
 	float keyline = 1.0 - smoothstep(0.025, 0.025 + aa, abs(edge + 0.115));
 	float at_corner = 1.0 - smoothstep(0.62, 0.68, max(to_edge.x, to_edge.y));
 	finish = mix(finish, safety.rgb * (0.72 + 0.32 * tone), keyline * at_corner);
@@ -140,7 +145,10 @@ void fragment() {
 	float casting = fract(sin(dot(plate_id, vec2(27.13, 13.41))) * 43758.54);
 	vec2 within = fract(plate_world / plate_span) * plate_span;
 	vec2 rim = min(within, plate_span - within);
-	float bevel = 1.0 - smoothstep(0.015, 0.08, min(rim.x, rim.y));
+	float joint_inset = min(rim.x, rim.y);
+	float bevel = 1.0 - smoothstep(0.015, 0.08, joint_inset);
+	float shoulder = 1.0 - smoothstep(.0085, .034 + aa * .45, joint_inset);
+	float relief = -.007 * shoulder * (1.0 - zone_blend);
 	float corner_bolt = 1.0 - smoothstep(0.016, 0.022 + aa, length(rim - vec2(0.085, 0.085)));
 	float side_bolt = 1.0 - smoothstep(0.015, 0.021 + aa, length(rim - vec2(0.32, 0.085)));
 	float fastener = clamp(max(corner_bolt, side_bolt), 0.0, 1.0) * (1.0 - zone_blend * 0.7);
@@ -209,9 +217,10 @@ void fragment() {
 	rough_out = mix(rough_out, 0.56, paint_mask * 0.7);
 
 	// Two clean recessed industrial grates in open aisle space
-	apply_floor_grate(grate_rect, metres, aa, tone, finish, rough_out, metal_out);
-	apply_floor_grate(vec4(38.8, 32.2, 42.4, 33.5), metres, aa, tone, finish, rough_out, metal_out);
-	apply_floor_grate(vec4(34.2, 18.2, 37.6, 19.4), metres, aa, tone, finish, rough_out, metal_out);
+	apply_floor_grate(grate_rect, metres, aa, tone, finish, rough_out, metal_out, relief);
+	apply_floor_grate(vec4(38.8, 32.2, 42.4, 33.5), metres, aa, tone, finish, rough_out, metal_out, relief);
+	apply_floor_grate(vec4(34.2, 18.2, 37.6, 19.4), metres, aa, tone, finish, rough_out, metal_out, relief);
+	NORMAL = surface_relief_normal(NORMAL, VERTEX, relief);
 
 	float spec_out = 0.42;
 	ROUGHNESS = rough_out;

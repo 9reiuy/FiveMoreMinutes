@@ -6,6 +6,7 @@ const HOLD:=.6
 const LIFETIME:=.85
 const MAX_RECORDS:=48
 const ALERT_INK := Color("#ff4149")
+const QUESTION_INK := Color("#818181")
 const KILL_WORD_CHANCE := .35
 const LAUGHTER_CHANCE := 0.02
 const CRITICAL_FILL=preload("res://shaders/comic_critical_fill.gdshader")
@@ -49,7 +50,9 @@ func _watch_status_marks(node: Node) -> void:
 		node.status_mark_requested.connect(_on_status_mark)
 
 func _on_status_mark(enemy: EmployeeEnemy, mark: EmployeeEnemy.StatusMark) -> void:
-	if not _active() or enemy.dead or not enemy.visible or enemy.get_parent() != world.enemy_root:
+	if not _active() or enemy.dead or enemy.get_parent() != world.enemy_root:
+		return
+	if not enemy.visible and mark != EmployeeEnemy.StatusMark.SUSPICION:
 		return
 	var id := enemy.get_instance_id()
 	var existing: Dictionary = status_marks.get(id, {})
@@ -155,6 +158,10 @@ static func damage_scale(total: float) -> float:
 
 func clear() -> void:
 	records.clear()
+	for id: int in status_marks:
+		var enemy := instance_from_id(id) as EmployeeEnemy
+		if is_instance_valid(enemy) and enemy.last_status_mark == EmployeeEnemy.StatusMark.SUSPICION:
+			enemy.last_status_mark = EmployeeEnemy.StatusMark.NONE
 	status_marks.clear()
 	kill_streak_count = 0
 	last_kill_timestamp = -INF
@@ -179,12 +186,25 @@ func _process(delta: float) -> void:
 		if record.age>=LIFETIME: _remove(id)
 	for id: int in status_marks.keys():
 		var mark: Dictionary = status_marks[id]
-		mark.age += delta
 		var enemy := instance_from_id(id) as EmployeeEnemy
-		if mark.age >= LIFETIME or not is_instance_valid(enemy) or enemy.dead or enemy.is_queued_for_deletion() or enemy.get_parent() != world.enemy_root:
+		if not is_instance_valid(enemy) or enemy.dead or enemy.is_queued_for_deletion() or enemy.get_parent() != world.enemy_root:
 			status_marks.erase(id)
+			continue
+		if mark.mark == EmployeeEnemy.StatusMark.SUSPICION:
+			if enemy.hostile or enemy.visual_awareness <= 0.0:
+				status_marks.erase(id)
+				continue
+			# Keep the question opaque while the meter is active.
+			mark.age = minf(mark.age + delta, HOLD)
+			mark.progress = enemy.visual_awareness
 		else:
-			mark.position = _status_position(enemy)
+			mark.age += delta
+			if mark.age >= LIFETIME:
+				status_marks.erase(id)
+				if enemy.last_status_mark == EmployeeEnemy.StatusMark.SUSPICION:
+					enemy.last_status_mark = EmployeeEnemy.StatusMark.NONE
+				continue
+		mark.position = _status_position(enemy)
 	if records.is_empty() and status_marks.is_empty(): layer.hide()
 	_redraw()
 
@@ -205,17 +225,21 @@ func _screen_position(record: Dictionary) -> Vector2:
 	return world.player.get_presentation_hud_position(world.camera_3d.unproject_position(point)).round()
 
 func _draw_critical(canvas: Control,id: int) -> void:
-	if not _active() or not records.has(id): return
+	if not _active() or world.player.phone_input_locked or not records.has(id): return
 	var record: Dictionary=records[id]
 	if world.camera_3d.is_position_behind(record.origin): return
 	COMIC.draw(canvas,"暴击",_screen_position(record)+Vector2(0,-24),record.crit_age,false,.8)
 
 func _draw(target: Control,shadow_pass: bool) -> void:
 	if not _active(): return
-	for mark: Dictionary in status_marks.values():
-		if mark.position == Vector2.INF: continue
-		var alert: bool = mark.mark == EmployeeEnemy.StatusMark.ALERT
-		COMIC.draw(target, "!!!" if alert else "？", mark.position, mark.age, shadow_pass, 1.0, ALERT_INK if alert else COMIC.INK, LIFETIME)
+	var draw_text: bool = not world.player.phone_input_locked
+	if draw_text:
+		for mark: Dictionary in status_marks.values():
+			if mark.position == Vector2.INF: continue
+			var alert: bool = mark.mark == EmployeeEnemy.StatusMark.ALERT
+			var text := "!!!" if alert else "？"
+			var ink := ALERT_INK if alert else QUESTION_INK
+			COMIC.draw(target, text, mark.position, mark.age, shadow_pass, 1.0, ink, LIFETIME, mark.get("progress", 0.0))
 	for record in records.values():
 		var t: float=record.age
 		# Hold by the fixed impact position, then float away after the last hit.
@@ -223,13 +247,14 @@ func _draw(target: Control,shadow_pass: bool) -> void:
 		if world.camera_3d.is_position_behind(point): continue
 		var position:=_screen_position(record)
 		if not record.text.is_empty():
-			COMIC.draw(target, record.text, position, t, shadow_pass, record.scale)
+			if draw_text:
+				COMIC.draw(target, record.text, position, t, shadow_pass, record.scale)
 			if not shadow_pass and record.audience_pending and target.get_viewport_rect().has_point(position):
 				record.audience_pending = false
 				SFX.trigger_multi_kill_reaction(&"audience_applause")
 				if _audience_rng.randf() < LAUGHTER_CHANCE:
 					SFX.play_event(&"canned_laughter")
-		if shadow_pass and record.critical and record.crit_age<LIFETIME:
+		if draw_text and shadow_pass and record.critical and record.crit_age<LIFETIME:
 			COMIC.draw(target,"暴击",position+Vector2(0,-24),record.crit_age,true,.8)
 
 func _exit_tree() -> void:

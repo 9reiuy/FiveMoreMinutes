@@ -1,0 +1,166 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/preview/red_sea_searchlight_air.gdshader" id="1"]
+[ext_resource type="Texture3D" path="res://resources/preview/red_sea_cloud_volume.tres" id="2"]
+[ext_resource type="Shader" path="res://shaders/preview/red_sea_searchlight_core.gdshader" id="3"]
+
+[sub_resource type="ShaderMaterial" id="FineSpray"]
+resource_local_to_scene = true
+shader = ExtResource("1")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/density = 0.036
+shader_parameter/opening = 0.195
+shader_parameter/edge_response = 0.42
+shader_parameter/mist = Color(0.64, 0.82, 0.98, 1)
+
+[sub_resource type="ShaderMaterial" id="MiddleSpray"]
+resource_local_to_scene = true
+shader = ExtResource("1")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/density = 0.042
+shader_parameter/opening = 0.205
+shader_parameter/edge_response = 0.40
+shader_parameter/mist = Color(0.64, 0.82, 0.98, 1)
+
+[sub_resource type="ShaderMaterial" id="FarSpray"]
+resource_local_to_scene = true
+shader = ExtResource("1")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/density = 0.042
+shader_parameter/opening = 0.215
+shader_parameter/edge_response = 0.44
+shader_parameter/mist = Color(0.62, 0.80, 0.96, 1)
+
+[sub_resource type="ShaderMaterial" id="NearCore"]
+resource_local_to_scene = true
+shader = ExtResource("3")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/optic_radii = Vector2(0.46, 3.65)
+shader_parameter/clear_distance = 25.0
+shader_parameter/response = 0.112
+shader_parameter/core_hue = Color(0.74, 0.89, 1.0, 1)
+shader_parameter/edge_hue = Color(0.42, 0.70, 0.94, 1)
+shader_parameter/core_gain = 1.42
+shader_parameter/core_radius = 0.84
+shader_parameter/edge_gain = 1.08
+shader_parameter/near_gain = 0.65
+
+[sub_resource type="ShaderMaterial" id="MiddleCore"]
+resource_local_to_scene = true
+shader = ExtResource("3")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/optic_radii = Vector2(0.92, 8.60)
+shader_parameter/clear_distance = 78.0
+shader_parameter/response = 0.072
+shader_parameter/core_hue = Color(0.74, 0.89, 1.0, 1)
+shader_parameter/edge_hue = Color(0.42, 0.70, 0.94, 1)
+shader_parameter/core_gain = 1.48
+shader_parameter/core_radius = 0.84
+shader_parameter/edge_gain = 1.12
+shader_parameter/near_gain = 0.62
+
+[sub_resource type="ShaderMaterial" id="FarCore"]
+resource_local_to_scene = true
+shader = ExtResource("3")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/optic_radii = Vector2(0.84, 7.80)
+shader_parameter/clear_distance = 66.0
+shader_parameter/response = 0.068
+shader_parameter/core_hue = Color(0.72, 0.87, 0.98, 1)
+shader_parameter/edge_hue = Color(0.40, 0.68, 0.92, 1)
+shader_parameter/core_gain = 1.54
+shader_parameter/core_radius = 0.84
+shader_parameter/edge_gain = 1.14
+shader_parameter/near_gain = 0.60
+
+[sub_resource type="BoxMesh" id="NearCoreMesh"]
+size = Vector3(7.6, 7.6, 25.2)
+
+[sub_resource type="BoxMesh" id="MiddleCoreMesh"]
+size = Vector3(17.6, 17.6, 78.4)
+
+[sub_resource type="BoxMesh" id="FarCoreMesh"]
+size = Vector3(16.0, 16.0, 66.4)
+
+[node name="QuaySearchlights" type="Node3D"]
+
+[node name="NearFlood" type="SpotLight3D" parent="."]
+position = Vector3(24.8, 24.7, -57.6)
+rotation = Vector3(-1.1992, 2.0769, 0)
+light_color = Color(0.71, 0.839, 0.966, 1)
+light_energy = 29
+light_specular = 0.32
+light_volumetric_fog_energy = 1.16
+shadow_enabled = true
+spot_range = 30
+spot_attenuation = 0.70
+spot_angle = 8.7
+spot_angle_attenuation = 1.08
+
+[node name="NearFloodSpray" type="FogVolume" parent="."]
+position = Vector3(20.036, 10.724, -54.960)
+rotation = Vector3(-1.1992, 2.0769, 0)
+size = Vector3(13.2, 13.2, 33)
+shape = 3
+material = SubResource("FineSpray")
+
+[node name="NearFloodCore" type="MeshInstance3D" parent="."]
+position = Vector3(22.370, 17.572, -56.253)
+rotation = Vector3(-1.1992, 2.0769, 0)
+cast_shadow = 0
+mesh = SubResource("NearCoreMesh")
+material_override = SubResource("NearCore")
+
+[node name="MiddleFlood" type="SpotLight3D" parent="."]
+position = Vector3(9.2, 60.5, -221.9)
+rotation = Vector3(-0.5517, 0.3368, 0)
+light_color = Color(0.73, 0.844, 0.95, 1)
+light_energy = 36
+light_specular = 0.32
+light_volumetric_fog_energy = 1.60
+shadow_enabled = true
+spot_range = 115
+spot_attenuation = 0.70
+spot_angle = 8.6
+spot_angle_attenuation = 1.08
+
+[node name="MiddleFloodSpray" type="FogVolume" parent="."]
+position = Vector3(-6.984, 30.363, -268.118)
+rotation = Vector3(-0.5517, 0.3368, 0)
+size = Vector3(39, 39, 118)
+shape = 3
+material = SubResource("MiddleSpray")
+
+[node name="MiddleFloodCore" type="MeshInstance3D" parent="."]
+position = Vector3(1.593, 46.332, -243.627)
+rotation = Vector3(-0.5517, 0.3368, 0)
+cast_shadow = 0
+mesh = SubResource("MiddleCoreMesh")
+material_override = SubResource("MiddleCore")
+
+[node name="FarFlood" type="SpotLight3D" parent="."]
+position = Vector3(-57, 77.8, -445)
+rotation = Vector3(-0.9651, 2.9362, 0)
+light_color = Color(0.7, 0.823, 0.93, 1)
+light_energy = 40
+light_specular = 0.32
+light_volumetric_fog_energy = 1.92
+shadow_enabled = true
+spot_range = 98
+spot_attenuation = 0.70
+spot_angle = 8.5
+spot_angle_attenuation = 1.08
+
+[node name="FarFloodSpray" type="FogVolume" parent="."]
+position = Vector3(-62.690, 37.517, -417.680)
+rotation = Vector3(-0.9651, 2.9362, 0)
+size = Vector3(33.5, 33.5, 101)
+shape = 3
+material = SubResource("FarSpray")
+
+[node name="FarFloodCore" type="MeshInstance3D" parent="."]
+position = Vector3(-59.235, 61.974, -434.274)
+rotation = Vector3(-0.9651, 2.9362, 0)
+cast_shadow = 0
+mesh = SubResource("FarCoreMesh")
+material_override = SubResource("FarCore")

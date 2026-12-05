@@ -15,6 +15,27 @@ const BR_AD_CACHE_SHA256 := "A2B362F0FC5679CFF47E4A41578DFDEE0596C8787D2961D9E96
 const BR_VISUAL_PARENT := "36ECFA2B1F5126B29562F5925BB3773704CD21CE6CF943649A940453FEF5D518"
 const BR_EMITTER_GAINS := {100:23.3316280804431,101:23.3316280804431,102:23.3316280804431,103:23.3316280804431,104:23.3316280804431,105:23.3316280804431,106:22.7009019276025,107:99.6433096947292}
 const BR_EMITTER_TINTS := {100:Vector3(0.5,1,0.920000016689301),101:Vector3(0.600000023841858,0.800000011920929,1),102:Vector3(1,0.920000016689301,0.720000028610229),103:Vector3(0.430000007152557,1,0.899999976158142),104:Vector3(1,0.180000007152557,0.159999996423721),105:Vector3(1,0.779999971389771,0.349999994039536),106:Vector3(0.730000019073486,0.899999976158142,1),107:Vector3(0.800000011920929,1,0.899999976158142)}
+const STYLIZED_AD_ALBEDO := {
+	100: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_100_albedo.png"),
+	101: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_101_albedo.png"),
+	102: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_102_albedo.png"),
+	103: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_103_albedo.png"),
+	104: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_104_albedo.png"),
+	105: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_105_albedo.png"),
+	106: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_106_albedo.png"),
+	107: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_107_albedo.png"),
+}
+const STYLIZED_AD_EMISSION := {
+	100: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_100_emission.png"),
+	101: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_101_emission.png"),
+	102: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_102_emission.png"),
+	103: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_103_emission.png"),
+	104: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_104_emission.png"),
+	105: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_105_emission.png"),
+	106: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_106_emission.png"),
+	107: preload("res://art/Dream/CityDepthShape/stylized_ads/ad_107_emission.png"),
+}
+const STYLIZED_AD_GAINS := {100:3.6, 101:4.2, 102:4.0, 103:3.6, 104:4.0, 105:3.8, 106:4.4, 107:3.8}
 const TOWER_TYPES := 5
 const STREET_LEVEL := -46.0
 const STREET_SURFACE_Y := -42.91
@@ -724,18 +745,26 @@ func _br_commit_batches() -> void:
 		mat.set_shader_parameter("baked_glow",source.emission)
 		var gain:float=20.0 if batch.id<100 else (1.5 if batch.id>=106 and batch.surface==1 else (0.95 if batch.surface==1 else 0.0))
 		if source.has_meta("br01_emission_gain"):gain=float(source.get_meta("br01_emission_gain"))
+		var albedo_tex:Texture2D=source.albedo_texture
+		var emission_tex:Texture2D=source.emission_texture
 		if batch.id>=100 and batch.surface==1:
-			gain=BR_EMITTER_GAINS[batch.id]
-			mat.set_shader_parameter("baked_neon_tint",BR_EMITTER_TINTS[batch.id])
+			if STYLIZED_AD_ALBEDO.has(batch.id):
+				albedo_tex=STYLIZED_AD_ALBEDO[batch.id]
+				emission_tex=STYLIZED_AD_EMISSION[batch.id]
+				gain=STYLIZED_AD_GAINS[batch.id]
+				mat.set_shader_parameter("baked_neon_tint",Vector3.ONE)
+			else:
+				gain=BR_EMITTER_GAINS[batch.id]
+				mat.set_shader_parameter("baked_neon_tint",BR_EMITTER_TINTS[batch.id])
 			mat.set_shader_parameter("baked_glow_cutoff",0.018)
 			mat.set_shader_parameter("baked_glow_limit",8.0)
 		elif batch.id in [5,12]:mat.set_shader_parameter("baked_glow_limit",2.5)
 		mat.set_shader_parameter("baked_glow_gain",gain)
 		mat.set_shader_parameter("baked_surface_gain",0.72 if batch.id in [0,15] else (0.90 if batch.id in [5,12] else 1.0))
-		mat.set_shader_parameter("baked_has_albedo",source.albedo_texture!=null)
-		mat.set_shader_parameter("baked_has_emission",source.emission_texture!=null)
-		if source.albedo_texture!=null:mat.set_shader_parameter("baked_albedo",source.albedo_texture)
-		if source.emission_texture!=null:mat.set_shader_parameter("baked_emission",source.emission_texture)
+		mat.set_shader_parameter("baked_has_albedo",albedo_tex!=null)
+		mat.set_shader_parameter("baked_has_emission",emission_tex!=null)
+		if albedo_tex!=null:mat.set_shader_parameter("baked_albedo",albedo_tex)
+		if emission_tex!=null:mat.set_shader_parameter("baked_emission",emission_tex)
 		_add_city_carrier(batch.tool.commit(),mat,("SurajSource_" if batch.id<100 else "OriginalAdvert_")+key)
 	city_coverage["source_batches"]=br_batches.size()
 
@@ -1182,9 +1211,10 @@ func _br_commit_ad_glows()->void:
 		var mat:=ShaderMaterial.new();mat.shader=shader
 		var mesh:Mesh=BR_BANK.get_item_mesh(poster)
 		var original:StandardMaterial3D=mesh.surface_get_material(1)
-		mat.set_shader_parameter("emission_texture",original.emission_texture)
-		mat.set_shader_parameter("emission_gain",BR_EMITTER_GAINS[poster])
-		mat.set_shader_parameter("emission_tint",BR_EMITTER_TINTS[poster])
+		var use_stylized:=STYLIZED_AD_EMISSION.has(poster)
+		mat.set_shader_parameter("emission_texture",STYLIZED_AD_EMISSION[poster] if use_stylized else original.emission_texture)
+		mat.set_shader_parameter("emission_gain",STYLIZED_AD_GAINS[poster] if use_stylized else BR_EMITTER_GAINS[poster])
+		mat.set_shader_parameter("emission_tint",Vector3.ONE if use_stylized else BR_EMITTER_TINTS[poster])
 		mat.set_shader_parameter("city_void",ImageTexture.create_from_image(topology.image))
 		mat.set_shader_parameter("city_origin",Vector2(topology.bounds.position))
 		mat.set_shader_parameter("city_grid_size",Vector2(topology.bounds.size))

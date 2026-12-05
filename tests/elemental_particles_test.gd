@@ -22,7 +22,7 @@ func run() -> void:
 	effect.explode(Vector3.ZERO)
 	check(effect.particles.is_empty(),"Gas presentation owns its sparks without duplicating continuous-particle emissions")
 	check(effect.explosion.bursts.size()==1,"Shared entry admits one gas burst")
-	check(effect.explosion.PIXEL_BURST.SMOKE_PUFFS.get_size().x>0 and effect.explosion.PIXEL_BURST.CEL_SHADER!=null,"Pixel fire and CC0 pressure smoke are available")
+	check(effect.explosion.MAGMA_BURST.TEXTURES["smoke_sheet"].get_size().x>0 and effect.explosion.MAGMA_BURST.SMOKE_SHADER!=null and effect.explosion.MAGMA_BURST.CRACK_SHADER!=null,"Stylized magma crater shaders and smoke texture are available")
 	check(effect.explosion.find_children("*","CollisionObject3D",true,false).is_empty(),"Gas presentation adds no gameplay collision")
 	check(effect.lights[0].visible and effect.lights[0].light_energy>1.0,"Ignition illuminates receiving geometry immediately")
 	var initial_energy: float=effect.lights[0].light_energy

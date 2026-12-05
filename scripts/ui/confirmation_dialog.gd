@@ -2,6 +2,7 @@ class_name BedroomConfirmationDialog
 extends Control
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
+const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
 # 纯文字选项配色：默认淡蓝灰，悬停变亮，禁用变暗（不用降 Alpha 假装变细）。
 const CHOICE_COLOR := Color("8ebcd8")
 const CHOICE_HOVER_COLOR := Color("d8f1ff")
@@ -53,6 +54,7 @@ var dialogue_target_position := Vector2.ZERO
 var full_prompt_text := ""
 var typewriter_active := false
 var typewriter_accumulator := 0.0
+var _player_voice: BLIPS
 var dialogue_lines: Array = []
 var dialogue_line_index := 0
 var current_line: Dictionary = {}
@@ -132,9 +134,10 @@ func _process(delta: float) -> void:
 		return
 	var seconds_per_character := maxf(0.001, float(current_line.get("typewriter_speed", 1.0 / maxf(config.opening_characters_per_second, 1.0))))
 	typewriter_accumulator += delta / seconds_per_character
-	while typewriter_accumulator >= 1.0 and typewriter_active:
-		typewriter_accumulator -= 1.0
-		_reveal_next_character()
+	var count := floori(typewriter_accumulator)
+	if count > 0:
+		typewriter_accumulator -= count
+		_reveal_characters(count)
 		if prompt_label.visible_characters >= full_prompt_text.length():
 			_complete_typewriter()
 
@@ -231,6 +234,8 @@ func _animate_in() -> void:
 
 
 func close_without_signal() -> void:
+	if _player_voice != null:
+		_player_voice.clear_line()
 	var was_visible := visible
 	animation_token += 1
 	if active_tween != null and active_tween.is_valid():
@@ -296,6 +301,8 @@ func _on_choice_pressed(choice_index: int) -> void:
 
 
 func _finish_dialog(was_confirmed: bool, action_id: StringName = &"") -> void:
+	if _player_voice != null:
+		_player_voice.clear_line()
 	animating = true
 	choice_option_group.clear_highlight()
 	animation_token += 1
@@ -349,6 +356,14 @@ func _begin_typewriter(prompt: String, line_data: Dictionary = {}) -> void:
 	line_ready = false
 	var seconds_per_character := float(current_line.get("typewriter_speed", 1.0 / maxf(config.opening_characters_per_second, 1.0)))
 	typewriter_active = not full_prompt_text.is_empty() and seconds_per_character > 0.0
+	var bank := BLIPS.protagonist_bank(StringName(line_data.get("speaker", "")), line_data.get("speaker_actor") as Node)
+	if typewriter_active and bank != null and bool(line_data.get("blip", true)):
+		if _player_voice == null:
+			_player_voice = BLIPS.new()
+			add_child(_player_voice)
+		_player_voice.begin_line(bank, prompt)
+	elif _player_voice != null:
+		_player_voice.clear_line()
 	if not typewriter_active:
 		prompt_label.visible_characters = -1
 	# Select the line's expression once; revealing letters never changes it.
@@ -358,6 +373,8 @@ func _begin_typewriter(prompt: String, line_data: Dictionary = {}) -> void:
 
 
 func _complete_typewriter() -> void:
+	if _player_voice != null and prompt_label.visible_characters >= 0 and prompt_label.visible_characters < full_prompt_text.length():
+		_player_voice.clear_line()
 	prompt_label.visible_characters = -1
 	typewriter_active = false
 	_stop_talking_portrait()
@@ -367,14 +384,21 @@ func _complete_typewriter() -> void:
 
 
 func _reveal_next_character() -> void:
-	if prompt_label.visible_characters >= full_prompt_text.length():
+	_reveal_characters(1)
+
+
+func _reveal_characters(count: int) -> void:
+	var start := prompt_label.visible_characters
+	if start < 0 or start >= full_prompt_text.length():
 		return
-	var revealed_character := full_prompt_text.substr(prompt_label.visible_characters, 1)
-	prompt_label.visible_characters += 1
-	# Whitespace and control characters remain silent during text reveal.
-	if _is_visible_talk_character(revealed_character):
-		if bool(current_line.get("blip", true)):
-			SFX.play_event(&"text_blip")
+	var end := mini(start + count, full_prompt_text.length())
+	prompt_label.visible_characters = end
+	if _player_voice != null and _player_voice.has_line():
+		_player_voice.reveal(end)
+	elif bool(current_line.get("blip", true)):
+		for i in range(start, end):
+			if _is_visible_talk_character(full_prompt_text[i]):
+				SFX.play_event(&"text_blip")
 
 
 func _is_visible_talk_character(character: String) -> bool:

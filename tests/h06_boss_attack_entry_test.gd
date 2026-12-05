@@ -505,7 +505,7 @@ func run() -> void:
 	var guides: Node3D = platform.exterior.guideway
 	var side_capture: bool = platform.exterior.wall_shoes.size() == 4
 	for i in ceili((platform.EXTERIOR_CRUISE + platform.EXTERIOR_BRAKE + 1.0) * physics_rate):
-		if completion[0]>0:break
+		if is_instance_valid(world.upper_dock) and world.upper_dock.visible:break
 		await physics_frame
 		for index in platform.exterior.wall_shoes.size():
 			var slot: Node3D = guides.get_node("WestWallChannel" if index < 2 else "EastWallChannel")
@@ -546,9 +546,18 @@ func run() -> void:
 		"the actual exterior camera renders the six authored local banks of volumetric mist")
 	var final_mount: Transform3D = platform.global_transform.affine_inverse() * world.camera_3d.global_transform
 	check(camera_mount.is_equal_approx(final_mount), "the exterior camera follows the car with a fixed mounting")
-	check(world.stage==CHAPTER.Stage.DONE and platform.travel==platform.Travel.UPPER and is_zero_approx(platform.speed)
-		and completion[0]==1,"arriving uphill completes the chapter exactly once without a rear doorway")
-	await photograph("08-platform-upper-arrival")
+	check(world.stage==CHAPTER.Stage.UPPER_DOCK and platform.travel==platform.Travel.UPPER and is_zero_approx(platform.speed)
+		and platform.pillar.visible and completion[0]==0, "the last pillar cuts from the moving city to 1-7 before chapter completion")
+	if is_instance_valid(world.upper_dock):
+		var dock = world.upper_dock.scene
+		for i in ceili((dock.END_TIME + 1.0) * physics_rate):
+			if completion[0]>0:break
+			await physics_frame
+		check(dock.crowd.visible and dock.crowd.aim_progress.size()==36 and Array(dock.crowd.aim_progress).min()>.99,
+			"the armed crowd finishes aiming before the Chapter One ending")
+	check(world.stage==CHAPTER.Stage.DONE and completion[0]==1,"1-7 completes the chapter exactly once")
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(evidence.path_join("08-platform-upper-arrival.png"))
 	check(evacuees.crushed and evacuees.torch.is_visible_in_tree()
 		and evacuees.torch.position.is_equal_approx(evacuees.torch.rest_at)
 		and evacuees.aftermath_settled,"the dropped flashlight remains lit at the guardrail after the upper stop")

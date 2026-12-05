@@ -5,6 +5,7 @@ const ART := preload("res://scripts/levels/prologue/level_01/maintenance_environ
 const FACILITY_ART := preload("res://scripts/levels/tutorial/tutorial_training_facility_art.gd")
 const WEAR := preload("res://scripts/levels/tutorial/tutorial_surface_wear.gd")
 const AUTHORED_CUTOUT := preload("res://scripts/dream/authored_occlusion_cutout.gd")
+const OPTICS := preload("res://scripts/dream/office_light_optics.gd")
 const GATE_SCRIPT := preload("res://scripts/story/training_gate.gd")
 const TV_STATION_SCRIPT := preload("res://scripts/levels/tutorial/tutorial_tv_station.gd")
 const MANNEQUIN_TEX := preload("res://art/Dream/enemy/Human body model.png")
@@ -100,6 +101,7 @@ func build(owner_world: Node3D) -> void:
 	for zone in 3:
 		set_zone_enabled(zone, zone == 0)
 		set_room_top_black(zone, zone != 0, true)
+	OPTICS.install(root, true, false, world.camera_3d)
 
 
 func cleanup_deferred() -> void:
@@ -725,7 +727,13 @@ func _build_lights() -> void:
 		var wash_holder := _fluorescent_fixture(ceiling_lights, "WallWash_%d" % zone, Vector3(cx, 2.55, 1.40),
 			0.0, float(rect.size.x) - 1.6, 1.45, 5.4, 66.0, false, true)
 		wash_holder.set_meta(&"training_zone", zone)
-		wash_holder.get_node("ColdPool").rotation.x = -PI * 0.34
+		var wash := wash_holder.get_node("ColdPool") as SpotLight3D
+		wash.rotation.x = -PI * 0.34
+		# Only the small wall-mounted strip is visible in the cutaway.
+		var tube := wash_holder.get_node("ColdTube") as MeshInstance3D
+		var rim := ART.box(wash_holder, "WallLightTrim", Vector3(1.13, .15, .12), Vector3(1.22, -.24, -.77), _steel)
+		var lens := ART.box(wash_holder, "WallLightLens", Vector3(1.0, .064, .055), Vector3(1.22, -.24, -.70), tube.material_override)
+		OPTICS.mark_fixture(rim, wash, [lens], -INF, Vector3.BACK)
 		# Gallery south walkway fill (fixture mesh hidden so cutaway stays clean)
 		var gal_holder := _fluorescent_fixture(ceiling_lights, "Gallery_%d" % zone, Vector3(cx, 2.45, 10.05),
 			0.0, 2.0, 1.25, 5.2, 60.0, false, true)

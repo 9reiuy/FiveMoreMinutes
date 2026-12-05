@@ -11,6 +11,9 @@ const CITY_AUDIO := preload("res://scripts/levels/chapter_01/lift_city_audio.gd"
 const PILLAR := preload("res://scripts/levels/chapter_01/lift_pillar_pass.gd")
 const FREIGHT := preload("res://scripts/levels/chapter_01/freight_art.gd")
 const DECK_SHADER := preload("res://scripts/levels/chapter_01/inclined_lift_deck.gdshader")
+const DECK_ROUGHNESS := preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png")
+const DECK_STEEL_COLOUR := preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_BaseColor.png")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 const SHAFT_BED_SHADER := preload("res://scripts/levels/chapter_01/shaft_steel_bed.gdshader")
 const TRAVEL_STREAM := preload("res://sfx/h06/lift_motor.res")
 const TRAVEL_DB := -24.0
@@ -82,8 +85,8 @@ var service_pipe := M.metal(Color("63888d"),.78)
 var cable_rubber := M.metal(Color("373c3e"),.86)
 var cable_jacket := M.metal(Color("ac673d"),.83)
 var signal_material := M.metal(Color("ff8553"), .78)
-var dock_light := M.metal(Color("eff4e4"), .78)
-var deck_light := M.metal(Color("ffbd65"), .78)
+var dock_light := M.metal(Color("eff4e4"), .78, false)
+var deck_light := M.metal(Color("ffbd65"), .78, false)
 var platform_mesh: Mesh
 var panel_transform: Transform3D
 var panel_bounds: AABB
@@ -111,6 +114,16 @@ func _ready() -> void:
 	visibility_changed.connect(_stop_audio_when_hidden)
 
 func build(art: RefCounted) -> void:
+	build_car(art.fittings)
+	_build_shaft(art)
+	_build_laser_lights()
+	exterior = EXTERIOR.new()
+	exterior.brace_approaching.connect(city_audio.play_brace)
+	add_child(exterior)
+	art._prepend_steps(exterior.prepare(self, PLAN.ARENA_DECK, art.world.camera_3d))
+	_present_travel()
+
+func build_car(fittings: FITTINGS, upper_exit := false) -> void:
 	signal_material.emission_enabled = true
 	signal_material.emission = Color("ef552c")
 	signal_material.emission_energy_multiplier = 1.25
@@ -130,25 +143,21 @@ func build(art: RefCounted) -> void:
 	panel_transform = global_transform.affine_inverse()*visual.global_transform
 	panel_bounds = panel_transform*visual.get_aabb()
 	source.queue_free()
-	_build_deck(art)
-	_build_shaft(art)
-	_build_laser_lights()
-	exterior = EXTERIOR.new()
-	exterior.brace_approaching.connect(city_audio.play_brace)
-	add_child(exterior)
-	exterior.prepare(self, PLAN.ARENA_DECK)
-	_present_travel()
+	_build_deck(fittings,upper_exit)
 
 func _deck_finish(size: Vector2) -> ShaderMaterial:
 	var finish := ShaderMaterial.new()
 	finish.shader = DECK_SHADER
 	finish.set_shader_parameter("worn_surface", load(FITTINGS.CONCRETE+"Diffuse.res"))
 	finish.set_shader_parameter("panel_trim", (platform_mesh.surface_get_material(0) as StandardMaterial3D).albedo_texture)
+	finish.set_shader_parameter("steel_roughness", DECK_ROUGHNESS)
+	finish.set_shader_parameter("steel_colour", DECK_STEEL_COLOUR)
+	finish.set_shader_parameter("steel_normal", NORMALS.pixels(NORMALS.BRUSHED_STEEL))
 	finish.set_shader_parameter("deck_half", size*.5)
 	finish.set_shader_parameter("dock_half_width", PLAN.BRIDGE_WIDTH*.5)
 	return finish
 
-func _build_deck(art: RefCounted) -> void:
+func _build_deck(fittings: FITTINGS, upper_exit: bool) -> void:
 	var area := PLAN.ARENA_DECK
 	var middle := area.get_center()
 	var at := Vector3(middle.x,0,middle.y)
@@ -178,19 +187,19 @@ func _build_deck(art: RefCounted) -> void:
 		var x := deck_edge-side*.19
 		for section in 5:
 			var z := area.position.y+(section+.5)*area.size.y/5.
-			art.fittings.fit(self,"BottomSimple_Straight",Vector3(x,.044,z),Vector3(.18,.092,area.size.y/5.-.022))
+			fittings.fit(self,"BottomSimple_Straight",Vector3(x,.044,z),Vector3(.18,.092,area.size.y/5.-.022))
 		for z: float in [area.position.y+1.4,middle.y,area.end.y-1.4]:
 			M.box(self, "InsetDeckMarker", Vector3(.10,.037,.33), Vector3(x-side*.66,.008,z), deck_light)
 	var front_bogie_z := area.position.y+2.35
 	for z: float in [front_bogie_z,area.end.y-5.8]:
 		M.box(self,"BogieCrossbeam",Vector3(RAIL_HALF_GAUGE*2.+1.45,.42,.88),Vector3(middle.x,-.63,z),frame_material)
 		for side: float in [-1.,1.]:
-			_build_carriage(art,middle.x+side*RAIL_HALF_GAUGE,z)
+			_build_carriage(fittings,middle.x+side*RAIL_HALF_GAUGE,z)
 	for side: float in [-1.,1.]:
 		_build_wall_guide_shoe(area,side,front_bogie_z)
 		var side_x := middle.x+side*(PLAN.BRIDGE_WIDTH*.5+.19)
 		M.box(self,"FlushDockingLight",Vector3(.18,.032,.40),Vector3(side_x,.010,area.end.y-.23),dock_light)
-	_build_deck_guardrails(area)
+	_build_deck_guardrails(area,upper_exit)
 
 func _build_deck_frame(area: Rect2) -> void:
 	var frame := WALKWAY.WAREHOUSE.MeshBuilder.new()
@@ -215,7 +224,7 @@ func _build_deck_frame(area: Rect2) -> void:
 	visual.mesh = frame.bake()
 	add_child(visual)
 
-func _build_deck_guardrails(area: Rect2) -> void:
+func _build_deck_guardrails(area: Rect2, upper_exit: bool) -> void:
 	var edge := area.grow(-.28)
 	var entry := PLAN.LIFT_ENTRY
 	var half_width := PLAN.BRIDGE_WIDTH*.5
@@ -230,7 +239,14 @@ func _build_deck_guardrails(area: Rect2) -> void:
 	])
 	var rails := WALKWAY.WAREHOUSE.MeshBuilder.new()
 	for index in path.size()-1:
-		_add_rail_span(rails,path[index],path[index+1])
+		if upper_exit and index==4:
+			var left := Vector2(entry.x-half_width,edge.position.y)
+			var right := Vector2(entry.x+half_width,edge.position.y)
+			_add_rail_span(rails,path[index],left)
+			_add_rail_post(rails,left)
+			_add_rail_span(rails,right,path[index+1])
+		else:
+			_add_rail_span(rails,path[index],path[index+1])
 	_add_rail_post(rails,path[-1])
 	var visual := MeshInstance3D.new()
 	visual.name = "PlatformGuardrails"
@@ -248,7 +264,7 @@ func _add_rail_post(rails, at: Vector2) -> void:
 	rails.box(rim_material,Vector3(at.x,.50,at.y),Vector3(.084,1.,.084))
 	rails.box(guide_material,Vector3(at.x,.033,at.y),Vector3(.24,.065,.24))
 
-func _build_carriage(art: RefCounted, x: float, z: float) -> void:
+func _build_carriage(fittings: FITTINGS, x: float, z: float) -> void:
 	var y := guide_axis_height(z)
 	var carriage := Node3D.new()
 	carriage.name = "DeckGuideCarriage"
@@ -258,7 +274,7 @@ func _build_carriage(art: RefCounted, x: float, z: float) -> void:
 	M.box(carriage,"GuideSaddle",Vector3(1.04,.22,1.52),Vector3(0,RAIL_HEAD_TOP+.11,0),carriage_paint)
 	for cheek: float in [-1.,1.]:
 		M.box(carriage,"RailCaptureJaw",Vector3(.21,.65,1.52),Vector3(cheek*(RAIL_HEAD_WIDTH*.5+.118),.10,0),rim_material)
-	art.fittings.fit(carriage,"Prop_PipeHolder",Vector3(0,.61,0),Vector3(.72,.22,.82))
+	fittings.fit(carriage,"Prop_PipeHolder",Vector3(0,.61,0),Vector3(.72,.22,.82))
 	var saddle := carriage.position+Vector3(0,.53,0)
 	for offset: float in [-.73,.73]:
 		var sill := Vector3(x,-.64,z+offset)
@@ -481,7 +497,7 @@ func _build_wall_light(art: RefCounted, walls: Node3D, face: float, side: float)
 	art.cutout.register_mesh(light_cover,true)
 	var pool: OmniLight3D = art._omni(walls,"PassingServiceGlow",mount+Vector3(-side*.89,-.47,.10),tint,
 		1.65 if work_light else 3.55, 6.2 if work_light else 9.6,1.5,false)
-	art.OPTICS.mark_fixture(walls, pool, [diffuser], 0.0)
+	art.OPTICS.mark_fixture(walls, pool, [diffuser], -INF, Vector3.LEFT*side)
 
 func _build_guideway(art: RefCounted, bay: Node3D, center: float, lit: bool, bed_mesh: PlaneMesh) -> Node3D:
 	var length := bed_mesh.size.y
@@ -517,7 +533,8 @@ func _build_guideway(art: RefCounted, bay: Node3D, center: float, lit: bool, bed
 		var lamp_at := Vector3(-RAIL_HALF_GAUGE-1.16,.38,-.77)
 		var lens := M.box(guideway,"GuideInspectionLens",Vector3(.10,.075,.48),lamp_at,dock_light)
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		art._omni(guideway,"GuidewayWash",lamp_at+Vector3(.25,.32,0),Color("7ea7bb"),2.35,7.2,1.68,false)
+		var light: OmniLight3D = art._omni(guideway,"GuidewayWash",lamp_at+Vector3(.25,.32,0),Color("7ea7bb"),2.35,7.2,1.68,false)
+		art.OPTICS.mark_fixture(guideway, light, [lens], -INF, Vector3.UP)
 	return guideway
 
 func _build_guideway_services(art: RefCounted, guideway: Node3D, length: float) -> void:
@@ -612,9 +629,12 @@ func _advance_shudder(delta: float) -> void:
 	if _shudder_duration <= 0.: return
 	_shudder_elapsed += delta
 	var progress := minf(_shudder_elapsed/_shudder_duration,1.)
-	var decay := 1.-progress
-	deck_vertical_offset = -_shudder_amplitude*sin(progress*TAU*SHUDDER_CYCLES)*decay*decay
+	deck_vertical_offset = shudder_offset(progress, _shudder_amplitude)
 	if progress >= 1.: _shudder_duration = 0.
+
+static func shudder_offset(progress: float, amplitude: float) -> float:
+	var decay := 1.0 - progress
+	return -amplitude * sin(progress * TAU * SHUDDER_CYCLES) * decay * decay
 
 func advance(delta: float) -> void:
 	if travel in [Travel.DOCKED,Travel.UPPER]: return
@@ -645,7 +665,7 @@ func advance(delta: float) -> void:
 	else:
 		_advance_shudder(delta)
 		_present_travel()
-	_update_travel_audio()
+	update_travel_audio()
 
 func _advance_city() -> void:
 	if travel_age < PILLAR.CLEAR_SECONDS:
@@ -656,17 +676,31 @@ func _advance_city() -> void:
 	elif travel_age < EXTERIOR_CRUISE:
 		pillar.place((travel_age - EXTERIOR_CRUISE) / PILLAR.COVER_SECONDS)
 	else:
+		pillar.place(0.0, 1.0)
 		if not pillar.covered_on_screen():
-			pillar.place(0.0)
 			travel_age = EXTERIOR_CRUISE
 			return
 		var brake := clampf((travel_age - EXTERIOR_CRUISE) / EXTERIOR_BRAKE, 0.0, 1.0)
-		pillar.place(0.0, 1.0)
 		speed = EXTERIOR_SPEED * (1.0 - smoothstep(0.0, 1.0, brake))
 		if brake >= 1.0:
 			travel = Travel.UPPER
 
-func _update_travel_audio() -> void:
+func city_exit_covered() -> bool:
+	return travel_age >= EXTERIOR_CRUISE and pillar.covered_on_screen()
+
+func finish_city_shot() -> void:
+	exterior.restore_image_filters()
+	travel = Travel.UPPER
+	speed = 0.0
+	travel_audio.stop()
+	# Keep the near support's wind tail while the city's ambient bed falls away.
+	var air := city_audio.rooftops
+	if air.playing:
+		var fade := air.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+		fade.tween_property(air, "volume_db", -60.0, 0.25)
+		fade.tween_callback(air.stop)
+
+func update_travel_audio(from_position := 0.0, gain_db := 0.0) -> void:
 	if not is_instance_valid(travel_audio):
 		return
 	if speed <= 0.01 or not is_visible_in_tree():
@@ -676,10 +710,10 @@ func _update_travel_audio() -> void:
 	var gameplay_pitch := 1.0
 	if travel == Travel.ASCENDING and is_instance_valid(_sfx_manager):
 		gameplay_pitch = float(_sfx_manager.current_gameplay_audio_pitch)
-	travel_audio.volume_db = TRAVEL_DB + linear_to_db(speed_ratio)
+	travel_audio.volume_db = TRAVEL_DB + gain_db + linear_to_db(speed_ratio)
 	travel_audio.pitch_scale = clampf(gameplay_pitch * lerpf(0.86, 1.0, speed_ratio), 0.05, 3.0)
 	if not travel_audio.playing:
-		travel_audio.play()
+		travel_audio.play(from_position)
 
 func _stop_audio_when_hidden() -> void:
 	if not is_visible_in_tree():

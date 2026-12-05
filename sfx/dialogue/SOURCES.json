@@ -1,0 +1,53 @@
+[
+  {
+    "role": "employee",
+    "title": "Voiceover Pack",
+    "author": "Jeffrey M. Smith (Kenney)",
+    "source": "https://kenney.nl/assets/voiceover-pack",
+    "license": "CC0 1.0",
+    "edits": "excerpted, filtered, enveloped and level matched"
+  },
+  {
+    "role": "receptionist",
+    "title": "Voiceover Pack",
+    "author": "Giselle (Kenney)",
+    "source": "https://kenney.nl/assets/voiceover-pack",
+    "license": "CC0 1.0",
+    "edits": "excerpted, filtered, enveloped and level matched"
+  },
+  {
+    "role": "ohi_terminal",
+    "title": "Medium Text Blip",
+    "author": "malakme",
+    "source": "https://freesound.org/people/malakme/sounds/468927/",
+    "license": "CC0 1.0",
+    "edits": "excerpted, filtered, enveloped and level matched"
+  },
+  {
+    "role": "protagonist_1",
+    "title": "Free Voice Clips Pack (Bright Female)",
+    "author": "Cici Fyre",
+    "source": "https://opengameart.org/content/voice-clip-packs-for-visual-novels-and-rpgs",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "edits": "five spoken syllables excerpted at their recorded pitch and speed, gently filtered, faded and level matched for audition 1H"
+  },
+  {
+    "role": "protagonist_2",
+    "title": "We did it! in Japanese",
+    "author": "Lemonjolly",
+    "source": "https://freesound.org/people/lemonjolly/sounds/273928/",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "edits": "excerpted syllables at their recorded pitch, gently filtered, faded and level matched for audition 2H"
+  },
+  {
+    "role": "protagonist_2",
+    "title": "This sounds fun! in Japanese",
+    "author": "Lemonjolly",
+    "source": "https://freesound.org/people/lemonjolly/sounds/273929/",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "edits": "excerpted syllables at their recorded pitch, gently filtered, faded and level matched for audition 2H"
+  }
+]

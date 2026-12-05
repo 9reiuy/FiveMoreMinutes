@@ -144,3 +144,7 @@ H06 当前的两条短脚步来自 Artem_Zaitsev 的 [Heavy Robot Footsteps](htt
 序章 0-1 至 0-6、第一章 1-1 至 1-4 取自用户确认的试听素材。0-5 和 0-6 使用第二轮选定的站台风机与车内通风。各段已裁切、首尾交叉淡化并调整音量。逐关作者、许可和制作记录见 [SOURCES.json](../sfx/level_ambience/SOURCES.json)。
 
 0-2 使用 sndadv 的 [Parking Garage - General Ambiance / Roomtone](https://freesound.org/people/sndadv/sounds/187286/)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 保留署名。其他九条采用 CC0 1.0。
+
+## 1-6 斜行电梯外景
+
+近景变电楼的混凝土色彩图、OpenGL 法线与粗糙度取自 Amal Kumar 的 [Concrete Panels（Poly Haven）](https://polyhaven.com/a/concrete_panels)，授权为 [CC0 1.0](https://polyhaven.com/license)。三张 1K 原图缩为 256×256 并生成 mipmap，打包为 `art/h06_lift_exterior/concrete_panels.res`。8 米宽的材质单元对应项目每米 32 像素的环境纹理尺度。

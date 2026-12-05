@@ -12,6 +12,7 @@ const SIGNAL_LINE := 2
 const JUMP_RATE := 1.25
 const WAVE_RATE := 2.0
 const STAGE_MOTION := preload("res://scripts/story/pixel_actor_stage_motion.gd")
+const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
 const ENTRANCE_SPACING := 0.22
 const RETURN_SECONDS := 0.36
 
@@ -97,6 +98,7 @@ func _next_line() -> void:
 	beat = Beat.DIALOGUE
 	elapsed = 0.0
 	if line_index == FIRST_GUNMAN_LINE:
+		world.player.set_dialogue_speech_time(-1.0)
 		if not is_instance_valid(gunman) or gunman.dead:
 			world.finish_tutorial_post_cut_hold()
 			return
@@ -124,7 +126,12 @@ func update_bubble() -> void:
 	var head: Vector3 = bridge.get_status_mark_world_position() if is_instance_valid(bridge) else world.get_gameplay_world_position(speaker.global_position, 1.05)
 	var point: Vector2 = world.camera_3d.unproject_position(head)
 	var line: String = LINES[line_index]
-	bubble.present_hint(world.player.get_presentation_hud_position(point), line, line == ORDER_LINE)
+	var hud := world.player.get_presentation_hud_position(point) as Vector2
+	if speaker != world.player:
+		bubble.present_employee_line(hud, line, line == ORDER_LINE)
+	else:
+		bubble.present_spoken_line(hud, line, BLIPS.protagonist_bank(&"player", speaker))
+		world.player.set_dialogue_speech_time(elapsed)
 
 
 func _show_waiting_actor(enemy: EmployeeEnemy, blink_delay: float) -> void:
@@ -161,6 +168,7 @@ func _all_inside() -> bool:
 
 
 func finish() -> void:
+	world.player.set_dialogue_speech_time(-1.0)
 	if is_instance_valid(gunman) and gunman.pixel_actions != null and gunman.pixel_actions.armed_cue_active:
 		gunman.pixel_actions.advance(&"", Vector2.ZERO, 1.0, 0.0)
 	if is_instance_valid(bubble):

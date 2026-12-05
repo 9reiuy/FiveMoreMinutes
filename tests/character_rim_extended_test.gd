@@ -112,7 +112,9 @@ func run() -> void:
 	check(player.visual.scale.is_finite(),"existing melee/roll pose callbacks and recovery remain finite")
 	for bridge in sample.role_bridges:
 		check(bridge.actor_sprite.material_override==bridge.lit_material,"live carrier material identity is retained")
-		check(bridge.volume_shadow!=null,"existing real body/weapon shadow proxy retained")
+		check(is_instance_valid(bridge.shadow_proxy) and bridge.shadow_proxy.texture == bridge.actor_sprite.texture
+			and bridge.shadow_proxy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			and bridge.volume_shadow == null,"live body silhouette uses the scene shadow map")
 		check(bridge.weapon_material.get_shader_parameter("actor_pixel_rim_has_other_capture")==true,"body/weapon union suppresses internal joint edges")
 	# Restore then rebuild to cover independent world ownership and cleanup.
 	var old_material: ShaderMaterial = sample.world.player_depth_bridge.lit_material

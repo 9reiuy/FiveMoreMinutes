@@ -13,7 +13,7 @@
 
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/skywalk_0.res" id="skywalk_0"]
 
-[ext_resource type="Material" path="res://art/h06_lift_exterior/building_night.tres" id="occupied"]
+[ext_resource type="Material" path="res://art/h06_lift_exterior/lift_city_surface.tres" id="occupied"]
 
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/terraced_mass.res" id="terraced_mass"]
 
@@ -207,54 +207,54 @@ instance_shader_parameters/transit_span = 0
 [node name="InterchangeTowers" type="Node3D" parent="."]
 
 [node name="DepotWest" type="MeshInstance3D" parent="InterchangeTowers"]
-transform = Transform3D(42.67948, 0, -5.48412, 0, 171, 0, 5.24038, 0, 44.66458, 224, -108, -802)
+transform = Transform3D(42.67948, 0, -5.48412, 0, 136, 0, 5.24038, 0, 44.66458, 224, -108, -802)
 mesh = ExtResource("stairwell_block")
 material_override = ExtResource("occupied")
 cast_shadow = 0
 instance_shader_parameters/variation = 13
 instance_shader_parameters/office = 0.74
+instance_shader_parameters/roof_service_height = 0.7909
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="Dispatch" type="MeshInstance3D" parent="InterchangeTowers"]
-transform = Transform3D(43.5718, 0, 6.81948, 0, 214, 0, -6.12362, 0, 48.52314, 315, -108, -820)
+transform = Transform3D(43.5718, 0, 6.81948, 0, 172, 0, -6.12362, 0, 48.52314, 315, -108, -820)
 mesh = ExtResource("slab_offices")
 material_override = ExtResource("occupied")
 cast_shadow = 0
 instance_shader_parameters/variation = 14
 instance_shader_parameters/office = 0.74
+instance_shader_parameters/roof_service_height = 0.8053
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="CanalHouse" type="MeshInstance3D" parent="InterchangeTowers"]
-transform = Transform3D(36.14015, 0, 14.5238, 0, 163, 0, -11.74265, 0, 44.69966, 351, -108, -910)
+transform = Transform3D(36.14015, 0, 14.5238, 0, 135, 0, -11.74265, 0, 44.69966, 351, -112, -910)
 mesh = ExtResource("terrace_offices")
 material_override = ExtResource("occupied")
 cast_shadow = 0
 instance_shader_parameters/variation = 15
 instance_shader_parameters/office = 0.74
+instance_shader_parameters/roof_service_height = 0.8053
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="Exchange" type="MeshInstance3D" parent="InterchangeTowers"]
-transform = Transform3D(49.88553, 0, -11.85097, 0, 161, 0, 10.6035, 0, 55.75441, -139, -108, -938)
+transform = Transform3D(49.88553, 0, -11.85097, 0, 128, 0, 10.6035, 0, 55.75441, -139, -112, -938)
 mesh = ExtResource("paired_offices")
 material_override = ExtResource("occupied")
 cast_shadow = 0
 instance_shader_parameters/variation = 16
 instance_shader_parameters/office = 0.74
+instance_shader_parameters/roof_service_height = 0.8053
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HarbourOffice" type="MeshInstance3D" parent="InterchangeTowers"]
-transform = Transform3D(41.33425, 0, -15.71133, 0, 218, 0, 11.85241, 0, 54.79192, 562, -108, -1021)
+transform = Transform3D(41.33425, 0, -15.71133, 0, 153, 0, 11.85241, 0, 54.79192, 562, -112, -1021)
 mesh = ExtResource("slab_offices")
 material_override = ExtResource("occupied")
 cast_shadow = 0
 instance_shader_parameters/variation = 17
 instance_shader_parameters/office = 0.74
+instance_shader_parameters/roof_service_height = 0.8053
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="Skywalks" type="Node3D" parent="."]
 
@@ -289,7 +289,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 32
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="SwitchyardParcelsPump_Building" type="MultiMeshInstance3D" parent="UrbanQuarters"]
 multimesh = SubResource("Lots1")
@@ -298,7 +297,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 39
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="SwitchyardParcelsOperations_Block" type="MultiMeshInstance3D" parent="UrbanQuarters"]
 multimesh = SubResource("Lots2")
@@ -307,7 +305,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 46
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="SwitchyardParcelsTransfer_House" type="MultiMeshInstance3D" parent="UrbanQuarters"]
 multimesh = SubResource("Lots3")
@@ -316,7 +313,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 53
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard0Terrace_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots4")
@@ -325,7 +321,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 60
 instance_shader_parameters/office = 0.69
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard0Setback_Works" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots5")
@@ -334,7 +329,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 67
 instance_shader_parameters/office = 0.69
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard0Ribbon_Spire" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots6")
@@ -343,7 +337,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 74
 instance_shader_parameters/office = 0.69
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard0Slab_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots7")
@@ -352,7 +345,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 81
 instance_shader_parameters/office = 0.69
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard0Operations_Block" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots8")
@@ -361,7 +353,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 88
 instance_shader_parameters/office = 0.69
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard0Paired_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots9")
@@ -370,7 +361,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 95
 instance_shader_parameters/office = 0.69
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard1Slab_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots10")
@@ -379,7 +369,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 102
 instance_shader_parameters/office = 0.6399999999999999
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard1Setback_Works" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots11")
@@ -388,7 +377,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 109
 instance_shader_parameters/office = 0.6399999999999999
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard1Operations_Block" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots12")
@@ -397,7 +385,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 116
 instance_shader_parameters/office = 0.6399999999999999
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard1Ribbon_Spire" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots13")
@@ -406,7 +393,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 123
 instance_shader_parameters/office = 0.6399999999999999
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard1Terrace_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots14")
@@ -415,7 +401,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 130
 instance_shader_parameters/office = 0.6399999999999999
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard1Paired_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots15")
@@ -424,7 +409,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 137
 instance_shader_parameters/office = 0.6399999999999999
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard2Slab_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots16")
@@ -433,7 +417,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 144
 instance_shader_parameters/office = 0.59
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard2Setback_Works" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots17")
@@ -442,7 +425,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 151
 instance_shader_parameters/office = 0.59
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard2Operations_Block" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots18")
@@ -451,7 +433,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 158
 instance_shader_parameters/office = 0.59
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard2Paired_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots19")
@@ -460,7 +441,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 165
 instance_shader_parameters/office = 0.59
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard2Terrace_Offices" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots20")
@@ -469,7 +449,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 172
 instance_shader_parameters/office = 0.59
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="HorizonWard2Ribbon_Spire" type="MultiMeshInstance3D" parent="BeyondTheHorizon"]
 multimesh = SubResource("Lots21")
@@ -478,7 +457,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 179
 instance_shader_parameters/office = 0.59
 instance_shader_parameters/floor_height = 3.55
-instance_shader_parameters/haze_depth = 0.12
 
 [node name="CanalWard" parent="." instance=ExtResource("canal_ward")]
 

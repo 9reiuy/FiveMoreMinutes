@@ -61,7 +61,7 @@ func _init(owner: Node3D, whitebox: bool) -> void:
 	_trim = M.metal(Color("343f3e"), .52)
 	_rubber = M.metal(Color("182326"), .86)
 	_stripe = M.metal(Color("657466"), .63)
-	_tube = M.metal(Color("b7e8da"), .43)
+	_tube = M.metal(Color("b7e8da"), .43, false)
 	_tube.emission_enabled = true
 	_tube.emission = Color("9de7d9")
 	_tube.emission_energy_multiplier = 2.3

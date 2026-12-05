@@ -11,6 +11,9 @@ func capture(source_state: Dictionary) -> void:
 
 func restore(fallback_state: Dictionary = {}) -> Dictionary:
 	var restored := state.duplicate(true) if not state.is_empty() else fallback_state.duplicate(true)
+	# The day can rewind, but the handset keeps the player's correspondence.
+	if fallback_state.has("phone_conversations"):
+		restored.phone_conversations = fallback_state.phone_conversations.duplicate(true)
 	restored.has_entered_dream = false
 	return restored
 

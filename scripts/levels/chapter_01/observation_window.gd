@@ -3,6 +3,7 @@ extends Node3D
 const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
 const FITTINGS := preload("res://scripts/levels/chapter_01/facility_fittings.gd")
 const OFFICE := preload("res://scripts/dream/office_furniture_catalog.gd")
+const PIXEL_SHADOW := preload("res://scripts/dream/staged_sprite_shadow.gd")
 const ENGINEER := preload("res://art/Dream/enemy/Engineer.png")
 const SCIENTISTS := [preload("res://art/Dream/enemy/Scientist.png"),preload("res://art/Dream/enemy/Scientist2.png")]
 const ACTOR_CONFIG := preload("res://resources/demo_config.tres")
@@ -19,6 +20,7 @@ var viewing_area: Rect2
 var started := false
 var elapsed := 0.0
 var actors: Array[Sprite3D] = []
+var actor_shadows: Dictionary[Sprite3D, Sprite3D] = {}
 var moving := Node3D.new()
 var hoist_cable: MeshInstance3D
 var indicator: MeshInstance3D
@@ -145,6 +147,11 @@ func _worker(role: StringName, feet: Vector3, variant := 0) -> Sprite3D:
 	actor.shaded = false
 	actor.position = feet
 	add_child(actor)
+	var caster := PIXEL_SHADOW.attach(actor)
+	# The offset already puts the feet at the pivot. Keep the shadow standing
+	# there even though the visible portrait leans with the camera.
+	caster.global_basis = PIXEL_SHADOW.upright_basis(get_viewport().get_camera_3d())
+	actor_shadows[actor] = caster
 	return actor
 
 func approach() -> void:
@@ -169,6 +176,7 @@ func _walk(actor: Sprite3D, a: Vector2, b: Vector2, t: float) -> void:
 	var step_lift := absf(sin(progress*a.distance_to(b)*4.4))*.022 if progress>0 and progress<1 else 0.
 	actor.position = Vector3(at.x,step_lift,at.y)
 	actor.flip_h = b.x>a.x
+	actor_shadows[actor].flip_h = actor.flip_h
 
 func _pose(t: float) -> void:
 	match room:

@@ -3,8 +3,14 @@ extends Control
 const WORLD = preload("res://scenes/testing/LabWorld.tscn")
 const DISPLAY = preload("res://scenes/dream/preview/SelectivePixelPreview.tscn")
 const RECORDER = preload("res://scripts/testing/lab_recorder.gd")
+const PLAYER_EXPRESSION_EFFECT = preload("res://scripts/entities/player_expression_effect.gd")
+const SPEECH_BUBBLE := preload("res://scenes/ui/dialogue/growing_dialogue_bubble.tscn")
 const WEAPONS := ["","basic","assault_rifle","shotgun","lucille","mp5"]
 @export_file("*.tscn") var presentation_scene_path := ""
+@export var player_atlas_override: Texture2D
+@export var player_expression_effect_atlas: Texture2D
+@export var player_personal_m24 := false
+var _weapon_ids := WEAPONS.duplicate()
 var presentation: Control
 var world: Node3D
 var display: Control
@@ -16,6 +22,7 @@ var hud: CanvasLayer
 var mode: OptionButton
 var scenario: OptionButton
 var weapon: OptionButton
+var expression_preview: OptionButton
 var station: OptionButton
 var seed_box: SpinBox
 var enemies: SpinBox
@@ -38,6 +45,9 @@ var load_generation := 0
 var event_history: Array[String] = []
 var _created_attack_action := false
 var _original_pointer_gate: Callable
+var _expression_preview_aim := Vector2.ZERO
+var _speech_preview: DreamDialogueController
+var _speech_bubble: DreamDialogueBubble
 var shot_count := 0
 var compact_status: Label
 var _run_scenario := 0
@@ -60,6 +70,8 @@ func _ready() -> void:
 	# Keep F3's established recorder available. Lab reports describe its presence.
 	get_tree().auto_accept_quit=false
 	_build_ui()
+	if player_atlas_override != null:
+		mode.select(1)
 	RenderingServer.frame_pre_draw.connect(_pre_draw)
 	RenderingServer.frame_post_draw.connect(_post_draw)
 	call_deferred("rebuild")
@@ -76,6 +88,13 @@ func _build_ui() -> void:
 	var box:=VBoxContainer.new(); box.size_flags_horizontal=Control.SIZE_EXPAND_FILL; scroll.add_child(box)
 	_label(box,"FIVE MINUTE MORE / 测试场",11)
 	_label(box,"F1 面板 / F8 截图 / F9 记录 / F10 重置",10)
+	_label(box, "角色表情", 11)
+	var choices: Array[String] = ["常态"]
+	choices.append_array(PLAYER_EXPRESSION_EFFECT.names_for(player_atlas_override != null))
+	choices.append("说话")
+	expression_preview = _options(box, choices)
+	expression_preview.allow_reselect = true
+	expression_preview.item_selected.connect(_preview_expression)
 	mode=_options(box,["白盒 · 规则与碰撞","同布局 · 正式美术","正式随机楼层 · 受控负载"])
 	seed_box=_number(box,"种子",1,2147483647,71432)
 	enemies=_number(box,"敌人数（重置生成）",0,40,8)
@@ -87,7 +106,13 @@ func _build_ui() -> void:
 	_toggle(box,"special","机器人 / 无人机（重置）",false)
 	_button(box,"应用配置 / 重建整个场景",rebuild)
 	station=_options(box,["加载中…"]); station.item_selected.connect(func(index:int): teleport(index))
-	weapon=_options(box,["拳头","手枪","步枪","霰弹枪","球棍","MP5冲锋枪"]); weapon.select(2)
+	var weapon_labels := ["拳头", "手枪", "步枪", "霰弹枪", "球棍", "MP5冲锋枪"]
+	if player_personal_m24:
+		_weapon_ids.append(DreamGunAtlas.M24_ID)
+		weapon_labels.append(DreamGunAtlas.get_display_name(DreamGunAtlas.M24_ID))
+		_label(box, "大枪枪：按住右键趴下开镜 / 左键开火 / 滚轮切枪", 10)
+	weapon = _options(box, weapon_labels)
+	weapon.select(_weapon_ids.size() - 1 if player_personal_m24 else 2)
 	weapon.item_selected.connect(func(_i:int): equip())
 	_toggle(box,"invincible","测试无敌（不改正式数值）",true)
 	_toggle(box,"cutout","Occlusion Cutout",true)
@@ -129,7 +154,13 @@ func _toggle(parent:Node,key:String,text:String,value:bool)->void:
 	var node:=CheckBox.new(); node.text=text; node.button_pressed=value; node.add_theme_font_size_override("font_size",11); parent.add_child(node); checks[key]=node
 
 func _instantiate_world() -> Node3D:
-	return WORLD.instantiate()
+	var instance := WORLD.instantiate()
+	var player := instance.get_node(^"GameplayCanvas/GameplayWorld/DreamPlayer")
+	player.twintail_atlas = player_atlas_override
+	if player_expression_effect_atlas != null:
+		player.expression_effect_atlas = player_expression_effect_atlas
+	player.has_personal_m24 = player_personal_m24
+	return instance
 
 func rebuild() -> void:
 	if busy: return
@@ -137,6 +168,9 @@ func rebuild() -> void:
 	busy=true; ready_world=false; load_generation+=1
 	status.text="正在重建；此过程不计入采样…"
 	_release_automation()
+	if _speech_preview != null:
+		_speech_preview.dismiss_if_active()
+	_expression_preview_aim = Vector2.ZERO
 	if is_instance_valid(display):
 		display.free(); world=null
 		await get_tree().process_frame
@@ -172,6 +206,8 @@ func rebuild() -> void:
 	_session_config={"mode":mode.selected,"seed":int(seed_box.value),"requested_enemies":int(enemies.value),"generate_furniture":checks.furniture.button_pressed,"enemy_ai":checks.ai.button_pressed,"special_units":checks.special.button_pressed}
 	ready_world=true
 	teleport(station.selected); equip(); apply_options()
+	if expression_preview != null:
+		_preview_expression(expression_preview.selected)
 	RenderingServer.viewport_set_measure_render_time(world.get_viewport().get_viewport_rid(),true)
 	busy=false
 	status.text="就绪。F1 收起面板后操作角色。\n白盒成绩不能替代正式美术成绩。"
@@ -185,7 +221,47 @@ func teleport(index:int)->void:
 	_event("teleport",{"station":index})
 
 func equip()->void:
-	if ready_world and not recorder.active: world.player.equip_weapon(WEAPONS[weapon.selected],world.config)
+	if ready_world and not recorder.active: world.player.equip_weapon(_weapon_ids[weapon.selected],world.config)
+
+
+func _preview_expression(index: int) -> void:
+	if not ready_world:
+		return
+	var speaking := index == expression_preview.item_count - 1
+	world.player.play_character_expression(-1 if speaking else index - 1)
+	_sync_expression_preview_aim()
+	if speaking:
+		_preview_player_speech()
+	elif _speech_preview != null:
+		_speech_preview.dismiss_if_active()
+
+
+func _preview_player_speech() -> void:
+	if _speech_preview == null:
+		_speech_preview = DreamDialogueController.new()
+		add_child(_speech_preview)
+		_speech_bubble = SPEECH_BUBBLE.instantiate() as DreamDialogueBubble
+		hud.add_child(_speech_bubble)
+	var head_position := func() -> Vector2:
+		return world.player_depth_bridge.get_player_head_hud_position()
+	_speech_preview.speaker_resolver = Callable(world, &"resolve_dialogue_speaker")
+	var lines := [{"text": "这是说话表情测试。台词播完就会合上嘴。", "speaker": "player"}]
+	_speech_preview.start_dialogue_sequence(_speech_bubble, lines, head_position,
+		{"compact_dialogue": true, "countdown_extra": 0.6, "blip_sound": &""})
+
+
+func _sync_expression_preview_aim() -> void:
+	if expression_preview == null:
+		return
+	var player: Node2D = world.player
+	var aiming: bool = panel.visible and expression_preview.selected > 0 and not automation and not recorder.active
+	if aiming and not player.has_meta(&"aim_direction_override"):
+		_expression_preview_aim = player._camera_relative_movement_input(Vector2.DOWN)
+		player.set_meta(&"aim_direction_override", _expression_preview_aim)
+	elif not aiming and not _expression_preview_aim.is_zero_approx():
+		if player.get_meta(&"aim_direction_override", Vector2.ZERO) == _expression_preview_aim:
+			player.remove_meta(&"aim_direction_override")
+		_expression_preview_aim = Vector2.ZERO
 
 func apply_options()->void:
 	if not ready_world: return
@@ -203,7 +279,7 @@ func apply_options()->void:
 func configuration()->Dictionary:
 	var result:=_session_config.duplicate(true)
 	for key in ["invincible","cutout","shadows","reflections","tonal","uncapped"]: result[key]=checks[key].button_pressed
-	result.merge({"scenario":scenario.selected,"duration_s":duration.value,"station":station.selected,"weapon":WEAPONS[weapon.selected],"engine":Engine.get_version_info(),"display_server":DisplayServer.get_name(),"output_size":str(get_viewport().get_visible_rect().size),"window_size":str(DisplayServer.window_get_size()),"scope":"Controlled lab; fixed seeds/commands, not deterministic physics replay; real F3 monitor remains present; not whole-game acceptance"})
+	result.merge({"scenario":scenario.selected,"duration_s":duration.value,"station":station.selected,"weapon":_weapon_ids[weapon.selected],"engine":Engine.get_version_info(),"display_server":DisplayServer.get_name(),"output_size":str(get_viewport().get_visible_rect().size),"window_size":str(DisplayServer.window_get_size()),"scope":"Controlled lab; fixed seeds/commands, not deterministic physics replay; real F3 monitor remains present; not whole-game acceptance"})
 	if ready_world:
 		result["sparse_lighting"] = is_instance_valid(world.sparse_lighting) and world.sparse_lighting.enabled
 		result.merge({"world_viewport":str(world.get_viewport().size),"rooms":world.rooms.size(),"furniture_actual":world.furniture_root.get_child_count(),"enemy_roots_actual":world.enemy_root.get_child_count(),"reflection_effective":checks.reflections.button_pressed and not world.lab_whitebox,"player_position":str(world.player.global_position),"camera_transform":str(world.camera_3d.global_transform),"shadow_quality":world.shadow_manager.quality})
@@ -295,6 +371,7 @@ func _panel_changed()->void:
 	if not ready_world or not is_instance_valid(world): return
 	world.player.movement_enabled=not panel.visible and not automation and not world.player.dead
 	if panel.visible and not automation: world.player.clear_scripted_locomotion()
+	_sync_expression_preview_aim()
 
 func _process(delta:float)->void:
 	if not ready_world: return

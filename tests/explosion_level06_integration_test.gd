@@ -75,7 +75,7 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 		var img: Image=display.world_viewport.get_texture().get_image()
 		if index==0:check(img.get_size()==Vector2i(640,360),"Actual 0-6 Camera keeps 640x360 pixel rendering")
-		if index==4:check(not effects.explosion.pool[0]._ring.visible and not effects.explosion.pool[0]._pressure_smoke.visible,"No floating ground rings or smoke skirt at the real coupling")
+		if index==4:check(not effects.explosion.pool[0]._cracks.visible and not effects.explosion.pool[0]._flames.visible,"No floating ground fractures or flames at the real coupling")
 		img.save_png(movie_dir.path_join("frame_%04d.png" % index))
 		if index in [4,10,30]:img.save_png(output.path_join("level06_%04d.png" % index))
 	check(effects.explosion.bursts.is_empty(),"Real train gas expires after its complete tail")

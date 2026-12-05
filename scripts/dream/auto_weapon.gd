@@ -56,7 +56,7 @@ func _fire(direction: Vector2, allow_extra: bool) -> void:
 	var origin: Vector2 = get_parent().get_projectile_origin()
 	var projectile := PROJECTILE_SCENE.instantiate()
 	var projectile_spawned := false
-	var shot_direction: Vector2 = FIREARM_RULES.directions(direction)[0]
+	var shot_direction: Vector2 = FIREARM_RULES.player_directions(get_parent(), &"basic", direction, 1, 0.0)[0]
 	FIREARM_RULES.setup_projectile(projectile, shot_direction, damage, attack_range, projectile_speed, &"player", get_parent() as Node2D, &"basic")
 	# Set the gameplay origin before registering the depth bridge.  This avoids
 	# one frame where the 3D carrier captures the freshly-instantiated projectile
@@ -67,7 +67,7 @@ func _fire(direction: Vector2, allow_extra: bool) -> void:
 		world.add_projectile(projectile, get_parent() as Node2D)
 		projectile_spawned = projectile.is_inside_tree()
 		if world.has_method("spawn_weapon_muzzle"):
-			world.spawn_weapon_muzzle(origin, direction, &"pistol", get_parent() as Node2D)
+			world.spawn_weapon_muzzle(origin, shot_direction, &"pistol", get_parent() as Node2D)
 		if world.has_method("spawn_shell_ejection"):
 			world.spawn_shell_ejection(origin, direction, &"basic")
 	else:
@@ -77,6 +77,8 @@ func _fire(direction: Vector2, allow_extra: bool) -> void:
 		projectile.global_position = origin
 		projectile_spawned = projectile.is_inside_tree()
 	if projectile_spawned:
+		if get_parent().has_method("on_firearm_volley_spawned"):
+			get_parent().on_firearm_volley_spawned(&"basic", direction, recoil_multiplier)
 		SFX.play_weapon_fire()
 	if allow_extra and randf() < extra_attack_chance:
 		await get_tree().create_timer(extra_attack_delay, false).timeout

@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://art/Dream/dream_chr_32x32.png" id="203_rr4t7"]
+[ext_resource type="Script" path="res://scripts/preview/coast_walker.gd" id="204_qyj5a"]
+
+[node name="WalkerCapture" type="SubViewport"]
+disable_3d = true
+transparent_bg = true
+size = Vector2i(48, 56)
+render_target_update_mode = 4
+
+[node name="CoastWalker" type="Node2D" parent="." unique_id=1312739268]
+position = Vector2(24, 44)
+script = ExtResource("204_qyj5a")
+
+[node name="LeftFoot" type="Sprite2D" parent="CoastWalker" unique_id=1006886060]
+texture_filter = 1
+position = Vector2(-4, -9)
+texture = ExtResource("203_rr4t7")
+centered = false
+region_enabled = true
+region_rect = Rect2(43, 140, 4, 9)
+
+[node name="RightFoot" type="Sprite2D" parent="CoastWalker" unique_id=117015532]
+texture_filter = 1
+position = Vector2(1, -9)
+texture = ExtResource("203_rr4t7")
+centered = false
+region_enabled = true
+region_rect = Rect2(48, 140, 4, 9)
+
+[node name="BodyPivot" type="Node2D" parent="CoastWalker" unique_id=2022277961]
+position = Vector2(0, -16)
+
+[node name="Head" type="Sprite2D" parent="CoastWalker/BodyPivot" unique_id=651311085]
+texture_filter = 1
+position = Vector2(-16, -17)
+texture = ExtResource("203_rr4t7")
+centered = false
+region_enabled = true
+region_rect = Rect2(128, 128, 32, 32)
+
+[node name="SideBangs" type="Sprite2D" parent="CoastWalker/BodyPivot/Head" unique_id=1170910667]
+z_index = -1
+texture_filter = 1
+position = Vector2(23, 15)
+texture = ExtResource("203_rr4t7")
+centered = false
+region_enabled = true
+region_rect = Rect2(46, 43, 4, 11)
+
+[node name="Body" type="Sprite2D" parent="CoastWalker/BodyPivot" unique_id=1706044540]
+visible = false
+texture_filter = 1
+position = Vector2(-16, -8)
+texture = ExtResource("203_rr4t7")
+centered = false
+region_enabled = true
+region_rect = Rect2(128, 128, 32, 32)
+
+[node name="LeftHand" type="Sprite2D" parent="CoastWalker/BodyPivot" unique_id=153727674]
+texture_filter = 1
+position = Vector2(-12, 8)
+texture = ExtResource("203_rr4t7")
+centered = false
+region_enabled = true
+region_rect = Rect2(37, 16, 5, 4)
+
+[node name="RightHand" type="Sprite2D" parent="CoastWalker/BodyPivot" unique_id=936074836]
+texture_filter = 1
+position = Vector2(3, 8)
+texture = ExtResource("203_rr4t7")
+centered = false
+region_enabled = true
+region_rect = Rect2(52, 16, 5, 4)

@@ -541,7 +541,7 @@ func _next_taunt(at: Vector2) -> void:
 		_boss_bubble.dismiss(TAUNT_EXIT_SECONDS)
 		_taunt_left = TAUNT_EXIT_SECONDS
 		return
-	_boss_bubble.call("present_hint", at, TAUNTS[_taunt_line])
+	_boss_bubble.call("present_employee_line", at, TAUNTS[_taunt_line])
 	_boss_bubble.pivot_offset = Vector2(_boss_bubble.size.x * .5, _boss_bubble.size.y)
 	_taunt_left = TAUNT_SECONDS[_taunt_line]
 
@@ -582,6 +582,7 @@ func _show_boss_bar() -> void:
 	layer.set_meta(&"world_post_effect", true)
 	art.root.add_child(layer)
 	_boss_bar = BOSS_HEALTH_UI.new()
+	_boss_bar.hud_player = world.player
 	layer.add_child(_boss_bar)
 
 

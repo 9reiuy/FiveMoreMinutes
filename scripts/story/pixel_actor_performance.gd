@@ -23,6 +23,7 @@ const COVER_POSES := [Pose.COVER_HEAD, Pose.COVER_HOLD, Pose.UNCOVER]
 const STEPS := preload("res://art/characters/workers/steps.png")
 const LOOK := preload("res://scripts/story/pixel_actor_appearance.gd")
 const PROJECTION := preload("res://scripts/dream/character_visual_projection.gd")
+const PIXEL_SHADOW := preload("res://scripts/dream/staged_sprite_shadow.gd")
 const BREATH_RATE := [2.55, 3.13, 2.13, 3.64, 2.84, 2.34]
 const PHASE := [0.82, 3.30, 1.70, 5.27, 4.22, 0.0]
 const FLOOR_CLEARANCE := 0.012
@@ -103,6 +104,8 @@ var _action_time := 0.0
 var seating := SEATING.new()
 var _seat_data: Script
 var _seated_origin := Vector2(-1,0)
+var pixel_shadow_enabled := true
+var shadow_card: Sprite3D
 
 func _ready() -> void:
 	material.shader = SHADER
@@ -111,6 +114,11 @@ func _ready() -> void:
 	material.set_shader_parameter("capture_texture", card.texture)
 	material.set_shader_parameter("step_texture", STEPS)
 	card.material_override = material
+	if pixel_shadow_enabled:
+		shadow_card = PIXEL_SHADOW.attach(card)
+		# Both cards sample exactly the same animated body, hands, and props.
+		shadow_card.material_override = material
+		shadow_card.set_instance_shader_parameter(&"staged_pose_shadow_pass", true)
 	set_process(not externally_driven)
 	var initial_action := action
 	_select_clip(&"wait")
@@ -346,6 +354,8 @@ func _sample(delta: float) -> void:
 		material.set_shader_parameter("emotion_texture", et if _emotion_shapes else EMOTION_ATLAS)
 		_emotion_row = -1
 		card.texture = look.body_atlas if look else preload("res://art/characters/workers/performance.png")
+		if shadow_card != null:
+			shadow_card.texture = card.texture
 		material.set_shader_parameter("capture_texture", card.texture)
 		material.set_shader_parameter("step_texture", look.step_atlas if look else STEPS)
 		_socket_offset = Vector4(look.left_glove_offset.x, look.left_glove_offset.y, look.right_glove_offset.x, look.right_glove_offset.y) if look else Vector4.ZERO
@@ -566,9 +576,22 @@ func align_to_camera(camera: Camera3D) -> void:
 		return
 	var axes := camera.global_basis.orthonormalized()
 	var ground := global_position
-	var centre := ground + Vector3.UP * (FLOOR_CLEARANCE + fall_lift) + axes.y * (support_depth + air_pixels) * card.pixel_size
-	centre += axes.x * ((21.0 * sin(living_lean) + seat_back) * card.pixel_size)
-	card.global_transform = Transform3D(axes * Basis(Vector3.BACK, -card_roll), centre)
+	var anchor := ground + Vector3.UP * (FLOOR_CLEARANCE + fall_lift)
+	var ink_offset := Vector2(21.0 * sin(living_lean) + seat_back, support_depth + air_pixels) * card.pixel_size
+	var roll := Basis(Vector3.BACK, -card_roll)
+	card.global_transform = Transform3D(axes * roll, anchor + axes.x * ink_offset.x + axes.y * ink_offset.y)
+	if shadow_card != null:
+		var cast_axes := PIXEL_SHADOW.upright_basis(camera)
+		if _falling:
+			# Follow the fall to the floor, with the last supported ink pixel planted.
+			var lay := smoothstep(0.28, 1.28, absf(body_roll))
+			cast_axes = Basis(cast_axes.x, -PI * 0.48 * lay) * cast_axes
+		if shadow_card.pixel_size != card.pixel_size:
+			shadow_card.pixel_size = card.pixel_size
+		if shadow_card.layers != card.layers:
+			shadow_card.layers = card.layers
+		shadow_card.global_transform = Transform3D(cast_axes * roll,
+			anchor + cast_axes.x * ink_offset.x + cast_axes.y * ink_offset.y)
 	var normal := Vector3(axes.z.x, 0.0, axes.z.z).normalized()
 	if ground != _last_ground or normal != _last_normal:
 		PROJECTION.set_material_plane(material, ground, normal)

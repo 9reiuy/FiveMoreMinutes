@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/dream3d/occlusion_cutout.gdshaderinc"
 #include "res://shaders/dream3d/passage_end_fade.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 
 uniform sampler2D precast : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
 uniform sampler2D plaster_albedo : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
@@ -43,6 +44,12 @@ float wall_fbm(vec2 p) {
 	return wall_noise(p) * .55 + wall_noise(p * 2.13 + vec2(7.3, 1.9)) * .30 + wall_noise(p * 4.41 + vec2(2.1, 9.7)) * .15;
 }
 
+float wall_joint_profile(float distance_to_joint, float lip, float shoulder, float pixel_span) {
+	// Fade the signed shoulder normals as the seam approaches a pixel in width.
+	float coverage = 1. - smoothstep(shoulder * .50, shoulder * 1.60, pixel_span);
+	return (1. - smoothstep(lip, shoulder, distance_to_joint)) * coverage;
+}
+
 void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 	vec3 normal = MODEL_NORMAL_MATRIX * NORMAL;
@@ -63,13 +70,19 @@ void fragment() {
 		texture_color = mix(texture_color, textureGrad(plaster_albedo, uv, dx_uv, dy_uv).rgb, plaster_blend);
 	}
 	float grain = dot(texture_color, vec3(.27, .55, .18));
-	float aa = clamp(fwidth(metres.x), .008, .09);
+	float panel_pixel_span = fwidth(metres.x);
+	float height_pixel_span = fwidth(height);
+	float aa = clamp(panel_pixel_span, .008, .09);
 	float edge = abs(fract(metres.x / panel_pitch + .5) - .5) * panel_pitch;
 	float joint = 1. - smoothstep(.014, .016 + aa, edge);
 	float panel_tone = wall_hash(vec2(floor(metres.x / panel_pitch), 11.0));
 	float sill = smoothstep(.66, .69, height);
 	vec3 finish = mix(dado_color.rgb, enamel.rgb, sill) * (.79 + .37 * grain);
-	float reveal = 1. - smoothstep(.018, .042, abs(height - .69));
+	float reveal_distance = abs(height - .69);
+	float reveal = 1. - smoothstep(.018, .042, reveal_distance);
+	float recess = max(
+		.006 * wall_joint_profile(edge, .014, .052, panel_pixel_span),
+		.004 * wall_joint_profile(reveal_distance, .018, .052, height_pixel_span));
 	finish *= 1. - max(joint * .46, reveal * .56);
 	float rough = mix(.78, .91, grain);
 	if (normal_depth > .001) {
@@ -78,8 +91,13 @@ void fragment() {
 	}
 	if (institutional_panel > .5) {
 		vec3 tex_clean = clamp((texture_color / max(vec3(.26), vec3(.04)) - vec3(1.)) * .45 + vec3(1.), vec3(.78), vec3(1.14));
-		float trim_top = 1. - smoothstep(.012, .032, abs(height - 1.98));
-		float vent_groove = 1. - smoothstep(.008, .022, abs(height - .24));
+		float trim_distance = abs(height - 1.98);
+		float vent_distance = abs(height - .24);
+		float trim_top = 1. - smoothstep(.012, .032, trim_distance);
+		float vent_groove = 1. - smoothstep(.008, .022, vent_distance);
+		recess = max(recess, max(
+			.0025 * wall_joint_profile(trim_distance, .012, .041, height_pixel_span),
+			.0018 * wall_joint_profile(vent_distance, .008, .031, height_pixel_span)));
 		finish = mix(dado_color.rgb, enamel.rgb, sill) * tex_clean * mix(.94, 1.05, panel_tone);
 		finish *= 1. - max(max(joint * .32, reveal * .45), max(trim_top * .22, vent_groove * .26));
 		float lower_dust = (1. - smoothstep(.02, .18, max(0., height))) * .16;
@@ -135,4 +153,7 @@ void fragment() {
 	ALBEDO *= final_fade;
 	SPECULAR *= final_fade;
 	ROUGHNESS = mix(1., ROUGHNESS, final_fade);
+	// Reconstruct the wall relief in view space and keep it off the top and bottom caps.
+	float wall_face = 1. - smoothstep(.30, .72, abs(dot(NORMAL, VIEW_MATRIX[1].xyz)));
+	NORMAL = surface_relief_normal(NORMAL, VERTEX, -recess * wall_face * final_fade);
 }

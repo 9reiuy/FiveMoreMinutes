@@ -5,6 +5,7 @@ extends RefCounted
 const SURFACE_SHADER := preload("res://shaders/dream3d/atrium_loop_surface.gdshader")
 const TRANSIT_SHADER := preload("res://shaders/dream3d/transit_surfaces.gdshader")
 const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 
 const PH_LOOP_DIR := "res://art/Dream/CC0/AtriumLoop11/polyhaven/"
 const PH_BASE_DIR := "res://art/Dream/CC0/PolyHavenResearch/"
@@ -165,6 +166,7 @@ func prepare_atrium_finishes() -> void:
 	door_frame = _make_weathered_surface_material("weathered_metal", Color("1a1e22"), 0.64, 0.36)
 	door_leaf = _make_weathered_surface_material("door_metal", Color("282e33"), 0.60, 0.38)
 	office_interior_wall = _std(Color("22282d"), 0.86, 0.02)
+	NORMALS.apply_plain(office_interior_wall, NORMALS.PLASTER, 0.25)
 
 	glass_smoked_office = _glass(Color(0.12, 0.16, 0.20, 0.54), 0.16, 0.62)
 
@@ -349,6 +351,11 @@ func _make_weathered_surface_material(kind: String, base_col: Color, rough: floa
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+	if kind not in ["white_tube", "yellow_emit"]:
+		var source: Texture2D = NORMALS.BRUSHED_STEEL if kind in ["weathered_metal", "door_metal"] else NORMALS.PAINTED_METAL
+		m.normal_enabled = true
+		m.normal_texture = NORMALS.pixels(source)
+		m.normal_scale = 0.28
 	if emit_energy > 0.0:
 		m.emission_enabled = true
 		m.emission = emit_col

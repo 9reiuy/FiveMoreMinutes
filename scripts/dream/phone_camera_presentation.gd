@@ -1,23 +1,40 @@
 extends RefCounted
 
-## A phone-only modifier consumed by each world's existing camera authority.
-## It neither owns a Camera nor advances gameplay, dialogue or the clock.
-static func zoom_factor(weight: float) -> float:
-	return lerpf(1.0, 1.0 / 1.4, clampf(weight, 0.0, 1.0))
+## The handset occupies the left of the view. Centre the complete pose in the
+## remaining space, using its painted bounds to size it across camera types.
+const SUBJECT_CENTER := Vector2(0.64, 0.50)
+const SUBJECT_HEIGHT := 0.27
 
 
-static func focus_offset(camera: Camera3D, weight: float, fov: float, ortho_size: float = 0.0) -> Vector3:
-	if not is_instance_valid(camera) or weight <= 0.0:
-		return Vector3.ZERO
-	var viewport_size := camera.get_viewport().get_visible_rect().size
-	var aspect := viewport_size.x / maxf(viewport_size.y, 1.0)
-	var width := ortho_size * aspect
+## Apply after the scene has updated its ordinary camera and any local offsets.
+static func frame_player(camera: Camera3D, bridge: Node3D, weight: float) -> bool:
+	if weight <= 0.0 or not is_instance_valid(camera) or not is_instance_valid(bridge):
+		return false
+	var pose: Dictionary = bridge.get_phone_pose_world_frame(camera)
+	if pose.is_empty():
+		return false
+	var center: Vector3 = pose.center
+	if camera.is_position_behind(center):
+		return false
+	var bounds := camera.get_viewport().get_visible_rect()
+	var camera_basis := camera.global_basis.orthonormalized()
+	var half_height := camera_basis.y * float(pose.height) * 0.5
+	var top := camera.unproject_position(center + half_height)
+	var bottom := camera.unproject_position(center - half_height)
+	var height := bottom.y - top.y
+	if height <= 0.001 or bounds.size.y <= 0.0:
+		return false
+	var adjusted_height := lerpf(height, bounds.size.y * SUBJECT_HEIGHT, weight)
+	var lens_scale := height / adjusted_height
 	if camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
-		# The eye's local distance to the rig stays fixed; avoid feeding the
-		# previous composition shift back into the next frame's displacement.
-		width = 2.0 * camera.position.length() * tan(deg_to_rad(fov) * 0.5) * aspect
-	var parent := camera.get_parent_node_3d().get_parent_node_3d()
-	var right := camera.global_basis.x.normalized()
-	if is_instance_valid(parent):
-		right = parent.global_basis.inverse() * right
-	return -right * width * 0.18 * clampf(weight, 0.0, 1.0)
+		var half_fov := tan(deg_to_rad(camera.fov) * 0.5)
+		camera.fov = rad_to_deg(2.0 * atan(half_fov * lens_scale))
+	else:
+		camera.size *= lens_scale
+
+	var target := camera.unproject_position(center).lerp(bounds.position + bounds.size * SUBJECT_CENTER, weight)
+	var depth := -(camera.get_camera_transform().affine_inverse() * center).z
+	var offset := center - camera.project_position(target, depth)
+	camera.h_offset += offset.dot(camera_basis.x)
+	camera.v_offset += offset.dot(camera_basis.y)
+	return true

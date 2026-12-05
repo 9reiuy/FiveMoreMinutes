@@ -19,7 +19,13 @@ const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const RENDER_SCALE := 2.0
 const RENDER_PADDING := 100.0
 const REST_ROTATION := Vector3(-0.03, 0.06, -0.015)
-const POINTER_LIMIT := 0.034906585
+const PHONE_CHARM := preload("res://scripts/ui/phone_charm.gd")
+const COW_CHARM := preload("res://scripts/ui/polish_cow_phone_charm.gd")
+const LCD_TEXT_ENTRY := preload("res://scripts/ui/phone_lcd_text_entry.gd")
+# Use the centre of the visible handset as the pivot. The hinge still owns
+# only the folding animation, so the lid, axle and keypad turn as one unit.
+const POINTER_PIVOT := Vector3(0, 0.7, 0.12)
+const POINTER_LIMIT := Vector3(8.0, 12.0, 4.0) * (PI / 180.0)
 const FEEDBACK_MIN_PRESS_MSEC := 120
 const FEEDBACK_DPAD_TILT := 0.045
 const FEEDBACK_DPAD_DEPTH := 0.008
@@ -40,6 +46,9 @@ var _camera: Camera3D
 var _stage: Node3D
 var _lid: Node3D
 var _screen_plane: MeshInstance3D
+var _display_metres := SCREEN_METRES
+var _closed_angle := CLOSED_ANGLE
+var _panel_smooth_group := 0
 var _key_plane: Node3D
 var _keys: Dictionary = {}
 var _motion: Tween
@@ -49,6 +58,8 @@ var _pressed: StringName = &""
 var _last_screen_point := Vector2.ZERO
 var _materials: Dictionary = {}
 var _pointer_pose: Node3D
+var _charm: PHONE_CHARM
+var _text_entry: LCD_TEXT_ENTRY
 var _held_actions: Dictionary = {}
 var _pulse_until: Dictionary = {}
 var _feedback_amounts: Dictionary = {}
@@ -157,6 +168,15 @@ func _build() -> void:
  _lid.name = "MechanicalHinge"
  _lid.position = Vector3(0, -0.72, 0.10)
  _pointer_pose.add_child(_lid)
+ _build_handset()
+ _stage.visible = false
+
+
+func create_environment_bridge() -> PhoneEnvironmentBridge:
+ return PhoneEnvironmentBridge.new()
+
+
+func _build_handset() -> void:
  var white := _material("plastic", Color("a3a6ac"), 0.72)
  var edge := _material("rim", Color("88909c"), 0.75)
  var dark := _material("graphite", Color("2c3440"), 0.70)
@@ -168,19 +188,7 @@ func _build() -> void:
  _box(_lid, Vector3(0, 1.32, -.056), Vector3(1.79, 2.61, .030), .045, edge)
  _box(_lid, Vector3(0, 1.28, .080), Vector3(1.535, 2.355, .018), .018, seam)
  _box(_lid, Vector3(0, 1.28, .090), Vector3(1.505, 2.325, .012), .009, black)
- _screen_plane = MeshInstance3D.new()
- _screen_plane.name = "LiveDisplayGlass"
- var quad := QuadMesh.new()
- quad.size = SCREEN_METRES
- _screen_plane.mesh = quad
- _screen_plane.position = Vector3(0, 1.28, .100)
- var display := StandardMaterial3D.new()
- display.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
- display.albedo_texture = _ui.get_texture()
- display.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
- display.cull_mode = BaseMaterial3D.CULL_DISABLED
- _screen_plane.material_override = display
- _lid.add_child(_screen_plane)
+ _add_display(Vector3(0, 1.28, .100), SCREEN_METRES)
  # The small camera and earpiece belong to the white header; there is no logo.
  _disc(_lid, Vector3(-.64, 2.52, .080), .053, .012, dark)
  _disc(_lid, Vector3(-.64, 2.52, .088), .031, .008, black)
@@ -206,6 +214,12 @@ func _build() -> void:
   _box(_pointer_pose, Vector3(x,-.70,.107), Vector3(.39,.235,.175), .025, white)
  for x in [-.49,.49]:
   _box(_pointer_pose, Vector3(x,-.715,.149), Vector3(.018,.215,.045), .003, seam)
+ _charm = COW_CHARM.new()
+ _charm.name = "PolishCowCharm"
+ _charm.position = Vector3(.882, -.645, .050)
+ _charm.case_half_width = .90
+ _charm.clasp_material = edge
+ _pointer_pose.add_child(_charm)
  _key_plane = Node3D.new()
  _key_plane.name = "PhysicalKeyPlane"
  _key_plane.position = Vector3(0, -.72, .118)
@@ -270,7 +284,23 @@ func _build() -> void:
    var legend := _label(button,caption,Vector3(0,0,.028),8,Color("48505b"))
    legend.name = "KeyLegend"
  _disc(_key_plane,Vector3(0,-2.48,.010),.013,.009,seam)
- _stage.visible = false
+
+
+func _add_display(at: Vector3, metres: Vector2) -> void:
+ _display_metres = metres
+ _screen_plane = MeshInstance3D.new()
+ _screen_plane.name = "LiveDisplayGlass"
+ var quad := QuadMesh.new()
+ quad.size = metres
+ _screen_plane.mesh = quad
+ _screen_plane.position = at
+ var display := StandardMaterial3D.new()
+ display.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+ display.albedo_texture = _ui.get_texture()
+ display.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+ display.cull_mode = BaseMaterial3D.CULL_DISABLED
+ _screen_plane.material_override = display
+ _lid.add_child(_screen_plane)
 
 
 func _plain_box(parent: Node3D, at: Vector3, dimensions: Vector3, material: Material, node_name: String) -> MeshInstance3D:
@@ -359,6 +389,7 @@ func _box(parent: Node3D, at: Vector3, dimensions: Vector3, bevel: float, materi
  var rings := [_ring(dimensions.x-2*b,dimensions.y-2*b,b*.5,depth),_ring(dimensions.x,dimensions.y,b,depth-dz),_ring(dimensions.x,dimensions.y,b,-depth+dz),_ring(dimensions.x-2*b,dimensions.y-2*b,b*.5,-depth)]
  var st := SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ st.set_smooth_group(_panel_smooth_group)
  for i in range(8):
   var j := (i+1)%8
   _triangle(st,Vector3(0,0,depth),rings[0][i],rings[0][j])
@@ -424,18 +455,44 @@ func _key(action:StringName,at:Vector2,extent:Vector2,mesh:MeshInstance3D) -> vo
 
 
 func set_screen_content(content:Control) -> void:
+ if is_instance_valid(_text_entry):
+  _text_entry.finish()
+  remove_child(_text_entry)
+  _text_entry.queue_free()
+  _text_entry = null
  for child in screen_root.get_children():
   screen_root.remove_child(child)
   child.queue_free()
  if content != null:
   screen_root.add_child(content)
   content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+  if content.has_method("message_editor"):
+   if content.is_node_ready(): _bind_text_entry(content)
+   else: content.ready.connect(_bind_text_entry.bind(content), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+
+func _bind_text_entry(content: Control) -> void:
+ if not is_instance_valid(content) or content.get_parent() != screen_root: return
+ _text_entry = LCD_TEXT_ENTRY.new()
+ add_child(_text_entry)
+ _text_entry.bind(content.message_editor(), screen_point_to_global)
+
+func is_text_entry_active() -> bool:
+ return is_instance_valid(_text_entry) and _text_entry.active()
+
+func end_text_entry() -> void:
+ if is_instance_valid(_text_entry): _text_entry.finish()
+
+
+func _set_lid_angle(angle: float) -> void:
+ _lid.rotation.x = angle
 
 
 func open_phone(animated:bool=true) -> void:
  if is_open and not is_animating:
   return
  _stop_motion()
+ if is_inside_tree():
+  set_pointer_position(get_viewport().get_mouse_position())
  is_open=true
  _stage.visible=true
  _view.visible=true
@@ -444,21 +501,24 @@ func open_phone(animated:bool=true) -> void:
  if not animated:
   _stage.position=Vector3.ZERO
   _stage.rotation=REST_ROTATION
-  _lid.rotation.x=.03
+  _set_lid_angle(.03)
+  _charm.follow_phone()
   _finish_motion(true)
   return
  is_animating=true
  _stage.position=Vector3(.30,-4.4,0)
  _stage.rotation=Vector3(-.23,-.32,-.07)
- _lid.rotation.x=CLOSED_ANGLE
+ _charm.follow_phone()
+ _set_lid_angle(_closed_angle)
  _motion=create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true).set_parallel(true)
  _motion.tween_property(_stage,"position",Vector3.ZERO,.31).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
  _motion.tween_property(_stage,"rotation",REST_ROTATION,.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
- _motion.tween_property(_lid,"rotation:x",.03,.35).set_delay(.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+ _motion.tween_method(_set_lid_angle,_closed_angle,.03,.35).set_delay(.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
  _motion.chain().tween_callback(_finish_motion.bind(true))
 
 
 func close_phone(animated:bool=true) -> void:
+ end_text_entry()
  if not is_open and not is_animating:
   return
  _stop_motion(true)
@@ -468,8 +528,8 @@ func close_phone(animated:bool=true) -> void:
   return
  is_animating=true
  _motion=create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
- _motion.tween_property(_lid,"rotation:x",CLOSED_ANGLE,.23).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
- if _lid.rotation.x < CLOSED_ANGLE - .035:
+ _motion.tween_method(_set_lid_angle,_lid.rotation.x,_closed_angle,.23).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+ if _lid.rotation.x < _closed_angle - .035:
   _motion.tween_callback(SFX.play_event.bind(&"phone_lid_close"))
  _motion.chain().tween_property(_stage,"position",Vector3(.30,-4.4,0),.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
  _motion.parallel().tween_property(_stage,"rotation",Vector3(-.23,-.32,-.07),.24)
@@ -495,7 +555,7 @@ func _stop_motion(preserve_feedback: bool = false) -> void:
  _wheel_freeze_until = 0
  if not preserve_feedback:
   _reset_feedback()
-  _pointer_pose.rotation = Vector3.ZERO
+  _pointer_pose.transform = Transform3D.IDENTITY
  _refresh_screen_activity()
 
 
@@ -504,6 +564,7 @@ func _finish_motion(opened:bool) -> void:
  _stage.visible=opened
  _view.visible=opened
  if not opened:
+  _charm.stow()
   _render.render_target_update_mode=SubViewport.UPDATE_DISABLED
   _ui.render_target_update_mode=SubViewport.UPDATE_DISABLED
   _ui.gui_release_focus()
@@ -534,11 +595,11 @@ func _screen_at(point:Vector2) -> Vector2:
  var hit := _plane_hit(point,_screen_plane)
  if not hit.is_finite():
   return Vector2.INF
- return Vector2((hit.x/SCREEN_METRES.x+.5)*SCREEN_SIZE.x,(.5-hit.y/SCREEN_METRES.y)*SCREEN_SIZE.y)
+ return Vector2((hit.x/_display_metres.x+.5)*screen_size.x,(.5-hit.y/_display_metres.y)*screen_size.y)
 
 
 func screen_point_to_global(point:Vector2) -> Vector2:
- var local := Vector3((point.x/SCREEN_SIZE.x-.5)*SCREEN_METRES.x,(.5-point.y/SCREEN_SIZE.y)*SCREEN_METRES.y,0)
+ var local := Vector3((point.x/screen_size.x-.5)*_display_metres.x,(.5-point.y/screen_size.y)*_display_metres.y,0)
  return get_global_transform_with_canvas()*(_view.position+_camera.unproject_position(_screen_plane.global_transform*local)/RENDER_SCALE)
 
 
@@ -587,13 +648,14 @@ func set_interaction_frozen(frozen: bool) -> void:
 
 func set_pointer_position(globalpoint: Vector2) -> void:
  _pointer_global = globalpoint
- var viewport_size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(640,360)
- var unit := globalpoint / viewport_size.max(Vector2.ONE) * 2.0 - Vector2.ONE
- _pointer_target = Vector3(clampf(unit.y,-1,1)*POINTER_LIMIT,clampf(unit.x,-1,1)*POINTER_LIMIT,0)
+ var viewport_rect := get_viewport().get_visible_rect() if is_inside_tree() else Rect2(0,0,640,360)
+ var unit := (globalpoint - viewport_rect.position) / viewport_rect.size.max(Vector2.ONE) * 2.0 - Vector2.ONE
+ unit = unit.clamp(-Vector2.ONE, Vector2.ONE)
+ _pointer_target = Vector3(unit.y, unit.x, -unit.x) * POINTER_LIMIT
 
 
 func _follow_frozen() -> bool:
- return _interaction_frozen or _drag_screen or not _held_actions.is_empty() or not _pulse_until.is_empty() or Time.get_ticks_msec() < _wheel_freeze_until
+ return is_text_entry_active() or _interaction_frozen or _drag_screen or not _held_actions.is_empty() or not _pulse_until.is_empty() or Time.get_ticks_msec() < _wheel_freeze_until
 
 
 func get_feedback_state() -> Dictionary:
@@ -631,8 +693,11 @@ func _process(_delta: float) -> void:
  _advance_feedback(elapsed)
  _apply_feedback()
  if is_open and not is_animating and not _follow_frozen():
-  _pointer_pose.rotation = _pointer_pose.rotation.lerp(_pointer_target,1.0-exp(-elapsed*9.0))
+  var next_rotation := _pointer_pose.rotation.lerp(_pointer_target,1.0-exp(-elapsed*9.0))
+  var turn := Basis.from_euler(next_rotation)
+  _pointer_pose.transform = Transform3D(turn, POINTER_PIVOT - turn * POINTER_PIVOT)
  _refresh_screen_activity()
+ if is_text_entry_active(): _text_entry.align_with_screen()
 
 
 func _advance_feedback(elapsed: float) -> void:
@@ -722,6 +787,8 @@ func _input(event: InputEvent) -> void:
  if not event is InputEventMouse:
   return
  var mouse := event as InputEventMouse
+ if is_text_entry_active() and _text_entry.contains_screen_point(mouse.position):
+  return
  if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
   return
  if event is InputEventMouseMotion:
@@ -731,7 +798,7 @@ func _input(event: InputEvent) -> void:
   get_viewport().set_input_as_handled()
   return
  var point := _screen_at(mouse.position)
- var over_screen := Rect2(Vector2.ZERO,Vector2(SCREEN_SIZE)).has_point(point)
+ var over_screen := Rect2(Vector2.ZERO,Vector2(screen_size)).has_point(point)
  _set_screen_hovered(over_screen or _drag_screen)
  if over_screen or _drag_screen:
   var mapped := event.duplicate() as InputEventMouse

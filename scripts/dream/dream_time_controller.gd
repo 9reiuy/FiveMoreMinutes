@@ -17,6 +17,9 @@ const DEFAULT_SHOT_PULSE_SECONDS := 0.05
 const DEFAULT_WAKE_GRACE_SECONDS := 0.12
 const DEFAULT_MOVEMENT_RELEASE_GRACE_SECONDS := 0.20
 const DEFAULT_MOVEMENT_DEADZONE := 0.05
+const MANUAL_TIME_SCALE := 0.40
+const MANUAL_TIME_ACTION := &"toggle_slow_time"
+const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
 
 var mode_enabled := false
 var lifecycle_enabled := true
@@ -40,9 +43,9 @@ var hitstop_remaining_real := 0.0
 ## Keep the legacy state/API for older scene callers, but it is not consulted
 ## by the compositor anymore.
 var throw_aim_active := false
-## Manual time-toggle keys are unbound. The existing API remains available
-## for authored opening/dialogue/dodge sequences and temporary combat effects.
+## Activity-driven timing stays separate from the player's finite Shift mode.
 var slow_time_enabled := false
+var _manual_reserve: TIME_RESERVE
 
 var shot_pulse_remaining_real := 0.0
 var movement_wake_remaining_real := 0.0
@@ -99,7 +102,6 @@ func _process(_scaled_delta: float) -> void:
 	if bound_player != null and not is_instance_valid(bound_player):
 		bound_player = null
 
-	_update_manual_bullet_time_input()
 	_update_input_edge()
 	_update_real_timers(real_delta)
 
@@ -112,6 +114,8 @@ func _process(_scaled_delta: float) -> void:
 		return
 
 	if is_instance_valid(bound_player) and bool(bound_player.get("dead")):
+		if _manual_reserve != null:
+			_manual_reserve.cancel()
 		clear_reaction_time()
 		if _player_death_elapsed >= 0.0:
 			# The CRT keeps using this clock after the slow-motion window ends.
@@ -132,14 +136,22 @@ func _process(_scaled_delta: float) -> void:
 		resolved_time_scale = dive_bullet_time_scale
 		_apply_engine_scale(resolved_time_scale)
 		return
+	if can_use_manual_time(bound_player):
+		if not is_fullscreen_cue_time_active():
+			if _manual_reserve.active:
+				_manual_reserve.spend(real_delta)
+			else:
+				_manual_reserve.advance_recovery(real_delta)
+		if _manual_reserve.active:
+			_apply_engine_scale(_manual_policy_scale())
+			return
 
 	var min_scale := _config_float(&"superhot_min_time_scale", DEFAULT_MIN_TIME_SCALE)
 	var max_scale := _config_float(&"superhot_max_time_scale", DEFAULT_MAX_TIME_SCALE)
 	min_scale = clampf(min_scale, 0.001, max_scale)
 	max_scale = maxf(max_scale, min_scale)
 	if not slow_time_enabled:
-		# T-off is an explicit normal-time policy. Hit-stop remains the only
-		# temporary override that can still lower the resolved scale.
+		# Fall back to normal time when no slow-motion policy is active.
 		base_player_activity_scale = DEFAULT_MAX_TIME_SCALE
 		current_scale = minf(DEFAULT_MAX_TIME_SCALE, hitstop_scale) if hitstop_active else DEFAULT_MAX_TIME_SCALE
 		resolved_time_scale = current_scale
@@ -275,22 +287,45 @@ func is_slow_time_enabled() -> bool:
 	return slow_time_enabled
 
 
-## Compatibility aliases for older callers. They now toggle the existing
-## activity compositor instead of creating a manual Bullet Time mode.
 func begin_manual_bullet_time(_scale: float = -1.0) -> void:
-	set_slow_time_enabled(true)
+	set_manual_bullet_time_active(true)
 
 
 func end_manual_bullet_time() -> void:
-	set_slow_time_enabled(false)
+	set_manual_bullet_time_active(false)
 
 
 func set_manual_bullet_time_active(active: bool, _scale: float = -1.0) -> void:
-	set_slow_time_enabled(active)
+	if _manual_reserve == null or active == _manual_reserve.active:
+		return
+	if not active or can_use_manual_time(bound_player):
+		_manual_reserve.toggle()
 
 
 func is_manual_bullet_time_active() -> bool:
-	return slow_time_enabled
+	return _manual_reserve != null and _manual_reserve.active
+
+
+func can_use_manual_time(player: Node) -> bool:
+	if player != bound_player or _manual_reserve == null or not is_instance_valid(player):
+		return false
+	if not mode_enabled or not lifecycle_enabled or pause_authority or get_tree().paused:
+		return false
+	if not player.can_process() or bool(player.get("dead")) or not bool(player.get("movement_enabled")):
+		return false
+	if bool(player.get("combat_dialogue_active")) or bool(player.get("scripted_locomotion_active")):
+		return false
+	if is_instance_valid(bound_owner):
+		if bound_owner.get("floor_transition_in_progress") == true or bound_owner.get("elevator_transition_in_progress") == true:
+			return false
+		if bound_owner.has_method("is_intro_input_locked") and bound_owner.is_intro_input_locked():
+			return false
+	return true
+
+
+func award_manual_time_kill(killer: Node) -> void:
+	if _manual_reserve != null and mode_enabled and lifecycle_enabled and is_instance_valid(killer) and killer == bound_player and not bool(killer.get("dead")):
+		_manual_reserve.restore_kill()
 
 
 func enter_dream_time_mode(player: Node, config: DemoConfig = null, owner: Node = null) -> void:
@@ -299,17 +334,19 @@ func enter_dream_time_mode(player: Node, config: DemoConfig = null, owner: Node 
 	clear_reaction_time()
 	if bound_player != null and bound_player != player and is_instance_valid(bound_player):
 		_disconnect_player_signal(bound_player)
+	if _manual_reserve != null:
+		_manual_reserve.cancel()
 	bound_player = player if player != null and is_instance_valid(player) else null
 	bound_owner = owner if owner != null and is_instance_valid(owner) else null
 	runtime_config = config
 	mode_enabled = bound_player != null
+	_manual_reserve = bound_player.get("time_reserve") as TIME_RESERVE if mode_enabled else null
 	lifecycle_enabled = true
 	pause_authority = false
 	hitstop_active = false
 	hitstop_remaining_real = 0.0
 	throw_aim_active = false
-	# A newly entered Dream always starts at x1.00.  Do not carry the previous
-	# session's T state across scene boundaries.
+	# Each entry starts at normal speed. The player retains the charge on a rebind.
 	slow_time_enabled = false
 	shot_pulse_remaining_real = 0.0
 	movement_wake_remaining_real = 0.0
@@ -340,6 +377,9 @@ func exit_dream_time_mode(owner: Node = null) -> void:
 	clear_reaction_time()
 	if bound_player != null and is_instance_valid(bound_player):
 		_disconnect_player_signal(bound_player)
+	if _manual_reserve != null:
+		_manual_reserve.cancel()
+	_manual_reserve = null
 	mode_enabled = false
 	lifecycle_enabled = false
 	pause_authority = false
@@ -530,16 +570,13 @@ func _update_input_edge() -> void:
 	_input_was_active = active
 
 
-func _update_manual_bullet_time_input() -> void:
-	# Compatibility actions have no key bindings. Authored time effects call
-	# the compositor directly and do not depend on a manual toggle key.
-	if not mode_enabled or not lifecycle_enabled:
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_action_pressed(MANUAL_TIME_ACTION) or not can_use_manual_time(bound_player):
 		return
-	if is_instance_valid(bound_player) and bool(bound_player.get("dead")):
+	if tactical_planning_active or is_fullscreen_cue_time_active():
 		return
-	var action_name := "toggle_slow_time" if InputMap.has_action("toggle_slow_time") else "bullet_time"
-	if InputMap.has_action(action_name) and Input.is_action_just_pressed(action_name):
-		toggle_slow_time_enabled()
+	_manual_reserve.toggle()
+	get_viewport().set_input_as_handled()
 
 
 func _read_movement_input_magnitude() -> float:
@@ -677,6 +714,12 @@ func _current_policy_scale() -> float:
 		return minf(0.2, hitstop_scale if hitstop_active else 1.0)
 	if dive_bullet_time_active:
 		return dive_bullet_time_scale
+	if is_manual_bullet_time_active() and can_use_manual_time(bound_player):
+		return _manual_policy_scale()
 	if not slow_time_enabled:
 		return minf(DEFAULT_MAX_TIME_SCALE, hitstop_scale) if hitstop_active else DEFAULT_MAX_TIME_SCALE
 	return current_scale
+
+
+func _manual_policy_scale() -> float:
+	return minf(MANUAL_TIME_SCALE, hitstop_scale) if hitstop_active else MANUAL_TIME_SCALE

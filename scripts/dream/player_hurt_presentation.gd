@@ -1,5 +1,6 @@
 extends Node
 ## Effective player damage only. No combat timers, motion or damage ownership.
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 const WORDS: Array[String]=["好痛！","我丢！","哎哟！","疼啊！"]
 const INK:=Color("edf2ff")
 const DARK:=Color("121525")
@@ -103,7 +104,7 @@ func _update_pose() -> void:
 	var bridge: Variant=world.get("player_depth_bridge")
 	if is_instance_valid(bridge):
 		for material in [bridge.get("lit_material"),bridge.get("attachment_sprite").material_override if is_instance_valid(bridge.get("attachment_sprite")) else null]:
-			if material is ShaderMaterial: material.set_shader_parameter("hurt_flash_amount",1.0 if age<.07 else 0.0)
+			if material is ShaderMaterial: CHARACTER_COVERAGE.set_parameter(material, &"hurt_flash_amount", 1.0 if age<.07 else 0.0)
 	# A world finish combines this impulse with its baseline in one pass.
 	# Standalone worlds without that owner keep the original damage pass.
 	var draw_shock:=age<SHOCK_SECONDS and not _world_post_delegated()
@@ -129,7 +130,7 @@ func clear() -> void:
 	if is_instance_valid(post_copy): post_copy.copy_mode=BackBufferCopy.COPY_MODE_DISABLED
 	if _owns_player(): _update_pose()
 func _draw_feedback() -> void:
-	if bursts.is_empty() or not _active(): return
+	if bursts.is_empty() or not _active() or player.phone_input_locked: return
 	for burst in bursts: _draw_burst(burst)
 func project_feedback(point: Vector3) -> Vector2:
 	return player.get_presentation_hud_position(world.camera_3d.unproject_position(point))
@@ -168,7 +169,7 @@ func _draw_burst(burst: Dictionary) -> void:
 	_draw_words(surface,burst,false)
 
 func _draw_word_shadows() -> void:
-	if bursts.is_empty() or not _active(): return
+	if bursts.is_empty() or not _active() or player.phone_input_locked: return
 	for burst in bursts: _draw_words(word_shadow,burst,true)
 
 ## Deterministic per-character poses; no gameplay RNG or moving-player anchor.

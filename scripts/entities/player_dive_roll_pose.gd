@@ -1,16 +1,17 @@
 extends Node
-## The phase controller owns travel and combat. This node only poses Rei.
+## The phase controller owns travel and combat. This node poses the player.
 const ART := preload("res://scripts/entities/player_dive_roll_art.gd")
 const POSE_END_TICKS := [1, 3, 5, 7, 8, 9, 11, 12, 14, 16, 18, 20, 22, 24]
 const TOTAL_TICKS := 24.0
 const ROLL_DURATION := TOTAL_TICKS / 60.0 - 0.000001
 const PALM_BOTTOM := Vector2(0.0, 2.0)
+const HAIR_FOLLOW_SECONDS := 0.10
 # Time, distance and speed at push-off, palm plant, transfer and recovery.
 const PACE := [Vector3(0.0, 0.0, 0.25), Vector3(3.0 / TOTAL_TICKS, 0.075, 0.90),
 	Vector3(9.0 / TOTAL_TICKS, 0.50, 1.20), Vector3(11.0 / TOTAL_TICKS, 0.565, 0.74),
 	Vector3(16.0 / TOTAL_TICKS, 0.86, 0.90), Vector3(1.0, 1.0, 0.12)]
-static var _texture: ImageTexture
-static var _hand_offsets: Array[PackedVector2Array]
+static var _roll_art_by_atlas: Dictionary = {}
+var _hand_offsets: Array[PackedVector2Array]
 var player: Node2D
 var cel: Sprite2D
 var hands: Array[Sprite2D] = []
@@ -21,17 +22,29 @@ var _original_visibility: Array[bool] = []
 var _was_rolling := false
 var _palm_floor := PackedVector3Array()
 var _release_offsets := PackedVector2Array()
+var _twintail_head: Node2D
+var _roll_heads: Array[Transform2D] = []
+var _previous_head_pitch := 0.0
+var _head_pitch := 0.0
+var _hair_pitch := 0.0
+var _previous_head_center := Vector2.ZERO
+var _previous_player_position := Vector2.ZERO
 
 func bind(actor: Node2D) -> void:
 	player = actor
-	if _texture == null:
-		var roll_art := ART.build()
-		_texture = ImageTexture.create_from_image(roll_art.image)
-		_hand_offsets = roll_art.hands
+	var atlas: Texture2D = player.character_art()
+	var roll_art: Dictionary = _roll_art_by_atlas.get(atlas, {})
+	if roll_art.is_empty():
+		var assembled := ART.build(false, atlas)
+		roll_art = {"texture": ImageTexture.create_from_image(assembled.image),
+			"hands": assembled.hands, "heads": assembled.heads}
+		_roll_art_by_atlas[atlas] = roll_art
+	_hand_offsets = roll_art.hands
+	_roll_heads = roll_art.heads
 	process_physics_priority = 20
 	cel = Sprite2D.new()
 	cel.name = "ReiRollCel"
-	cel.texture = _texture
+	cel.texture = roll_art.texture
 	cel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	cel.centered = false
 	cel.position = -Vector2(ART.ANCHOR)
@@ -39,10 +52,14 @@ func bind(actor: Node2D) -> void:
 	cel.region_filter_clip_enabled = true
 	cel.hide()
 	player.visual.add_child(cel)
+	if not _roll_heads.is_empty():
+		_twintail_head = Node2D.new()
+		_twintail_head.name = "RollHairAnchor"
+		cel.add_child(_twintail_head)
 	for index in 2:
 		var hand := Sprite2D.new()
 		hand.name = "RollLeftHand" if index == 0 else "RollRightHand"
-		hand.texture = ART.ATLAS.texture(ART.ATLAS.LEFT_HAND_REGION if index == 0 else ART.ATLAS.RIGHT_HAND_REGION)
+		hand.texture = player.left_hand_part.texture if index == 0 else player.right_hand_part.texture
 		hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		hand.z_index = -1
 		hand.hide()
@@ -66,39 +83,67 @@ func begin(direction: Vector2) -> void:
 	_palm_floor.clear()
 	_release_offsets.clear()
 	_was_rolling = true
+	if is_instance_valid(_twintail_head):
+		_previous_head_pitch = 0.0
+		_head_pitch = 0.0
+		_hair_pitch = 0.0
+		player.begin_twintail_roll(_twintail_head)
 	set_physics_process(true)
 	_apply_timeline(0.0)
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	var phase: Node = player.phase_dash
 	if (not is_instance_valid(phase) or not phase.dive_roll or player.dead or not player.movement_enabled or not player.attacking_enabled
 		or player.vault_active or player.airborne_knockback or player.kick_active or player.is_throw_aim_active()):
 		restore()
 		return
 	if phase.active:
-		_apply_timeline(float(phase.elapsed) / maxf(player.active_dash_duration, 0.001))
+		_apply_timeline(float(phase.elapsed) / maxf(player.active_dash_duration, 0.001), delta)
 		return
 	# Normal landing and the final pose share the physics tick. An interrupted
 	# roll hands the pose back immediately at its safe stopping point.
 	if (_was_rolling and phase.landed
 		and phase.elapsed >= player.active_dash_duration and not player.should_trigger_weapon_attack()):
 		_was_rolling = false
-		_apply_timeline(1.0)
+		_apply_timeline(1.0, delta)
 		return
 	restore()
 
-func _apply_timeline(progress: float) -> void:
+func _apply_timeline(progress: float, delta := 0.0) -> void:
 	var tick := clampf(progress, 0.0, 1.0) * TOTAL_TICKS
 	for index in POSE_END_TICKS.size():
 		if tick <= float(POSE_END_TICKS[index]) + 0.0001:
 			_apply_frame(index)
 			break
+	if is_instance_valid(_twintail_head):
+		_update_roll_hair(delta)
 	var rise_start := float(POSE_END_TICKS[ART.Cel.HIP])
 	var return_progress := clampf(inverse_lerp(rise_start, TOTAL_TICKS, tick), 0.0, 1.0)
 	if frame >= ART.Cel.FEET:
 		_apply_return_hands(return_progress)
 	else:
 		_apply_roll_hands(tick)
+
+func _update_roll_hair(delta: float) -> void:
+	var anchor := _roll_heads[facing * ART.FRAME_COUNT + frame]
+	_twintail_head.transform = anchor
+	var pitch := anchor.get_rotation()
+	_head_pitch += wrapf(pitch - _previous_head_pitch, -PI, PI)
+	_previous_head_pitch = pitch
+	var center := anchor * ART.UPPER_CENTER
+	var position := player.global_position
+	var local_motion := Vector2.ZERO
+	if delta > 0.0:
+		_hair_pitch = lerpf(_hair_pitch, _head_pitch, 1.0 - exp(-delta / HAIR_FOLLOW_SECONDS))
+		var map_motion := position - _previous_player_position
+		var screen_motion := center - _previous_head_center
+		if map_motion.length_squared() > 0.0001:
+			screen_motion += player.character_screen_direction(map_motion) * map_motion.length()
+		local_motion = anchor.basis_xform_inv(screen_motion / delta).limit_length(400.0)
+	_previous_head_center = center
+	_previous_player_position = position
+	var follow_angle := (_hair_pitch - _head_pitch) * 0.85 + local_motion.x * 0.0016 + local_motion.y * 0.0005
+	player.pose_roll_twintails(ART.source_facing(facing, frame), delta, follow_angle)
 
 func _apply_frame(index: int) -> void:
 	if not cel.visible:
@@ -198,6 +243,8 @@ func restore() -> void:
 	_palm_floor.clear()
 	_release_offsets.clear()
 	frame = -1
+	if is_instance_valid(player) and is_instance_valid(_twintail_head):
+		player.end_twintail_roll()
 	if not is_instance_valid(cel) or not cel.visible:
 		return
 	cel.hide()

@@ -48,7 +48,7 @@ func _build_tail_vent() -> void:
 	cooling_fins = Node3D.new()
 	cooling_fins.name = "HeatExchanger"
 	vent.add_child(cooling_fins)
-	var hot := M.metal(Color("f3be72"),.72)
+	var hot := M.metal(Color("f3be72"), .72, false)
 	hot.emission_enabled = true
 	hot.emission = Color("ff9c44")
 	hot.emission_energy_multiplier = 2.3

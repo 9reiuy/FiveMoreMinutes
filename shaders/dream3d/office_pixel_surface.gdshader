@@ -2,7 +2,11 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_always, diffuse_lambert;
 #include "res://shaders/dream3d/architecture_cutaway.gdshaderinc"
 #include "res://shaders/dream3d/light_noise_contour.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 uniform sampler2D pixel_texture : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D swatch_normal : hint_normal, filter_nearest_mipmap, repeat_enable;
+uniform float swatch_normal_scale = 0.0;
+uniform float swatch_normal_repeat = 0.5;
 uniform vec4 base_color : source_color = vec4(0.6, 0.6, 0.6, 1.0);
 uniform bool object_space = false;
 uniform bool glow = false;
@@ -82,6 +86,10 @@ void fragment() {
 	// destroyed its derivatives, forcing full-detail texels even when a rotated
 	// wall/floor projected below one pixel and producing temporal moire.
 	ALBEDO = base_color.rgb * texture(pixel_texture, uv).rgb;
+	if (swatch_normal_scale > 0.0) {
+		vec2 slope = texture(swatch_normal, uv * swatch_normal_repeat).rg * 2.0 - 1.0;
+		NORMAL = surface_detail_normal(NORMAL, VERTEX, uv, swatch_normal_scale * slope);
+	}
 	if (sample_furniture_surface) {
 		// Crisp face hierarchy without changing lighting or outlining the screen.
 		ALBEDO *= pattern_normal.y > 0.6 ? 1.22 : (pattern_normal.y < -0.6 ? 0.56 : (abs(pattern_normal.x) > 0.5 ? 0.78 : 1.0));

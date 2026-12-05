@@ -419,7 +419,7 @@ func _source_not_smoke_hidden(enemy: Node2D) -> bool:
 
 func draw_lines() -> void:
 	last_drawn_enemy_ids.clear()
-	if not _can_draw(): return
+	if not _can_draw() or world.player.phone_input_locked: return
 	for line in prepared_lines:
 		last_drawn_enemy_ids.append(line.id)
 		if line.has("profile"):
@@ -533,7 +533,7 @@ func _soft_edge_vertices(projection: Dictionary, start: Vector2, ray: Dictionary
 	return vertices
 
 func _draw_pixel_cores() -> void:
-	if not _can_draw():
+	if not _can_draw() or world.player.phone_input_locked:
 		return
 	for line in prepared_lines:
 		if line.has("profile") and not line.has("melee_progress") and not line.has("shotgun_spread"):

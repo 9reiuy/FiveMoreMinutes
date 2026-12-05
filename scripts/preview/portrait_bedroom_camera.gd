@@ -1,4 +1,5 @@
 extends Camera3D
+## Retired with the illustrated bedroom on 2026-12-05. The scene and art stay in the project and are not a formal entry.
 ## Orbit the reference framing without altering the saved portrait lens or furniture.
 const PIVOT := Vector3(-1.55, 0.78, 1.75)
 

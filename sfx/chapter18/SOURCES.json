@@ -1,0 +1,124 @@
+[
+  {
+    "resource": "market.res",
+    "title": "Outdoor Market #3",
+    "author": "Joseph Sardin",
+    "publisher": "BigSoundBank",
+    "url": "https://bigsoundbank.com/outdoor-market-3-s3379.html",
+    "license": "CC0 1.0",
+    "source_slice_seconds": [
+      23.0,
+      56.0
+    ],
+    "source_sha256": "98e32958fac1ae51100acfd09ce6e5d4dd4135575aa8ce4d4c84983b8eb28198",
+    "duration_seconds": 31.6,
+    "loop": true,
+    "edits": "Mono, distance EQ, gentle compression, 1.4s loop crossfade and level match."
+  },
+  {
+    "resource": "slipstream.res",
+    "title": "Strong Wind in a Village",
+    "author": "Joseph Sardin",
+    "publisher": "BigSoundBank",
+    "url": "https://bigsoundbank.com/strong-wind-in-a-village-s0625.html",
+    "license": "CC0 1.0",
+    "source_slice_seconds": [
+      24.0,
+      38.0
+    ],
+    "source_sha256": "35e2aff744da4a575401e552e9f9a8d4e74d71bef521de87daa51666feade2d8",
+    "duration_seconds": 12.65,
+    "loop": true,
+    "edits": "Stereo wind filtered above heavy gusts with softened top end and 1.35s loop crossfade."
+  },
+  {
+    "resource": "car_pass_a.res",
+    "title": "Cars: Passages",
+    "author": "Joseph Sardin",
+    "publisher": "BigSoundBank",
+    "url": "https://bigsoundbank.com/cars-passages-s0556.html",
+    "license": "CC0 1.0",
+    "source_slice_seconds": [
+      17.965,
+      19.735
+    ],
+    "source_sha256": "587b8376adc268e9b0694121b9bad5c9bc8e7c1803159f8ab06ab182f05f9104",
+    "duration_seconds": 1.77,
+    "loop": false,
+    "edits": "Mono for in-game spatialisation, isolated pass, low body EQ and short fades."
+  },
+  {
+    "resource": "car_pass_b.res",
+    "title": "Cars: Passages",
+    "author": "Joseph Sardin",
+    "publisher": "BigSoundBank",
+    "url": "https://bigsoundbank.com/cars-passages-s0556.html",
+    "license": "CC0 1.0",
+    "source_slice_seconds": [
+      57.465,
+      59.235
+    ],
+    "source_sha256": "587b8376adc268e9b0694121b9bad5c9bc8e7c1803159f8ab06ab182f05f9104",
+    "duration_seconds": 1.77,
+    "loop": false,
+    "edits": "Mono for in-game spatialisation, isolated pass, low body EQ and short fades."
+  },
+  {
+    "resource": "../h06/city_rooftops.res",
+    "source_catalog": "../h06/SOURCES.json",
+    "use": "Retained distant traffic bed."
+  },
+  {
+    "resource": "../metro/metro_roll.wav",
+    "source_catalog": "../metro/SOURCE.json",
+    "use": "Rail roll in open track and enclosed sections."
+  },
+  {
+    "resource": "hover_lift.res",
+    "title": "motor industrial turbine large fan blades spin sorta.flac",
+    "author": "kyles",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/kyles/sounds/453476/",
+    "source_format": "Freesound HQ preview",
+    "source_sha256": "a28a63df44bc9cdf097b325168dda7e69dc4fc106f81029eba3c65e1edbc2308",
+    "source_slice_seconds": [
+      5.2,
+      19.2
+    ],
+    "duration_seconds": 13.19,
+    "loop": true,
+    "edit": "Filtered stationary turbine field recording, tamed narrow electrical lines, centered stereo and wrapped 0.81s crossfade."
+  },
+  {
+    "resource": "hover_thrust.res",
+    "title": "Electric Fan 02",
+    "author": "unfa",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/unfa/sounds/170869/",
+    "source_format": "Freesound HQ preview",
+    "source_sha256": "e975adb55c8500de07613554fed7726c5f249e4acd1443c23dfa573e8d3b2cc1",
+    "source_slice_seconds": [
+      12.8,
+      30.4
+    ],
+    "duration_seconds": 16.53,
+    "loop": true,
+    "edit": "Removed low blade pulse, retained fan exhaust and softened strong harmonics. Centered stereo with 1.07s loop crossfade."
+  },
+  {
+    "resource": "boost_burst.res",
+    "title": "Air tank nozzle compressed air blowing",
+    "author": "Fwughox_Official",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/Fwughox_Official/sounds/747718/",
+    "source_format": "Freesound HQ preview",
+    "source_sha256": "0143c661222d4789b69c760946b2b313dd3e7603638d0fbcb76de83002d30b8c",
+    "source_slice_seconds": [
+      50.974,
+      51.637
+    ],
+    "duration_seconds": 0.78,
+    "loop": false,
+    "edit": "Pitched and filtered air nozzle onset, fast attack and falling tail, with low-frequency support from hover_lift.res."
+  }
+]

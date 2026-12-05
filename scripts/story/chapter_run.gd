@@ -31,6 +31,7 @@ func _ready() -> void:
 	terminal_hint=preload("res://scripts/story/context_hint.gd").new(); panel.add_child(terminal_hint)
 func _process(_delta: float) -> void:
 	if not is_instance_valid(panel) or not is_instance_valid(world.player): return
+	panel.visible = not world.player.phone_input_locked
 	terminal_hint.hide()
 	if world.floor_transition_in_progress or world.rooms.is_empty(): return
 	if token!=world.get_current_floor_token(): prepare_floor()

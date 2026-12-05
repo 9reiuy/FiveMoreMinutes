@@ -15,6 +15,10 @@ const FACE_NAMES := ["xp", "xn", "yp", "yn", "zp", "zn"]
 const FACE_DIRECTIONS := [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]
 const FACE_UP := [Vector3.UP, Vector3.UP, Vector3.BACK, Vector3.FORWARD, Vector3.UP, Vector3.UP]
 
+var body_shader: Shader = BODY_SHADER
+var lcd_shader: Shader = LCD_SHADER
+var compensate_light_distance := false
+
 var _source: WeakRef
 var _source_camera: WeakRef
 var _phone_camera: WeakRef
@@ -81,7 +85,7 @@ func configure(source_world: Node3D, source_camera: Camera3D, phone_camera: Came
 	_diagnostic_own_world_id = target_root.get_world_3d().get_instance_id() if is_instance_valid(target_root) else 0
 	if _lcd_material == null:
 		_lcd_material = ShaderMaterial.new()
-		_lcd_material.shader = LCD_SHADER
+		_lcd_material.shader = lcd_shader
 	_lcd_material.set_shader_parameter("lcd_texture", ui_texture)
 	if is_instance_valid(target_root):
 		for node in target_root.find_children("*", "Light3D", true, false):
@@ -173,7 +177,7 @@ func get_body_material(source: StandardMaterial3D) -> ShaderMaterial:
 	if _body_materials.has(key):
 		return _body_materials[key]
 	var material := ShaderMaterial.new()
-	material.shader = BODY_SHADER
+	material.shader = body_shader
 	material.set_shader_parameter("body_colour", source.albedo_color)
 	material.set_shader_parameter("body_roughness", source.roughness)
 	material.set_shader_parameter("body_metallic", source.metallic)
@@ -376,6 +380,11 @@ func _sync_environment_and_lights() -> void:
 			clone.spot_angle = source.spot_angle
 			clone.spot_angle_attenuation = source.spot_angle_attenuation
 			signature_values.append([source.spot_range, source.spot_attenuation, source.spot_angle, source.spot_angle_attenuation])
+		if compensate_light_distance and (source is OmniLight3D or source is SpotLight3D):
+			# The cloned lamp is S times farther away. Offset inverse-distance falloff by S^decay.
+			var decay: float = source.omni_attenuation if source is OmniLight3D else source.spot_attenuation
+			clone.light_energy *= pow(LIGHT_SCALE, decay)
+			clone.light_size = source.light_size * LIGHT_SCALE
 	for id in _mirrored_lights.keys():
 		if not active_ids.has(id):
 			var light := _mirrored_lights[id] as Light3D

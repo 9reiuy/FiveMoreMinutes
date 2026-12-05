@@ -27,10 +27,10 @@ var last_visual_frame := -1
 func _init() -> void:
 	ranged_aim_lock_seconds = 0.20
 
-func _update_visual_target_perception() -> void:
+func _update_visual_target_perception(sample_delta: float = -1.0) -> void:
 	var had_sight := can_see_target
 	var previous := last_known_target_position
-	super._update_visual_target_perception()
+	super._update_visual_target_perception(sample_delta)
 	last_visual_frame = Engine.get_physics_frames()
 	if not _weapon_requires_ranged_windup():
 		return
@@ -90,6 +90,7 @@ func _update_target_perception_clock(delta: float) -> void:
 			if state in [State.MOVE_TO_DOOR, State.ROOM_TRANSIT]:
 				# Finish the reserved passage; its existing exit handles neutral patrol.
 				has_last_known_target_position = false
+				_reset_visual_awareness()
 				hostile = false
 				lkp_search_time_left = 0.0
 			else:

@@ -64,8 +64,8 @@ func _fire_full_volley(direction: Vector2, allow_extra: bool, centered := false)
 	var world := _dream_world()
 	var volley_spawned := false
 	if world != null:
-		var directions := FIREARM_RULES.directions(direction, pellet_count, spread_degrees)
-		if centered:
+		var directions := FIREARM_RULES.player_directions(get_parent(), &"shotgun", direction, pellet_count, spread_degrees)
+		if centered and not FIREARM_RULES.has_player_spread_penalty(get_parent(), &"shotgun"):
 			directions[0] = direction.normalized()
 		for pellet_direction in directions:
 			var projectile := PROJECTILE_SCENE.instantiate()
@@ -79,8 +79,8 @@ func _fire_full_volley(direction: Vector2, allow_extra: bool, centered := false)
 		if world.has_method("spawn_shell_ejection"):
 			world.spawn_shell_ejection(get_parent().get_projectile_origin(), direction, &"shotgun")
 	if volley_spawned:
-		if get_parent().has_method("apply_firearm_body_recoil"):
-			get_parent().apply_firearm_body_recoil(&"shotgun", direction, recoil_multiplier)
+		if get_parent().has_method("on_firearm_volley_spawned"):
+			get_parent().on_firearm_volley_spawned(&"shotgun", direction, recoil_multiplier)
 		SFX.play_weapon_fire()
 	if allow_extra and randf() < extra_attack_chance:
 		await get_tree().create_timer(extra_attack_delay, false).timeout

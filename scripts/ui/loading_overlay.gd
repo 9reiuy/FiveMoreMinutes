@@ -59,6 +59,7 @@ func hide_loading(completed := true) -> void:
 		alpha_tween.kill()
 	is_active = false
 	set_process(false)
+	terminal.stop_voice()
 	if completed:
 		target_ratio = 1.0
 		current_ratio = 1.0

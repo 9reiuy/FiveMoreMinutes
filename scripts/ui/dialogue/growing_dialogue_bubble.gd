@@ -24,6 +24,10 @@ var _highlight_text := ""
 var _highlight_color := Color.WHITE
 var _text_width := MIN_PANEL_WIDTH - HORIZONTAL_PADDING * 2.0
 var _hint := false
+const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
+var _caption_voice: BLIPS
+var _last_spoken_hint := ""
+var _last_spoken_bank: AudioStreamRandomizer
 var _compact_mode := true
 var gradient_panel: ColorRect
 var gradient_material: ShaderMaterial
@@ -93,6 +97,28 @@ func present_hint(speaker: Vector2, text: String = "...", shake_text: bool = fal
 	else:
 		_clear_line_emphasis()
 	set_speaker_hud_position(speaker)
+
+
+func present_employee_line(speaker: Vector2, text: String, shake_text := false) -> void:
+	present_spoken_line(speaker, text, BLIPS.EMPLOYEE, shake_text)
+
+
+func present_spoken_line(speaker: Vector2, text: String, bank: AudioStreamRandomizer, shake_text := false) -> void:
+	present_hint(speaker, text, shake_text)
+	if _last_spoken_hint == text and _last_spoken_bank == bank:
+		return
+	_last_spoken_hint = text
+	_last_spoken_bank = bank
+	if _caption_voice == null:
+		_caption_voice = BLIPS.new()
+		add_child(_caption_voice)
+		visibility_changed.connect(_stop_hidden_voice)
+	_caption_voice.begin_line(bank, text, true)
+
+
+func _stop_hidden_voice() -> void:
+	if is_instance_valid(_caption_voice) and not is_visible_in_tree():
+		_caption_voice.clear_line()
 
 
 func set_line_emphasis(shake: bool, highlight: String = "", color: Color = Color.WHITE) -> void:
@@ -262,6 +288,10 @@ func update_speaker_position() -> void:
 
 
 func dismiss(fade_time: float = 0.18) -> void:
+	_last_spoken_hint = ""
+	_last_spoken_bank = null
+	if _caption_voice != null:
+		_caption_voice.clear_line()
 	if _is_dismissing:
 		return
 	_is_dismissing = true

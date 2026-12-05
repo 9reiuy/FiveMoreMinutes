@@ -1,4 +1,5 @@
 extends Node2D
+## Retired illustrated bedroom, kept on disk. Formal play uses scenes/story/chapter_bedroom.tscn.
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const STATE_RULES := preload("res://scripts/app/game_state_rules.gd")
@@ -529,7 +530,7 @@ func _request_confirmation(kind: String) -> void:
 		else:
 			var attempts := int(persistent_state.get("hungry_bed_attempts_today", 0))
 			if attempts < config.hungry_bed_attempts_before_force:
-				confirmation_dialog.open_dialogue(&"bed_hungry_food_prompt")
+				confirmation_dialog.open_dialogue(&"bed_hungry_food_prompt", {"meal_price": DisplayFormat.format_currency(config.cheap_meal_price)})
 			else:
 				confirmation_dialog.open_dialogue(&"bed_hungry_force")
 	else:
@@ -550,9 +551,9 @@ func _on_dialogue_action_requested(action_id: StringName) -> void:
 			_begin_sleep(false)
 		&"begin_hungry_sleep":
 			_begin_sleep(true)
-		&"open_quicklink":
+		&"order_cheap_meal":
 			_increment_hungry_bed_attempt()
-			phone.open_quicklink_from_bedroom()
+			phone.order_cheap_meal()
 		&"defer_food_purchase":
 			_increment_hungry_bed_attempt()
 		&"take_melatonin":

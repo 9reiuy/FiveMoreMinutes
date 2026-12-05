@@ -1,0 +1,397 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_Diffuse.res" id="1_2cwrv"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_nor_gl.res" id="2_r3kno"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_Rough.res" id="3_y2u7k"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_BaseColor.png" id="4_r35hj"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Normal.png" id="5_g3t5l"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png" id="6_v2y1d"]
+[ext_resource type="Shader" path="res://shaders/preview/rooftop_handrail.gdshader" id="7_ddvf3"]
+[ext_resource type="Shader" path="res://shaders/preview/rooftop_wear.gdshader" id="8_ny3yp"]
+[ext_resource type="Shader" path="res://shaders/preview/rooftop_room_window.gdshader" id="9_ls5bj"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/PolyHavenResearch/plastered_wall_05_Diffuse.res" id="10_n2ecf"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/walnut_veneer/albedo.jpg" id="11_1jgcv"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/worn_concrete_color.res" id="12_fm36j"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/worn_concrete_normal.res" id="13_qhx0k"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/worn_concrete_roughness.res" id="14_x8dyh"]
+[ext_resource type="Shader" path="res://scripts/levels/chapter_01/air_chase/chase_market_paving.gdshader" id="15_x5l56"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/bitumen_color.res" id="16_mgrwd"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/bitumen_normal.res" id="17_q2vh7"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/bitumen_roughness.res" id="18_8beiw"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/precast_color.res" id="19_l41qj"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/precast_normal.res" id="20_cqvut"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/precast_roughness.res" id="21_l2clv"]
+[ext_resource type="Shader" path="res://scripts/levels/chapter_01/air_chase/chase_metal.gdshader" id="22_p1byv"]
+[ext_resource type="Shader" path="res://scripts/levels/chapter_01/air_chase/chase_plant_glazing.gdshader" id="23_ksjh7"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_k1mwr"]
+resource_name = "tar"
+albedo_color = Color(0.5176471, 0.5294118, 0.5254902, 1)
+albedo_texture = ExtResource("1_2cwrv")
+metallic_specular = 0.16
+roughness_texture = ExtResource("3_y2u7k")
+normal_enabled = true
+normal_scale = 0.39
+normal_texture = ExtResource("2_r3kno")
+uv1_scale = Vector3(0.24, 0.24, 0.24)
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_s5jar"]
+resource_name = "iron"
+albedo_color = Color(0.5137255, 0.5294118, 0.5294118, 1)
+albedo_texture = ExtResource("4_r35hj")
+metallic = 0.15
+metallic_specular = 0.19
+roughness = 0.83
+roughness_texture = ExtResource("6_v2y1d")
+normal_enabled = true
+normal_scale = 0.34
+normal_texture = ExtResource("5_g3t5l")
+uv1_scale = Vector3(0.55, 0.55, 0.55)
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0md8n"]
+resource_name = "black"
+albedo_color = Color(0.09803922, 0.11372549, 0.13725491, 1)
+metallic_specular = 0.19
+roughness = 0.83
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vk1fj"]
+render_priority = 0
+shader = ExtResource("7_ddvf3")
+shader_parameter/steel_grain = ExtResource("4_r35hj")
+shader_parameter/steel_normal = ExtResource("5_g3t5l")
+shader_parameter/wear_grain = ExtResource("3_y2u7k")
+shader_parameter/city_loop = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_cfoqp"]
+render_priority = 0
+shader = ExtResource("8_ny3yp")
+shader_parameter/kind = 0
+shader_parameter/concrete_grain = ExtResource("3_y2u7k")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4m6o0"]
+albedo_color = Color(0.31294116, 0.66462743, 0.6109804, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.4117647, 0.8745098, 0.8039216, 1)
+emission_energy_multiplier = 1.22
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_g4ojw"]
+albedo_color = Color(0.7123137, 0.52156866, 0.36062744, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.9372549, 0.6862745, 0.4745098, 1)
+emission_energy_multiplier = 1.03
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_xg4mk"]
+render_priority = 0
+shader = ExtResource("9_ls5bj")
+shader_parameter/plaster = ExtResource("10_n2ecf")
+shader_parameter/timber = ExtResource("11_1jgcv")
+shader_parameter/varied_treatments = null
+shader_parameter/layered_night = null
+shader_parameter/daylight = null
+shader_parameter/city_loop = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_uo2ve"]
+albedo_color = Color(0.6509804, 0.60784316, 0.54509807, 1)
+albedo_texture = ExtResource("12_fm36j")
+metallic_specular = 0.12
+roughness = 0.92
+roughness_texture = ExtResource("14_x8dyh")
+normal_enabled = true
+normal_scale = 0.4
+normal_texture = ExtResource("13_qhx0k")
+uv1_scale = Vector3(0.25, 0.25, 0.25)
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_oltxf"]
+render_priority = 0
+shader = ExtResource("15_x5l56")
+shader_parameter/street_bounce_grid = null
+shader_parameter/concrete_color = ExtResource("12_fm36j")
+shader_parameter/concrete_normal = ExtResource("13_qhx0k")
+shader_parameter/concrete_roughness = ExtResource("14_x8dyh")
+shader_parameter/wet_sheen = null
+shader_parameter/service_wear = null
+shader_parameter/project_world = null
+shader_parameter/bank_wear = null
+shader_parameter/circuit_length = null
+shader_parameter/paving_tint = null
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_60xvt"]
+albedo_color = Color(0.7372549, 0.7529412, 0.74509805, 1)
+albedo_texture = ExtResource("16_mgrwd")
+metallic_specular = 0.12
+roughness = 0.92
+roughness_texture = ExtResource("18_8beiw")
+normal_enabled = true
+normal_scale = 0.31
+normal_texture = ExtResource("17_q2vh7")
+uv1_scale = Vector3(0.061, 0.061, 0.061)
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_x8mb6"]
+albedo_color = Color(0.6392157, 0.60784316, 0.5254902, 1)
+albedo_texture = ExtResource("19_l41qj")
+metallic_specular = 0.12
+roughness = 0.92
+roughness_texture = ExtResource("21_l2clv")
+normal_enabled = true
+normal_scale = 0.36
+normal_texture = ExtResource("20_cqvut")
+uv1_scale = Vector3(0.23, 0.23, 0.23)
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_b5jbb"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.4509804, 0.48235294, 0.4745098, 1)
+shader_parameter/exposed = Color(0.50980395, 0.4392157, 0.36078432, 1)
+shader_parameter/panel_size = Vector2(29, 30)
+shader_parameter/rib_spacing = 0.0
+shader_parameter/rib_strength = null
+shader_parameter/oxidation = 0.36
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_k3j5c"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.39215687, 0.4117647, 0.3882353, 1)
+shader_parameter/exposed = Color(0.49411765, 0.4, 0.3254902, 1)
+shader_parameter/panel_size = Vector2(24, 26)
+shader_parameter/rib_spacing = 0.0
+shader_parameter/rib_strength = null
+shader_parameter/oxidation = 0.47
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_lomom"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.27450982, 0.3254902, 0.3529412, 1)
+shader_parameter/exposed = Color(0.3882353, 0.34901962, 0.29803923, 1)
+shader_parameter/panel_size = Vector2(1.15, 3.15)
+shader_parameter/rib_spacing = 0.0
+shader_parameter/rib_strength = null
+shader_parameter/oxidation = 0.34
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hnxr2"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.2, 0.23137255, 0.25490198, 1)
+shader_parameter/exposed = Color(0.38431373, 0.30980393, 0.27058825, 1)
+shader_parameter/panel_size = Vector2(4.6, 2.36)
+shader_parameter/rib_spacing = 0.0
+shader_parameter/rib_strength = null
+shader_parameter/oxidation = 0.45
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_d8gaj"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.32941177, 0.3647059, 0.3529412, 1)
+shader_parameter/exposed = Color(0.5019608, 0.42352942, 0.3254902, 1)
+shader_parameter/panel_size = Vector2(24, 27)
+shader_parameter/rib_spacing = 0.0
+shader_parameter/rib_strength = null
+shader_parameter/oxidation = 0.43
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hyu1k"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.3764706, 0.42745098, 0.40784314, 1)
+shader_parameter/exposed = Color(0.5254902, 0.3882353, 0.27058825, 1)
+shader_parameter/panel_size = Vector2(3.31, 2.71)
+shader_parameter/rib_spacing = 0.0
+shader_parameter/rib_strength = null
+shader_parameter/oxidation = 0.56
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_p2fcc"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.46666667, 0.4745098, 0.45490196, 1)
+shader_parameter/exposed = Color(0.52156866, 0.4627451, 0.39607844, 1)
+shader_parameter/panel_size = Vector2(4.6, 2.42)
+shader_parameter/rib_spacing = 0.0
+shader_parameter/rib_strength = null
+shader_parameter/oxidation = 0.32
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_n40dn"]
+render_priority = 0
+shader = ExtResource("23_ksjh7")
+shader_parameter/glass_dust = ExtResource("14_x8dyh")
+shader_parameter/world_repeat_z = null
+shader_parameter/shop_lighting = null
+shader_parameter/layered_night = null
+shader_parameter/furnished = null
+shader_parameter/after_hours = null
+shader_parameter/shop_tint = null
+shader_parameter/interior_gain = null
+shader_parameter/shop_occupancy = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_6cad5"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.49019608, 0.52156866, 0.5176471, 1)
+shader_parameter/exposed = Color(0.54509807, 0.40784314, 0.31764707, 1)
+shader_parameter/panel_size = Vector2(1.13, 1.91)
+shader_parameter/rib_spacing = 0.276
+shader_parameter/rib_strength = 0.52
+shader_parameter/oxidation = 0.69
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_yheff"]
+render_priority = 0
+shader = ExtResource("22_p1byv")
+shader_parameter/street_bounce_grid = null
+shader_parameter/grain_map = ExtResource("4_r35hj")
+shader_parameter/grain_normal = ExtResource("5_g3t5l")
+shader_parameter/oxidation_map = ExtResource("14_x8dyh")
+shader_parameter/paint = Color(0.49019608, 0.52156866, 0.5176471, 1)
+shader_parameter/exposed = Color(0.54509807, 0.40784314, 0.31764707, 1)
+shader_parameter/panel_size = Vector2(1.13, 1.91)
+shader_parameter/rib_spacing = 0.0
+shader_parameter/rib_strength = 0.52
+shader_parameter/oxidation = 0.69
+shader_parameter/dampness = null
+shader_parameter/world_repeat_z = null
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nvxc5"]
+albedo_color = Color(0.74509805, 0.35764706, 0.48282355, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.98039216, 0.47058824, 0.63529414, 1)
+emission_energy_multiplier = 1.47
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0rgh6"]
+albedo_color = Color(0.43513727, 0.5275294, 0.6854902, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.57254905, 0.69411767, 0.9019608, 1)
+emission_energy_multiplier = 1.22
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_p4dhy"]
+albedo_color = Color(0.29505882, 0.6974118, 0.6348235, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.3882353, 0.91764706, 0.8352941, 1)
+emission_energy_multiplier = 3.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_n11ru"]
+albedo_color = Color(0.3904314, 0.5364706, 0.539451, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.5137255, 0.7058824, 0.70980394, 1)
+emission_energy_multiplier = 0.7
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5blht"]
+albedo_color = Color(0.6527059, 0.5036863, 0.3844706, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.85882354, 0.6627451, 0.5058824, 1)
+emission_energy_multiplier = 0.38
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2ob34"]
+albedo_color = Color(0.42917648, 0.51858824, 0.539451, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.5647059, 0.68235296, 0.70980394, 1)
+emission_energy_multiplier = 0.34
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ofkgo"]
+albedo_color = Color(0.7272157, 0.62886274, 0.49176472, 1)
+roughness = 0.86
+emission_enabled = true
+emission = Color(0.95686275, 0.827451, 0.64705884, 1)
+emission_energy_multiplier = 1.58
+
+[resource]
+resource_name = "Harbor exterior finishes"
+metadata/surfaces = {
+"ad_aqua": SubResource("StandardMaterial3D_p4dhy"),
+"black": SubResource("StandardMaterial3D_0md8n"),
+"chase_steel": SubResource("ShaderMaterial_lomom"),
+"cold_window": SubResource("StandardMaterial3D_2ob34"),
+"gallery_tread": SubResource("ShaderMaterial_d8gaj"),
+"iron": SubResource("StandardMaterial3D_s5jar"),
+"market_paving": SubResource("ShaderMaterial_oltxf"),
+"neon_amber": SubResource("StandardMaterial3D_g4ojw"),
+"neon_blue": SubResource("StandardMaterial3D_0rgh6"),
+"neon_jade": SubResource("StandardMaterial3D_4m6o0"),
+"neon_rose": SubResource("StandardMaterial3D_nvxc5"),
+"old_mineralwall": SubResource("StandardMaterial3D_uo2ve"),
+"open_housing": SubResource("StandardMaterial3D_k1mwr"),
+"painted_rail": SubResource("ShaderMaterial_vk1fj"),
+"plant_glass": SubResource("ShaderMaterial_n40dn"),
+"plant_oxide": SubResource("ShaderMaterial_hyu1k"),
+"plant_sill": SubResource("ShaderMaterial_p2fcc"),
+"roof_cast": SubResource("StandardMaterial3D_x8mb6"),
+"roof_flashing": SubResource("ShaderMaterial_k3j5c"),
+"roof_roll": SubResource("StandardMaterial3D_60xvt"),
+"roof_zinc": SubResource("ShaderMaterial_b5jbb"),
+"room_glass": SubResource("ShaderMaterial_xg4mk"),
+"runoff": SubResource("ShaderMaterial_cfoqp"),
+"service_lens": SubResource("StandardMaterial3D_ofkgo"),
+"signal_steel": SubResource("ShaderMaterial_hnxr2"),
+"tar": SubResource("StandardMaterial3D_k1mwr"),
+"tin_gray": SubResource("ShaderMaterial_6cad5"),
+"tin_gray_roof": SubResource("ShaderMaterial_yheff"),
+"warm_window": SubResource("StandardMaterial3D_5blht"),
+"waymark": SubResource("StandardMaterial3D_n11ru")
+}

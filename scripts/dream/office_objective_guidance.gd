@@ -70,6 +70,9 @@ func update(delta: float) -> Array[Dictionary]:
 		suspended = bool(world.get("floor_transition_in_progress")) or String(world.get("transition_phase")) != "IDLE" or not bool(player.get("movement_enabled")) or bool(player.get("dead"))
 	if not suspended:
 		elapsed += maxf(delta, 0.0)
+	if is_instance_valid(player) and bool(player.get(&"phone_input_locked")):
+		canvas.queue_redraw()
+		return states
 	var badge: Node2D = world.get("floor_badge_pickup")
 	var mode := choose_mode(elapsed, bool(world.get("has_floor_badge")), is_instance_valid(badge) and not badge.is_queued_for_deletion(), suspended)
 	if mode == &"enemy":

@@ -3,7 +3,7 @@
 [ext_resource type="Shader" path="res://art/h06_lift_exterior/station_letters.gdshader" id="letters"]
 [ext_resource type="Shader" path="res://art/h06_lift_exterior/city_inversion.gdshader" id="inversion"]
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/transfer_house.res" id="station"]
-[ext_resource type="Material" path="res://art/h06_lift_exterior/building_night.tres" id="occupied"]
+[ext_resource type="Material" path="res://art/h06_lift_exterior/lift_city_surface.tres" id="occupied"]
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/pump_building.res" id="pump"]
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/vent_manifold.res" id="exhaust"]
 [ext_resource type="Texture2D" path="res://art/h06_lift_exterior/freight-letters.res" id="freight"]
@@ -131,7 +131,7 @@ shader_parameter/wind_offset = 1.76
 shader = ExtResource("inversion")
 shader_parameter/extinction = 0.0045
 shader_parameter/radiance = Vector3(0.16065, 0.19344, 0.33909)
-shader_parameter/district_light = 731.0
+shader_parameter/district_light = 164.0
 shader_parameter/wind_offset = 3.27
 
 [sub_resource type="ShaderMaterial" id="MistAtWindows"]

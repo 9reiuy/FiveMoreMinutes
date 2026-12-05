@@ -10,6 +10,7 @@ const EXPLOSION_GLOW := preload("res://scripts/dream/explosion_camera_glow.gd")
 const BASE_ENVIRONMENT := &"office_optics_base_environment"
 const FIXTURE_LIMIT := 2
 const FADE_SECONDS := 0.14
+const INDEPENDENT_SCENE_LIGHTS := &"independent_scene_lights"
 const AUTHORED_SOURCES := &"fixture_optics_sources"
 
 class Emitter:
@@ -17,6 +18,7 @@ class Emitter:
 	var bounds: AABB
 	var material: BaseMaterial3D
 	var follow_override := false
+	var exposed_face := Vector3.ZERO
 	func luminous_material() -> BaseMaterial3D:
 		return mesh.material_override as BaseMaterial3D if follow_override else material
 	func scaled_extent() -> Vector3:
@@ -27,8 +29,14 @@ class Emitter:
 		axis = (mesh.global_basis * axis).normalized()
 		var up := Vector3.FORWARD if absf(axis.dot(Vector3.UP)) > .99 else Vector3.UP
 		var side := axis.cross(up).normalized()
-		var world_bounds: AABB = mesh.global_transform * bounds
-		return Transform3D(Basis(axis, side.cross(axis), side), world_bounds.get_center() + Vector3.UP * (world_bounds.size.y * .5 + .022))
+		var origin: Vector3
+		if exposed_face.is_zero_approx():
+			var world_bounds: AABB = mesh.global_transform * bounds
+			origin = world_bounds.get_center() + Vector3.UP * (world_bounds.size.y * .5 + .022)
+		else:
+			var face_center := bounds.get_center() + bounds.size * exposed_face * .5
+			origin = mesh.to_global(face_center) + (mesh.global_basis * exposed_face).normalized() * .022
+		return Transform3D(Basis(axis, side.cross(axis), side), origin)
 	func half_length() -> float:
 		var size := scaled_extent()
 		return maxf(.08, maxf(size.x, maxf(size.y, size.z)) * .5)
@@ -62,12 +70,16 @@ var _added_camera_layer := false
 var _last_draw_usec := 0
 var _authored := false
 var _keep_fog_environment := false
+var _manages_fog := true
 var _fixtures_dirty := false
 var _active_fog_keys: Array[Light3D] = []
 var enabled := true
+var source_distance_limit := INF
 
 
-static func install(world: Node3D, authored := false, keep_fog_environment := false) -> Node3D:
+## A camera with authored scene fog uses the same lens optics without retuning its lights or environment.
+static func install(world: Node3D, authored := false, keep_fog_environment := false,
+		camera_with_scene_fog: Camera3D = null) -> Node3D:
 	if world.get_meta(&"test_office_light_optics_disabled", false):
 		return null
 	if not authored and (not world.has_method("uses_office_night_lighting") or not world.uses_office_night_lighting()):
@@ -80,8 +92,9 @@ static func install(world: Node3D, authored := false, keep_fog_environment := fa
 	optics.name = NODE_NAME
 	optics._authored = authored
 	optics._keep_fog_environment = keep_fog_environment
+	optics._manages_fog = camera_with_scene_fog == null
 	host.add_child(optics)
-	optics._configure(world)
+	optics._configure(world, camera_with_scene_fog if camera_with_scene_fog != null else world.camera_3d)
 	return optics
 
 
@@ -92,12 +105,14 @@ static func uninstall(world: Node3D) -> void:
 			if optics != null: optics.free()
 
 
-static func mark_fixture(housing: Node3D, light: Light3D, meshes: Array, floor_height := -INF) -> void:
+static func mark_fixture(housing: Node3D, light: Light3D, meshes: Array, floor_height := -INF,
+		exposed_face := Vector3.ZERO) -> void:
 	var sources: Array[Dictionary] = []
 	for mesh: MeshInstance3D in meshes:
 		var material := mesh.material_override as BaseMaterial3D
 		if material != null:
-			sources.append({"mesh": weakref(mesh), "bounds": mesh.get_aabb(), "material": material, "follow_override": true})
+			sources.append({"mesh": weakref(mesh), "bounds": mesh.get_aabb(), "material": material,
+				"follow_override": true, "exposed_face": exposed_face})
 	mark_sources(housing, light, sources, floor_height)
 
 
@@ -106,9 +121,9 @@ static func mark_sources(housing: Node3D, light: Light3D, sources: Array[Diction
 		"energy": light.light_energy, "floor_height": floor_height})
 
 
-func _configure(world: Node3D) -> void:
+func _configure(world: Node3D, camera: Camera3D) -> void:
 	_world = world
-	_camera = world.camera_3d
+	_camera = camera
 	if not _authored:
 		_collect_office_fixtures()
 		if _fixtures.is_empty(): return
@@ -118,7 +133,8 @@ func _configure(world: Node3D) -> void:
 		_create_slot(quad, index)
 	_added_camera_layer = (_camera.cull_mask & CAMERA_LAYER) == 0
 	_camera.cull_mask |= CAMERA_LAYER
-	_camera_environment = EXPLOSION_GLOW.scene_environment(_camera)
+	if _manages_fog:
+		_camera_environment = EXPLOSION_GLOW.scene_environment(_camera)
 	for light in world.find_children("*", "Light3D", true, false):
 		_register_light(light)
 	get_tree().node_added.connect(_register_light)
@@ -135,7 +151,13 @@ func _configure(world: Node3D) -> void:
 
 
 func _process(_delta: float) -> void:
-	if _authored: _before_draw()
+	if not _authored or not is_instance_valid(_camera):
+		return
+	if not _manages_fog:
+		var view := _camera.get_viewport() as SubViewport
+		if view != null and view.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+			return
+	_before_draw()
 
 
 func _collect_office_fixtures() -> void:
@@ -182,24 +204,31 @@ func _create_slot(quad: QuadMesh, index: int) -> void:
 		tube.material_override = material
 		slot.root.add_child(tube)
 		slot.tubes.append(tube)
-	slot.air = FogVolume.new()
-	slot.air.name = "LitAirBelowFixture"
-	slot.air.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
-	slot.air.layers = CAMERA_LAYER
-	var fog_material := ShaderMaterial.new()
-	fog_material.shader = AIR
-	slot.air.material = fog_material
-	slot.root.add_child(slot.air)
+	if _manages_fog:
+		slot.air = FogVolume.new()
+		slot.air.name = "LitAirBelowFixture"
+		slot.air.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+		slot.air.layers = CAMERA_LAYER
+		var fog_material := ShaderMaterial.new()
+		fog_material.shader = AIR
+		slot.air.material = fog_material
+		slot.root.add_child(slot.air)
 	_slots.append(slot)
 
 
 func _register_light(node: Node) -> void:
 	if not node is Light3D or not _world.is_ancestor_of(node) or node.get_world_3d() != _camera.get_world_3d():
 		return
-	if _fog_lights.has(node): return
-	# Other sources retain their ordinary lighting and contribute no fog.
-	_fog_lights[node] = node.light_volumetric_fog_energy
-	node.light_volumetric_fog_energy = 0.0
+	# Embedded locations can own their lighting before their camera becomes active.
+	var ancestor := node.get_parent()
+	while ancestor != _world:
+		if ancestor.has_meta(INDEPENDENT_SCENE_LIGHTS): return
+		ancestor = ancestor.get_parent()
+	if _manages_fog:
+		if _fog_lights.has(node): return
+		# Other sources retain their ordinary lighting and contribute no fog.
+		_fog_lights[node] = node.light_volumetric_fog_energy
+		node.light_volumetric_fog_energy = 0.0
 	if _authored:
 		_discover_authored.call_deferred(weakref(node))
 
@@ -223,6 +252,7 @@ func _discover_authored(reference: WeakRef) -> void:
 		emitter.bounds = mesh.get_aabb() if source.get("follow_override", false) else source.bounds
 		emitter.material = source.material
 		emitter.follow_override = source.get("follow_override", false)
+		emitter.exposed_face = source.get("exposed_face", Vector3.ZERO)
 		fixture.sources.append(emitter)
 		fixture.emitters.append(mesh)
 	if not fixture.sources.is_empty(): _fixtures.append(fixture)
@@ -273,8 +303,11 @@ func _before_draw() -> void:
 		if keeps_fixture:
 			slot.weight = move_toward(slot.weight, 1.0, step)
 		_sync_slot(slot)
-		has_fog = has_fog or slot.root.visible
-		if slot.root.visible and slot.fixture != null and not fog_keys.has(slot.fixture.key): fog_keys.append(slot.fixture.key)
+		if _manages_fog:
+			has_fog = has_fog or slot.root.visible
+			if slot.root.visible and slot.fixture != null and not fog_keys.has(slot.fixture.key): fog_keys.append(slot.fixture.key)
+	if not _manages_fog:
+		return
 	for light in _active_fog_keys:
 		if is_instance_valid(light) and not fog_keys.has(light): light.light_volumetric_fog_energy = 0.0
 	for light in fog_keys:
@@ -289,6 +322,8 @@ func _visible_fixtures() -> Array[Fixture]:
 	var view := _camera.get_viewport().get_visible_rect()
 	var center := view.get_center()
 	var fringe := view.grow(view.size.y * 0.10)
+	var eye := _camera.global_position
+	var reach_squared := source_distance_limit * source_distance_limit
 	var nearest: Array[Fixture] = []
 	var scores: Array[float] = []
 	for fixture in _fixtures:
@@ -299,6 +334,9 @@ func _visible_fixtures() -> Array[Fixture]:
 		if not is_instance_valid(emitter.mesh) or not emitter.mesh.is_visible_in_tree() or (_authored and (emitter.mesh.layers & _camera.cull_mask) == 0):
 			continue
 		var at := emitter.frame().origin if _authored else emitter.mesh.global_position
+		var distance_squared := eye.distance_squared_to(at)
+		if distance_squared > reach_squared:
+			continue
 		if _authored and is_finite(fixture.floor_height) and at.y < _world.global_position.y + fixture.floor_height + .90:
 			continue
 		if _camera.is_position_behind(at): continue
@@ -314,6 +352,12 @@ func _visible_fixtures() -> Array[Fixture]:
 		if fixture.gain <= 0.0:
 			continue
 		var score := center.distance_squared_to(point)
+		if not _manages_fog:
+			# A bright projector can outshine a practical closer to frame center.
+			score /= maxf(1.0, sqrt(fixture.key.light_energy))
+		if is_finite(reach_squared):
+			# On a deep street, keep a nearby sign from losing both slots to distant points.
+			score *= .18+distance_squared/reach_squared
 		# A small preference for a current source avoids oscillation at ties.
 		for slot in _slots:
 			if slot.fixture == fixture:
@@ -360,6 +404,8 @@ func _sync_pose(slot: Slot) -> void:
 		var material := mesh.material_override as ShaderMaterial
 		if material.get_shader_parameter("half_length") != half_length: material.set_shader_parameter("half_length", half_length)
 		if material.get_shader_parameter("fixture_tint") != tint: material.set_shader_parameter("fixture_tint", tint)
+	if slot.air == null:
+		return
 	# Authored fixtures on raised decks end their local fog at the deck they light.
 	var floor_offset := fixture.floor_height if is_finite(fixture.floor_height) else 0.0
 	var floor_y := _world.global_position.y + floor_offset if _authored else global_position.y
@@ -399,13 +445,14 @@ func _sync_slot(slot: Slot) -> void:
 		return
 	slot.strength = strength
 	slot.root.visible = strength > 0.001
-	slot.air.material.set_shader_parameter("density", 0.050 * strength)
+	if slot.air != null:
+		slot.air.material.set_shader_parameter("density", 0.050 * strength)
 	for mesh in slot.tubes:
 		mesh.material_override.set_shader_parameter("luminous_gain", strength)
 
 
 func _sync_camera_environment(active: bool) -> void:
-	if not is_instance_valid(_camera):
+	if not _manages_fog or not is_instance_valid(_camera):
 		return
 	var current := EXPLOSION_GLOW.scene_environment(_camera)
 	if not active:
@@ -455,7 +502,7 @@ func _exit_tree() -> void:
 		if is_instance_valid(light):
 			_restore_light(light)
 	_fog_lights.clear()
-	if is_instance_valid(_camera) and EXPLOSION_GLOW.scene_environment(_camera) == _fog_environment:
+	if _manages_fog and is_instance_valid(_camera) and EXPLOSION_GLOW.scene_environment(_camera) == _fog_environment:
 		EXPLOSION_GLOW.set_scene_environment(_camera, _camera_environment)
 	if _added_camera_layer and is_instance_valid(_camera):
 		_camera.cull_mask &= ~CAMERA_LAYER

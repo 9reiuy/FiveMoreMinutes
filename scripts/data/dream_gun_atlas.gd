@@ -7,6 +7,11 @@ const BASIC_TEXTURE := preload("res://art/Dream/weapons/Guns/Luger.png")
 const SHOTGUN_TEXTURE := preload("res://art/Dream/weapons/Guns/SawedOffShotgun.png")
 const ASSAULT_RIFLE_TEXTURE := preload("res://art/Dream/weapons/Guns/M15.png")
 const MP5_TEXTURE := preload("res://art/Dream/weapons/Guns/MP5.png")
+const M24_ID := "m24"
+const M24_TEXTURE := preload("res://art/Dream/weapons/Guns/M24.png")
+# Authored muzzle tip relative to the texture's 48 × 16 center.
+const M24_MUZZLE := Vector2(17, -2.5)
+const M24_HELD_SCALE := 1.16
 const LUCILLE_TEXTURE := preload("res://art/Dream/weapons/Weapons/3.png")
 const BOOKS_TEXTURE := preload("res://art/Dream/weapons/Weapons/books.png")
 ## Separate inventory identities, sharing Lucille's current combat/motion family.
@@ -40,6 +45,7 @@ const WEAPON_TEXTURES := {
 	"shotgun": SHOTGUN_TEXTURE,
 	"assault_rifle": ASSAULT_RIFLE_TEXTURE,
 	"mp5": MP5_TEXTURE,
+	M24_ID: M24_TEXTURE,
 	"lucille": LUCILLE_TEXTURE,
 	"books": BOOKS_TEXTURE,
 	"melee_plank": preload("res://art/Dream/weapons/Weapons/6.png"),
@@ -55,6 +61,7 @@ const PROJECTILE_TEXTURES := {
 	"shotgun": SHOTGUN_PROJECTILE,
 	"assault_rifle": ASSAULT_RIFLE_PROJECTILE,
 	"mp5": ASSAULT_RIFLE_PROJECTILE,
+	M24_ID: ASSAULT_RIFLE_PROJECTILE,
 }
 
 const SHELL_TEXTURES := {
@@ -62,6 +69,7 @@ const SHELL_TEXTURES := {
 	"shotgun": SHOTGUN_SHELL,
 	"assault_rifle": ASSAULT_RIFLE_SHELL,
 	"mp5": ASSAULT_RIFLE_SHELL,
+	M24_ID: ASSAULT_RIFLE_SHELL,
 }
 
 # TrashCan01未覆盖RigidBody2D.mass，Godot默认值为1.0；以下全部明确低于它。
@@ -95,6 +103,7 @@ const WEAPON_DISPLAY_NAMES := {
 	"shotgun": "霰弹枪",
 	"assault_rifle": "突击枪",
 	"mp5": "MP5冲锋枪",
+	M24_ID: "大枪枪",
 	"lucille": "露西尔",
 	"books": "Books",
 	"melee_plank": "铁棍",
@@ -117,7 +126,8 @@ static func has_weapon(weapon_id: String) -> bool:
 static func get_weapon_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for weapon_id in WEAPON_TEXTURES.keys():
-		ids.append(str(weapon_id))
+		if weapon_id != M24_ID:
+			ids.append(str(weapon_id))
 	ids.sort()
 	return ids
 

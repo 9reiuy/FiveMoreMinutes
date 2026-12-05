@@ -8,6 +8,7 @@ signal door_shattered(door)
 ## inertia/visual motion and are synchronised back to those mirrors.
 const CONFIG := preload("res://resources/demo_config.tres")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
+const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
 const MATERIAL: Material = preload("res://materials/dream3d/interiors_a_door_pixel_light_material.tres")
 const DOOR_SHADER: Shader = preload("res://shaders/dream3d/interiors_a_door_pixel_light.gdshader")
 const DOOR_TEXTURE: Texture2D = preload("res://art/Dream/LoafbrrAssets/Interiors_A/texture/Door/Door_Diffuse_2K_B.png")
@@ -1163,7 +1164,8 @@ func _apply_swing_hits(leaf_index: int, previous_angle: float, angle: float, ome
 			if not (target.is_in_group(&"dream_enemies") or target.is_in_group(&"dream_player") or target.is_in_group(&"damageable_props")):
 				continue
 			var id: int = target.get_instance_id()
-			if id == _combat_swing_instigator[leaf_index]:
+			var instigator_id := _combat_swing_instigator[leaf_index]
+			if id == instigator_id:
 				continue
 			if _swing_hits.has(id) or Time.get_ticks_msec() - int(_target_hit_times.get(id, -10000)) < 250:
 				continue
@@ -1178,10 +1180,10 @@ func _apply_swing_hits(leaf_index: int, previous_angle: float, angle: float, ome
 			var hit_direction := Vector2(velocity3.x, velocity3.z).normalized()
 			_swing_hits[id] = true
 			_target_hit_times[id] = Time.get_ticks_msec()
-			_apply_actor_impact.call_deferred(id, hit_direction, speed)
+			_apply_actor_impact.call_deferred(id, hit_direction, speed, instigator_id)
 
 
-func _apply_actor_impact(id: int, direction: Vector2, speed: float) -> void:
+func _apply_actor_impact(id: int, direction: Vector2, speed: float, instigator_id: int = 0) -> void:
 	if not is_instance_id_valid(id):
 		return
 	var target: Node = instance_from_id(id)
@@ -1191,10 +1193,16 @@ func _apply_actor_impact(id: int, direction: Vector2, speed: float) -> void:
 	var ratio: float = speed / maxf(CONFIG.furniture_impact_minimum_speed, 1.0)
 	var damage: float = CONFIG.furniture_impact_damage * clampf(ratio - 1.0, 0.0, 2.0)
 	if target.is_in_group(&"dream_enemies"):
+		# Keep the hit source for door feedback and forward the real swing owner separately.
+		if instigator_id != 0:
+			target.set_meta(KILL_CREDIT.DOOR_INSTIGATOR_META, instigator_id)
 		if damage > 0.0:
 			target.take_damage(damage, target.global_position - direction * 12.0, force, &"door_impact")
-		if is_instance_valid(target) and not bool(target.get("dead")):
-			target.start_knockdown(direction, &"door_impact", force)
+		if is_instance_valid(target):
+			if not bool(target.get("dead")) and target.has_method("start_knockdown"):
+				target.start_knockdown(direction, &"door_impact", force)
+			if instigator_id != 0:
+				target.remove_meta(KILL_CREDIT.DOOR_INSTIGATOR_META)
 	elif target.is_in_group(&"dream_player"):
 		if damage > 0.0:
 			var door_pos: Vector3 = global_position if is_inside_tree() else position

@@ -7,7 +7,7 @@
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/stairwell_block.res" id="stairwell_block"]
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/terrace_offices.res" id="terrace_offices"]
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/transfer_house.res" id="transfer_house"]
-[ext_resource type="Material" path="res://art/h06_lift_exterior/building_night.tres" id="coat"]
+[ext_resource type="Material" path="res://art/h06_lift_exterior/lift_city_surface.tres" id="coat"]
 
 [sub_resource type="BoxMesh" id="footing"]
 
@@ -27,8 +27,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 12.00
 instance_shader_parameters/office = 0.76
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="ProductionHall2" type="MeshInstance3D" parent="."]
 position = Vector3(79, -91.0000, -564)
@@ -40,8 +38,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 15.31
 instance_shader_parameters/office = 0.4
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="OperationsBlock3" type="MeshInstance3D" parent="."]
 position = Vector3(119, -91.0000, -576)
@@ -53,8 +49,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 18.62
 instance_shader_parameters/office = 0.66
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TransferHouse4" type="MeshInstance3D" parent="."]
 position = Vector3(154, -91.0000, -568)
@@ -66,8 +60,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 21.93
 instance_shader_parameters/office = 0.46
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TerraceOffices9" type="MeshInstance3D" parent="."]
 position = Vector3(51, -92.2158, -775)
@@ -79,8 +71,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 38.48
 instance_shader_parameters/office = 0.79
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TerraceOffices9Foundation" type="MeshInstance3D" parent="."]
 position = Vector3(51, -94.8679, -775)
@@ -100,8 +90,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 41.79
 instance_shader_parameters/office = 0.6
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="OperationsBlock10Foundation" type="MeshInstance3D" parent="."]
 position = Vector3(86, -94.2047, -772)
@@ -121,8 +109,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 45.10
 instance_shader_parameters/office = 0.75
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="StairwellBlock11Foundation" type="MeshInstance3D" parent="."]
 position = Vector3(123, -95.5311, -778)
@@ -142,8 +128,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 48.41
 instance_shader_parameters/office = 0.4
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="ProductionHall12Foundation" type="MeshInstance3D" parent="."]
 position = Vector3(153, -93.9837, -771)
@@ -163,8 +147,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 51.72
 instance_shader_parameters/office = 0.49
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="ProductionHall13Foundation" type="MeshInstance3D" parent="."]
 position = Vector3(94, -104.8153, -820)
@@ -184,8 +166,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 55.03
 instance_shader_parameters/office = 0.68
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="PairedOffices14Foundation" type="MeshInstance3D" parent="."]
 position = Vector3(32, -107.2468, -831)
@@ -205,8 +185,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 58.34
 instance_shader_parameters/office = 0.59
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="OperationsBlock15Foundation" type="MeshInstance3D" parent="."]
 position = Vector3(141, -106.3626, -827)
@@ -226,8 +204,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 61.65
 instance_shader_parameters/office = 0.78
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="ProductionHall17" type="MeshInstance3D" parent="."]
 position = Vector3(61, -112.0000, -871)
@@ -239,8 +215,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 64.96
 instance_shader_parameters/office = 0.41
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="StairwellBlock18" type="MeshInstance3D" parent="."]
 position = Vector3(105, -112.0000, -892)
@@ -252,8 +226,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 68.27
 instance_shader_parameters/office = 0.71
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="OperationsBlock19" type="MeshInstance3D" parent="."]
 position = Vector3(145, -112.0000, -864)
@@ -265,8 +237,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 71.58
 instance_shader_parameters/office = 0.64
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TransferHouse20" type="MeshInstance3D" parent="."]
 position = Vector3(181, -112.0000, -875)
@@ -278,8 +248,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 74.89
 instance_shader_parameters/office = 0.48
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="ProductionHall21" type="MeshInstance3D" parent="."]
 position = Vector3(35, -91.0000, -593)
@@ -291,8 +259,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 78.20
 instance_shader_parameters/office = 0.52
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="PumpBuilding22" type="MeshInstance3D" parent="."]
 position = Vector3(91, -91.0000, -603)
@@ -304,8 +270,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 81.51
 instance_shader_parameters/office = 0.47
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="PairedOffices23" type="MeshInstance3D" parent="."]
 position = Vector3(41, -91.0000, -634)
@@ -317,8 +281,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 84.82
 instance_shader_parameters/office = 0.74
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="StairwellBlock24" type="MeshInstance3D" parent="."]
 position = Vector3(77, -91.0000, -634)
@@ -330,8 +292,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 88.13
 instance_shader_parameters/office = 0.8
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="OperationsBlock25" type="MeshInstance3D" parent="."]
 position = Vector3(113, -91.0000, -626)
@@ -343,8 +303,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 91.44
 instance_shader_parameters/office = 0.64
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="ProductionHall26" type="MeshInstance3D" parent="."]
 position = Vector3(151, -91.0000, -629)
@@ -356,8 +314,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 94.75
 instance_shader_parameters/office = 0.48
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TerraceOffices27" type="MeshInstance3D" parent="."]
 position = Vector3(77, -91.0000, -689)
@@ -369,8 +325,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 98.06
 instance_shader_parameters/office = 0.83
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="OperationsBlock28" type="MeshInstance3D" parent="."]
 position = Vector3(28, -91.0000, -693)
@@ -382,8 +336,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 101.37
 instance_shader_parameters/office = 0.63
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TransferHouse29" type="MeshInstance3D" parent="."]
 position = Vector3(105, -91.0000, -690)
@@ -395,8 +347,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 104.68
 instance_shader_parameters/office = 0.55
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="ProductionHall30" type="MeshInstance3D" parent="."]
 position = Vector3(58, -91.0000, -733)
@@ -408,5 +358,3 @@ cast_shadow = 0
 instance_shader_parameters/variation = 107.99
 instance_shader_parameters/office = 0.44
 instance_shader_parameters/floor_height = 3.25
-instance_shader_parameters/haze_depth = 0.18
-instance_shader_parameters/roof_bounce = 0.19

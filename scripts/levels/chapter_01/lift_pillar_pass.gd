@@ -4,6 +4,7 @@ const STEEL := preload("res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1
 const SHADER := preload("res://art/h06_lift_exterior/lift_pillar.gdshader")
 const COVER_SECONDS := 0.13
 const CLEAR_SECONDS := 0.14
+const CANVAS_LAYER := 96
 
 var face := ShaderMaterial.new()
 var rect := ColorRect.new()
@@ -15,7 +16,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	name = "ForegroundPillar"
-	layer = 96
+	layer = CANVAS_LAYER
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rect.focus_mode = Control.FOCUS_NONE
 	face.shader = SHADER

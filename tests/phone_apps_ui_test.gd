@@ -1,7 +1,6 @@
 extends SceneTree
 const SCREEN := preload("res://scripts/ui/phone_settings_screen.gd")
 const MODEL := preload("res://scripts/ui/phone_apps_model.gd")
-const CONFIG := preload("res://resources/demo_config.tres")
 var checks := 0
 var failures: Array[String] = []
 var screen: Control
@@ -31,7 +30,7 @@ func _run() -> void:
 	screen.navigate(&"down"); screen.navigate(&"down")
 	check(screen.get_selected_index() == 3 and screen.get_focus_region() == &"footer" and screen.get_focused_softkey() == &"back", "Bottom-right Down enters existing Back footer while preserving app index")
 	var stationary := InputEventMouseMotion.new()
-	stationary.position = screen.get_control_point(&"chat")
+	stationary.position = screen.get_control_point(&"news")
 	stationary.relative = Vector2.ZERO
 	screen._gui_input(stationary)
 	check(screen.get_selected_index() == 3, "Stationary projected pointer cannot steal keyboard selection")
@@ -67,7 +66,7 @@ func _run() -> void:
 	screen.navigate(&"right")
 	check(manager.get_shadow_quality() == "high", "Shadow quality clamps at upper edge")
 	screen.set_context(&"game")
-	screen.open_app(&"chat")
+	screen.open_app(&"news")
 	await frames()
 	check(bool(state.online_messages[0].is_read) and bool(state.online_messages[1].is_read), "Opening messages updates live shared read state")
 	check(bool(state.quicklink_news_read) and not bool(state.online_messages[2].is_read), "Existing story-specific read exceptions are preserved")
@@ -76,62 +75,40 @@ func _run() -> void:
 		if message.id == "day5_northern_times": screen.apps_model.hover_message(message)
 	check(bool(state.day5_northern_times_deleted) and bool(state.online_messages[2].is_read), "Special message hover retains original deletion state transition")
 	check(screen.apps_model.get_message_category(state.online_messages[2]) == "匿名", "Deleted message reuses authored anonymous attribution")
+	var old_mail := {"id": "mother_01", "category": "生活", "text": "最近还好吗？有空记得回个电话。", "is_read": true, "received_day_id": 0}
+	var new_mail := {"id": "mom_hunger_day3", "category": "妈妈", "text": "你一个人在外面上班有没有好好吃饭啊，记得吃饭。", "is_read": false, "received_day_id": 3}
+	var legacy_profile := {"online_messages": [old_mail, new_mail]}
+	var contacts := MODEL.new()
+	contacts.configure(legacy_profile)
+	contacts.open_messages()
+	check(contacts.get_messages().is_empty() and contacts.get_chat_unread_count() == 1, "Legacy family mail is moved out of News and keeps its read flags")
+	contacts.configure(legacy_profile)
+	var history := contacts.get_chat_history("mother")
+	check(history.size() == 2 and history[0].text == old_mail.text and history[1].text == new_mail.text, "Reopening family mail preserves authored stage order without duplication")
+	contacts.mark_chat_read("mother")
+	check(new_mail.is_read and contacts.get_chat_unread_count() == 0, "Reading family mail also updates the source story state")
+	check(not contacts.send_chat_message("missing", "你好") and not contacts.send_chat_message("mother", "  "), "An unknown recipient or blank message cannot add a chat record")
 	var sorted_model := MODEL.new()
 	sorted_model.configure({"online_messages": [{"received_day_id": 2, "message_sequence": 3}, {"received_day_id": 1, "message_sequence": 99}, {"received_day_id": 2, "message_sequence": 5}]})
 	check(int(sorted_model.get_messages()[0].message_sequence) == 5 and int(sorted_model.get_messages()[2].received_day_id) == 1, "Message order matches day then real message_sequence authority")
 	check(screen.apps_model.get_status().time == "23:45", "Status time uses supplied game clock")
+	screen.open_app(&"comms")
+	screen.navigate(&"confirm")
+	var later_letter := new_mail.duplicate()
+	later_letter.is_read = false
+	screen.configure_apps({"online_messages": [later_letter]})
+	screen.set_context(&"game")
+	check(not later_letter.is_read, "A previously open family thread does not read new mail when the phone reopens to its home screen")
 	screen.open_app(&"call")
 	check(screen.get_page_id() == &"call", "Phone placeholder app is accessible")
-	screen.set_context(&"game"); screen.open_app(&"shop")
-	var before := int(state.balance)
-	for i in 3:
-		screen.navigate(&"confirm"); screen.navigate(&"down")
-	check(state.balance == before and not state.has("melatonin_inventory"), "All 3D shop entries are read-only without bedroom authority")
-	await frames()
-	var phone_scene: PackedScene = load("res://scenes/ui/bedroom_phone.tscn")
-	var phone: Control = phone_scene.instantiate()
-	root.add_child(phone)
-	phone.hide()
-	phone.configure_state(state)
-	var model := MODEL.new()
-	model.configure(state, phone)
-	var prior := int(state.balance)
-	check(model.purchase(0), "Bedroom model delegates purchase")
-	check(int(state.balance) == prior - CONFIG.melatonin_price and int(state.melatonin_inventory) == 1, "Original bedroom authority applies actual melatonin price and inventory")
-	prior = int(state.balance)
-	model.purchase(1)
-	check(int(state.balance) == prior - CONFIG.cheap_meal_price and state.delivery_state == "DELIVERING", "Original meal authority applies actual price and delivery")
-	prior = int(state.balance)
-	model.purchase(2)
-	check(int(state.balance) == prior - CONFIG.sunshade_price and bool(state.sunshade_purchased), "Original sunshade authority applies actual price and one-time state")
-	prior = int(state.balance)
-	model.purchase(2)
-	check(int(state.balance) == prior, "Existing authority prevents duplicate sunshade purchase")
-	screen.configure_apps(state, phone)
-	screen.set_context(&"bedroom"); screen.open_app(&"shop")
-	await frames(4)
-	var first_card: Control = screen._cards.get_child(0)
-	var target := first_card.get_global_rect().get_center()
-	prior = int(state.balance)
-	await _pointer_button(target, true)
-	await _pointer_button(target, false)
-	check(int(state.balance) == prior - CONFIG.melatonin_price, "Real GUI card click purchases once without duplicate parent propagation")
-	await frames(3)
-	first_card = screen._cards.get_child(0)
-	var start := first_card.get_global_rect().position + Vector2(35, 35)
-	prior = int(state.balance)
-	await _pointer_button(start, true)
-	for step in range(1, 6):
-		var motion := InputEventMouseMotion.new()
-		motion.position = start - Vector2(0, step * 12)
-		motion.relative = Vector2(0, -12)
-		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-		root.push_input(motion, true)
-		await frames(1)
-	await _pointer_button(start - Vector2(0, 60), false)
-	check(int(state.balance) == prior, "Dragging actual shop content never triggers a purchase on release")
-	check(not screen.get_interaction_locked(), "Actual scrolled card release clears tilt freeze")
-	phone.queue_free()
+	for context in [&"game", &"bedroom"]:
+		screen.set_context(context)
+		check(screen.get_control_point(&"shop") == Vector2(-1, -1), "Shopping is no longer a phone shortcut")
+		screen.open_app(&"shop")
+		check(screen.get_page_id() == &"home", "Former shop cannot be opened by its old ID")
+		screen.open_app(&"comms")
+		check(screen.get_page_id() == &"comms", "Communications is available in " + String(context))
+	var model = screen.apps_model
 	var audio: Node = root.get_node("SFXManager")
 	var music: AudioStreamPlayer = audio.music_player
 	var old_id: StringName = audio.current_music_id
@@ -159,10 +136,3 @@ func _click(point: Vector2, pressed: bool) -> void:
 	var event := InputEventMouseButton.new()
 	event.position = point; event.button_index = MOUSE_BUTTON_LEFT; event.pressed = pressed
 	screen._gui_input(event)
-
-func _pointer_button(point: Vector2, pressed: bool) -> void:
-	var event := InputEventMouseButton.new()
-	event.position = point; event.global_position = point
-	event.button_index = MOUSE_BUTTON_LEFT; event.pressed = pressed
-	root.push_input(event, true)
-	await frames(1)

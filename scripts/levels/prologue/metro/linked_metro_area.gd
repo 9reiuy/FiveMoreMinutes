@@ -54,7 +54,7 @@ var _art: Node3D
 var _offset: Vector2i
 var _steel := M.metal(Color("818e9e"), .49)
 var _dark := M.metal(Color("303946"), .68)
-var _readout := M.metal(Color("70c0a0"), .42)
+var _readout := M.metal(Color("70c0a0"), .42, false)
 var cutout := CUTOUT.new()
 var train: TRAIN
 var _service := Service.WAITING_AT_PLATFORM

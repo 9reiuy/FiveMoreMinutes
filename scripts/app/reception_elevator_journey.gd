@@ -90,6 +90,7 @@ static func run(main: Node, dream: Node3D) -> void:
 	for item in previous.find_children("*", "CanvasLayer", true, false): item.hide()
 	main.current_screen = screen
 	main._supported_dream_world = dream
+	main._carry_time_reserve(source, dream)
 	main.pause_allowed = true
 	screen.commit_staging()
 	screen.process_mode = Node.PROCESS_MODE_INHERIT

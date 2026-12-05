@@ -49,8 +49,8 @@ func start(chapter: Node3D) -> void:
 	_attack = player.attacking_enabled
 	_keep_pose = player._keep_weapon_pose
 	_dash = player.dash_enabled
-	_hud = world.run_interface.ui_layer.visible
-	world.run_interface.ui_layer.hide()
+	_hud = world.run_interface.is_gameplay_hud_visible()
+	world.run_interface.set_gameplay_hud_visible(false)
 	player.clear_scripted_locomotion()
 	player.set_dash_enabled(false)
 	player.set_attacking_enabled(false,true)
@@ -203,7 +203,7 @@ func restore() -> void:
 	if is_instance_valid(world.camera_3d):
 		world.camera_3d.transform = native_camera
 	if is_instance_valid(world.run_interface.ui_layer):
-		world.run_interface.ui_layer.visible = _hud
+		world.run_interface.set_gameplay_hud_visible(_hud)
 	var player = world.player
 	if is_instance_valid(player) and not player.dead:
 		if _holding_weapon: player.weapon_motion.transform = _carry_rest

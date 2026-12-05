@@ -200,7 +200,16 @@ func run() -> void:
 	if not await wait_for(func(): return chapter._viewing_lift_exterior(), "The defeated H06 gives way to the city ride"): quit(1); return
 	await ticks(170)
 	await camera_shot("04-city")
-	if not await wait_for(func(): return main.chapter_one.state.stage=="COMPLETE" and main.chapter_one.state.complete and not main.transition_running, "The full city ride ends Chapter 1 cleanly", 3600): quit(1); return
+	if not await wait_for(func(): return is_instance_valid(chapter.upper_dock) and chapter.upper_dock.visible, "The final city pillar opens directly onto 1-7", 2700): quit(1); return
+	check(chapter.upper_dock._image.size==root.get_visible_rect().size, "The upper dock image fits the logical window rather than the native viewport")
+	check(main.chapter_one.state.stage=="ASCENT" and not main.transition_running, "The dock plays before the chapter completion transaction")
+	var dock := chapter.upper_dock.scene
+	check(dock.lift.speed>0.0 and dock.lift.travel_audio.playing, "The lift and its motor continue through the last pillar")
+	await ticks(12)
+	check(dock.carriage.position.z<dock.ART.RISE_RUN-.10 and dock.lift.speed>0.0, "The car is already climbing when the shaft is revealed")
+	if not await wait_for(func(): return dock.elapsed>=dock.HOLD_START, "The dock reaches the armed standoff", 1500): quit(1); return
+	await camera_shot("05-upper-dock")
+	if not await wait_for(func(): return main.chapter_one.state.stage=="COMPLETE" and main.chapter_one.state.complete and not main.transition_running, "The upper dock scene ends Chapter 1 cleanly", 600): quit(1); return
 	check(disk_chapter().stage=="COMPLETE", "Chapter 1 completion is saved to disk")
 	check(main.current_screen.has_signal("return_to_menu_requested"), "Chapter 1 shows completion card without bedroom or coast transition")
 	var ending_card: Node = main.current_screen
@@ -214,7 +223,7 @@ func run() -> void:
 		await ticks(4)
 	if not await wait_for(func(): return is_instance_valid(main.current_screen) and main.current_screen.has_signal("new_game_requested") and not main.transition_running, "Clicking completion card returns to the main menu", 600): quit(1); return
 	await ticks(30)
-	await camera_shot("05-complete")
+	await camera_shot("06-complete")
 	print("FORMAL_CHAPTER_LOOP checks=",checks," failures=",failures)
 	main.queue_free()
 	await ticks(6)

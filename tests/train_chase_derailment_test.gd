@@ -102,18 +102,26 @@ func roll_forward() -> void:
 
 func opening_and_keys() -> void:
 	INPUTS.configure()
-	var reserved_free := true
-	for action: StringName in InputMap.get_actions():
-		for event: InputEvent in InputMap.action_get_events(action):
-			if event is InputEventKey and (event.physical_keycode in [KEY_SHIFT,KEY_T] or event.keycode in [KEY_SHIFT,KEY_T]): reserved_free = false
-	check(reserved_free and InputMap.action_get_events("dash").is_empty() and InputMap.action_get_events("toggle_slow_time").is_empty() and InputMap.action_get_events("bullet_time").is_empty(),"Shift/T have no actions and fast-dash/manual-time bindings are empty")
-	check(InputMap.action_get_events("roll").any(func(event: InputEvent) -> bool: return event is InputEventKey and event.physical_keycode == KEY_SPACE),"Space still binds the roll")
 	var injected := InputEventKey.new()
 	injected.physical_keycode = KEY_SHIFT
-	InputMap.action_add_event("dash",injected)
+	InputMap.action_add_event(&"dash", injected)
 	INPUTS.configure()
 	INPUTS.configure()
-	check(InputMap.action_get_events("dash").is_empty(),"Repeated startup removes a stale Shift binding")
+	var shift_actions: Array[StringName] = []
+	var t_is_free := true
+	for action in InputMap.get_actions():
+		for event in InputMap.action_get_events(action):
+			if not event is InputEventKey:
+				continue
+			if event.physical_keycode == KEY_SHIFT or event.keycode == KEY_SHIFT:
+				shift_actions.append(action)
+			if event.physical_keycode == KEY_T or event.keycode == KEY_T:
+				t_is_free = false
+	check(shift_actions == [&"toggle_slow_time"] and t_is_free, "Only the time reserve is bound to Shift, and T remains free")
+	check(InputMap.action_get_events(&"dash").is_empty() and InputMap.action_get_events(&"bullet_time").is_empty(),
+		"Repeated startup removes the stale Shift dash and legacy time bindings")
+	check(InputMap.action_get_events(&"roll").any(func(event: InputEvent) -> bool:
+		return event is InputEventKey and event.physical_keycode == KEY_SPACE), "Space still binds the roll")
 	node_added.connect(observe_cue)
 	var entry := "res://scenes/levels/prologue/Prologue.tscn" if OS.get_cmdline_user_args().has("--case=linked-opening") else "res://scenes/levels/prologue/level_01/MaintenanceCorridor.tscn"
 	display = load(entry).instantiate()
@@ -122,6 +130,14 @@ func opening_and_keys() -> void:
 	world = display.world
 	world.player.dash_invulnerability_left = 1000.0
 	freeze_guards()
+	var controller: Node = world._get_dream_time_controller()
+	var reserve: Variant = world.player.time_reserve
+	press(KEY_SHIFT, true)
+	Input.flush_buffered_events()
+	check(not world._opening_clock_ready and is_equal_approx(Engine.time_scale, 0.05)
+		and not controller.is_manual_bullet_time_active() and is_equal_approx(reserve.seconds, 20.0),
+		"Before the opening cue is ready, Shift leaves its x0.05 choreography and twenty-second reserve intact")
+	press(KEY_SHIFT, false)
 	await ticks(3)
 	check(not world.opening_complete and Engine.time_scale < .06,"0-1 still starts at x0.05")
 	var ready_deadline := Time.get_ticks_msec()+30000
@@ -147,16 +163,32 @@ func opening_and_keys() -> void:
 	# feedback. The real projectile was already verified moving under the card.
 	freeze_guards()
 	for projectile: Node in get_nodes_in_group(&"dream_projectiles"): projectile.set_physics_process(false)
-	world._get_dream_time_controller().clear_reaction_time()
-	world._get_dream_time_controller().reset_hit_stop()
+	controller.clear_reaction_time()
+	controller.reset_hit_stop()
 	await ticks(2)
-	for key: int in [KEY_SHIFT,KEY_T]:
-		var before_scale := Engine.time_scale
-		press(key,true)
-		await ticks(3)
-		press(key,false)
-		print("KEY CHECK key=",key," before=",before_scale," after=",Engine.time_scale," dash=",world.player.dashing," toggle=",world._get_dream_time_controller().is_slow_time_enabled()," reaction=",world._get_dream_time_controller().is_reaction_time_active()," hitstop=",world._get_dream_time_controller().hitstop_active," events=",InputMap.action_get_events("toggle_slow_time"))
-		check(not world.player.dashing and not world._get_dream_time_controller().is_slow_time_enabled() and is_equal_approx(Engine.time_scale,1.0),"Physical key is inert: "+str(key))
+	check(world.player.movement_enabled and world.player.can_process(), "Key test samples ordinary interactive gameplay")
+	press(KEY_T, true)
+	await ticks(3)
+	press(KEY_T, false)
+	check(not world.player.dashing and not controller.is_manual_bullet_time_active()
+		and is_equal_approx(Engine.time_scale, 1.0) and is_equal_approx(reserve.seconds, 20.0),
+		"Physical T leaves movement, time scale and reserve alone")
+
+	press(KEY_SHIFT, true)
+	await ticks(3)
+	press(KEY_SHIFT, false)
+	await ticks(2)
+	check(not world.player.dashing and reserve.active and controller.is_manual_bullet_time_active()
+		and is_equal_approx(Engine.time_scale, 0.40) and reserve.seconds < 20.0,
+		"Physical Shift toggles x0.40 and continues draining after release")
+	press(KEY_SHIFT, true)
+	await ticks(3)
+	press(KEY_SHIFT, false)
+	var stopped_reserve: float = reserve.seconds
+	await ticks(3)
+	check(not reserve.active and not controller.is_manual_bullet_time_active()
+		and is_equal_approx(Engine.time_scale, 1.0) and is_equal_approx(reserve.seconds, stopped_reserve),
+		"Pressing physical Shift again returns to x1 and stops spending the reserve")
 	world.regenerate(world.seed)
 	world._apply_opening_time()
 	world.player.dash_invulnerability_left = 1000.0
@@ -193,8 +225,11 @@ func chase_and_derailment() -> void:
 	check(train.phase==TRAIN.Phase.RIDE and train.boss==null,"Standing in the middle of car three does not trigger the window scene")
 	defeat_crew(2)
 	await pose(Vector2(TRAIN.CONSIST.center(2)+3.7,.92))
+	var reserve_before_roll: float = world.player.time_reserve.seconds
 	await roll_forward()
 	await ticks(30)
+	check(is_equal_approx(world.player.time_reserve.seconds, reserve_before_roll - 1.0),
+		"One completed gameplay Space roll spends one second with manual slow time off")
 	check(world.player.phase_dash.landed and train.phase==TRAIN.Phase.RIDE and train.boss==null,
 		"A Space roll past the previous car's glass does not start the encounter")
 	await pose(Vector2(TRAIN.CONSIST.joint(TRAIN.BOSS_TRIGGER_CAR-1)-1,0))
@@ -226,7 +261,7 @@ func chase_and_derailment() -> void:
 	check(train.phase == TRAIN.Phase.BOSS and train.derailment.elapsed_real-stopped_clock < .3,"Uncontrollable dialogue suspends the destruction countdown")
 	check(absf(train._local(train.boss.global_position).x-intro_player_x)<.12,"Speaker appears beside the player rather than at the front of their carriage")
 	if train.phase != TRAIN.Phase.BOSS: return
-	# Keep the real Space roll available while the old Shift action stays empty.
+	# Space still releases the authored boss dodge intro.
 	world.player.set_meta(&"aim_direction_override",Vector2.RIGHT)
 	press(KEY_SPACE,true)
 	await ticks(2)

@@ -49,8 +49,6 @@ var actors: Array[ACTOR] = []
 var bridges: Array[Node3D] = []
 var performances: Array[PERFORMER] = []
 var fall_starts := PackedVector2Array()
-var previous_shadow_ground := PackedVector3Array()
-var previous_shadow_roll: Array[float] = []
 var aftermath_settled := false
 var paths: Array[Curve2D] = []
 var escaped := 0
@@ -158,16 +156,19 @@ func _add_performance(actor: ACTOR, bridge: Node3D, index: int) -> void:
 		var value: Variant = bridge.lit_material.get_shader_parameter(key)
 		if value != null:
 			performer.material.set_shader_parameter(key, value)
-	# The regular actor continues to own the floor position and native volume shadow.
+	# Keep the floor authority on the actor. The animated card owns the only shadow.
 	bridge.actor_sprite.layers = 0
+	bridge.shadow_proxy_enabled = false
+	if is_instance_valid(bridge.shadow_proxy):
+		bridge.shadow_proxy.hide()
+	if is_instance_valid(bridge.volume_shadow):
+		bridge.volume_shadow.hide()
 	bridge.set_room_presentation_active(false)
 	for part in [actor.head, actor.body, actor.left_hand, actor.right_hand, actor.left_leg, actor.right_leg]:
 		part.hide()
 	if actor.safety_helmet != null and is_instance_valid(actor.safety_helmet.sprite):
 		actor.safety_helmet.sprite.hide()
 	performances.append(performer)
-	previous_shadow_ground.append(Vector3.INF)
-	previous_shadow_roll.append(INF)
 
 func activate() -> void:
 	set_process(true)
@@ -187,14 +188,8 @@ func sync_deck_art(camera: Camera3D) -> void:
 		var bridge := bridges[i]
 		performer.visible = actors[i].visible and bridge.is_visible_in_tree()
 		if not performer.visible: continue
-		var ground: Vector3 = bridge._character_ground()
-		performer.global_position = ground
+		performer.global_position = bridge._character_ground()
 		performer.align_to_camera(camera)
-		if is_instance_valid(bridge.volume_shadow) and (previous_shadow_ground[i] != ground or previous_shadow_roll[i] != performer.body_roll):
-			actors[i].character_visual.rotation = performer.body_roll
-			bridge.volume_shadow.sync_pose(ground, bridge.get_parent_node_3d().global_basis, performer.fall_lift, null, null)
-			previous_shadow_ground[i] = ground
-			previous_shadow_roll[i] = performer.body_roll
 
 func _process(delta: float) -> void:
 	if crushed:
@@ -361,7 +356,7 @@ func _update_speech() -> void:
 	var at: Vector3 = performances[speaker].card.global_position if on_lift else bridges[speaker].get_status_mark_world_position()
 	var point := camera.unproject_position(at)
 	var hud_point := _to_caption_canvas(camera,point)
-	bubble.present_hint(hud_point,caption)
+	bubble.present_employee_line(hud_point,caption)
 	if on_lift: _keep_caption_clear(camera)
 
 func _to_caption_canvas(camera: Camera3D, point: Vector2) -> Vector2:

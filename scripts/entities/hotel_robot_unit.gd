@@ -9,6 +9,7 @@ extends CharacterBody2D
 const PROJECTILE_SCENE := preload("res://scenes/entities/basic_projectile.tscn")
 const FIREARM_RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
 const PUNCH := preload("res://scripts/entities/player_punch_motion.gd")
+const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
 const HURTBOX_SCRIPT := preload("res://scenes/dream/rooms/hurtbox.gd")
 
 const MAX_HP := 100.0
@@ -348,7 +349,7 @@ func _pick_patrol_target() -> void:
 			if NAV.clear(self,candidate): _patrol_target=candidate; break
 
 func defeat_by_parry(_origin: Vector2) -> void:
-	if not dead: _die()
+	_die(KILL_CREDIT.player_for_damage(world, &"player_projectile_parry"))
 
 func get_weapon_visual_snapshot(point: Vector2) -> Dictionary:
 	return visual.get_weapon_visual_snapshot(point) if is_instance_valid(visual) else {}
@@ -359,6 +360,7 @@ func take_damage(amount: float, hit_origin: Vector2 = Vector2.ZERO, _force: floa
 		source: StringName = &"") -> void:
 	if dead:
 		return
+	var hit_player := KILL_CREDIT.player_for_damage(world, source, self, hit_origin)
 	hp -= amount
 	alert = true
 	var punch := PUNCH.SOURCES.find(source)
@@ -375,13 +377,16 @@ func take_damage(amount: float, hit_origin: Vector2 = Vector2.ZERO, _force: floa
 	if is_instance_valid(health_bar_3d) and health_bar_3d.has_method("redraw"):
 		health_bar_3d.call("redraw", hp, MAX_HP)
 	if hp <= 0.0:
-		_die()
+		_die(hit_player)
 	elif hp<=MAX_HP*.30 and is_instance_valid(world):
-		preload("res://scripts/dream/burning_effects.gd").install(world).ignite(self)
+		preload("res://scripts/dream/burning_effects.gd").install(world).ignite(self, hit_player if amount > 0.0 else null)
 
 
-func _die() -> void:
+func _die(killer: Node = null) -> void:
+	if dead:
+		return
 	dead = true
+	KILL_CREDIT.award(killer)
 	_aiming=false
 	set_deferred("collision_layer",0)
 	set_deferred("collision_mask",0)

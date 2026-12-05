@@ -3,7 +3,6 @@ extends Node
 ## Uses zero-antialiasing Fusion Pixel 12px bitmap typography, full-frame top/bottom BIOS chrome,
 ## blinking terminal block cursor, and 1:1 pixel-matched embedded green cursor with 5-frame trails.
 
-signal type_pulse_requested
 signal hdd_tick_requested
 signal boot_finished
 signal logo_revealed
@@ -127,7 +126,8 @@ var _last_blink_on := true
 var _boot_segments: Array[Dictionary] = []
 var _boot_seg_idx := 0
 var _boot_char_idx := 0
-var _boot_char_sfx_counter := 0
+const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
+var _voice := BLIPS.new()
 var _boot_base_text := ""
 var _sync_step_idx := 0
 var _boot_progress_pct := 0
@@ -135,6 +135,7 @@ var _greet_idx := -1
 
 
 func _ready() -> void:
+	add_child(_voice)
 	_pixel_font = STYLE.pixel_font()
 	_build_boot_segments()
 	_build_viewport_ui()
@@ -532,15 +533,14 @@ func _step_sequence(dt: float) -> void:
 					break
 				var seg := _boot_segments[_boot_seg_idx]
 				var txt: String = seg["text"]
+				if _boot_char_idx == 0:
+					_voice.begin_line(BLIPS.TERMINAL, txt)
 				if _boot_char_idx < txt.length():
 					var ch: String = txt.substr(_boot_char_idx, 1)
 					_boot_log_raw += ch
 					_boot_log.text = _boot_log_raw + (" █" if _last_blink_on else "")
 					_boot_char_idx += 1
-					if ch != "\n" and ch != " ":
-						_boot_char_sfx_counter += 1
-						if _boot_char_sfx_counter % 3 == 1:
-							type_pulse_requested.emit()
+					_voice.reveal(_boot_char_idx)
 					_seq_timer += CHAR_INTERVAL
 				else:
 					if bool(seg.get("append_ok", false)):
@@ -555,7 +555,7 @@ func _step_sequence(dt: float) -> void:
 				var seg := _boot_segments[_boot_seg_idx]
 				_boot_log_raw += " OK"
 				_boot_log.text = _boot_log_raw + (" █" if _last_blink_on else "")
-				type_pulse_requested.emit()
+				_voice.begin_line(BLIPS.TERMINAL, "OK", true)
 				_seq_state = SeqState.BOOT_WAIT
 				_seq_timer = float(seg.get("ok_pause", 0.45))
 		SeqState.BOOT_WAIT:
@@ -639,7 +639,7 @@ func _reveal_next_greet_line() -> void:
 	if _greet_idx >= 0 and _greet_idx < _greet_labels.size():
 		_greet_labels[_greet_idx].modulate.a = 1.0
 		_refresh_blinking_cursors(_last_blink_on)
-		type_pulse_requested.emit()
+		_voice.begin_line(BLIPS.TERMINAL, GREET_TEXTS[_greet_idx], true)
 		greet_line_revealed.emit(_greet_idx)
 	_seq_state = SeqState.MAIN_GREET_WAIT
 	_seq_timer = 0.55
@@ -715,6 +715,7 @@ func trigger_sign_in() -> void:
 	if _has_signed_in:
 		return
 	_has_signed_in = true
+	_voice.clear_line()
 	_cursor_active = false
 	_seq_state = SeqState.DONE_OK
 	_boot_log.visible = false

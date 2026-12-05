@@ -59,11 +59,12 @@ func maximum(target: Node) -> float:
 func alive(target: Node) -> bool:
 	return is_instance_valid(target) and target.can_process() and not target.is_queued_for_deletion() and target.get("dead")!=true and target.get("_dead")!=true and target.get("destroyed")!=true
 
-func ignite(target: Node) -> bool:
+func ignite(target: Node, started_by: Node = null) -> bool:
 	target=canonical(target)
 	if not alive(target) or immune(target) or maximum(target)<=0.0:return false
 	if smoke_protected(target):return false
 	var id:=target.get_instance_id()
+	# Spread can extend an existing burn without changing who started it.
 	if burning.has(id):burning[id].left=DURATION;return true
 	if burning.size()>=MAX_BURNING:return false
 	var profile:=burn_profile(target)
@@ -72,6 +73,8 @@ func ignite(target: Node) -> bool:
 		effects.fires[fire_id].extent=profile.extent
 		effects.fires[fire_id].yaw=world.global_rotation.y-global_rotation.y
 	burning[id]={"ref":weakref(target),"left":DURATION,"tick":0.0,"fire":fire_id}
+	if is_instance_valid(started_by):
+		burning[id][&"started_by"] = weakref(started_by)
 	if target.has_method("set_burning_panic"):target.call("set_burning_panic",true)
 	return true
 
@@ -131,14 +134,19 @@ func advance(delta: float) -> void:
 		record.left-=delta
 		while float(record.tick)>=1.0 and alive(target):
 			record.tick-=1.0
-			apply_tick(target)
+			var owner_ref := record.get(&"started_by") as WeakRef
+			var started_by := owner_ref.get_ref() as Node if owner_ref != null else null
+			var source := &"burning"
+			if is_instance_valid(started_by) and started_by == world.get(&"player"):
+				source = &"player_burning"
+			apply_tick(target, source)
 		if not alive(target) or float(record.left)<=0.0:remove_burn(id)
 	spread_left-=delta
 	if spread_left<=0.0:
 		spread_left=.25
 		spread()
 
-func apply_tick(target: Node) -> void:
+func apply_tick(target: Node, source: StringName = &"burning") -> void:
 	if not alive(target) or immune(target):return
 	if smoke_protected(target):return
 	var damage:=maximum(target)*DAMAGE_FRACTION
@@ -147,7 +155,7 @@ func apply_tick(target: Node) -> void:
 	elif target.get("max_hp")!=null:
 		target.call("take_damage",damage,Vector2.ZERO,0.0)
 	elif target.has_method("take_damage"):
-		target.call("take_damage",damage,flat_position(target),0.0,&"burning")
+		target.call("take_damage",damage,flat_position(target),0.0,source)
 
 func spread() -> void:
 	if burning.is_empty() and hazards.is_empty():return

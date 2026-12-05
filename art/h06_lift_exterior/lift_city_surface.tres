@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://art/h06_lift_exterior/lift_city_surface.gdshader" id="surface"]
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/city_paint.res" id="paint"]
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/city_grain.res" id="grain"]
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/envelope_surfaces.res" id="cladding"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/bitumen_color.res" id="membrane_color"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/bitumen_normal.res" id="membrane_normal"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/bitumen_roughness.res" id="membrane_roughness"]
+
+[resource]
+shader = ExtResource("surface")
+shader_parameter/city_paint = ExtResource("paint")
+shader_parameter/city_grain = ExtResource("grain")
+shader_parameter/cladding = ExtResource("cladding")
+shader_parameter/membrane_color = ExtResource("membrane_color")
+shader_parameter/membrane_normal = ExtResource("membrane_normal")
+shader_parameter/membrane_roughness = ExtResource("membrane_roughness")

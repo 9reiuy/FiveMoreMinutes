@@ -8,6 +8,10 @@ const GARAGE_ART = preload("res://scripts/levels/prologue/level_02/parking_garag
 const VAN_AMBUSH = preload("res://scripts/levels/prologue/level_02/parking_van_ambush.gd")
 const FLOOR_FINISH = preload("res://shaders/dream3d/parking_concrete_floor.gdshader")
 const VEHICLE_WEAR = preload("res://shaders/dream3d/vehicle_surface_wear.gdshader")
+const PANEL_PAINT := preload("res://shaders/dream3d/parking_panel_finish.gdshader")
+const PAINT_STEEL := preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_BaseColor.png")
+const PAINT_ROUGHNESS := preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 const SEDAN = preload("res://scenes/dream/props/vehicles/VehicleSedan.tscn")
 const SUV = preload("res://scenes/dream/props/vehicles/VehicleSUV.tscn")
 const FUV = preload("res://scenes/dream/props/vehicles/VehicleFUV.tscn")
@@ -129,17 +133,28 @@ func _build_parked_cars(bays: Array[Rect2]) -> void:
 
 
 func _set_car_paint(car: Node3D, colour: Color) -> void:
-	var finishes: Dictionary = {}
+	var shell := (car.get_node(^"BodyShell") as MeshInstance3D).get_aabb()
+	var cabin := (car.get_node(^"CabinAndRoof") as MeshInstance3D).get_aabb()
+	var half_width := shell.size.x * .5
+	var finish := ShaderMaterial.new()
+	finish.shader = PANEL_PAINT
+	finish.set_shader_parameter("paint_colour", colour)
+	finish.set_shader_parameter("steel_colour", PAINT_STEEL)
+	finish.set_shader_parameter("steel_roughness", PAINT_ROUGHNESS)
+	finish.set_shader_parameter("steel_normal", NORMALS.pixels(NORMALS.BRUSHED_STEEL))
+	finish.set_shader_parameter("wear_offset", Vector2(car.position.x, car.position.z) * .73)
+	finish.set_shader_parameter("bonnet",
+		Vector4(cabin.end.z + .061, shell.end.z - .16, half_width * .81, half_width * .72))
+	finish.set_shader_parameter("trunk",
+		Vector4(shell.position.z + .16, cabin.position.z - .065, half_width * .72, half_width * .81))
+	finish.set_shader_parameter("door",
+		Vector4(cabin.position.z + .31, cabin.end.z - .12, shell.position.y + shell.size.y * .33, shell.end.y - .074))
 	for node: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 		for index in node.mesh.get_surface_count():
 			var source := node.mesh.surface_get_material(index) as ShaderMaterial
 			if source == null or source.shader != VEHICLE_WEAR or source.get_shader_parameter("finish_mode") != 0:
 				continue
-			if not finishes.has(source):
-				var painted: ShaderMaterial = source.duplicate()
-				painted.set_shader_parameter("finish_colour", colour)
-				finishes[source] = painted
-			node.set_surface_override_material(index, finishes[source])
+			node.set_surface_override_material(index, finish)
 
 
 func build_walls() -> void:

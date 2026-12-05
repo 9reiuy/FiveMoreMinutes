@@ -29,7 +29,7 @@ func _physics_process(_delta: float) -> void:
 		_select(null)
 		return
 	var player: Node2D = world.player
-	if bool(player.get("dead")):
+	if bool(player.get("dead")) or bool(player.get(&"phone_input_locked")):
 		_select(null, TARGET_NONE)
 		return
 	# Throw aim uses the same predictive collision query as the committed
@@ -63,7 +63,7 @@ func _update_melee_highlights() -> void:
 	var chosen_id := 0
 	var player: Node2D = world.player if is_instance_valid(world) else null
 	if (is_instance_valid(player) and not player.dead and player.movement_enabled and player.attacking_enabled
-		and not player.is_throw_aim_active() and world.get("floor_transition_in_progress") != true):
+		and not player.phone_input_locked and not player.is_throw_aim_active() and world.get("floor_transition_in_progress") != true):
 		var melee := player.get_active_weapon() as MELEE_WEAPON
 		var direction := Vector2.ZERO
 		if melee != null:

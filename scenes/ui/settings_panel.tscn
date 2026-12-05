@@ -139,6 +139,25 @@ custom_minimum_size = Vector2(120, 20)
 layout_mode = 2
 size_flags_vertical = 4
 
+[node name="Antialiasing" type="HBoxContainer" parent="Rows"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 12
+
+[node name="Desc" type="Button" parent="Rows/Antialiasing"]
+layout_mode = 2
+custom_minimum_size = Vector2(128, 0)
+size_flags_horizontal = 0
+flat = true
+alignment = 0
+text = "3D 抗锯齿"
+
+[node name="Option" type="OptionButton" parent="Rows/Antialiasing"]
+custom_minimum_size = Vector2(120, 20)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "随场景使用关卡预设。SMAA 开销较低。2× 和 4× MSAA 平滑车身、栏杆等几何边缘。"
+
 [node name="AssistanceButton" type="Button" parent="Rows"]
 custom_minimum_size = Vector2(0, 16)
 layout_mode = 2

@@ -33,7 +33,7 @@ func sleep() -> void:
 		return
 	resume()
 func show_evening() -> void:
-	main._show_bedroom(false)
+	main._show_walkable_bedroom()
 func resume() -> void:
 	var before: Dictionary=state.duplicate(true)
 	if RULES.migrate_flow(state):
@@ -41,10 +41,10 @@ func resume() -> void:
 		else:
 			state.clear(); state.merge(before)
 	match str(state.get("stage","EVENING")):
-		"EVENING": main._show_bedroom(false)
+		"EVENING": main._show_walkable_bedroom()
 		"COMPLETE":
 			if str(state.get("build",""))=="h06": _show_h06_completion()
-			else: main._show_bedroom(false)
+			else: main._show_walkable_bedroom("COMPLETE")
 		"TUTORIAL","PROLOGUE": main._show_prologue()
 		"RECEPTION": main._show_reception(main._validated_story_weapon_id())
 		"ASCENT","RETURN": main._show_dream(main._validated_story_weapon_id())
@@ -132,7 +132,8 @@ func show_room(wake: bool) -> void:
 			else: room.restore_after_failed_finish())
 	main._transition_to(room)
 func show_coast() -> void:
-	var coast:=preload("res://scripts/story/chapter_coast.gd").new(); coast.already_observed=state.stage=="COAST_READ"
+	var coast := preload("res://scenes/story/red_sea_dream_display.tscn").instantiate()
+	coast.already_observed = state.stage == "COAST_READ"
 	coast.fragment_observed.connect(func():
 		if not commit("signal",{"id":"ch1_S"}): coast.already_observed=false; coast.readable_seconds=0.)
 	coast.completed.connect(func():
@@ -162,6 +163,6 @@ func _show_h06_completion() -> void:
 	main._transition_to(ending)
 
 func _show_completion() -> void:
-	main._show_bedroom(false)
+	main._show_walkable_bedroom("COMPLETE")
 	await get_tree().create_timer(.7).timeout
 	message("第一章 完","后续章节尚未开放。")

@@ -45,13 +45,17 @@ func run() -> void:
 	var enemy=world._spawn_regular_employee(world.current_room_id,point+Vector2(40,0),&"employee",false,"")
 	enemy.sky_drop_active=false; enemy.set_player_vision_visible(true); enemy.set_room_runtime_active(true); enemy.set_process(false); enemy.set_physics_process(false)
 	var bridges: Array=[world.player_depth_bridge,enemy.get_meta(&"depth_visual_bridge").get_ref()]
-	var volumes: Array=[]
+	var casters: Array[Sprite3D]=[]
 	for bridge in bridges:
 		bridge.set_meta(&"test_legacy_character_sync_every_frame",true)
 		check(not bridge.lit_material.shader.code.contains("render_mode shadows_disabled"),"character receiver uses actual scene shadows")
 		check(float(bridge.lit_material.get_shader_parameter("character_emission_strength"))<=.011,"character visibility floor no longer washes out shadows")
-		check(bridge.volume_shadow!=null,"existing body shadow caster remains")
-		volumes.append(bridge.volume_shadow)
+		var caster: Sprite3D = bridge.shadow_proxy
+		check(is_instance_valid(caster) and caster.texture == bridge.actor_sprite.texture
+			and caster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			and bridge.volume_shadow == null,"character casts the live silhouette")
+		if caster != null:
+			casters.append(caster)
 	var lights: Array=[]
 	for light in world.find_children("*","Light3D",true,false):
 		if light.name=="GroundReadabilityFill": continue
@@ -64,9 +68,8 @@ func run() -> void:
 	var blocker:=MeshInstance3D.new(); blocker.name="ReceiverProofOccluder"; var box:=BoxMesh.new(); box.size=Vector3(.16,3.,3.)
 	blocker.mesh=box; blocker.position=center+Vector3(-1.1,.4,.52); blocker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	world.add_child(blocker)
-	# Keep the controlled blocker comparison free of a body's own volume, then
-	# restore every volume before the actual-scene screenshot.
-	for volume in volumes: volume.hide(); volume.get_parent().set_process(false); volume.get_parent().set_physics_process(false)
+	# Isolate the wall's shadow for the comparison.
+	for caster in casters: caster.hide(); caster.get_parent().set_process(false); caster.get_parent().set_physics_process(false)
 	blocker.hide(); lamp.hide(); var dark:=await shot("lamp_off")
 	lamp.show(); var lit:=await shot("lamp_on")
 	blocker.show(); var shadow:=await shot("occluded")

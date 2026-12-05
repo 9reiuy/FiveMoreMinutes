@@ -20,7 +20,6 @@ enum Phase {
 const TERMINAL_UI := preload("res://scripts/levels/tutorial/tutorial_checkin_terminal.gd")
 
 const SFX_BOOT_BEEP := preload("res://sfx/computer_fault_candidates/clip_03_drive_beep.wav")
-const SFX_TYPE_PULSE := preload("res://sfx/Kenno_Deep Tech Vol 1.zip/DS/Deep Tech_DS_UI_Click_Portal UI Small Toucn.wav")
 const SFX_HDD_CLICK := preload("res://sfx/computer_fault_candidates/clip_02_drive_clicks.wav")
 const SFX_LOGO_TONE := preload("res://sfx/preview/screen_wall_hover.wav")
 const SFX_HOVER_BLIP := preload("res://sfx/Kenno_Deep Tech Vol 1.zip/DS/Deep Tech_DS_Scifi_UI_Mouse Cursor Selected.wav")
@@ -62,7 +61,6 @@ var _focus_elapsed := 0.0
 
 var _crosshair_tween: Tween
 var _boot_beep: AudioStreamPlayer
-var _type_pulse: AudioStreamPlayer
 var _hdd_click: AudioStreamPlayer
 var _logo_tone: AudioStreamPlayer
 var _hover_blip: AudioStreamPlayer
@@ -85,7 +83,6 @@ func setup(owner_world: Node3D, primary_tv: Node3D, guide_tv: Node3D) -> void:
 	terminal.name = "TerminalUI"
 	add_child(terminal)
 
-	terminal.connect("type_pulse_requested", _on_type_pulse)
 	terminal.connect("hdd_tick_requested", _on_hdd_tick)
 	terminal.connect("boot_finished", _on_boot_finished)
 	terminal.connect("logo_revealed", _on_logo_revealed)
@@ -132,7 +129,6 @@ func _make_player_2d(
 
 func _setup_audio() -> void:
 	_boot_beep = _make_player_2d("IntroBootBeep", SFX_BOOT_BEEP, &"UI", -9.0, 1.0)
-	_type_pulse = _make_player_2d("IntroTypePulse", SFX_TYPE_PULSE, &"UI", -21.0, 1.0)
 	_hdd_click = _make_player_2d("IntroHDDClick", SFX_HDD_CLICK, &"UI", -11.0, 1.04)
 	_logo_tone = _make_player_2d("IntroLogoTone", SFX_LOGO_TONE, &"UI", -11.0, 0.96)
 	_hover_blip = _make_player_2d("IntroHoverBlip", SFX_HOVER_BLIP, &"UI", -12.0, 1.08)
@@ -167,12 +163,6 @@ func _setup_audio() -> void:
 		_right_chime_3d.unit_size = 4.0
 		_right_chime_3d.max_distance = 22.0
 		right_tv.add_child(_right_chime_3d)
-
-
-func _on_type_pulse() -> void:
-	if is_instance_valid(_type_pulse):
-		_type_pulse.pitch_scale = randf_range(0.95, 1.07)
-		_type_pulse.play()
 
 
 func _on_hdd_tick() -> void:
@@ -473,7 +463,7 @@ func cleanup() -> void:
 				ch.visible = true
 				ch.modulate.a = 1.0
 	for p in [
-		_boot_beep, _type_pulse, _hdd_click, _logo_tone, _hover_blip,
+		_boot_beep, _hdd_click, _logo_tone, _hover_blip,
 		_mouse_click, _confirm_ding, _crt_hum_2d, _vent_ambience,
 		_crt_hum_3d, _right_chime_3d
 	]:

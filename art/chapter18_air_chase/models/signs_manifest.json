@@ -1,0 +1,333 @@
+{
+  "generator": "Procedural Signs 2.0.2 + Blender 5.2 (Video-Style V3)",
+  "assets": {
+    "n01": {
+      "category": "neon",
+      "title": "CYBERPORT Nightpulse (Chunky Rooftop Wire-Grid Hero)",
+      "path": "res://art/chapter18_air_chase/models/n01.glb",
+      "size": [
+        6.75,
+        2.636,
+        0.865
+      ],
+      "tris": 30062,
+      "style": "wire_grid"
+    },
+    "n02": {
+      "category": "neon",
+      "title": "RAMEN ラーメン屋本舗 (Thick Steel Pan + Bowl Preset)",
+      "path": "res://art/chapter18_air_chase/models/n02.glb",
+      "size": [
+        5.17,
+        2.1,
+        0.388
+      ],
+      "tris": 39018,
+      "style": "rusty_pan"
+    },
+    "n03": {
+      "category": "neon",
+      "title": "寿司 SUSHI (Thick Metal Pan + Stylized Sushi Art)",
+      "path": "res://art/chapter18_air_chase/models/n03.glb",
+      "size": [
+        3.407,
+        1.777,
+        0.435
+      ],
+      "tris": 15401,
+      "style": "rusty_pan"
+    },
+    "n04": {
+      "category": "neon",
+      "title": "最高のカラオケ (Bold Full-Height Karaoke Neon)",
+      "path": "res://art/chapter18_air_chase/models/n04.glb",
+      "size": [
+        4.52,
+        1.62,
+        0.435
+      ],
+      "tris": 18262,
+      "style": "rusty_pan"
+    },
+    "n05": {
+      "category": "neon",
+      "title": "네온포차 (Bold Korean Wire-Grid Neon)",
+      "path": "res://art/chapter18_air_chase/models/n05.glb",
+      "size": [
+        4.65,
+        1.756,
+        0.907
+      ],
+      "tris": 16861,
+      "style": "wire_grid"
+    },
+    "n06": {
+      "category": "neon",
+      "title": "九龍冰室 (Bold ZH Marquee + Bulbs)",
+      "path": "res://art/chapter18_air_chase/models/n06.glb",
+      "size": [
+        4.12,
+        1.68,
+        0.435
+      ],
+      "tris": 20610,
+      "style": "rusty_pan"
+    },
+    "n07": {
+      "category": "neon",
+      "title": "КИБЕР-БАР (Bold Cyrillic Wire-Grid)",
+      "path": "res://art/chapter18_air_chase/models/n07.glb",
+      "size": [
+        5.535,
+        1.816,
+        0.907
+      ],
+      "tris": 17396,
+      "style": "wire_grid"
+    },
+    "n08": {
+      "category": "neon",
+      "title": "SODA BAR ไซเบอร์ (Bold Thai Acid-Lime Neon)",
+      "path": "res://art/chapter18_air_chase/models/n08.glb",
+      "size": [
+        4.307,
+        1.617,
+        0.828
+      ],
+      "tris": 12701,
+      "style": "ladder"
+    },
+    "n09": {
+      "category": "neon",
+      "title": "映画館 CINEMA (Bold Popcorn Preset + Steel Pan)",
+      "path": "res://art/chapter18_air_chase/models/n09.glb",
+      "size": [
+        4.27,
+        1.97,
+        0.424
+      ],
+      "tris": 22604,
+      "style": "rusty_pan"
+    },
+    "n10": {
+      "category": "neon",
+      "title": "MOTEL 空室あり (Bold Vertical Chasing Arrow)",
+      "path": "res://art/chapter18_air_chase/models/n10.glb",
+      "size": [
+        1.752,
+        4.296,
+        0.828
+      ],
+      "tris": 18288,
+      "style": "ladder"
+    },
+    "n11": {
+      "category": "neon",
+      "title": "深夜酒場 (Bold Calligraphy Vertical Cantilever)",
+      "path": "res://art/chapter18_air_chase/models/n11.glb",
+      "size": [
+        1.727,
+        4.178,
+        0.828
+      ],
+      "tris": 22903,
+      "style": "ladder"
+    },
+    "n12": {
+      "category": "neon",
+      "title": "CYBER REPAIR 義体整備 (Bold Ribbed Pan)",
+      "path": "res://art/chapter18_air_chase/models/n12.glb",
+      "size": [
+        4.42,
+        1.97,
+        0.388
+      ],
+      "tris": 17212,
+      "style": "rusty_pan"
+    },
+    "n13": {
+      "category": "neon",
+      "title": "CLUB PULSE Live 24H (Bold Rooftop Grid)",
+      "path": "res://art/chapter18_air_chase/models/n13.glb",
+      "size": [
+        5.85,
+        2.486,
+        0.863
+      ],
+      "tris": 23779,
+      "style": "wire_grid"
+    },
+    "n14": {
+      "category": "neon",
+      "title": "24H 営業中 (Bold Oval Raceway)",
+      "path": "res://art/chapter18_air_chase/models/n14.glb",
+      "size": [
+        4.601,
+        1.958,
+        0.435
+      ],
+      "tris": 21891,
+      "style": "rusty_pan"
+    },
+    "h05": {
+      "category": "brand_channel",
+      "title": "ライブ音楽 (Spandrel Mint 3D Channel)",
+      "path": "res://art/chapter18_air_chase/models/h05.glb",
+      "size": [
+        4.128,
+        0.645,
+        0.335
+      ],
+      "tris": 3212
+    },
+    "h06": {
+      "category": "brand_channel",
+      "title": "寿司バー (Transom Ice-Cyan 3D Channel)",
+      "path": "res://art/chapter18_air_chase/models/h06.glb",
+      "size": [
+        3.444,
+        0.657,
+        0.335
+      ],
+      "tris": 4012
+    },
+    "h07": {
+      "category": "brand_channel",
+      "title": "北汐整骨院 (Green Framed Board + Spotlights)",
+      "path": "res://art/chapter18_air_chase/models/h07.glb",
+      "size": [
+        5.029,
+        1.711,
+        0.81
+      ],
+      "tris": 3188
+    },
+    "h08": {
+      "category": "brand_channel",
+      "title": "DIFFUSE // 24H (Rooftop Truss White Channel)",
+      "path": "res://art/chapter18_air_chase/models/h08.glb",
+      "size": [
+        3.542,
+        1.7,
+        1.001
+      ],
+      "tris": 2940
+    },
+    "h09": {
+      "category": "brand_channel",
+      "title": "심야식당 (KR Gold Channel + Cup Emblem)",
+      "path": "res://art/chapter18_air_chase/models/h09.glb",
+      "size": [
+        4.914,
+        0.842,
+        0.423
+      ],
+      "tris": 3792
+    },
+    "h10": {
+      "category": "brand_channel",
+      "title": "КИБЕРТЕХ (RU Magenta Channel + Wing)",
+      "path": "res://art/chapter18_air_chase/models/h10.glb",
+      "size": [
+        5.932,
+        0.903,
+        0.423
+      ],
+      "tris": 3563
+    },
+    "rig_bigscreen_curved": {
+      "category": "rig",
+      "path": "res://art/chapter18_air_chase/models/rig_bigscreen_curved.glb",
+      "size": [
+        5.408,
+        2.107,
+        1.281
+      ],
+      "tris": 6736
+    },
+    "rig_bigscreen_corner": {
+      "category": "rig",
+      "path": "res://art/chapter18_air_chase/models/rig_bigscreen_corner.glb",
+      "size": [
+        10.551,
+        2.109,
+        1.063
+      ],
+      "tris": 2020
+    },
+    "rig_lightsign_wide": {
+      "category": "rig",
+      "path": "res://art/chapter18_air_chase/models/rig_lightsign_wide.glb",
+      "size": [
+        3.268,
+        1.293,
+        0.249
+      ],
+      "tris": 2717
+    },
+    "rig_lightsign_sleeve": {
+      "category": "rig",
+      "path": "res://art/chapter18_air_chase/models/rig_lightsign_sleeve.glb",
+      "size": [
+        1.199,
+        3.89,
+        0.249
+      ],
+      "tris": 6158
+    },
+    "rig_billboard_gantry": {
+      "category": "rig",
+      "path": "res://art/chapter18_air_chase/models/rig_billboard_gantry.glb",
+      "size": [
+        5.49,
+        2.45,
+        1.418
+      ],
+      "tris": 1871
+    },
+    "holo_01": {
+      "category": "hologram_3d",
+      "title": "H01 龍門巨鯉 · CC0 High-Detail Cyber Veil-Tail Koi",
+      "path": "res://art/chapter18_air_chase/models/holo_01.glb",
+      "size": [
+        4.997,
+        2.319,
+        2.596
+      ],
+      "tris": 24170
+    },
+    "holo_02": {
+      "category": "hologram_3d",
+      "title": "H02 浮港天鯨 · CC0 High-Detail Sky Whale",
+      "path": "res://art/chapter18_air_chase/models/holo_02.glb",
+      "size": [
+        5.2,
+        2.271,
+        3.535
+      ],
+      "tris": 12240
+    },
+    "holo_03": {
+      "category": "hologram_3d",
+      "title": "H03 圣殿神像 · CC0 Gothic Shrine Oracle + Halo",
+      "path": "res://art/chapter18_air_chase/models/holo_03.glb",
+      "size": [
+        4.071,
+        5.484,
+        4.314
+      ],
+      "tris": 17084
+    },
+    "holo_04": {
+      "category": "hologram_3d",
+      "title": "H04 霓虹神像 · CC0 Classical Cyber Venus + Visor",
+      "path": "res://art/chapter18_air_chase/models/holo_04.glb",
+      "size": [
+        2.436,
+        5.076,
+        2.657
+      ],
+      "tris": 18128
+    }
+  }
+}

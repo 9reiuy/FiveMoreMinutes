@@ -422,6 +422,12 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 ## 低于手枪单发伤害，但以高射速维持压制；普通 Employee 约三发失去战斗能力。
 @export var assault_rifle_damage: float = 6.0
 @export var assault_rifle_attack_interval: float = 0.15
+@export var m24_damage: float = 70.0
+@export var m24_range: float = 1000.0
+@export var m24_projectile_speed: float = 1800.0
+@export var m24_attack_interval: float = 1.10
+@export var m24_magazine_size: int = 5
+@export var m24_starting_reserve: int = 15
 @export var assault_rifle_range: float = 500.0
 ## Original authored assault-rifle projectile speed: 360 px/s; this pass uses
 ## the requested 50% projectile-speed reduction.

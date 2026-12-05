@@ -3,9 +3,13 @@
 [ext_resource type="Shader" path="res://art/h06_lift_exterior/building_night.gdshader" id="night"]
 [ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/city_paint.res" id="paint"]
 [ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/city_grain.res" id="grain"]
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/envelope_surfaces.res" id="roof"]
+[ext_resource type="Texture2D" path="res://art/Dream/CC0/Chapter18Surfaces/bitumen_color.res" id="bitumen"]
 
 [resource]
 shader = ExtResource("night")
 shader_parameter/city_paint = ExtResource("paint")
 shader_parameter/city_grain = ExtResource("grain")
+shader_parameter/roof_surfaces = ExtResource("roof")
+shader_parameter/roof_membrane = ExtResource("bitumen")
 

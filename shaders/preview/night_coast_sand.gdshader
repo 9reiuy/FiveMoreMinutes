@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "res://shaders/dream3d/office_dither_lighting.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 uniform float scene_time=0.0;
 uniform float moon_visibility=1.0;
 uniform vec3 sand_lit_tint : source_color = vec3(.169,.075,.114);
@@ -39,6 +40,11 @@ void fragment(){
  float facet=step(.88,world_normal.y)*step(.78,grain)*step(.65,wind);
  EMISSION+=vec3(.028,.016,.022)*facet*moon_visibility;
  ROUGHNESS=1.;
+ vec2 shore_point = world_position.xz;
+ float ripple = sin(shore_point.x * 2.4 + shore_point.y * .62 + sin(shore_point.y * .7) * .8);
+ float rock_bed = sin(6.2831853 * (world_position.y * .85 + sin(shore_point.x * .5 + shore_point.y * .7) * .13));
+ float relief = mix(.005 * ripple * (1.0 - wet * .65), .007 * rock_bed, steep);
+ NORMAL = surface_relief_normal(NORMAL, VERTEX, relief);
 }
 void light(){
  float response=ATTENUATION*max(dot(NORMAL,LIGHT),0.);

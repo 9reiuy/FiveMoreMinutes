@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/dream3d/passage_end_fade.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 
 uniform vec4 tile_colour : source_color = vec4(.43, .46, .44, 1.0);
 uniform vec4 grout_colour : source_color = vec4(.19, .21, .20, 1.0);
@@ -42,5 +43,7 @@ void fragment() {
 	ALBEDO = mix(ceramic, grout_colour.rgb * (.83 + wear * .27), grout);
 	ROUGHNESS = mix(.45 + wear * .18 + grime * .19, .97, grout);
 	SPECULAR = mix(.32 - grime * .08, .08, grout);
+	float relief = -.007 * grout + .0018 * wear;
+	NORMAL = surface_relief_normal(NORMAL, VERTEX, relief);
 	apply_passage_end_fade(world_floor.x, ALBEDO, ROUGHNESS, SPECULAR);
 }

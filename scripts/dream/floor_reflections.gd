@@ -4,6 +4,7 @@ const EXCLUDED:=1<<19
 const CAPTURE_FLAG:=1<<18
 const RENDER_LAYERS := preload("res://scripts/dream/render_layer_mask.gd")
 const OFFICE_OPTICS := preload("res://scripts/dream/office_light_optics.gd")
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 const SURFACE_INCLUDE="res://shaders/dream3d/floor_reflection_surface.gdshaderinc"
 const PROFILES={
 	"restroom":Vector4(.23,1.15,.24,.55), "pantry":Vector4(.20,1.25,.20,.60),
@@ -218,6 +219,8 @@ func set_preview_style(key:String,original_style:String="office")->void:
 func _exclude(node:VisualInstance3D)->void:
 	if installed_ids.has(node.get_instance_id()): return
 	installed_ids[node.get_instance_id()]=weakref(node)
+	# A shadow-only card already has no colour pass. Preserve its light mask.
+	if node.has_meta(&"character_pixel_shadow_caster"): return
 	layers.append({"node":weakref(node),"old":node.layers})
 	RENDER_LAYERS.apply(node,EXCLUDED)
 
@@ -293,14 +296,19 @@ func _replace_material(node:GeometryInstance3D,actor:bool)->void:
 		node.material_override=source
 		replacements.append({"node":weakref(node),"old":old})
 		code=source.shader.code
-	if source.shader.code.contains("sample_capture_pass"):
-		if actor:
-			actor_bindings.append({"node":weakref(node),"material":source})
-			if not actor_materials.has(source): actor_materials.append(source)
-		return
-	var material:ShaderMaterial
+	_wrap_reflection_carrier(source,actor)
+	if actor:
+		var edge := CHARACTER_COVERAGE.get_edge(source)
+		if edge != null:
+			_wrap_reflection_carrier(edge,true)
+		# The actor bridge continues writing to the same live paired material.
+		actor_bindings.append({"node":weakref(node),"material":source})
+		if not actor_materials.has(source): actor_materials.append(source)
+
+
+func _wrap_reflection_carrier(material:ShaderMaterial,actor:bool)->void:
+	var code := material.shader.code
 	if not code.contains("sample_capture_pass"):
-		material=source
 		var header:="\nuniform vec3 sample_primary_eye;\nvarying float sample_capture_pass;\n"
 		header+="varying vec3 sample_capture_world;\n"
 		var vertex:="sample_capture_pass=(CAMERA_VISIBLE_LAYERS & 262144u)!=0u ? 1.0 : 0.0;\n"
@@ -322,13 +330,8 @@ func _replace_material(node:GeometryInstance3D,actor:bool)->void:
 		var shader_key:=code.hash()
 		if not carrier_shaders.has(shader_key):
 			var shader:=Shader.new(); shader.code=code; carrier_shaders[shader_key]=shader
-		actor_shaders.append({"material":weakref(source),"shader":source.shader})
+		actor_shaders.append({"material":weakref(material),"shader":material.shader})
 		material.shader=carrier_shaders[shader_key]
-	if actor:
-		# The actor bridge continues writing live depth-plane uniforms to this
-		# exact material. Replacing its resource would freeze moving actors.
-		actor_bindings.append({"node":weakref(node),"material":source})
-		if not actor_materials.has(source): actor_materials.append(source)
 
 func set_enabled(value:bool)->void:
 	enabled=value
@@ -388,7 +391,7 @@ func _before_draw()->void:
 	camera.far=main.far if native_office else minf(main.far,main.global_position.distance_to(focus)+7.0)
 	camera.keep_aspect=main.keep_aspect
 	camera.force_update_transform()
-	for material in actor_materials: material.set_shader_parameter("sample_primary_eye",main.global_position)
+	for material in actor_materials: CHARACTER_COVERAGE.set_parameter(material, &"sample_primary_eye", main.global_position)
 	var reflection_view:Transform3D=camera.global_transform.affine_inverse()
 	var reflection_projection:Projection=camera.get_camera_projection()
 	for material in floor_materials:

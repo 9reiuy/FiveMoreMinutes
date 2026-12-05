@@ -20,6 +20,7 @@ func _ready() -> void:
   view.size=_render_size()
   view.msaa_3d=Viewport.MSAA_2X
   view.scaling_3d_scale=1.0
+ get_node("/root/SettingsManager").track_gameplay_viewport(view)
  view.add_child(coast)
  image=TextureRect.new()
  image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -4,6 +4,9 @@ extends Node3D
 const FLOW = preload("res://scripts/simulation/surface_flow.gd")
 const BEACH_PROFILE = preload("res://scripts/preview/coast_beach_profile.gd")
 const RIGHT_SHORE_PROFILE = preload("res://scripts/preview/coast_right_shore_profile.gd")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
+const CRANE_SHADER := preload("res://shaders/preview/coast_rusted_crane.gdshader")
+const ROCK_SHADER := preload("res://shaders/preview/coast_pixel_prop.gdshader")
 const PLAYER_MOVE_SPEED := DemoConfig.DEFAULT_PLAYER_MOVE_SPEED / DemoConfig.GAMEPLAY_PIXELS_PER_WORLD_UNIT
 const SLOPE_MOUNDS: Array[Vector4]=[Vector4(-7.4,26.,2.,.80),Vector4(.8,24.8,1.8,.70),Vector4(-7.6,20.4,1.5,.55),Vector4(1.3,18.5,1.8,.65),Vector4(-6.6,15.2,1.6,.60),Vector4(.2,30.,2.1,.85)]
 var slope_dressing: RefCounted
@@ -87,6 +90,10 @@ func _ready() -> void:
  for material in layout.materials(self):
   if material.shader.code.contains("office_dither_lighting.gdshaderinc"):
    pixel_materials.append(material)
+  if material.shader == CRANE_SHADER:
+   material.set_shader_parameter("steel_normal", NORMALS.pixels(NORMALS.PAINTED_METAL))
+  elif material.shader == ROCK_SHADER:
+   material.set_shader_parameter("prop_normal", NORMALS.pixels(NORMALS.STONE))
  flow=FLOW.new()
  flow.configure(48,40,.5)
  flow.drag=.45

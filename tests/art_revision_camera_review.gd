@@ -65,15 +65,24 @@ func run() -> void:
 	await snap("rest_workbench")
 	main.chapter_one.state.stage="COAST"; main.chapter_one.resume(); await settle()
 	var coast: Node3D = main.current_screen.coast
-	coast.external_step=true; coast.player_position=Vector3(-3,0,6.3); coast._place_character(); coast.update_camera(0.,true)
-	var times: Dictionary={}
-	for i in 1800:
-		var t:=i*.02; var visibility: float=coast.visibility_at(t)
-		if visibility>.99 and not times.has("clear"): times["clear"]=t
-		if visibility<.001 and not times.has("clouded"): times["clouded"]=t
-	for state in times:
-		coast.clock=times[state]; coast._update_light(); await snap("coast_"+state)
-	check(times.size()==2,"production coast retains clear and clouded moon states")
+	Input.action_press("move_up")
+	var walk_deadline := Time.get_ticks_msec()+14000
+	while coast.camera_reveal<.98 and Time.get_ticks_msec()<walk_deadline: await process_frame
+	Input.action_release("move_up")
+	check(coast.camera_reveal>=.98,"ordinary walking reveals the harbor Camera framing")
+	var captured: Array[String] = []
+	var weather_deadline := Time.get_ticks_msec()+60000
+	while captured.size()<2 and Time.get_ticks_msec()<weather_deadline:
+		await process_frame
+		var state := ""
+		if coast.moon_visibility>.99: state="clear"
+		elif coast.moon_visibility<.025: state="clouded"
+		if state.is_empty() or state in captured: continue
+		await RenderingServer.frame_post_draw
+		var shot := root.get_texture().get_image()
+		check(shot.save_png(out+"/coast_"+state+".png")==OK,"saved "+state+" harbor Camera view")
+		captured.append(state)
+	check(captured.size()==2,"production harbor displays clear and covered weather at the overlook")
 	FileAccess.open(out+"/result.json",FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"scope":"Production Main scene Camera review; scene positioning is controlled, not a full chapter playthrough or performance test."},"\t"))
 	main.queue_free(); await frames(10)
 	print("ART_REVIEW checks=",checks," failures=",failures.size())

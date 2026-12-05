@@ -6,11 +6,22 @@ var maximum_health := 1.0
 var visible_left := 0.0
 var bar_width := 50.0
 var bar_height := 5.0
+var _hud_player: Node
 
 func copy_depth_visual_state_to(target: Node2D) -> void:
 	for property_name in ["current_health","maximum_health","bar_width","bar_height"]:
 		target.set(property_name, get(property_name))
 	target.queue_redraw()
+
+
+func is_gameplay_hud_visible() -> bool:
+	if not is_instance_valid(_hud_player):
+		var owner_world := get_parent()
+		while owner_world != null and not owner_world.is_in_group(&"dream_world"):
+			owner_world = owner_world.get_parent()
+		if is_instance_valid(owner_world):
+			_hud_player = owner_world.get(&"player") as Node
+	return not is_instance_valid(_hud_player) or not bool(_hud_player.get(&"phone_input_locked"))
 
 
 func _ready() -> void:

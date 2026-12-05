@@ -19,7 +19,7 @@ func run()->void:
 	await tap(KEY_D);await shot("footer_back")
 	check(phone.screen.get_focused_softkey()==&"back","D moves the bottom selection frame to Return")
 	await tap(KEY_W)
-	check(phone.screen.get_focus_region()==&"content" and phone.screen.get_selected_index()==3,"W returns to the existing shopping app without changing 2x2 layout")
+	check(phone.screen.get_focus_region()==&"content" and phone.screen.get_selected_index()==3,"W returns to the existing communications app without changing 2x2 layout")
 	await tap(KEY_A);await tap(KEY_S);await tap(KEY_E);await shot("settings_page")
 	check(phone.screen.get_page_id()==&"settings","E activates the selected bottom-left Settings button")
 	await tap(KEY_S);await tap(KEY_S);await tap(KEY_D);await shot("inner_footer_back")
@@ -27,7 +27,7 @@ func run()->void:
 	await tap(KEY_E)
 	check(phone.screen.get_page_id()==&"home","E on inner footer Return goes back one level")
 	# A stationary cursor must not take focus from keyboard navigation.
-	await hit(&"chat");await back()
+	await hit(&"news");await back()
 	var motions:Array=[]
 	phone.screen.gui_input.connect(func(event:InputEvent)->void:
 		if event is InputEventMouseMotion:motions.append({"position":event.position,"relative":event.relative,"mask":event.button_mask}))
@@ -81,8 +81,8 @@ func run()->void:
 	main._show_reception("basic");await ready_main()
 	var world:Node3D=main._supported_dream_world
 	begin("undimmed_camera");await tap(KEY_TAB);await settled()
-	check(paused and phone.active and phone.backdrop.color.a==0,"Reception opens and zooms without dimming the scene")
-	# Same paused camera and lighting; briefly restore the previous overlay solely
+	check(not paused and phone.active and phone.backdrop.color.a==0,"Reception opens and zooms without dimming the scene")
+	# Briefly restore the previous overlay solely
 	# for a direct comparison, then return to the actual shipping transparent one.
 	phone.backdrop.color=Color(.012,.022,.04,.40);await shot("previous_dim")
 	var old_image:Image=root.get_texture().get_image()

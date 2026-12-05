@@ -1,0 +1,33 @@
+{
+  "license": "CC0-1.0",
+  "textures": {
+    "precast": {
+      "source": "https://polyhaven.com/a/precast_concrete_wall",
+      "inputs": "art/Dream/CC0/AtriumLoop11/polyhaven/precast_concrete_wall_*_1k.jpg",
+      "size": 1024
+    },
+    "worn_concrete": {
+      "source": "https://polyhaven.com/a/concrete_floor_worn_001",
+      "inputs": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_{diff,nor_gl,rough}_1k.jpg",
+      "source_hashes": "art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_SOURCE.json",
+      "size": 512
+    },
+    "bitumen": {
+      "source": "https://polyhaven.com/a/bitumen",
+      "artist": "Rob Tuytel",
+      "inputs": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bitumen/bitumen_{diff,nor_gl,rough}_1k.jpg",
+      "sha256": {
+        "diff": "fa09ed33d59c3bb90ef70d36352207e2e1ca5564cfc61295c0124d1a7d785808",
+        "nor_gl": "a584bd64cac6ce37153b48a481612bc20be5d5f1d36cac572119560f67c1c756",
+        "rough": "ae78d0e22b3c771d8ae8fd392c721daf545bbc24f137aad978ddd899dd376b39"
+      },
+      "size": 1024
+    },
+    "plaster": {
+      "source": "https://polyhaven.com/a/plastered_wall_05",
+      "inputs": "art/Dream/CC0/PolyHavenResearch/plastered_wall_05_*.res",
+      "size": 128
+    }
+  },
+  "processing": "Store diffuse, OpenGL normal and roughness as color, normal and roughness ImageTextures. Resize worn concrete with Lanczos. Generate mipmaps for every channel and renormalize the normal mip chain. Store roughness in L8."
+}

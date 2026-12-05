@@ -5,11 +5,14 @@ const M := preload("res://scripts/levels/prologue/level_01/maintenance_environme
 const PRISM := preload("res://scripts/levels/prologue/level_01/maintenance_geometry.gd")
 const STOCK := preload("res://shaders/dream3d/storage_stock.gdshader")
 const FURNITURE := preload("res://scripts/dream/office_furniture_catalog.gd")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 
 var _steel := M.metal(Color("a5aca8"), .43)
 var _dark := M.metal(Color("353b3c"), .74)
-var _porcelain := M.metal(Color("d4dfd9"), .25)
-var _washer := _paint(Color("b5bec1"), .55, .28)
+var _porcelain := M.metal(Color("d4dfd9"), .25, false)
+var _washer := _washer_enamel()
+var _washer_controls := M.metal(Color("a1adb0"), .72, false)
+var _washer_rim := _washer_steel()
 var _dryer := _paint(Color("537271"), .61, .49)
 var _partition := _paint(Color("365357"), .49, .30)
 var _seat := _paint(Color("597b80"), .61, .36)
@@ -18,7 +21,7 @@ var _seat := _paint(Color("597b80"), .61, .36)
 func machine(parent: Node3D, title: String, at: Vector2, dryer: bool) -> void:
 	var root := _mount(parent, title, Vector3(at.x, 0, at.y), PI if dryer else 0.0)
 	var height := 1.40 if dryer else 1.17
-	var body := _dryer if dryer else _washer
+	var body: Material = _dryer if dryer else _washer
 	M.box(root, "RaisedPlinth", Vector3(1.13, .13, .96), Vector3(0, .065, 0), _dark)
 	M.box(root, "Cabinet", Vector3(1.23, height - .16, .98), Vector3(0, (height + .08) * .5, 0), body)
 	M.box(root, "SeamedTop", Vector3(1.20, .045, .96), Vector3(0, height - .032, 0), body)
@@ -30,7 +33,7 @@ func machine(parent: Node3D, title: String, at: Vector2, dryer: bool) -> void:
 			M.box(root, "AirSlot", Vector3(.41, .022, .022), Vector3(0, .26 + slot * .045, .504), _dark)
 			M.box(root, "ExhaustSlot", Vector3(.53, .012, .032), Vector3(0, height - .003, -.31 + slot * .064), _dark)
 	else:
-		var glass := M.metal(Color("25363b"), .18)
+		var glass := M.metal(Color("25363b"), .18, false)
 		glass.metallic = .35
 		var drum := M.cylinder(root, "WasherGlass", .31, .052, Vector3(0, port_y, .51), glass)
 		drum.rotation.x = PI * .5
@@ -42,7 +45,7 @@ func machine(parent: Node3D, title: String, at: Vector2, dryer: bool) -> void:
 		var bezel := MeshInstance3D.new()
 		bezel.name = "DrumBezel"
 		bezel.mesh = ring
-		bezel.material_override = _steel
+		bezel.material_override = _washer_rim
 		bezel.position = Vector3(0, port_y, .522)
 		bezel.rotation.x = PI * .5
 		root.add_child(bezel)
@@ -50,7 +53,7 @@ func machine(parent: Node3D, title: String, at: Vector2, dryer: bool) -> void:
 
 	var console := _mount(root, "ControlBank", Vector3(0, height - .04, .345))
 	console.rotation.x = -.31
-	M.box(console, "SlopedControl", Vector3(1.17, .203, .26), Vector3.ZERO, _steel if dryer else body)
+	M.box(console, "SlopedControl", Vector3(1.17, .203, .26), Vector3.ZERO, _steel if dryer else _washer_controls)
 	for x in [-.33, -.10, .13]:
 		var dial := M.cylinder(console, "Dial", .067 if x == -.33 else .045, .052,
 			Vector3(x, .053, .135), _dark)
@@ -91,7 +94,7 @@ func vanity(parent: Node3D, at: Vector2) -> void:
 	const DEPTH := .94
 	const TOP := .88
 	var slab := _paint(Color("769395"), .40, .15)
-	var mirror := M.metal(Color("7c9696"), .095)
+	var mirror := M.metal(Color("7c9696"), .095, false)
 	mirror.metallic = .78
 	mirror.metallic_specular = .72
 	M.box(root, "CounterFascia", Vector3(BAY * 4, .129, .075), Vector3(0, TOP - .065, DEPTH * .46), slab)
@@ -174,6 +177,28 @@ func seat_bank(parent: Node3D, at: Vector2, yaw := 0.0) -> void:
 	for x in [-1.352, -.455, .455, 1.352]:
 		M.pipe(root, Vector3(x, .43, .247), Vector3(x, .723, .247), .033, _steel)
 		M.pipe(root, Vector3(x, .723, .247), Vector3(x, .723, -.23), .033, _steel)
+
+
+static func _washer_enamel() -> StandardMaterial3D:
+	var enamel := M.metal(Color("b5bec1"), .48)
+	enamel.metallic = .02
+	enamel.metallic_specular = .34
+	enamel.normal_scale = .14
+	enamel.clearcoat_enabled = true
+	enamel.clearcoat = .24
+	enamel.clearcoat_roughness = .38
+	return enamel
+
+
+static func _washer_steel() -> StandardMaterial3D:
+	var rim := M.metal(Color("b5c1c4"), .34, false)
+	rim.metallic = .56
+	rim.metallic_specular = .39
+	rim.normal_enabled = true
+	rim.normal_texture = NORMALS.pixels(NORMALS.BRUSHED_STEEL)
+	rim.normal_scale = .22
+	rim.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+	return rim
 
 
 static func _paint(colour: Color, roughness: float, wear: float) -> ShaderMaterial:

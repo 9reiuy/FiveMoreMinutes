@@ -2,6 +2,9 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/dream3d/passage_end_fade.gdshaderinc"
 
+const float DECK_JOINT_HALF_WIDTH = .009;
+const float DECK_BEVEL_WIDTH = .022;
+
 uniform sampler2D concrete : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
 uniform sampler2D surface_normal : hint_normal, filter_nearest_mipmap_anisotropic, repeat_enable;
 uniform sampler2D roughness_map : hint_roughness_r, filter_nearest_mipmap_anisotropic, repeat_enable;
@@ -87,7 +90,8 @@ void fragment() {
 	float rough = textureGrad(roughness_map, uv, dx / tex_repeat, dy / tex_repeat).r;
 	NORMAL_MAP = textureGrad(surface_normal, uv, dx / tex_repeat, dy / tex_repeat).rgb;
 	NORMAL_MAP_DEPTH = normal_depth;
-	float joint = max(seam(metres.x, slab_span.x, .009, aa), seam(metres.y, slab_span.y, .009, aa));
+	float joint = max(seam(metres.x, slab_span.x, DECK_JOINT_HALF_WIDTH, aa),
+		seam(metres.y, slab_span.y, DECK_JOINT_HALF_WIDTH, aa));
 	vec2 slab = floor(metres / slab_span);
 	float casting = fract(sin(dot(slab, vec2(27.13, 13.41))) * 43758.54);
 	vec2 within = fract(metres / slab_span) * slab_span;
@@ -140,6 +144,7 @@ void fragment() {
 	ROUGHNESS = rough_out;
 	SPECULAR = .23;
 	METALLIC = .035;
+	float slab_weight = 1.;
 	if (grate_rect.z > grate_rect.x) {
 		vec2 size = grate_rect.zw - grate_rect.xy;
 		vec2 p = metres - grate_rect.xy;
@@ -159,6 +164,7 @@ void fragment() {
 		steel = mix(steel, vec3(.090, .098, .095), joint_plate);
 		steel *= .86 + .62 * tone;
 		float inset = smoothstep(-aa, aa, edge);
+		slab_weight = 1. - inset;
 		finish = mix(finish, steel, inset);
 		ROUGHNESS = mix(ROUGHNESS, .66, inset);
 		METALLIC = mix(.035, .20, inset);
@@ -166,6 +172,23 @@ void fragment() {
 		float at_corner = 1. - smoothstep(.62, .68, max(to_edge.x, to_edge.y));
 		finish = mix(finish, safety.rgb * (.72 + .32 * tone), keyline * at_corner);
 	}
+	// Average the two opposing bevels across each pixel footprint.
+	vec2 footprint = max(abs(dx) + abs(dy), vec2(.002));
+	vec2 half_pixel = footprint * .5;
+	vec2 near_edge = rim - DECK_JOINT_HALF_WIDTH;
+	vec2 shoulder_width = vec2(DECK_BEVEL_WIDTH);
+	vec2 bevel_coverage = (clamp(near_edge + half_pixel, vec2(0.), shoulder_width)
+		- clamp(near_edge - half_pixel, vec2(0.), shoulder_width)
+		- clamp(half_pixel - rim - DECK_JOINT_HALF_WIDTH, vec2(0.), shoulder_width)) / footprint;
+	vec2 slab_coverage = smoothstep(-half_pixel, half_pixel, near_edge);
+	vec2 bevel_fade = 1. - smoothstep(shoulder_width, vec2(.068), footprint);
+	vec2 bevel_slope = sign(within - slab_span * .5) * bevel_coverage * slab_coverage.yx * bevel_fade
+		* (.25 * clamp(seam_strength, 0., 1.) * slab_weight);
+	mat3 world_to_view = mat3(VIEW_MATRIX);
+	vec3 bevel = world_to_view * vec3(bevel_slope.x, 0., bevel_slope.y);
+	float top_face = max(dot(NORMAL, world_to_view[1]), 0.);
+	NORMAL = normalize(NORMAL + (bevel - NORMAL * dot(bevel, NORMAL)) * top_face);
+
 	ALBEDO = finish;
 	float room_fade = 1.;
 	if (passage_end_fade.y > passage_end_fade.x && passage_end_fade.w > passage_end_fade.z) {

@@ -4,6 +4,7 @@ const LOW = preload("res://shaders/dream3d/office_low_pixel.gdshader")
 const DITHER = preload("res://scripts/dream/office_dither_lighting.gd")
 const ROOM = preload("res://scripts/dream/office_room_low_pixel_art.gd")
 const FACE = preload("res://scripts/dream/preview/furniture_face_textures.gd")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 var world: Node
 var walls: Array[Dictionary]=[]
 var props: Array[WeakRef]=[]
@@ -167,6 +168,10 @@ func _wall_material(room_id: int, wall: Node3D) -> ShaderMaterial:
 		else:
 			atlas=_wall_mip_texture(window_frame_image(world.wall_height) if key=="window_frame" else wall_image(key,world.wall_height))
 		material.set_shader_parameter("atlas",atlas)
+		var frame_finish := key in ["server", "window_frame"]
+		var finish: Texture2D = NORMALS.PAINTED_METAL if frame_finish else NORMALS.PLASTER
+		material.set_shader_parameter("wall_finish_normal", NORMALS.pixels(finish))
+		material.set_shader_parameter("wall_normal_scale", 0.18 if key in ["pantry", "restroom"] else 0.26)
 		material.set_shader_parameter("office_dither_enabled",true); material.set_shader_parameter("office_dither_step",1.0/32.0)
 		wall_materials[key]=material
 	var result: ShaderMaterial=wall_materials[key].duplicate()

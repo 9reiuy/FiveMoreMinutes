@@ -33,8 +33,12 @@ func _run() -> void:
 		_check(is_instance_valid(manager.roof) and manager.roof_cell_count > 0, "Floor %d has a footprint roof" % floor_number)
 		_check(manager.get_child_count() == 2, "Floor %d has no previous roof or sun" % floor_number)
 		_check(manager.get_debug_stats().interior_candidates > 0, "Floor %d registers room lamps" % floor_number)
-		_check(world.player_depth_bridge.volume_shadow != null, "Floor %d keeps player volume" % floor_number)
-		_check(world.player_depth_bridge.volume_shadow.weapon == null, "Player never creates a detached gun-shadow box")
+		var player_bridge: Node3D = world.player_depth_bridge
+		var caster: Sprite3D = player_bridge.shadow_proxy
+		_check(is_instance_valid(caster) and caster.texture == player_bridge.actor_sprite.texture
+			and caster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			and player_bridge.volume_shadow == null, "Floor %d uses the player's live silhouette" % floor_number)
+		_check(player_bridge.get_node_or_null(^"WeaponShadowProxy") == null, "Player has no separate gun caster")
 		_check(not world.player_depth_bridge.lit_material.shader.code.contains("render_mode shadows_disabled"), "Character receives actual room light and environmental shadows")
 		var outlined_furniture := 0
 		var eligible_furniture_meshes := 0

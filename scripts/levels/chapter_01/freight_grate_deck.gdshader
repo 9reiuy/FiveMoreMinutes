@@ -21,6 +21,8 @@ varying vec2 metres;
 varying vec2 pattern_xz;
 varying float floor_y;
 varying flat vec3 view_eye;
+varying flat vec3 bevel_axis_x;
+varying flat vec3 bevel_axis_z;
 
 float grate_hash(vec2 p) {
 	uvec2 cell = uvec2(ivec2(floor(p)));
@@ -53,12 +55,66 @@ vec2 bar_coverage(vec2 point, vec2 pitch, vec2 half_width, vec2 pixel) {
 		- bar_integral(point - reach, pitch, half_width)) / pixel, 0.0, 1.0);
 }
 
+// Signed distance from the nearest stripe centre, including at negative coordinates.
+vec2 stripe_offset(vec2 point, vec2 pitch) {
+	return (fract(point / pitch + 0.5) - 0.5) * pitch;
+}
+
+vec2 bevel_slope(vec2 offset, float half_width, float width, vec2 pixel) {
+	vec2 inset = half_width - abs(offset);
+	vec2 reach = pixel * 0.5;
+	vec2 near_height = smoothstep(vec2(0.0), vec2(width), inset + reach);
+	vec2 far_height = smoothstep(vec2(0.0), vec2(width), inset - reach);
+	return sign(offset) * (near_height - far_height) * width / pixel;
+}
+
+vec2 grate_bevel_slope(vec2 point, vec2 pixel, float bars_minified, vec2 filtered_bars) {
+	vec2 half_panel = panel_span * 0.5;
+	vec2 fine_pitch = vec2(bar_pitch);
+	vec2 frame_offset = stripe_offset(point, panel_span);
+	vec2 brace_offset = stripe_offset(point - half_panel, panel_span);
+	vec2 fine_offset = stripe_offset(point, fine_pitch);
+	vec2 frame_inset = 0.105 - abs(frame_offset);
+	vec2 brace_inset = 0.036 - abs(brace_offset);
+	vec2 fine_inset = bar_half_width - abs(fine_offset);
+
+	// Probe past each edge. A strip welded over another cannot have a
+	// shoulder facing a hole if the other strip still covers its edge.
+	vec2 frame_edge = point + sign(frame_offset) * (frame_inset + 0.0001);
+	vec2 brace_edge = point + sign(brace_offset) * (brace_inset + 0.0001);
+	vec2 fine_edge = point + sign(fine_offset) * (fine_inset + 0.0001);
+	vec2 frame_open = min(abs(stripe_offset(frame_edge - half_panel, panel_span)) - 0.036,
+		abs(stripe_offset(frame_edge, fine_pitch)) - bar_half_width);
+	vec2 brace_open = min(abs(stripe_offset(brace_edge, panel_span)) - 0.105,
+		abs(stripe_offset(brace_edge, fine_pitch)) - bar_half_width);
+	vec2 fine_open = min(abs(stripe_offset(fine_edge, panel_span)) - 0.105,
+		abs(stripe_offset(fine_edge - half_panel, panel_span)) - 0.036);
+
+	vec2 frame = bevel_slope(frame_offset, 0.105, 0.018, pixel) * step(vec2(0.0), frame_open) * 0.32;
+	vec2 brace = bevel_slope(brace_offset, 0.036, 0.012, pixel) * step(vec2(0.0), brace_open) * 0.30;
+	vec2 fine = bevel_slope(fine_offset, bar_half_width, min(bar_half_width * 0.35, 0.008), pixel)
+		* step(vec2(0.0), fine_open) * (1.0 - bars_minified) * 0.24;
+
+	// Keep coincident shoulders from stacking. Suppress both axes at solid
+	// crossings, and use averaged open area after the fine bars become subpixel.
+	vec2 slope = max(vec2(0.0), max(max(frame, brace), fine))
+		+ min(vec2(0.0), min(min(frame, brace), fine));
+	vec2 coarse_gaps = 1.0 - smoothstep(-pixel * 0.5, vec2(0.0), max(frame_inset, brace_inset));
+	vec2 fine_gaps = 1.0 - smoothstep(-pixel * 0.5, vec2(0.0), fine_inset);
+	fine_gaps = mix(fine_gaps, 1.0 - filtered_bars, bars_minified);
+	float visible = 1.0 - smoothstep(0.055, 0.125, max(pixel.x, pixel.y));
+	return slope * (coarse_gaps * fine_gaps).yx * visible;
+}
+
 void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	metres = world.xz;
 	pattern_xz = use_local_xz ? VERTEX.xz : world.xz;
 	floor_y = world.y;
 	view_eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
+	mat3 bevel_to_view = use_local_xz ? mat3(MODELVIEW_MATRIX) : mat3(VIEW_MATRIX);
+	bevel_axis_x = normalize(bevel_to_view[0]);
+	bevel_axis_z = normalize(bevel_to_view[2]);
 }
 
 void fragment() {
@@ -143,6 +199,11 @@ void fragment() {
 	METALLIC = mix(0.62, 0.30, clamp(rust_mask + grime * 0.5, 0.0, 1.0));
 	ROUGHNESS = mix(0.46, 0.84, clamp(r_map * 0.55 + grime * 0.35 + rust_mask * 0.4, 0.0, 1.0));
 	SPECULAR = 0.48 * final_fade;
+	if (!IN_SHADOW_PASS && max(footprint.x, footprint.y) < 0.125) {
+		vec2 slope = grate_bevel_slope(pattern_xz, footprint, minified, bars);
+		vec3 shoulder = bevel_axis_x * slope.x + bevel_axis_z * slope.y;
+		NORMAL = normalize(NORMAL + shoulder - NORMAL * dot(NORMAL, shoulder));
+	}
 	NORMAL_MAP = n_map;
 	NORMAL_MAP_DEPTH = 0.38;
 }

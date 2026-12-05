@@ -4,6 +4,7 @@ extends Control
 ## Replaces the legacy pixel-block reticle while retaining the exact runtime API.
 
 const CROSSHAIR_SHADER: Shader = preload("res://shaders/ui/solid_crosshair.gdshader")
+const M24_SCOPE_SHADER: Shader = preload("res://shaders/ui/m24_scope.gdshader")
 const SURFACE_SIZE := Vector2(72.0, 72.0)
 
 var _cached_dream_world: Node
@@ -26,6 +27,9 @@ var _reload_complete_flash := 0.0
 
 var _surface: ColorRect
 var _material: ShaderMaterial
+var _m24_scope: ColorRect
+var _m24_material: ShaderMaterial
+var _m24_scope_weight := 0.0
 
 var _last_draw_color := Color(-1, -1, -1, -1)
 var _last_draw_recoil := INF
@@ -151,8 +155,11 @@ func _process(delta: float) -> void:
 	_ensure_visuals()
 	if not is_instance_valid(player):
 		_surface.visible = false
+		if _m24_scope != null:
+			_m24_scope.hide()
 		return
-	_surface.visible = true
+	var scoped := player.has_method("is_m24_scope_active") and bool(player.is_m24_scope_active())
+	_surface.visible = not scoped
 
 	var cooldown_color := config.crosshair_cooldown_color if config != null else Color(0.35, 0.36, 0.4, 1.0)
 	var ready_color := config.crosshair_ready_color if config != null else Color.WHITE
@@ -185,6 +192,7 @@ func _process(delta: float) -> void:
 	# CanvasItem retains its last draw commands. A ready, stationary weapon can
 	# keep the same colour/recoil while the pointer, HUD mapping, ammo, or weapon changes.
 	var draw_position := _world_to_ui(player.get_constrained_aim_position())
+	_update_m24_scope(scoped, draw_position, delta)
 	var ammo: Dictionary = player.get_ammo_status()
 	var is_reloading := bool(ammo.get("uses_ammo", false)) and bool(ammo.get("reloading", false))
 	if _reload_was_active and not is_reloading:
@@ -221,6 +229,43 @@ func _process(delta: float) -> void:
 	_last_draw_throw = throw_aim_weight
 	_last_draw_flash = _reload_complete_flash
 	queue_redraw()
+
+
+func _update_m24_scope(scoped: bool, center: Vector2, delta: float) -> void:
+	if not scoped:
+		if _m24_scope != null:
+			_m24_scope.hide()
+		_m24_scope_weight = 0.0
+		return
+	if _m24_scope == null:
+		_m24_material = ShaderMaterial.new()
+		_m24_material.shader = M24_SCOPE_SHADER
+		_m24_scope = ColorRect.new()
+		_m24_scope.name = "M24Scope"
+		_m24_scope.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_m24_scope.show_behind_parent = true
+		_m24_scope.material = _m24_material
+		add_child(_m24_scope)
+		_m24_scope.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_m24_scope_weight = move_toward(_m24_scope_weight, 1.0, delta * 10.0)
+	_m24_scope.visible = _m24_scope_weight > 0.0
+	_m24_material.set_shader_parameter(&"screen_size", _m24_scope.size)
+	_m24_material.set_shader_parameter(&"aim_center", center - _m24_scope.position)
+	_m24_material.set_shader_parameter(&"aim_weight", _m24_scope_weight)
+	_m24_material.set_shader_parameter(&"mark_color", current_color)
+	var reference: Variant = player.get_meta(&"depth_visual_bridge", null)
+	var bridge: Node = reference.get_ref() if reference is WeakRef else null
+	var face := Rect2()
+	if is_instance_valid(bridge) and bridge.has_method(&"get_m24_prone_eye_rect"):
+		face = bridge.get_m24_prone_eye_rect()
+	var face_uniform := Vector4.ZERO
+	if face.has_area():
+		var first: Vector2 = player.get_presentation_hud_position(face.position)
+		var last: Vector2 = player.get_presentation_hud_position(face.end)
+		var middle := (first + last) * 0.5 - _m24_scope.position
+		var extent := (last - first).abs() * 0.5
+		face_uniform = Vector4(middle.x, middle.y, extent.x, extent.y)
+	_m24_material.set_shader_parameter(&"shooter_eyes", face_uniform)
 
 
 func _compute_recoil_pixels() -> float:
@@ -301,6 +346,7 @@ func _apply_style_to_material() -> void:
 	_material.set_shader_parameter(&"outline_width", 0.50 if use_outline else 0.0)
 	_material.set_shader_parameter(&"outline_color", Color(0.035, 0.047, 0.075, 0.85))
 	_material.set_shader_parameter(&"reload_track_color", Color(0.04, 0.055, 0.085, 0.54))
+	_material.set_shader_parameter(&"ammo_spent_color", Color(0.38, 0.41, 0.46, 0.78))
 
 
 func _sync_surface_and_material(center: Vector2, shape: int, recoil_px: float, ammo: Dictionary, throw_amount: float) -> void:
@@ -316,6 +362,14 @@ func _sync_surface_and_material(center: Vector2, shape: int, recoil_px: float, a
 	_material.set_shader_parameter(&"reloading", 1.0 if bool(ammo.get("reloading", false)) else 0.0)
 	_material.set_shader_parameter(&"reload_progress", float(ammo.get("reload_progress", 0.0)))
 	_material.set_shader_parameter(&"reload_fill_color", colors.reload)
+	var uses_ammo := bool(ammo.get("uses_ammo", false))
+	var capacity := maxi(int(ammo.get("capacity", 1)), 1)
+	var current_ammo := clampi(int(ammo.get("current", 0)), 0, capacity)
+	_material.set_shader_parameter(&"ammo_enabled", 1.0 if uses_ammo else 0.0)
+	_material.set_shader_parameter(&"ammo_ratio", float(current_ammo) / float(capacity) if uses_ammo else 0.0)
+	var fill_col: Color = colors.ammo
+	fill_col.a = 1.0
+	_material.set_shader_parameter(&"ammo_fill_color", fill_col)
 
 
 func _draw() -> void:

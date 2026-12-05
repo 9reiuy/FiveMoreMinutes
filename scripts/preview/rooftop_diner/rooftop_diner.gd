@@ -1,0 +1,266 @@
+extends Node3D
+
+const Set := preload("res://scripts/preview/rooftop_diner/set_dressing.gd")
+const Harbor := preload("res://scripts/preview/prologue_harbor_city.gd")
+const Terrace := preload("res://scripts/preview/rooftop_diner/terrace.gd")
+const Block := preload("res://scripts/preview/rooftop_diner/diner_block.gd")
+const Saloon := preload("res://scripts/preview/rooftop_diner/saloon.gd")
+const DreamPlayer := preload("res://scripts/entities/dream_player.gd")
+const ActorDisplay := preload("res://scripts/dream/dream_3d_actor_depth_bridge.gd")
+const SideBangs := preload("res://scripts/entities/player_side_bangs.gd")
+const FloorReflection := preload("res://scripts/preview/rooftop_diner/diner_floor_reflection.gd")
+const TERRACE_FOCUS := preload("res://resources/preview/rooftop_diner/terrace_focus.tres")
+const EXTERIOR_CUT := preload("res://shaders/preview/rooftop_diner_top_black.gdshader")
+const OUTDOOR_AMBIENT := Color("89949e")
+const INDOOR_AMBIENT := Color("c3b2a5")
+
+@onready var terrace: Node3D = $Terrace
+@onready var saloon: Node3D = $Saloon
+@onready var player: CharacterBody3D = $Player
+@onready var camera_rig: Node3D = $CameraRig
+@onready var camera: Camera3D = $CameraRig/Camera
+@onready var actor: DreamPlayer = $ActorSource/DreamPlayer
+@onready var display: ActorDisplay = $PlayerDepthVisual3D
+var hair_springs: Array[SideBangs] = []
+var inside := false
+var view_environment: Environment
+var focus_profile: CameraAttributesPractical
+var roof: Node3D
+var roof_parts: Array[GeometryInstance3D] = []
+var roof_reveal := 0.0
+var indoor_grade := 0.0
+var exterior_cut := 0.0
+var top_black: MeshInstance3D
+var top_black_finish: ShaderMaterial
+var front_lights: Array[Light3D] = []
+var front_light_energies: Array[float] = []
+var fan: Node3D
+var arrival_cursor := Vector2.ZERO
+var facing_entry_direction := false
+var harbor := Harbor.new()
+var city_time := 0.0
+var overlook_view := 0.0
+var floor_reflection: FloorReflection
+
+func _ready() -> void:
+	get_window().title = "0-7 · " + Terrace.DINER_NAME
+	global_transform = Harbor.diner_placement()
+	harbor.name = "HarborCity"
+	harbor.top_level = true
+	add_child(harbor)
+	harbor.global_transform = Transform3D.IDENTITY
+	view_environment = harbor.build(true)
+	harbor.present(-global_position.z,0.0)
+	camera.far = Harbor.City.DISTRICT_VIEW_DISTANCE
+	var palette := Set.finishes()
+	roof = Terrace.build(terrace,Set.exterior_finishes(palette))
+	for part in roof.find_children("*","GeometryInstance3D",true,false):
+		roof_parts.append(part as GeometryInstance3D)
+	for node in terrace.find_children("Storefront*Light","Light3D",false,false):
+		var light := node as Light3D
+		front_lights.append(light)
+		front_light_energies.append(light.light_energy)
+	saloon.position = Block.DINING_ORIGIN
+	fan = Saloon.build(saloon,palette)
+	camera.environment = view_environment
+	Set.OPTICS.install(self, true, false, camera)
+	focus_profile = TERRACE_FOCUS.duplicate() as CameraAttributesPractical
+	focus_profile.dof_blur_far_distance = 35.0
+	focus_profile.dof_blur_far_transition = 52.0
+	camera.attributes = focus_profile
+	_make_top_black()
+	actor.set_attacking_enabled(false)
+	actor.set_dash_enabled(false)
+	actor.equip_weapon("", actor.runtime_config)
+	if actor.expression_effect != null:
+		actor.expression_effect.process_mode = Node.PROCESS_MODE_PAUSABLE
+	for strand in actor.head_part.get_children():
+		if strand is SideBangs:
+			hair_springs.append(strand)
+	actor.set_meta(&"aim_direction_override",Vector2.DOWN)
+	display.character_pixel_shadow_enabled = true
+	display.office_linear_lighting = RenderingServer.get_current_rendering_method()=="forward_plus"
+	display.configure(actor,$ActorDepthViewport,$ActorDepthViewport/ActorDepthRenderRoot,$ActorSource)
+	display.set_world_camera(camera)
+	actor.set_meta(&"depth_visual_bridge",weakref(display))
+	floor_reflection = FloorReflection.new()
+	floor_reflection.name = "DinerFloorReflection"
+	add_child(floor_reflection)
+	floor_reflection.configure(camera, saloon, display.shadow_proxy)
+	_place_at(Terrace.SPAWN)
+
+func set_floor_reflection_enabled(value: bool) -> void:
+	floor_reflection.set_enabled(value)
+
+func _process(delta: float) -> void:
+	if harbor.visible:
+		city_time += delta
+		harbor.present(-global_position.z,city_time)
+
+func _physics_process(delta: float) -> void:
+	fan.rotate_y(delta*0.72)
+	var input := Input.get_vector(&"move_left",&"move_right",&"move_up",&"move_down")
+	var right := camera.global_basis.x
+	right.y = 0
+	right = right.normalized()
+	var down := right.cross(Vector3.UP)
+	var heading := right*input.x+down*input.y
+	var pixels_per_unit := ActorDisplay.PIXELS_PER_WORLD_CELL
+	var walking := Input.is_action_pressed(&"walk_modifier") or Input.is_action_pressed(&"block")
+	var speed := actor.movement_speed * (DreamPlayer.WALK_RUN.WALK_SPEED_RATIO if walking else 1.0)
+	var desired_velocity := Vector2.ZERO
+	if input.length_squared() > 0.0001:
+		desired_velocity = Vector2(heading.x, heading.z).normalized() * speed
+	var current_velocity := Vector2(player.velocity.x, player.velocity.z) * pixels_per_unit
+	var next_velocity := actor.approach_ground_velocity(current_velocity, desired_velocity, delta)
+	if desired_velocity == Vector2.ZERO and next_velocity.length_squared() < 1.0:
+		next_velocity = Vector2.ZERO
+	var previous := player.position
+	player.velocity.x = next_velocity.x / pixels_per_unit
+	player.velocity.z = next_velocity.y / pixels_per_unit
+	player.velocity.y = -1.0 if player.is_on_floor() else player.velocity.y-18.0*delta
+	player.move_and_slide()
+	var motion := player.position-previous
+	var world_motion := global_basis * motion
+	var measured_velocity := Vector2(world_motion.x, world_motion.z) * pixels_per_unit / delta
+	var ground_velocity := actor.resolve_ground_velocity(measured_velocity, desired_velocity, actor.movement_speed)
+	player.velocity.x = ground_velocity.x / pixels_per_unit
+	player.velocity.z = ground_velocity.y / pixels_per_unit
+	_update_entry_view()
+	_position_camera(delta)
+	_present_actor(Vector2(motion.x,motion.z)*pixels_per_unit/delta,delta)
+
+func _present_actor(map_velocity: Vector2, delta: float) -> void:
+	# The 3D capsule owns navigation. Drive the original player pose with displacement after collision.
+	actor.position = Vector2(player.position.x,player.position.z)*ActorDisplay.PIXELS_PER_WORLD_CELL-actor.body_collision.position
+	display.ground_surface_height = player.position.y
+	actor.velocity = map_velocity
+	if map_velocity.length_squared()>0.01:
+		actor.last_move_direction = map_velocity.normalized()
+	var cursor := actor.get_presentation_pointer_position()
+	var chest := camera.unproject_position(player.global_position+Vector3.UP*0.72)
+	if facing_entry_direction and (cursor.distance_squared_to(arrival_cursor)>4.0 or map_velocity.length_squared()>0.01):
+		facing_entry_direction = false
+	if not facing_entry_direction and get_viewport().get_visible_rect().has_point(cursor) and cursor.distance_squared_to(chest)>4.0:
+		actor.set_meta(&"aim_direction_override",chest.direction_to(cursor))
+	actor._update_direction_animation(map_velocity,delta,map_velocity)
+	actor._update_player_blink(delta,delta)
+	actor._update_visual_feedback()
+	for strand in hair_springs:
+		strand.step_actor(delta)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
+		get_viewport().set_input_as_handled()
+		get_tree().reload_current_scene()
+
+func _place_at(at: Vector3, facing := Vector2.DOWN) -> void:
+	player.position = at+Vector3.UP*0.025
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+	actor.walk_run_pose.reset()
+	actor.last_move_direction = facing
+	actor.set_meta(&"aim_direction_override",facing)
+	facing_entry_direction = true
+	arrival_cursor = actor.get_presentation_pointer_position()
+	_update_entry_view()
+	_position_camera()
+	camera_rig.reset_physics_interpolation()
+	camera.reset_physics_interpolation()
+	_present_actor(Vector2.ZERO,0.0)
+	display._process(0.0)
+
+func _make_top_black() -> void:
+	top_black_finish = ShaderMaterial.new()
+	top_black_finish.shader = EXTERIOR_CUT
+	top_black_finish.render_priority = 127
+	var origin := Block.DINING_ORIGIN
+	top_black_finish.set_shader_parameter("room_bounds",_world_bounds(Vector4(
+		origin.x+Saloon.WEST_WALL_X-0.18,origin.z-5.57,
+		origin.x+Saloon.EAST_WALL_X+0.20,Block.FRONT_Z+0.13)))
+	var half_door := Saloon.HALF_OPENING+0.17
+	top_black_finish.set_shader_parameter("doorway_bounds",_world_bounds(Vector4(
+		Terrace.DOOR.x-half_door,Block.FRONT_Z-0.13,
+		Terrace.DOOR.x+half_door,Block.FRONT_Z+0.95)))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0,2.0)
+	top_black = MeshInstance3D.new()
+	top_black.name = "ExteriorTopBlack"
+	top_black.mesh = quad
+	top_black.material_override = top_black_finish
+	top_black.position.z = -1.0
+	top_black.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	top_black.visible = false
+	camera.add_child(top_black)
+
+func _world_bounds(rect: Vector4) -> Vector4:
+	var a := to_global(Vector3(rect.x,0,rect.y))
+	var b := to_global(Vector3(rect.z,0,rect.w))
+	return Vector4(minf(a.x,b.x),minf(a.z,b.z),maxf(a.x,b.x),maxf(a.z,b.z))
+
+func _update_entry_view() -> void:
+	var at := player.position
+	inside = Block.FOOTPRINT.has_point(Vector2(at.x,at.z)) and at.z<Block.DINING_THRESHOLD.z
+	var lot := Block.FOOTPRINT
+	var frontage := smoothstep(lot.position.x-0.24,lot.position.x+0.10,at.x)
+	frontage *= 1.0-smoothstep(lot.end.x-0.10,lot.end.x+0.24,at.x)
+	var near_door := 1.0-smoothstep(Terrace.DOOR_HALF_WIDTH,2.15,absf(at.x-Terrace.DOOR.x))
+	var behind_facade := 1.0-smoothstep(Block.FRONT_Z-0.40,Block.FRONT_Z+0.06,at.z)
+	var entry_view := frontage*lerpf(near_door,1.0,behind_facade)
+	var reveal := entry_view*(1.0-smoothstep(Block.FRONT_Z-0.46,Block.FRONT_Z+0.21,at.z))
+	if not is_equal_approx(roof_reveal,reveal):
+		roof_reveal = reveal
+		roof.visible = reveal<0.999
+		for part in roof_parts:
+			part.transparency = reveal
+	_update_exterior_cut(frontage*(1.0-smoothstep(Block.FRONT_Z-1.08,Block.FRONT_Z-0.08,at.z)))
+	var grade := entry_view*(1.0-smoothstep(Block.FRONT_Z-1.60,Block.FRONT_Z+0.10,at.z))
+	if is_equal_approx(grade,indoor_grade):
+		return
+	indoor_grade = grade
+	floor_reflection.set_room_visibility(grade)
+	view_environment.ambient_light_color = OUTDOOR_AMBIENT.lerp(INDOOR_AMBIENT,grade)
+	view_environment.ambient_light_energy = lerpf(0.14,0.17,grade)
+	view_environment.ssao_radius = lerpf(0.85,0.55,grade)
+	view_environment.ssao_intensity = lerpf(1.5,1.85,grade)
+	view_environment.ssao_detail = lerpf(0.5,0.75,grade)
+	view_environment.ssao_light_affect = 0.24*grade
+	view_environment.glow_intensity = lerpf(1.04,0.59,grade)
+	view_environment.glow_bloom = lerpf(0.10,0.06,grade)
+	view_environment.fog_light_energy = lerpf(0.24,0.07,grade)
+	view_environment.volumetric_fog_density = lerpf(0.0025,0.00038,grade)
+
+func _update_exterior_cut(amount: float) -> void:
+	if is_equal_approx(exterior_cut,amount):
+		return
+	exterior_cut = amount
+	var enclosed := amount>=0.999
+	terrace.visible = not enclosed
+	harbor.visible = not enclosed
+	top_black.visible = amount>0.0 and not enclosed
+	top_black_finish.set_shader_parameter("amount",amount)
+	view_environment.background_color = Color("11151e").lerp(Color.BLACK,amount)
+	view_environment.fog_sky_affect = 1.0-amount
+	view_environment.volumetric_fog_sky_affect = 1.0-amount
+	for i in front_lights.size():
+		front_lights[i].light_energy = front_light_energies[i]*(1.0-amount)
+
+func _position_camera(delta := 0.0) -> void:
+	# Keep the storage level's pitch and turn toward the canyon at the observation rail.
+	var focus := Vector3(player.position.x,0.0,player.position.z)
+	var local := focus-saloon.position
+	var framed := saloon.position+Vector3(clampf(local.x,-0.85,0.85),0,clampf(local.z,-0.90,1.25))
+	var room_framing := 1.0-smoothstep(Block.DINING_THRESHOLD.z-3.0,Block.DINING_THRESHOLD.z+0.14,focus.z)
+	var overlook := smoothstep(1.4,5.10,player.position.x)
+	var open_edge := (1.0-room_framing)*smoothstep(2.7,4.75,player.position.x)*smoothstep(1.0,3.84,player.position.z)
+	var turn := 1.0-exp(-2.2*delta) if delta>0.0 else 1.0
+	overlook_view = lerpf(overlook_view,open_edge,turn)
+	var lead := Vector3(1.95+overlook*1.70,0,1.65+overlook*.92)
+	lead = lead.lerp(Vector3(.98,0,3.12),overlook_view)
+	focus = (focus+lead).lerp(framed,room_framing)
+	camera_rig.position = camera_rig.position.lerp(focus,1.0-exp(-10.0*delta)) if delta>0.0 else focus
+	var yaw := deg_to_rad(lerpf(-19.5,-118.0,overlook_view))*(1.0-room_framing)
+	camera.position = Basis(Vector3.UP,yaw)*Vector3(0,19.5,11.25)
+	camera.rotation.y = yaw
+	camera.fov = lerpf(42.0+3.0*overlook_view,35.0,room_framing)
+	focus_profile.dof_blur_amount = lerpf(.035,.017,overlook_view)*(1.0-indoor_grade)

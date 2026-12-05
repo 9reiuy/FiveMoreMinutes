@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/preview/rooftop_diner/rooftop_diner.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/entities/dream_player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/dream/dream_3d_actor_depth_bridge.gd" id="3_projection"]
+[ext_resource type="Texture2D" path="res://art/Dream/dream_chr2_32x32.png" id="4_player_two"]
+[ext_resource type="Texture2D" path="res://art/Dream/效果.png" id="5_expressions"]
+
+[sub_resource type="CapsuleShape3D" id="Feet"]
+radius = 0.28
+height = 1.48
+
+[node name="Prologue07RooftopDiner" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Terrace" type="Node3D" parent="."]
+
+[node name="Saloon" type="Node3D" parent="."]
+
+[node name="CameraRig" type="Node3D" parent="."]
+scale = Vector3(0.8,0.8,0.8)
+
+[node name="Camera" type="Camera3D" parent="CameraRig"]
+position = Vector3(0,19.5,11.25)
+rotation_degrees = Vector3(-60,0,0)
+current = true
+fov = 35.0
+far = 256.0
+
+[node name="Player" type="CharacterBody3D" parent="."]
+floor_snap_length = 0.15
+
+[node name="Feet" type="CollisionShape3D" parent="Player"]
+position = Vector3(0, 0.74, 0)
+shape = SubResource("Feet")
+
+[node name="ActorSource" type="CanvasLayer" parent="."]
+visible = false
+process_mode = 4
+
+[node name="DreamPlayer" parent="ActorSource" instance=ExtResource("2_player")]
+twintail_atlas = ExtResource("4_player_two")
+expression_effect_atlas = ExtResource("5_expressions")
+
+[node name="ActorDepthViewport" type="SubViewport" parent="."]
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(128, 128)
+render_target_update_mode = 4
+
+[node name="ActorDepthRenderRoot" type="Node2D" parent="ActorDepthViewport"]
+
+[node name="PlayerDepthVisual3D" type="Node3D" parent="."]
+script = ExtResource("3_projection")

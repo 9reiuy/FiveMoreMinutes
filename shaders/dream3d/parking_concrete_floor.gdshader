@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/dream3d/reception_wear.gdshaderinc"
 #include "res://shaders/dream3d/passage_end_fade.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 
 uniform vec4 main_road;
 uniform vec4 entry_turn;
@@ -46,5 +47,7 @@ void fragment() {
 	ROUGHNESS = mix(mix(.26, .41, clouds) + joint * .13, mix(.74, .9, fine), road);
 	SPECULAR = mix(.45, .19, road);
 	METALLIC = 0.0;
+	float relief = -.004 * joint + mix(.0012, .0036, road) * (fine - .5);
+	NORMAL = surface_relief_normal(NORMAL, VERTEX, relief);
 	apply_passage_end_fade(surface_metres.x, ALBEDO, ROUGHNESS, SPECULAR);
 }

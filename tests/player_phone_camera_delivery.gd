@@ -18,20 +18,20 @@ func record_context(label: String) -> void:
 	var original_weapon: String=player.selected_weapon_id
 	records[label]=[];recording=label
 	await tap(KEY_TAB)
-	check(phone.active and paused,"Actual Tab opens paused phone in "+label)
+	check(phone.active and not paused and player.phone_input_locked,"Actual Tab opens the phone over the live world in "+label)
 	await wait(2.4)
 	var effect: Variant=phone.character_presentation
 	check(effect!=null and effect.frame_index in [4,5],"Authored penultimate character pair loops in "+label)
 	check(not player.body_pivot.visible and not player.weapon_root.visible,"Normal limbs/hair/weapon do not overlap full phone frame in "+label)
 	var alphas: Dictionary={};var used: Dictionary={}
 	for item in records[label]:alphas[item.glow]=true;used[item.frame]=true
-	check(alphas.size()>5 and used.has(4) and used.has(5),"Phone video light changes while world is paused in "+label)
+	check(alphas.size()>5 and used.has(4) and used.has(5),"Phone video light changes in the live world in "+label)
 	check(player.global_position==original_position and player.selected_weapon_id==original_weapon,"Phone preserves position and inventory in "+label)
 	await tap(KEY_D)
 	check(phone.screen.get_page_id()==&"home" and player.global_position==original_position,"Phone WASD navigation does not move posed actor in "+label)
 	await shot(label+"_open")
 	recording=""
-	# Paused production Camera: isolate only head-mask emission, hold UI/camera pose.
+	# Hold the phone animation to isolate its head-mask emission.
 	phone.set_process(false)
 	var material: ShaderMaterial=effect.emission_material
 	var strength: float=material.get_shader_parameter("phone_glow_strength")
@@ -43,9 +43,14 @@ func record_context(label: String) -> void:
 	await wait(.12);await RenderingServer.frame_post_draw
 	var bright: Image=root.get_texture().get_image()
 	bright.save_png(output+"/"+label+"_glow_on.png")
-	var foot: Vector2=player.get_presentation_hud_position(world.camera_3d.unproject_position(world.get_gameplay_world_position(player.global_position,0)))
+	var camera: Camera3D = world.camera_3d
+	var frame: Dictionary = world.player_depth_bridge.get_phone_pose_world_frame(camera)
+	var half_height := camera.global_basis.y * float(frame.height) * .5
+	var top: Vector2 = player.get_presentation_hud_position(camera.unproject_position(frame.center + half_height))
+	var bottom: Vector2 = player.get_presentation_hud_position(camera.unproject_position(frame.center - half_height))
+	var height: float = bottom.y - top.y
 	var physical: Vector2=Vector2(root.size)/root.get_visible_rect().size
-	var box:=Rect2i(Vector2i((foot+Vector2(-22,-42))*physical),Vector2i(Vector2(44,48)*physical)).intersection(Rect2i(Vector2i.ZERO,root.size))
+	var box:=Rect2i(Vector2i((top-Vector2(height*.5,2))*physical),Vector2i(Vector2(height,height*.65)*physical)).intersection(Rect2i(Vector2i.ZERO,root.size))
 	var changed:=0
 	for y in range(box.position.y,box.end.y):
 		for x in range(box.position.x,box.end.x):
@@ -55,7 +60,7 @@ func record_context(label: String) -> void:
 	recording=label
 	await tap(KEY_TAB);await wait(.65)
 	recording=""
-	check(not phone.is_open() and not paused and phone.character_presentation==null,"Close releases pause and temporary presentation in "+label)
+	check(not phone.is_open() and not player.phone_input_locked and phone.character_presentation==null,"Close releases input and temporary presentation in "+label)
 	check(player.body_pivot.visible and player.weapon_root.visible and not player.visual.has_node("PhonePose"),"Original actor and gun restore after close in "+label)
 	check(not world.player_depth_bridge.lit_material.get_shader_parameter("phone_glow_enabled"),"Phone emission is disabled after close in "+label)
 func run() -> void:

@@ -23,6 +23,7 @@ uniform vec3 pose_cell = vec3(0.0,0.0,1.0);
 uniform float character_emission_strength = 0.0;
 uniform float character_light_scale = 1.0;
 instance uniform bool office_power_cut = false;
+instance uniform bool staged_pose_shadow_pass = false;
 
 // These civilians use the shared, light-dependent inner rim.
 const bool smoke_silhouette = false;
@@ -96,16 +97,21 @@ void fragment() {
 	vec2 point = UV * vec2(textureSize(capture_texture, 0));
 	if (pose_cell.z < 0.0) { point.x = 48.0-point.x; }
 	vec4 pixel = actor_at(point);
-	vec3 position = reference_view_position(VERTEX, INV_VIEW_MATRIX, VIEW_MATRIX);
-	DEPTH = reference_fragment_depth(position, FRAGCOORD.z, PROJECTION_MATRIX);
-	if (reference_depth_enabled) { LIGHT_VERTEX = position; }
+	if (staged_pose_shadow_pass) {
+		// Use the grounded caster geometry instead of reprojection from a light's view.
+		DEPTH = FRAGCOORD.z;
+	} else {
+		vec3 position = reference_view_position(VERTEX, INV_VIEW_MATRIX, VIEW_MATRIX);
+		DEPTH = reference_fragment_depth(position, FRAGCOORD.z, PROJECTION_MATRIX);
+		if (reference_depth_enabled) { LIGHT_VERTEX = position; }
+	}
 	ALBEDO = pixel.rgb;
 	ALPHA = pixel.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.05;
 	EMISSION = ALBEDO * (office_power_cut ? 0.0 : character_emission_strength);
 	ROUGHNESS = 1.0;
 	actor_pixel_rim_sides = vec4(0.0);
-	if (actor_pixel_rim_enabled && pixel.a >= 0.05) {
+	if (!staged_pose_shadow_pass && actor_pixel_rim_enabled && pixel.a >= 0.05) {
 		float w = actor_pixel_rim_width;
 		vec4 neighbours = vec4(actor_at(point-vec2(w,0.0)).a,actor_at(point+vec2(w,0.0)).a,
 			actor_at(point-vec2(0.0,w)).a,actor_at(point+vec2(0.0,w)).a);

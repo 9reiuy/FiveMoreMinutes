@@ -23,13 +23,14 @@ const STAFF_STORY := preload("res://scripts/levels/chapter_01/chapter_staff_stor
 const STORY_LOADOUT := preload("res://scripts/story/chapter_loadout.gd")
 const RETRY_KEY := &"chapter1_pending_retry"
 const CARGO_BOARDING := preload("res://scripts/levels/chapter_01/cargo_boarding.gd")
+const UPPER_DOCK := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock_presentation.gd")
 const FREIGHT_PLATE_CHAIN_SECONDS := 3.25
 const FREIGHT_EXPLOSION_GAIN_DB := CRAWLER_FX.EXPLOSION_GAIN_DB
 const FREIGHT_INTRO_TRIGGER_Z := 16.35
 signal district_entered(district: int)
 signal chapter_completed
 signal story_checkpoint_reached(data: Dictionary)
-enum Stage { GALLERY, GUARD, INSPECTION, ARCHIVE, PUMP, RETURN, SEARCH, CHASE, STAFF, APPROACH, DROP, BOSS, EXIT, DONE }
+enum Stage { GALLERY, GUARD, INSPECTION, ARCHIVE, PUMP, RETURN, SEARCH, CHASE, STAFF, APPROACH, DROP, BOSS, EXIT, DONE, UPPER_DOCK }
 enum Save { ENTRANCE, OBSERVATION, CALIBRATED, GUARD, INSPECTION, ARCHIVE, PUMP, RETURN_BAY, TRANSFER, CHASE, MIDPOINT, CROSS_DOCK, STAFF, ARMORY, ARENA }
 var stage := Stage.GALLERY
 var checkpoint := Save.ENTRANCE:
@@ -106,22 +107,39 @@ var west_shutter_encounter: WEST_ENCOUNTER
 var staff_story:=STAFF_STORY.new()
 @export var hangar_crew_enabled := true
 @export var hangar_crew_activity_enabled := true
+@export var upper_dock_enabled := true
 var chapter_stream_ready := false
 var chapter_stream_receipt := {}
 var chapter_staged_regions: Dictionary = {}
 var level_ambience: LEVEL_AMBIENCE
+var upper_dock: UPPER_DOCK
+var _ride_process_mode: ProcessMode
 
 func prepare_chapter_streaming(progress:Callable=Callable()) -> Dictionary:
 	if chapter_stream_ready:return chapter_stream_receipt
 	if not get_meta(&"h06_render_warmup",true):return {"skipped":"disabled"}
 	var generation:=get_current_floor_token()
-	var receipt:Dictionary=await preload("res://scripts/levels/chapter_01/stream_render_preparation.gd").run(self,progress)
+	var region_progress := progress
+	if upper_dock_enabled and progress.is_valid():
+		region_progress = func(ratio: float, detail: String): progress.call(ratio * 0.96, detail)
+	var receipt:Dictionary=await preload("res://scripts/levels/chapter_01/stream_render_preparation.gd").run(self,region_progress)
 	if generation!=get_current_floor_token():return {"cancelled":true}
+	if upper_dock_enabled and bool(receipt.get("ready", false)):
+		if progress.is_valid(): progress.call(0.96, "正在准备上层卸载区...")
+		await _warm_upper_dock()
+		if generation != get_current_floor_token(): return {"cancelled": true}
+		if progress.is_valid(): progress.call(1.0, "场景准备完成")
 	chapter_stream_receipt=receipt
 	chapter_stream_ready=chapter_stream_receipt.get("ready",false)
 	return chapter_stream_receipt
 
 func _clear_generated_building() -> void:
+	if is_instance_valid(upper_dock):
+		if upper_dock.visible:
+			process_mode = _ride_process_mode
+			visible = true
+		upper_dock.queue_free()
+		upper_dock = null
 	if is_instance_valid(boarding_attack_fx):
 		boarding_attack_fx.queue_free()
 		boarding_attack_fx = null
@@ -540,8 +558,13 @@ func _update_room_light(p: Vector2) -> void:
 
 func _physics_process(delta: float) -> void:
 	if _viewing_lift_exterior():
-		blockout.inclined_lift.advance(delta)
-		if stage == Stage.EXIT and blockout.inclined_lift.travel == BLOCKOUT.INCLINED_LIFT.Travel.UPPER:
+		var lift := blockout.inclined_lift
+		if stage == Stage.EXIT and upper_dock_enabled and lift.city_exit_covered():
+			stage = Stage.UPPER_DOCK
+			_begin_upper_dock.call_deferred()
+			return
+		lift.advance(delta)
+		if stage == Stage.EXIT and lift.travel == BLOCKOUT.INCLINED_LIFT.Travel.UPPER:
 			_finish_platform_ride()
 		return
 	super._physics_process(delta)
@@ -694,7 +717,7 @@ func _nearby_console(p: Vector2) -> String:
 	return ""
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(player) or player.dead: return
+	if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(player) or player.dead or player.phone_input_locked: return
 	if event.physical_keycode!=KEY_E and event.keycode!=KEY_E: return
 	var console := _nearby_console(_feet())
 	if console.is_empty() or climbing: return
@@ -828,10 +851,7 @@ func _update_camera_and_actor_projection(delta: float=0.0) -> void:
 	camera_rig.position += offset
 	if directed:
 		boarding.compose(camera_3d)
-	var foot := _player_ground_anchor_position()
-	var ground := to_global(Vector3(foot.x/CELL_PIXELS,_floor_height_at(foot/CELL_PIXELS),foot.y/CELL_PIXELS))
-	var screen := camera_3d.unproject_position(ground)
-	gameplay_canvas.transform.origin = screen-foot
+	_project_gameplay_canvas(_player_ground_anchor_position())
 
 func _check_forklift_calibration_breach() -> void:
 	if blockout.visit != PLAN.Visit.WEST or on_lower_floor or not gate_state.get("calibration", false):
@@ -2065,7 +2085,7 @@ func _update_traversal(delta: float,p: Vector2) -> void:
 		return
 	var at_roller := Rect2(PLAN.ROLLER.position+Vector2(.28,PLAN.ROLLER.size.y-.06),Vector2(PLAN.ROLLER.size.x-.56,2.26)).has_point(p)
 	var at_belt := Rect2(PLAN.BELT.position+Vector2(-2.45,.3),Vector2(2.54,PLAN.BELT.size.y-.60)).has_point(p)
-	if not (at_roller or at_belt) or player.dashing or not Input.is_action_just_pressed(&"roll"): return
+	if not (at_roller or at_belt) or player.dashing or player.phone_input_locked or not Input.is_action_just_pressed(&"roll"): return
 	var direction: Vector2 = player._read_gameplay_movement_input()
 	if direction.length_squared()<.01: direction = player.last_move_direction
 	if (at_belt and direction.x<.4) or (at_roller and direction.y>-.4): return
@@ -2229,6 +2249,7 @@ func _begin_crawler_boss() -> void:
 		boss.attacks.cargo.start_countdown(introduction_time)
 	enemy_root.add_child(boss)
 	boss_bar = BAR.new()
+	boss_bar.hud_player = player
 	var layer := CanvasLayer.new()
 	layer.layer = 33
 	layer.custom_viewport = get_tree().root
@@ -2245,6 +2266,8 @@ func _boss_down() -> void:
 	if is_instance_valid(crawler_motion): crawler_motion.disable()
 	boss_bar.dismiss()
 	blockout.inclined_lift.finish_ascent()
+	if upper_dock_enabled and not is_instance_valid(upper_dock):
+		_warm_upper_dock.call_deferred()
 	var fall := blockout.mech.create_tween().set_parallel(true)
 	fall.tween_property(blockout.mech,"rotation:z",.24,.55)
 	fall.tween_property(blockout.mech,"position:y",-.23,.55)
@@ -2263,13 +2286,41 @@ func _secure_platform_rider() -> void:
 		if is_instance_valid(truck.drive_audio): truck.drive_audio.stop_all()
 		if is_instance_valid(truck.boost_wind): truck.boost_wind.clear()
 
+func _stage_upper_dock() -> UPPER_DOCK:
+	if not is_instance_valid(upper_dock):
+		upper_dock = UPPER_DOCK.new()
+		upper_dock.custom_viewport = get_window()
+		add_child(upper_dock)
+		upper_dock.scene.completed.connect(_finish_upper_dock, CONNECT_ONE_SHOT)
+	return upper_dock
+
+func _warm_upper_dock() -> void:
+	if is_inside_tree() and not is_queued_for_deletion():
+		await _stage_upper_dock().warm_up()
+
+func _begin_upper_dock() -> void:
+	if stage != Stage.UPPER_DOCK or not is_inside_tree() or is_queued_for_deletion():
+		return
+	var lift := blockout.inclined_lift
+	_stage_upper_dock().enter_under_pillar(lift.pillar, lift.speed, lift.travel_audio.get_playback_position())
+	lift.finish_city_shot()
+	_ride_process_mode = process_mode
+	process_mode = Node.PROCESS_MODE_DISABLED
+	if get_viewport() is Window:
+		hide()
+
+func _finish_upper_dock() -> void:
+	stage = Stage.DONE
+	if not is_queued_for_deletion() and bool(get_meta(&"chapter_one", false)):
+		chapter_completed.emit()
+
 func _finish_platform_ride() -> void:
 	stage = Stage.DONE
 	SFX.play_event(&"elevator_ding")
 	if bool(get_meta(&"chapter_one",false)):
 		call_deferred(&"_complete_chapter_run")
 	else:
-		run_interface.ui_layer.show()
+		run_interface.set_gameplay_hud_visible(true)
 		run_interface.hud.hide()
 		run_interface.crosshair.hide()
 
@@ -2290,7 +2341,7 @@ func queue_story_checkpoint() -> void:
 
 func _publish_story_checkpoint() -> void:
 	_checkpoint_save_pending = false
-	if is_inside_tree() and not is_queued_for_deletion() and is_instance_valid(blockout) and stage != Stage.DONE:
+	if is_inside_tree() and not is_queued_for_deletion() and is_instance_valid(blockout) and stage not in [Stage.UPPER_DOCK, Stage.DONE]:
 		story_checkpoint_reached.emit(story_checkpoint_snapshot())
 
 func story_checkpoint_snapshot() -> Dictionary:

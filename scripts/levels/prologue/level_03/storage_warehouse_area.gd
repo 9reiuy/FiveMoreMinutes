@@ -5,6 +5,7 @@ const MAINTENANCE := preload("res://scripts/levels/prologue/level_01/maintenance
 const PRISM := preload("res://scripts/levels/prologue/level_01/maintenance_geometry.gd")
 const CABINET := preload("res://scripts/levels/prologue/level_03/storage_warehouse_cabinet.gd")
 const FLOOR := preload("res://shaders/dream3d/storage_floor.gdshader")
+const SERVICE_DOOR_NORMAL := preload("res://art/Dream/PrologueStorage/ServiceDoor_Normal.res")
 
 const ENTRY := Rect2i(0, 0, 4, 2)
 const WEST_LEG := Rect2i(2, 2, 2, 4)
@@ -307,7 +308,7 @@ func _sign(parent: Node3D, words: String, at: Vector3) -> void:
 func _build_lighting() -> void:
 	var lights := _group("Fluorescents")
 	var steel := MAINTENANCE.metal(Color("444e46"), .78)
-	var tube := MAINTENANCE.metal(Color("e1e9d9"), .55)
+	var tube := MAINTENANCE.metal(Color("e1e9d9"), .55, false)
 	tube.emission_enabled = true
 	tube.emission = Color("e1e9d9")
 	tube.emission_energy_multiplier = 1.32

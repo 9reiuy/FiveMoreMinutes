@@ -70,6 +70,8 @@ func set_active(value:bool)->void:
 	if not value:_dismiss()
 
 func _process(delta:float)->void:
+	if is_instance_valid(bubble_layer):
+		bubble_layer.visible=not world.player.phone_input_locked
 	if not active or not is_instance_valid(actor) or actor.dead:return
 	actor.advance_seated_pose(delta)
 	_align_seat()
@@ -114,6 +116,7 @@ func _say(index:int)->void:
 		bubble_layer=CanvasLayer.new()
 		bubble_layer.name="ScientistSpeech"
 		bubble_layer.layer=70
+		bubble_layer.visible=not world.player.phone_input_locked
 		get_tree().root.add_child(bubble_layer)
 		bubble=BUBBLE.new()
 		bubble.name="ScientistSpeechBubble"

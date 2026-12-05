@@ -12,7 +12,7 @@
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/transfer_house.res" id="transfer_house"]
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/vent_manifold.res" id="vent_manifold"]
 [ext_resource type="ArrayMesh" path="res://art/h06_lift_exterior/meshes/works_podium.res" id="works_podium"]
-[ext_resource type="Material" path="res://art/h06_lift_exterior/building_night.tres" id="buildings"]
+[ext_resource type="Material" path="res://art/h06_lift_exterior/lift_city_surface.tres" id="buildings"]
 
 [sub_resource type="MultiMesh" id="close_office_lots"]
 transform_format = 1
@@ -95,7 +95,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 0.00
 instance_shader_parameters/office = 0.76
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="OperationsBlock" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("operations_block_lots")
@@ -104,7 +103,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 5.70
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="PairedOffices" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("paired_offices_lots")
@@ -113,7 +111,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 11.40
 instance_shader_parameters/office = 0.76
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="ProductionHall" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("production_hall_lots")
@@ -122,7 +119,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 17.10
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="PumpBuilding" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("pump_building_lots")
@@ -131,7 +127,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 22.80
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="SlabOffices" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("slab_offices_lots")
@@ -140,7 +135,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 28.50
 instance_shader_parameters/office = 0.76
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="StairwellBlock" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("stairwell_block_lots")
@@ -149,7 +143,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 34.20
 instance_shader_parameters/office = 0.76
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TerraceOffices" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("terrace_offices_lots")
@@ -158,7 +151,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 39.90
 instance_shader_parameters/office = 0.76
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TowerExhaust" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("tower_exhaust_lots")
@@ -167,7 +159,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 45.60
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="TransferHouse" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("transfer_house_lots")
@@ -176,7 +167,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 51.30
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="VentManifold" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("vent_manifold_lots")
@@ -185,7 +175,6 @@ cast_shadow = 0
 instance_shader_parameters/variation = 57.00
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19
 
 [node name="WorksPodium" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("works_podium_lots")
@@ -194,4 +183,3 @@ cast_shadow = 0
 instance_shader_parameters/variation = 62.70
 instance_shader_parameters/office = 0.39
 instance_shader_parameters/floor_height = 3.3
-instance_shader_parameters/roof_bounce = 0.19

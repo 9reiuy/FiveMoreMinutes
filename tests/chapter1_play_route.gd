@@ -130,7 +130,7 @@ func run() -> void:
 			if main._supported_dream_world!=tutorial: break
 			await key(KEY_E); await create_timer(.12).timeout
 		await settle()
-		check(main.chapter_one.state.stage=="EVENING" and main.current_screen.scene_file_path=="res://scenes/bedroom/bedroom.tscn","tutorial exit restores illustrated bedroom")
+		check(main.chapter_one.state.stage=="EVENING" and main._supported_dream_world.scene_file_path=="res://scenes/story/chapter_bedroom.tscn","tutorial exit opens the walkable bedroom")
 		if main.chapter_one.state.stage!="EVENING": quit(1); return
 		await illustrated_evening()
 		var lobby: Node=main._supported_dream_world
@@ -265,7 +265,7 @@ func finish_story() -> void:
 	check(main.chapter_one.state.stage=="COAST_READ" and main.current_screen.already_observed,"continue restores observed coast without duplicating clue")
 	await key(KEY_E); await settle(); await frames(60)
 	check(main.chapter_one.state.complete and main.persistent_day_state.calendar_day_id==day_before+1,"coast exit finishes exactly one day after bedside F")
-	check(main.current_screen.scene_file_path=="res://scenes/bedroom/bedroom.tscn","completed day returns to preserved illustrated bedroom")
+	check(main._supported_dream_world.scene_file_path=="res://scenes/story/chapter_bedroom.tscn","completed day returns to the walkable bedroom")
 	await key(KEY_F); check(main.persistent_day_state.calendar_day_id==day_before+1,"extra F cannot increment day again")
 	await snap("chapter_complete")
 	print("CHAPTER1_ROUTE checks=",checks," failures=",failures," shots=",shots)
@@ -310,20 +310,22 @@ func walk_to(room: Node,point: Vector2) -> void:
 	if room.player.global_position.distance_to(point)>=25.: await snap("blocked_walk")
 
 func illustrated_evening() -> void:
-	var bedroom: Node=main.current_screen
+	var bedroom: Node=main._supported_dream_world
 	await snap("illustrated_bedroom")
 	await key(KEY_TAB); await create_timer(.8).timeout
-	check(main.game_phone.is_open(),"Tab opens existing phone in illustrated bedroom")
+	check(main.game_phone.is_open(),"Tab opens existing phone in the walkable bedroom")
 	await key(KEY_TAB); await create_timer(.8).timeout
-	# Use the bedroom's own interaction handlers and the real bottle GUI.
-	bedroom._open_melatonin(); await frames()
-	var medicine: Control=bedroom.melatonin_ui
+	bedroom.medicine_ui.open(bedroom.profile_state); await frames()
+	var medicine: Control=bedroom.medicine_ui
 	while not medicine.hand_ready: await process_frame
 	var grab:=InputEventMouseButton.new(); grab.button_index=MOUSE_BUTTON_LEFT; grab.pressed=true; grab.position=medicine.bottle_grab_marker.position; medicine._gui_input(grab)
 	for stroke in 8:
 		if medicine.dispensing: break
 		var motion:=InputEventMouseMotion.new(); motion.relative=Vector2(120 if stroke%2==0 else -120,0); motion.position=Vector2(320+motion.relative.x,240); motion.button_mask=MOUSE_BUTTON_MASK_LEFT; medicine._gui_input(motion); await create_timer(.03).timeout
 	while medicine.visible: await process_frame
-	check(bedroom.melatonin_used_count==1 and main.persistent_day_state.melatonin_inventory==0,"illustrated bedroom uses original shake and swallow interaction")
-	bedroom._begin_sleep(false)
+	check(bool(main.persistent_day_state.chapter_one.get("medicine", false)) and main.persistent_day_state.melatonin_inventory==0,"walkable bedroom uses the existing shake and swallow interaction")
+	bedroom.player.global_position=bedroom.destination
+	await frames(2)
+	await key(KEY_E)
+	await create_timer(1.4).timeout
 	await settle()

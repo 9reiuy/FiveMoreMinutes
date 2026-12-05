@@ -95,9 +95,9 @@ func run() -> void:
 	var original: Node3D=load("res://scenes/preview/night_coast.tscn").instantiate()
 	check(not original.has_meta("cliff_platform_sample") and not original.has_node("OffshoreAtmosphere/DistantCity"),"legacy coast asset remains available without overwriting its editable nodes")
 	original.free()
-	var production_display: Control=load("res://scripts/story/chapter_coast.gd").new()
-	check(production_display.coast_scene.resource_path=="res://scenes/preview/night_coast_city_cliff_sample.tscn","production chapter display now defaults to the promoted coast")
-	production_display.free()
+	var cliff_preview: Control=load("res://scripts/story/chapter_coast.gd").new()
+	check(cliff_preview.coast_scene.resource_path=="res://scenes/preview/night_coast_city_cliff_sample.tscn","the historical timed-clue preview retains its cliff scene")
+	cliff_preview.free()
 	var report={"checks":checks,"failures":failures,"clear_peak":clear_peak,"brightest_peak":brightest,"decoded_short_flashes":flashes,"observations":observations,"gpu":RenderingServer.get_video_adapter_name()}
 	FileAccess.open(OUT+"/result.json",FileAccess.WRITE).store_string(JSON.stringify(report,"\t"))
 	print("CITY_CLIFF_GPU checks=",checks," failures=",failures," flashes=",flashes," clear=",clear_peak," covered=",brightest)

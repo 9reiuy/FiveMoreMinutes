@@ -1,5 +1,6 @@
 extends RefCounted
 ## CPU counterpart of character_reference_depth.gdshaderinc. No gameplay writes.
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 
 static func intersect_reference_plane(camera: Camera3D, colour_world: Vector3,
 		plane_origin: Vector3, plane_normal: Vector3) -> Vector3:
@@ -14,6 +15,6 @@ static func intersect_reference_plane(camera: Camera3D, colour_world: Vector3,
 static func set_material_plane(material: ShaderMaterial, origin: Vector3, normal: Vector3) -> void:
 	if material == null:
 		return
-	material.set_shader_parameter("reference_depth_enabled", true)
-	material.set_shader_parameter("reference_plane_origin", origin)
-	material.set_shader_parameter("reference_plane_normal", normal)
+	CHARACTER_COVERAGE.set_parameter(material, &"reference_depth_enabled", true)
+	CHARACTER_COVERAGE.set_parameter(material, &"reference_plane_origin", origin)
+	CHARACTER_COVERAGE.set_parameter(material, &"reference_plane_normal", normal)

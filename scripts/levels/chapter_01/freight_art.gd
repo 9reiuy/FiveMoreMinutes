@@ -76,6 +76,7 @@ static func materials() -> Dictionary:
 	buttress_red.albedo_color = Color.WHITE
 	buttress_red.metallic = 0.28
 	buttress_red.roughness = 0.62
+	buttress_red.normal_enabled = true
 	buttress_red.normal_texture = met_nor
 	buttress_red.normal_scale = 0.38
 	buttress_red.roughness_texture = met_rough
@@ -86,6 +87,7 @@ static func materials() -> Dictionary:
 	pipe_rusted.albedo_color = Color("9a928a")
 	pipe_rusted.metallic = 0.48
 	pipe_rusted.roughness = 0.64
+	pipe_rusted.normal_enabled = true
 	pipe_rusted.normal_texture = iron_nor
 	pipe_rusted.normal_scale = 0.42
 	pipe_rusted.roughness_texture = iron_rough
@@ -98,6 +100,7 @@ static func materials() -> Dictionary:
 	trench_steel.albedo_color = Color("262d33")
 	trench_steel.metallic = 0.58
 	trench_steel.roughness = 0.48
+	trench_steel.normal_enabled = true
 	trench_steel.normal_texture = iron_nor
 	trench_steel.normal_scale = 0.40
 	trench_steel.roughness_texture = iron_rough
@@ -108,6 +111,7 @@ static func materials() -> Dictionary:
 	trench_rib_dark.albedo_color = Color("131619")
 	trench_rib_dark.metallic = 0.36
 	trench_rib_dark.roughness = 0.72
+	trench_rib_dark.normal_enabled = true
 	trench_rib_dark.normal_texture = met_nor
 	trench_rib_dark.normal_scale = 0.30
 	trench_rib_dark.uv1_triplanar = true
@@ -118,7 +122,8 @@ static func materials() -> Dictionary:
 	track_trim.albedo_color = Color("465056")
 	track_trim.metallic = 0.50
 	track_trim.roughness = 0.52
-	track_trim.normal_texture = met_nor
+	track_trim.normal_enabled = true
+	track_trim.normal_texture = iron_nor
 	track_trim.normal_scale = 0.34
 	track_trim.roughness_texture = met_rough
 	track_trim.uv1_triplanar = true
@@ -129,14 +134,19 @@ static func materials() -> Dictionary:
 	belt_tread.albedo_color = Color.WHITE
 	belt_tread.metallic = 0.14
 	belt_tread.roughness = 0.74
+	belt_tread.normal_enabled = true
 	belt_tread.normal_texture = met_nor
 	belt_tread.normal_scale = 0.32
 	belt_tread.uv1_triplanar = true
 	belt_tread.uv1_scale = Vector3(1.1, 1.1, 1.1)
 	belt_tread.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
+	var cage_textures := _cage_slat_textures()
 	var cage_panel := StandardMaterial3D.new()
-	cage_panel.albedo_texture = _cage_slat_tex()
+	cage_panel.albedo_texture = cage_textures[0]
+	cage_panel.normal_texture = cage_textures[1]
+	cage_panel.normal_enabled = true
+	cage_panel.normal_scale = 0.62
 	cage_panel.albedo_color = Color("7b8389")
 	cage_panel.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	cage_panel.alpha_scissor_threshold = 0.45
@@ -150,7 +160,8 @@ static func materials() -> Dictionary:
 	rail_metal.albedo_color = Color("8c9690")
 	rail_metal.metallic = 0.52
 	rail_metal.roughness = 0.44
-	rail_metal.normal_texture = met_nor
+	rail_metal.normal_enabled = true
+	rail_metal.normal_texture = iron_nor
 	rail_metal.normal_scale = 0.30
 	rail_metal.uv1_triplanar = true
 	rail_metal.uv1_scale = Vector3(0.8, 0.8, 0.8)
@@ -276,11 +287,16 @@ static func freight_hole_rects() -> Array[Rect2]:
 
 ## Builds one room's open-work perforated iron grating platform (or individual modular collapse bay).
 static func build_grate_deck_mesh(floor_root: Node3D, node_name: String, rect: Rect2,
-		grate_mat: Material, top_y := 0.0, add_corner_stubs := false) -> MeshInstance3D:
+		grate_mat: Material, top_y := 0.0, add_corner_stubs := false,
+		include_freight_holes := true) -> MeshInstance3D:
 	var mats := materials()
 	var m_top := WAREHOUSE.MeshBuilder.new()
-	var holes := freight_hole_rects()
-	var pieces := _rect_minus_holes(rect, holes) if is_zero_approx(top_y) else [rect]
+	var holes: Array[Rect2] = []
+	if include_freight_holes:
+		holes = freight_hole_rects()
+	var pieces: Array[Rect2] = [rect]
+	if is_zero_approx(top_y):
+		pieces = _rect_minus_holes(rect, holes)
 	for r: Rect2 in pieces:
 		var p0 := Vector3(r.position.x, top_y, r.position.y)
 		var p1 := Vector3(r.end.x, top_y, r.position.y)
@@ -321,7 +337,7 @@ static func build_grate_deck_mesh(floor_root: Node3D, node_name: String, rect: R
 				if not holes.any(func(h: Rect2): return h.grow(0.35).has_point(sp)):
 					m_frame.bar(mats.abyss_steel, Vector3(sp.x, top_y - 0.18, sp.y), Vector3(sp.x, top_y - 3.6, sp.y), 0.26)
 	for hole: Rect2 in UNSTABLE_PLATES:
-		if not rect.intersects(hole):
+		if not include_freight_holes or not rect.intersects(hole):
 			continue
 		var hx := hole.get_center().x
 		var hz := hole.get_center().y
@@ -1688,16 +1704,36 @@ static func _belt_tread_tex() -> ImageTexture:
 	return _finalize_tex("belt_tread", img)
 
 
-static func _cage_slat_tex() -> ImageTexture:
-	if _tex_cache.has("cage_slat"):
-		return _tex_cache["cage_slat"]
-	var s := 64
-	var img := Image.create(s, s, true, Image.FORMAT_RGBA8)
-	for y in s:
-		for x in s:
-			var wire := (x % 8) < 2 or (y % 8) < 2
-			img.set_pixel(x, y, Color("5a6268") if wire else Color(0.0, 0.0, 0.0, 0.0))
-	return _finalize_tex("cage_slat", img)
+static func _cage_slat_textures() -> Array[Texture2D]:
+	if not _tex_cache.has("cage_slat"):
+		const SIDE := 64
+		const PITCH := 8
+		const STRIP_WIDTH := 2
+		var albedo := Image.create(SIDE, SIDE, false, Image.FORMAT_RGBA8)
+		var normals := Image.create(SIDE, SIDE, false, Image.FORMAT_RGB8)
+		var steel := Color("5a6268")
+		for y in SIDE:
+			for x in SIDE:
+				var column := x % PITCH
+				var row := y % PITCH
+				var on_upright := column < STRIP_WIDTH
+				var on_crossbar := row < STRIP_WIDTH
+				albedo.set_pixel(x, y, steel if on_upright or on_crossbar else Color(0.0, 0.0, 0.0, 0.0))
+				# Round off both sides of each strip. The crossbar runs
+				# continuously over the upright at a welded intersection.
+				var slope := Vector2.ZERO
+				if on_crossbar:
+					slope.y = 0.48 if row == 0 else -0.48
+				elif on_upright:
+					slope.x = -0.48 if column == 0 else 0.48
+				var n := Vector3(slope.x, slope.y, 1.0).normalized() * 0.5 + Vector3.ONE * 0.5
+				normals.set_pixel(x, y, Color(n.x, n.y, n.z))
+		_finalize_tex("cage_slat", albedo)
+		normals.generate_mipmaps(true)
+		var normal_tex := ImageTexture.create_from_image(normals)
+		normal_tex.resource_name = "Freight cage strip relief"
+		_tex_cache["cage_slat_normal"] = normal_tex
+	return [_tex_cache["cage_slat"], _tex_cache["cage_slat_normal"]]
 
 
 ## Folded strips of the outer skin and torn lengths of the corner channel.

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Test-only A/B binding. Production uses the shared carrier directly.
 const INCLUDE := "res://shaders/dream3d/character_pixel_rim.gdshaderinc"
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 var bindings: Array[Dictionary] = []
 var variants: Dictionary = {}
 var _bound: Dictionary = {}
@@ -48,13 +49,14 @@ func baseline(original: Shader) -> Shader:
 func bind_material(material: ShaderMaterial, role: StringName = &"body", other: Texture2D = null) -> void:
 	if material == null or material.shader == null: return
 	if _bound.has(material.get_instance_id()): return
-	if not material.shader.code.contains("uniform float character_emission_strength"): return
-	var native := material.shader.code.contains(INCLUDE)
+	var covered := CHARACTER_COVERAGE.get_edge(material) != null
+	if not covered and not material.shader.code.contains("uniform float character_emission_strength"): return
+	var native := covered or material.shader.code.contains(INCLUDE)
 	var saved: Dictionary = {}
 	if native:
 		for key in ["actor_pixel_rim_enabled","actor_pixel_rim_strength","actor_pixel_rim_width","actor_pixel_rim_backscatter","actor_pixel_rim_has_other_capture","actor_pixel_rim_other_capture","actor_pixel_rim_other_uv_scale","actor_pixel_rim_other_uv_offset"]:
 			saved[key]=material.get_shader_parameter(key)
-	var binding := {"material":weakref(material),"original":material.shader,"baseline":baseline(material.shader) if native else material.shader,"candidate":material.shader if native else variant(material.shader),"role":role,"other":other,"saved":saved}
+	var binding := {"material":weakref(material),"original":material.shader,"baseline":baseline(material.shader) if native and not covered else material.shader,"candidate":material.shader if native else variant(material.shader),"role":role,"other":other,"saved":saved,"covered":covered}
 	bindings.append(binding)
 	_bound[material.get_instance_id()]=true
 	_apply(binding,enabled)
@@ -72,19 +74,22 @@ func bind_bridge(bridge: Node) -> void:
 func _apply(binding: Dictionary, active: bool) -> void:
 	var material: ShaderMaterial = binding.material.get_ref()
 	if material == null: return
-	material.shader = binding.candidate if active else binding.baseline
+	if binding.covered:
+		CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_enabled", active)
+	else:
+		material.shader = binding.candidate if active else binding.baseline
 	if active:
-		material.set_shader_parameter("actor_pixel_rim_enabled",true)
-		material.set_shader_parameter("actor_pixel_rim_strength",strength)
-		material.set_shader_parameter("actor_pixel_rim_width",width)
-		material.set_shader_parameter("actor_pixel_rim_backscatter",backscatter)
-		material.set_shader_parameter("actor_pixel_rim_has_other_capture",binding.other != null)
+		CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_enabled", true)
+		CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_strength", strength)
+		CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_width", width)
+		CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_backscatter", backscatter)
+		CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_has_other_capture", binding.other != null)
 		if binding.other != null:
-			material.set_shader_parameter("actor_pixel_rim_other_capture",binding.other)
+			CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_other_capture", binding.other)
 			var texture: Texture2D = material.get_shader_parameter("capture_texture")
 			var uv_scale: Vector2 = texture.get_size()/binding.other.get_size()
-			material.set_shader_parameter("actor_pixel_rim_other_uv_scale",uv_scale)
-			material.set_shader_parameter("actor_pixel_rim_other_uv_offset",(Vector2.ONE-uv_scale)*0.5)
+			CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_other_uv_scale", uv_scale)
+			CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_other_uv_offset", (Vector2.ONE-uv_scale)*0.5)
 
 func set_enabled(value: bool) -> void:
 	enabled = value
@@ -94,7 +99,7 @@ func clear() -> void:
 	for binding in bindings:
 		var material: ShaderMaterial = binding.material.get_ref()
 		if material == null: continue
-		material.shader=binding.original
-		for key in binding.saved: material.set_shader_parameter(key,binding.saved[key])
+		if not binding.covered: material.shader=binding.original
+		for key in binding.saved: CHARACTER_COVERAGE.set_parameter(material, key, binding.saved[key])
 	enabled=false
 	bindings.clear(); variants.clear(); _bound.clear(); _bridges.clear()

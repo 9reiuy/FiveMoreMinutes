@@ -7,6 +7,7 @@ const GLASS := preload("res://scripts/dream/breakable_glass_window_3d.gd")
 const SLICE := preload("res://scripts/levels/prologue/metro/metro_station_clip.gd")
 const SURFACE_WEAR := preload("res://scripts/levels/prologue/metro/train_surface_wear.gd")
 const REFERENCE_ART := preload("res://scripts/levels/prologue/metro/train_reference_art.gd")
+const OPTICS := preload("res://scripts/dream/office_light_optics.gd")
 const CAR_COUNT := D.CAR_COUNT
 const FIRST_CENTER := 8.5
 const CABIN_EDGE := 1.40
@@ -112,13 +113,17 @@ func prepare_car_visuals(index: int, rival: bool) -> void:
 			part.omni_range = 4.30
 			part.light_cull_mask = 15
 	preload("res://scripts/dream/packed_fixture_sources.gd").mark_tree(car, _fixture_parts)
-	# Small marker lamps use native bloom and their own local spill. Keep them
-	# out of the existing ceiling-fixture optics binding above.
 	if reference_art != null: reference_art.apply_car(car,index,true,not rival)
 	if not rival:
 		var bulbs: Array[Node3D] = []
 		if index>0:
-			bulbs.append(_mark_receiving_door(car))
+			var markers := _mark_receiving_door(car)
+			bulbs.append(markers)
+			# The ceiling strips are hidden in the playable cutaway. Anchor the
+			# optics to the illuminated jamb instead, on the existing car circuit.
+			var pool := car.get_node_or_null(^"ReferenceRedSpill_Rear") as OmniLight3D
+			if pool != null:
+				OPTICS.mark_fixture(markers, pool, markers.get_children())
 		for child in car.get_children():
 			if child is Light3D or child.name in [&"RearSignalLenses",&"FrontSignalLenses"]:
 				bulbs.append(child)
@@ -144,6 +149,7 @@ func _mark_receiving_door(car: Node3D) -> Node3D:
 	for side: float in [-1.,1.]:
 		var strip := MeshInstance3D.new()
 		strip.mesh = _way_lamp_mesh
+		strip.material_override = _way_lamp_mesh.material
 		strip.position = Vector3(0,1.22,side*.65)
 		strip.layers = 2 | 8
 		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -1,4 +1,5 @@
 extends "res://scripts/ui/melatonin_interaction.gd"
+## Retired with the illustrated bedroom on 2026-12-05. The scene and art stay in the project and are not a formal entry.
 ## Use the original grab/shake/dispense/consume state machine, with a second camera at the desk.
 const OPEN_HAND := preload("res://art/preview/portrait_bedroom/right_open.scn")
 const GRIP_HAND := preload("res://art/preview/portrait_bedroom/right_grip.scn")

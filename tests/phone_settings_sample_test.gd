@@ -8,14 +8,6 @@ const SETTINGS := preload("res://scripts/app/settings_manager.gd")
 const BACKGROUND_GPU := preload("res://tests/support/background_gpu.gd")
 const KEYS := [&"master_volume", &"music_volume", &"sfx_volume", &"pixelation_enabled", &"palette_enabled", &"shadow_quality"]
 
-class BedroomPage extends Control:
-	signal interacted(action: StringName)
-	var actions: Array[StringName] = []
-	var retained_value := 37
-	func navigate(action: StringName) -> void:
-		actions.append(action)
-		interacted.emit(action)
-
 var checks := 0
 var failures: Array[String] = []
 var output := "res://.runtime/phone_settings_sample_test"
@@ -49,6 +41,11 @@ func _run() -> void:
 			output = arg.trim_prefix("--artifact-dir=")
 	if not OS.get_user_data_dir().to_lower().contains("phone_settings_sample"):
 		push_error("Refusing to change settings outside an isolated phone_settings_sample profile: " + OS.get_user_data_dir())
+		quit(2)
+		return
+	if AudioServer.get_driver_name() != "Dummy" or not AudioServer.is_bus_mute(0):
+		AudioServer.set_bus_mute(0, true)
+		push_error("This volume-control test requires the silent driver and a pre-muted private profile")
 		quit(2)
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
@@ -200,42 +197,16 @@ func _mouse_screen(point: Vector2, pressed: bool) -> void:
 	screen._gui_input(event)
 
 func _test_bedroom_pages() -> void:
-	var chat := BedroomPage.new()
-	var shop := BedroomPage.new()
-	screen.set_bedroom_pages(chat, shop)
 	screen.set_context(&"bedroom")
-	_select(0)
-	screen.navigate(&"confirm")
-	check(screen.get_page_id() == &"chat" and chat.visible and not shop.visible, "Bedroom chat mounts only chat contents")
-	check(chat.size == screen.get_page_content_rect().size and chat.get_parent().clip_contents, "Bedroom page fits bounded clipped screen area")
-	check(chat.size.y >= 160 and chat.size.y > chat.size.x, "Tall-screen revision gives real bedroom pages a portrait content region")
-	for action in [&"down", &"up", &"confirm", &"left", &"right"]:
-		screen.navigate(action)
-	check(chat.actions == [&"down", &"up", &"confirm", &"left", &"right"], "External chat owns its own navigation and actions")
+	screen.open_app(&"news")
+	check(screen.get_page_id() == &"news", "Bedroom uses the shared news feed")
+	check(screen.get_page_content_rect().size.y >= 160, "Bedroom phone provides a portrait content region")
 	screen.navigate(&"back")
-	screen.navigate(&"down")
-	screen.navigate(&"confirm")
-	check(screen.get_page_id() == &"shop" and shop.visible and not chat.visible, "Bedroom shop mounts only shop contents")
-	screen.navigate(&"confirm")
-	check(shop.actions == [&"confirm"] and chat.actions.size() == 5, "Shop action never leaks into hidden chat")
-	chat.retained_value = 99
-	screen.navigate(&"home")
-	check(screen.get_page_id() == &"bedroom" and not chat.visible and not shop.visible, "Home hides both external pages")
-	_select(0)
-	screen.navigate(&"confirm")
-	check(chat.retained_value == 99, "Page switching preserves owner state instead of rebuilding chat")
+	screen.open_app(&"comms")
+	check(screen.get_page_id() == &"comms", "Bedroom provides the shared communications app")
 	screen.navigate(&"back")
-	_select(2)
-	screen.navigate(&"confirm")
-	_enter_from_current(&"sounds", 0)
-	screen.navigate(&"home")
-	check(screen.get_page_id() == &"bedroom", "Settings nested in bedroom returns to bedroom home")
-	check(pages.has(&"chat") and pages.has(&"shop") and pages.has(&"sounds"), "Owners receive page lifecycle notifications")
-
-func _enter_from_current(page: StringName, index: int) -> void:
-	_select(index)
-	screen.navigate(&"confirm")
-	check(screen.get_page_id() == page, "Nested context opens " + String(page))
+	check(screen.get_page_id() == &"home", "Returning from contacts restores the bedroom home")
+	check(pages.has(&"news") and pages.has(&"comms"), "Owners receive news and communications page notifications")
 
 func _click_global(point: Vector2) -> void:
 	var motion := InputEventMouseMotion.new()
@@ -424,7 +395,7 @@ func _test_compact_sound_pointer() -> void:
 	shell.close_phone(false)
 
 func _test_persistence() -> void:
-	var expected := {&"master_volume": 23, &"music_volume": 41, &"sfx_volume": 67, &"pixelation_enabled": false, &"palette_enabled": false, &"shadow_quality": "high"}
+	var expected := {&"master_volume": 0, &"music_volume": 41, &"sfx_volume": 67, &"pixelation_enabled": false, &"palette_enabled": false, &"shadow_quality": "high"}
 	for key: StringName in expected:
 		if key in [&"master_volume", &"music_volume", &"sfx_volume"]:
 			manager.set_volume(key, expected[key])
@@ -436,6 +407,11 @@ func _test_persistence() -> void:
 		check(persisted.get_value(section, String(key)) == expected[key], "Saved setting matches latest authoritative value: " + String(key))
 	var reloaded := SETTINGS.new()
 	reloaded._load_settings()
+	if reloaded.get_volume(&"master_volume") != 0 or not AudioServer.is_bus_mute(0):
+		AudioServer.set_bus_mute(0, true)
+		reloaded.free()
+		quit(2)
+		return
 	for key: StringName in expected:
 		check(reloaded.get_setting(key) == expected[key], "Fresh settings owner reloads " + String(key))
 	reloaded.free()

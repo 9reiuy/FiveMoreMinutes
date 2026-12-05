@@ -1,6 +1,5 @@
 extends SceneTree
 const OUT:="res://.runtime/art_corrections_20261103/coast"
-var main: Node
 var coast: Node3D
 var checks:=0
 var failures: Array[String]=[]
@@ -30,15 +29,15 @@ func run() -> void:
 	Engine.max_fps=60; root.size=Vector2i(1280,720); AudioServer.set_bus_mute(0,true)
 	create_timer(200.,true,false,true).timeout.connect(func():quit(2))
 	DirAccess.make_dir_recursive_absolute(OUT)
-	main=load("res://scenes/app/main.tscn").instantiate(); root.add_child(main); await frames(80)
-	main.persistent_day_state=main._create_initial_state(); main.chapter_one.start_new()
-	main.chapter_one.state.stage="COAST"; main.chapter_one.resume()
-	while main.transition_running: await process_frame
+	var display := preload("res://scripts/story/chapter_coast.gd").new()
+	var observations := PackedInt32Array([0])
+	display.fragment_observed.connect(func(): observations[0] += 1)
+	root.add_child(display)
 	await frames(30)
-	var display: Node=main.current_screen; coast=display.coast
-	check(coast.scene_file_path=="res://scenes/preview/night_coast_city_cliff_sample.tscn","formal chapter uses the revised cliff")
+	coast=display.coast
+	check(coast.scene_file_path=="res://scenes/preview/night_coast_city_cliff_sample.tscn","historical cliff preview loads its authored shore")
 	check(coast.layout.vertices.size()==261*131,"saved height grid is intact")
-	check(coast.atmosphere.city_signal and not display.already_observed,"fresh chapter still requires observing the beacon")
+	check(coast.atmosphere.city_signal and not display.already_observed,"fresh cliff preview requires observing the beacon")
 	coast.external_step=true; coast.player_position=Vector3(-3,0,6.3); coast._place_character(); coast.update_camera(0.,true)
 	var times: Dictionary={}
 	for i in 1800:
@@ -61,10 +60,7 @@ func run() -> void:
 	coast.player_position=Vector3(-3,0,6.3); coast._place_character(); coast.update_camera(0.,true)
 	coast.atmosphere.configure_city_signal("S"); coast.clock=times["clouded"]; coast._update_light()
 	for i in 65: coast.advance(1./30.); await frames(2)
-	check(display.already_observed and main.chapter_one.state.stage=="COAST_READ","actual rooftop sequence saves the chapter clue")
+	check(display.already_observed and observations[0]==1,"historical rooftop signal completes exactly one observation")
 	await snap("beacon_observed")
-	main.chapter_one.resume()
-	while main.transition_running: await process_frame
-	check(main.current_screen.already_observed and main.current_screen.coast.atmosphere.city_signal,"continue restores the observed clue")
-	FileAccess.open(OUT+"/result.json",FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"rock":measurements,"scope":"Production Camera and ordinary movement; not a performance acceptance."},"\t"))
-	main.queue_free(); await frames(8); print("COAST checks=",checks," failures=",failures); quit(1 if failures else 0)
+	FileAccess.open(OUT+"/result.json",FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"rock":measurements,"scope":"Independent historical cliff Camera, ordinary movement and observation."},"\t"))
+	display.queue_free(); await frames(8); print("COAST checks=",checks," failures=",failures); quit(1 if failures else 0)

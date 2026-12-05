@@ -12,6 +12,7 @@ const FIREARM_RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
 const DRONE_BUILDER := preload("res://scripts/dream/units/drone_model_builder.gd")
 const FIRE_RIG := preload("res://scripts/dream/units/drone_weapon_fire.gd")
 const PROXY_SCRIPT := preload("res://scripts/entities/exterior_drone_proxy.gd")
+const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
 const SIZE_RATIO := 2.0/3.0
 
 const CELL_PIXELS := 32.0
@@ -431,13 +432,14 @@ func defeat_by_parry(origin: Vector2) -> void:
 		take_damage(1.0,origin,1.0,&"player_projectile_parry")
 
 
-func take_damage(amount: float, _hit_origin: Vector2 = Vector2.ZERO, _force: float = 1.0,
-		_source: StringName = &"") -> void:
+func take_damage(amount: float, hit_origin: Vector2 = Vector2.ZERO, _force: float = 1.0,
+		source: StringName = &"") -> void:
 	if _dead:
 		return
+	var hit_player := KILL_CREDIT.player_for_damage(world, source, _proxy, hit_origin)
 	hp = maxf(0.0, hp - amount)
 	if hp>0.0 and hp<=MAX_HP*.30 and is_instance_valid(world):
-		preload("res://scripts/dream/burning_effects.gd").install(world).ignite(self)
+		preload("res://scripts/dream/burning_effects.gd").install(world).ignite(self, hit_player if amount > 0.0 else null)
 	if amount>0.0 and hp>0.0 and is_instance_valid(hit_flash): hit_flash.hit(float(world.config.enemy_hit_flash_seconds))
 	if _health_bar != null and _health_bar.has_method("redraw"):
 		_health_bar.call("redraw", hp, MAX_HP)
@@ -445,6 +447,7 @@ func take_damage(amount: float, _hit_origin: Vector2 = Vector2.ZERO, _force: flo
 	_cooldown = 0.0
 	if hp <= 0.0:
 		_dead = true
+		KILL_CREDIT.award(hit_player)
 		if is_instance_valid(hit_flash): hit_flash.apply(false)
 		_spot_elapsed=-1.0
 		if is_instance_valid(outline): outline.set_enabled(false)

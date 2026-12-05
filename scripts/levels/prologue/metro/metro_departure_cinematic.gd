@@ -141,7 +141,7 @@ func _show_line() -> void:
 	_bubble_canvas.add_child(_bubble)
 	_bubble.background.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_bubble.margin_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_bubble.call("present_hint", _speaker_hud_position(), LINE)
+	_bubble.call("present_employee_line", _speaker_hud_position(), LINE)
 	_bubble.pivot_offset = Vector2(_bubble.size.x * .5, _bubble.size.y)
 	_bubble.scale = Vector2.ONE * 1.8
 

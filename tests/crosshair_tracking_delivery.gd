@@ -39,7 +39,7 @@ func run()->void:
 	finish()
 	check(samples.all(func(sample:Dictionary)->bool:return sample.color.is_equal_approx(world.config.crosshair_ready_color) and is_zero_approx(sample.recoil)),"Pointer tracking remains independent of colour interpolation or recoil")
 	begin("phone_resume");await tap(KEY_TAB);await settled()
-	check(phone.active and paused,"Actual phone still pauses the formal floor")
+	check(phone.active and not paused and world.player.phone_input_locked,"Actual phone captures player input on the live floor")
 	await tap(KEY_TAB);await settled()
 	check(not phone.is_open() and not paused,"Closing phone restores gameplay")
 	await pointer_sample(Vector2(440,118),"after_phone_right")

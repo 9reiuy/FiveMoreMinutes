@@ -23,6 +23,7 @@ var target_highlight: Node
 var run_interface: Node
 var night_lighting: Node3D
 @export var dynamic_shadows_enabled := true
+var character_pixel_shadows_enabled := true
 var shadow_manager: Node3D
 ## Approved sparse profile; disable explicitly for legacy lighting comparisons.
 @export var sparse_lighting_enabled := true
@@ -112,6 +113,7 @@ const PISTOL_FIRE_RATE_3D := 4.2
 const RIFLE_FIRE_RATE_3D := 9.0
 const SHOTGUN_FIRE_RATE_3D := 2.4
 const FIREARM_PROJECTILE_SPEED_3D := 1500.0
+const M24_SCOPE_PAN_SCALE := 2.40
 const PISTOL_RANGE_SCALE_3D := 1024.0 / 350.0
 const RIFLE_RANGE_SCALE_3D := 1536.0 / 500.0
 const SHOTGUN_RANGE_SCALE_3D := 640.0 / 220.0
@@ -1223,6 +1225,7 @@ func _ready() -> void:
 		player.call("set_attacking_enabled", false)
 	if player_depth_bridge != null and player_depth_bridge.has_method("configure"):
 		player_depth_bridge.set("volume_shadow_enabled", dynamic_shadows_enabled)
+		player_depth_bridge.character_pixel_shadow_enabled = dynamic_shadows_enabled and character_pixel_shadows_enabled
 		player_depth_bridge.office_linear_lighting = uses_office_night_lighting()
 		# Gameplay remains a real CharacterBody2D.  Only its presentation is
 		# routed through the depth-capable 3D bridge in this prototype.
@@ -1406,6 +1409,7 @@ func get_vision_occluder_collision_mask() -> int:
 func _process(delta: float) -> void:
 	_cleanup_door_transit_registry()
 	_update_camera_and_actor_projection(_get_presentation_delta(delta))
+	_frame_phone_camera()
 	# During the independent ride only the player/cab are live. The ready
 	# floor must not run AI, floor interaction or full-floor occlusion scans.
 	if transition_phase == &"CAB_RIDE":
@@ -1525,7 +1529,7 @@ func _update_interaction_prompt() -> void:
 	if interaction_prompt == null or not is_instance_valid(interaction_prompt):
 		return
 	if (floor_transition_in_progress or transition_phase != &"IDLE" or get_tree().paused
-			or not is_instance_valid(player_depth_bridge) or not player.movement_enabled):
+			or not is_instance_valid(player_depth_bridge) or not player.movement_enabled or player.phone_input_locked):
 		interaction_prompt.dismiss(true)
 		return
 	var state: Dictionary = {}
@@ -1630,6 +1634,7 @@ func _update_player_door_interaction() -> void:
 		player == null
 		or not is_instance_valid(player)
 		or player.get("dead") == true
+		or player.phone_input_locked
 		or weapon_interaction_consumed_until_release
 		or not Input.is_action_just_pressed("pickup_weapon")
 	):
@@ -1647,6 +1652,10 @@ func _clear_world_interaction_target() -> void:
 
 func _update_world_weapon_interaction() -> void:
 	if player == null or not is_instance_valid(player):
+		return
+	if player.phone_input_locked:
+		weapon_interaction_consumed_until_release = false
+		_clear_world_interaction_target()
 		return
 	if not Input.is_action_pressed("pickup_weapon"):
 		weapon_interaction_consumed_until_release = false
@@ -6365,8 +6374,7 @@ func _process_pit_contacts() -> void:
 			if not pit_cells.has(enemy_cell) or _pit_enemy_handled.has(employee.get_instance_id()):
 				continue
 			_pit_enemy_handled[employee.get_instance_id()] = true
-			if employee.has_method("force_pit_death"):
-				employee.call("force_pit_death", employee.global_position)
+			employee.force_pit_death(employee.global_position, true)
 	for prop_variant in get_damageable_props_snapshot():
 		var prop := prop_variant as Node2D
 		if prop == null or not is_instance_valid(prop) or prop.get("destroyed") == true or prop.get("is_destroyed") == true:
@@ -7499,10 +7507,9 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 	# Look-ahead is part of normal_focus and therefore fades exactly once through
 	# the composition lerp.  Do not scale it separately by (1 - weight).
 	var composed_focus := normal_focus.lerp(dialogue_focus, dialogue_weight)
-	var zoom: float = lerpf(1.0, dialogue_zoom, dialogue_weight) * PHONE_CAMERA.zoom_factor(phone_camera_weight)
+	var zoom: float = lerpf(1.0, dialogue_zoom, dialogue_weight)
 	var phone_fov: float = authoritative_camera_fov * zoom
 	var phone_size: float = authoritative_camera_size * GAMEPLAY_CAMERA_SIZE_MULTIPLIER * zoom
-	composed_focus += PHONE_CAMERA.focus_offset(camera_3d, phone_camera_weight, phone_fov, phone_size)
 	var death_weight: float = player.get_death_camera_weight()
 	if death_weight > 0.0:
 		var point: Vector2 = player.get_death_camera_focus()
@@ -7546,8 +7553,21 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 			var kick: Vector3 = air.pixel_impact()
 			camera_3d.h_offset += kick.x
 			camera_3d.v_offset += kick.y
-	var screen_position := camera_3d.unproject_position(to_global(ground_position))
+	_project_gameplay_canvas(gameplay_position)
+
+
+func _get_gameplay_camera_ground_position(gameplay_position: Vector2) -> Vector3:
+	return to_global(_map_gameplay_to_world(gameplay_position))
+
+
+func _project_gameplay_canvas(gameplay_position: Vector2) -> void:
+	var screen_position := camera_3d.unproject_position(_get_gameplay_camera_ground_position(gameplay_position))
 	gameplay_canvas.transform = Transform2D(Vector2.RIGHT, Vector2.DOWN, screen_position - gameplay_position)
+
+
+func _frame_phone_camera() -> void:
+	if PHONE_CAMERA.frame_player(camera_3d, player_depth_bridge, phone_camera_weight):
+		_project_gameplay_canvas(_player_ground_anchor_position())
 
 
 func set_phone_camera_weight(weight: float) -> void:
@@ -7557,6 +7577,7 @@ func set_phone_camera_weight(weight: float) -> void:
 func refresh_phone_camera_presentation(_delta: float = 0.0) -> void:
 	_phone_camera_refresh_only = true
 	_update_camera_and_actor_projection(0.0)
+	_frame_phone_camera()
 	_phone_camera_refresh_only = false
 
 
@@ -7665,12 +7686,38 @@ func set_dialogue_speaker_id(speaker_id: StringName, mode_override: int = -1) ->
 func _update_camera_aim_offset(ground: Vector2, delta: float) -> Vector3:
 	if delta <= 0.0:
 		return camera_aim_offset
-	return compute_camera_aim_offset(ground, get_gameplay_aim_position(), delta)
+	var aim_point := get_gameplay_aim_position()
+	if not player.is_m24_scope_active():
+		return compute_camera_aim_offset(ground, aim_point, delta)
+	# Stabilize the extra pan against the cursor ray moving with the camera.
+	var current_pan := Vector2(camera_aim_offset.x, camera_aim_offset.z) * CELL_PIXELS
+	var pan := compute_camera_aim_offset(ground, aim_point - current_pan, delta, M24_SCOPE_PAN_SCALE)
+	return _limit_m24_scope_pan(ground, pan)
+
+
+func _limit_m24_scope_pan(ground: Vector2, pan: Vector3) -> Vector3:
+	var view := camera_3d.get_viewport().get_visible_rect()
+	var margin := view.size * Vector2(0.06, 0.09)
+	var safe_area := Rect2(view.position + margin, view.size - margin * 2.0)
+	var neutral_anchor := get_gameplay_world_position(ground, 0.65) + global_basis * camera_aim_offset
+	var world_pan := global_basis * pan
+	if safe_area.has_point(camera_3d.unproject_position(neutral_anchor - world_pan)):
+		return pan
+	# Keep the shooter and the muzzle in the firing viewport near its edge.
+	var low := 0.0
+	var high := 1.0
+	for _step in 7:
+		var weight := (low + high) * 0.5
+		if safe_area.has_point(camera_3d.unproject_position(neutral_anchor - world_pan * weight)):
+			low = weight
+		else:
+			high = weight
+	return pan * low
 
 
 ## Pure look-ahead math (exposed for deterministic tests): the legacy 2D
 ## per-axis offset formula driven by the 3D ground aim point.
-func compute_camera_aim_offset(ground: Vector2, aim_point: Vector2, delta: float) -> Vector3:
+func compute_camera_aim_offset(ground: Vector2, aim_point: Vector2, delta: float, pan_scale := 1.0) -> Vector3:
 	var aim_delta := aim_point - ground
 	var aim_direction: Vector2 = (
 		aim_delta.normalized()
@@ -7679,11 +7726,11 @@ func compute_camera_aim_offset(ground: Vector2, aim_point: Vector2, delta: float
 	)
 	var active_cfg = config if config != null else EMPLOYEE_CONFIG
 	var maximum_distance := maxf(active_cfg.camera_aim_distance_for_max_offset, 1.0)
-	var aim_strength := clampf(aim_delta.length() / maximum_distance, 0.0, 1.0)
+	var aim_strength := clampf(aim_delta.length() * pan_scale / maximum_distance, 0.0, 1.0)
 	var target_pixels := Vector2(
 		aim_direction.x * active_cfg.camera_aim_max_offset_x,
 		aim_direction.y * active_cfg.camera_aim_max_offset_y
-	) * aim_strength
+	) * aim_strength * pan_scale
 	var aim_alpha := 1.0 - exp(-maxf(active_cfg.camera_aim_smoothing, 0.01) * delta)
 	return camera_aim_offset.lerp(Vector3(target_pixels.x / CELL_PIXELS, 0.0, target_pixels.y / CELL_PIXELS), aim_alpha)
 
@@ -10765,6 +10812,7 @@ func _spawn_depth_bridge(
 	actor_depth_bridges_root.add_child(bridge)
 	bridge.set_meta(&"source_actor", source)
 	bridge.set("volume_shadow_enabled", dynamic_shadows_enabled)
+	bridge.character_pixel_shadow_enabled = dynamic_shadows_enabled and character_pixel_shadows_enabled
 	bridge.office_linear_lighting = uses_office_night_lighting()
 	if bridge.office_linear_lighting:
 		var breaker := key_root.get_node_or_null("FloorPowerSwitch")

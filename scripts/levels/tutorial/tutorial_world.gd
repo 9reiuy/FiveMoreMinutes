@@ -2,6 +2,7 @@ extends Node3D
 
 signal tutorial_finished
 
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 const CELL_PIXELS := 32.0
 const ROOM_WIDTH := 13
 const ROOM_HEIGHT := 24
@@ -321,6 +322,7 @@ func _setup_dialogue_controller() -> void:
 		dialogue_controller = DreamDialogueController.new()
 		dialogue_controller.name = "DreamDialogueController"
 		add_child(dialogue_controller)
+		dialogue_controller.speaker_resolver = _resolve_dialogue_speaker
 		dialogue_controller.dialogue_line_started.connect(_on_controller_line_started)
 		dialogue_controller.progress_updated.connect(_on_tv_dialogue_progress)
 		dialogue_controller.state_changed.connect(_on_tv_dialogue_state_changed)
@@ -560,6 +562,7 @@ func _spawn_wall_collision(center: Vector2, size: Vector2, node_name: String, la
 
 
 func _configure_depth_visuals() -> void:
+	player_depth_bridge.character_pixel_shadow_enabled = true
 	player_depth_bridge.office_linear_lighting=uses_office_night_lighting()
 	player_depth_bridge.configure(
 		player,
@@ -580,9 +583,9 @@ func configure_character_readability(bridge: Node3D) -> void:
 	for field in ["lit_material","weapon_material"]:
 		var material: ShaderMaterial=bridge.get(field)
 		if material!=null:
-			material.set_shader_parameter("character_emission_strength",0.0)
-			material.set_shader_parameter("character_light_scale",1.0)
-			material.set_shader_parameter("enemy_rim_self_emission",false)
+			CHARACTER_COVERAGE.set_parameter(material, &"character_emission_strength", 0.0)
+			CHARACTER_COVERAGE.set_parameter(material, &"character_light_scale", 1.0)
+			CHARACTER_COVERAGE.set_parameter(material, &"enemy_rim_self_emission", false)
 
 
 func _setup_dash_aim_presentation() -> void:

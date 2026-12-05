@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/dream3d/reception_wear.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 
 uniform vec4 finish_colour : source_color;
 uniform float finish_roughness = .56;
@@ -78,6 +79,8 @@ void fragment() {
 		ALBEDO = mix(finish_colour.rgb, worn, wear_amount);
 		ROUGHNESS += wear_amount * (.17 * dust + .13 * scuff + .10 * roof_fade * residue);
 		SPECULAR *= 1.0 - wear_amount * (.21 * dust + .31 * scuff);
+		float relief = wear_amount * (.0012 * residue - .0007 * scuff);
+		NORMAL = surface_relief_normal(NORMAL, VERTEX, relief);
 	}
 	ROUGHNESS = min(ROUGHNESS, 1.0);
 }

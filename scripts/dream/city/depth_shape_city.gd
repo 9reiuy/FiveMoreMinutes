@@ -410,8 +410,10 @@ func _br_commit_ad_glows()->void:
 		var batch:Dictionary=br_ad_glow_batches[key];var poster:int=int(batch.poster)
 		var mat:=ShaderMaterial.new();mat.shader=shader
 		var original:StandardMaterial3D=BR_BANK.get_item_mesh(poster).surface_get_material(1)
-		mat.set_shader_parameter("emission_texture",original.emission_texture)
-		mat.set_shader_parameter("emission_gain",BR_EMITTER_GAINS[poster]);mat.set_shader_parameter("emission_tint",BR_EMITTER_TINTS[poster])
+		var use_stylized:=STYLIZED_AD_EMISSION.has(poster)
+		mat.set_shader_parameter("emission_texture",STYLIZED_AD_EMISSION[poster] if use_stylized else original.emission_texture)
+		mat.set_shader_parameter("emission_gain",STYLIZED_AD_GAINS[poster] if use_stylized else BR_EMITTER_GAINS[poster])
+		mat.set_shader_parameter("emission_tint",Vector3.ONE if use_stylized else BR_EMITTER_TINTS[poster])
 		mat.set_shader_parameter("city_void",ImageTexture.create_from_image(topology.image))
 		mat.set_shader_parameter("city_origin",Vector2(topology.bounds.position));mat.set_shader_parameter("city_grid_size",Vector2(topology.bounds.size))
 		render_materials.append(mat)

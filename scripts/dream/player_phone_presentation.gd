@@ -1,10 +1,13 @@
 extends RefCounted
 ## Presentation only, advanced by GamePhone's unpaused real-time driver.
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 const ART = preload("res://art/Dream/dream_chr_32x32.png")
 const FLICKER = preload("res://scripts/ui/screen_glow_flicker.gd")
 const CONFIG = preload("res://resources/demo_config.tres")
 const FRAME_SECONDS := .08
 const LOOP_SECONDS := .25
+const FRAME_SIZE := Vector2i(32, 35)
+const ATLAS_ROW := 192
 var world: Node3D
 var actor: Node2D
 var pose: Sprite2D
@@ -32,20 +35,25 @@ func bind(owner_world: Node3D) -> void:
 	for node in [actor.weapon_root,actor.heal_overlay]:
 		snapshots.append({"node":weakref(node),"visible":node.visible})
 		node.hide()
-	snapshots.append({"node":weakref(actor.visual),"visible":actor.visual.visible})
-	actor.visual.show()
+	var art: Texture2D = actor.character_art()
+	var art_image := art.get_image()
+	if art_image.is_compressed(): art_image.decompress()
+	var pose_bounds := Rect2i()
 	for i in 6:
+		var region := Rect2i(i * FRAME_SIZE.x, ATLAS_ROW, FRAME_SIZE.x, FRAME_SIZE.y)
 		var texture := AtlasTexture.new()
-		texture.atlas = ART
-		texture.region = Rect2(i*32,192,32,32)
+		texture.atlas = art
+		texture.region = Rect2(region)
 		frames.append(texture)
-	var mask_image: Image=ART.get_image()
-	if mask_image.is_compressed(): mask_image.decompress()
-	mask = ImageTexture.create_from_image(mask_image.get_region(Rect2i(192,192,32,32)))
+		var frame_bounds := art_image.get_region(region).get_used_rect()
+		if frame_bounds.has_area():
+			pose_bounds = pose_bounds.merge(frame_bounds) if pose_bounds.has_area() else frame_bounds
+	mask = ImageTexture.create_from_image(art_image.get_region(Rect2i(192, ATLAS_ROW, 32, 32)))
 	pose = Sprite2D.new()
 	pose.name = "PhonePose"
 	pose.centered = false
-	pose.position = Vector2(-16,-32)
+	pose.position = Vector2(-FRAME_SIZE.x * 0.5, -FRAME_SIZE.y)
+	pose.set_meta(&"phone_pose_bounds", Rect2(pose_bounds))
 	pose.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	actor.visual.add_child(pose)
 	pose.texture = frames[0]
@@ -88,16 +96,16 @@ func _sync_capture() -> void:
 	var inverse: Transform2D = copy.global_transform.affine_inverse()
 	emission_material = bridge.lit_material
 	if not is_instance_valid(emission_material): return
-	emission_material.set_shader_parameter("phone_glow_mask",mask)
-	emission_material.set_shader_parameter("phone_glow_origin",copy.global_transform.origin)
-	emission_material.set_shader_parameter("phone_glow_inverse",Vector4(inverse.x.x,inverse.x.y,inverse.y.x,inverse.y.y))
-	emission_material.set_shader_parameter("phone_glow_strength",glow_alpha if frame_index>=2 else 0.0)
-	emission_material.set_shader_parameter("phone_glow_enabled",frame_index>=2)
+	CHARACTER_COVERAGE.set_parameter(emission_material, &"phone_glow_mask", mask)
+	CHARACTER_COVERAGE.set_parameter(emission_material, &"phone_glow_origin", copy.global_transform.origin)
+	CHARACTER_COVERAGE.set_parameter(emission_material, &"phone_glow_inverse", Vector4(inverse.x.x,inverse.x.y,inverse.y.x,inverse.y.y))
+	CHARACTER_COVERAGE.set_parameter(emission_material, &"phone_glow_strength", glow_alpha if frame_index>=2 else 0.0)
+	CHARACTER_COVERAGE.set_parameter(emission_material, &"phone_glow_enabled", frame_index>=2)
 
 func release() -> void:
 	if is_instance_valid(emission_material):
-		emission_material.set_shader_parameter("phone_glow_enabled",false)
-		emission_material.set_shader_parameter("phone_glow_strength",0.0)
+		CHARACTER_COVERAGE.set_parameter(emission_material, &"phone_glow_enabled", false)
+		CHARACTER_COVERAGE.set_parameter(emission_material, &"phone_glow_strength", 0.0)
 	for record in snapshots:
 		var node: CanvasItem = record.node.get_ref()
 		if is_instance_valid(node): node.visible = record.visible

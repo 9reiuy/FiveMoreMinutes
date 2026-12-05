@@ -73,19 +73,26 @@ func run()->void:
     var base_position:Vector2=world.player.global_position
     var original_gate:Variant=world.player.get_meta(&"presentation_pointer_gate",Callable())
     var base_seconds:float=world.run_interface.seconds
+    var held_weapon:String=world.player.selected_weapon_id
+    check(world.player.begin_throw_aim(),"fixture arms a pending throw before opening the phone")
     await tap(KEY_TAB);await wait_real(.65)
-    check(phone.is_open() and paused,"actual Tab opens phone and pauses formal floor")
+    check(phone.is_open() and not paused and world.player.phone_input_locked,"actual Tab opens the phone and locks only player input")
+    check(not world.player.is_throw_aim_active() and world.player.selected_weapon_id==held_weapon,"opening the phone cancels the pending throw without releasing the weapon")
     if DisplayServer.get_name()!="headless":root.get_texture().get_image().save_png(artifact_dir.path_join("full_floor_phone.png"))
-    check(is_equal_approx(world.camera_3d.fov,base_fov/1.4) and is_equal_approx(world.phone_camera_weight,1),"full floor camera reaches 1.4x zoom")
-    check(world.run_interface.seconds==base_seconds and world.player.global_position==base_position,"phone stops actual formal floor clock and movement")
+    var camera:Camera3D=world.camera_3d
+    var frame:Dictionary=world.player_depth_bridge.get_phone_pose_world_frame(camera)
+    var center:Vector3=frame.center
+    var viewport_size:=camera.get_viewport().get_visible_rect().size
+    var projected_center:=camera.unproject_position(center)/viewport_size
+    var top:=camera.unproject_position(center+camera.global_basis.y*float(frame.height)*.5)
+    var bottom:=camera.unproject_position(center-camera.global_basis.y*float(frame.height)*.5)
+    check(projected_center.distance_to(Vector2(.64,.50))<.01 and absf((bottom.y-top.y)/viewport_size.y-.27)<.01,"camera centres the full-height phone pose in the space beside the handset")
+    check(world.run_interface.seconds>base_seconds and world.player.global_position==base_position,"formal floor clock advances while the player stays in place")
     var data:Dictionary=phone._clock_data()
     var minutes:float=world.config.dream_start_minutes+world.run_interface.seconds/maxf(world.config.real_seconds_per_game_minute,.001)
     check(data.time=="%02d:%02d"%[int(minutes)/60%24,int(minutes)%60],"phone shows actual formal game-clock conversion")
-    phone.screen.open_app(&"shop")
-    var money:int=main.persistent_day_state.balance
-    var inventory:int=main.persistent_day_state.melatonin_inventory
-    await tap(KEY_ENTER)
-    check(main.persistent_day_state.balance==money and main.persistent_day_state.melatonin_inventory==inventory,"full floor shop remains read-only")
+    phone.screen.open_app(&"comms")
+    check(phone.screen.get_page_id()==&"comms", "full floor offers the contacts page")
     key(KEY_W);await wait_real(.15)
     check(Input.is_physical_key_pressed(KEY_W),"fixture really holds physical W in Input singleton")
     check(not Input.is_action_pressed("move_up") and world.player.global_position==base_position,"held phone navigation cannot move actual player")
@@ -97,7 +104,7 @@ func run()->void:
     mouse(MOUSE_BUTTON_LEFT);await wait_real(.08)
     check(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not world.player.should_trigger_weapon_attack(),"true physical left hold cannot attack during phone UI")
     await tap(KEY_TAB);await wait_real(.65)
-    check(not phone.is_open() and not paused,"actual Tab closing releases only phone pause")
+    check(not phone.is_open() and not paused and not world.player.phone_input_locked,"actual Tab closing releases the player input lock")
     report.camera_restore={"before_fov":base_fov,"after_fov":world.camera_3d.fov,"before_focus":base_focus,"after_focus":world.camera_rig.position,"after_lookahead":world.camera_aim_offset,"weight":world.phone_camera_weight}
     check(is_equal_approx(world.camera_3d.fov,base_fov) and world.phone_camera_weight==0,"full floor restores original FOV and clears phone modifier")
     world.refresh_phone_camera_presentation(0)
@@ -121,7 +128,7 @@ func run()->void:
     var pauses:Node=root.get_node("PauseManager")
     pauses.request_pause(&"FULL_DUNGEON_OTHER")
     main._show_bedroom(false)
-    check(not phone.is_open() and not pauses.has_pause_reason(&"GAME_PHONE"),"scene transition aborts phone and releases its reason")
+    check(not phone.is_open() and not world.player.phone_input_locked,"scene transition closes the phone and releases its input lock")
     check(pauses.has_pause_reason(&"FULL_DUNGEON_OTHER") and paused,"scene abort preserves an unrelated pause reason")
     check(world.phone_camera_weight==0 and phone.environment_bridge==null,"scene abort clears camera modifier and environment bridge")
     pauses.release_pause(&"FULL_DUNGEON_OTHER")

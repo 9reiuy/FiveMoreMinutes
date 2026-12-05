@@ -1,10 +1,12 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 
 uniform vec4 finish_colour : source_color = vec4(.45, .49, .46, 1.0);
 uniform float finish_roughness = .72;
 uniform float finish_specular = .24;
 uniform float surface_wear = .34;
+uniform sampler2D stock_normal : hint_normal, filter_nearest_mipmap, repeat_enable;
 varying vec3 surface_world;
 varying vec3 normal_world;
 
@@ -32,4 +34,6 @@ void fragment() {
 	ALBEDO = finish_colour.rgb * (1.0 + (fine * .22 + grain_band * .51) * surface_wear - worn * .35);
 	ROUGHNESS = clamp(finish_roughness + worn * .21 + fine * .06, 0.0, 1.0);
 	SPECULAR = finish_specular * (1.0 - worn * .23);
+	vec2 slope = texture(stock_normal, uv * .5).rg * 2.0 - 1.0;
+	NORMAL = surface_detail_normal(NORMAL, VERTEX, uv, slope * (.18 + surface_wear * .22));
 }

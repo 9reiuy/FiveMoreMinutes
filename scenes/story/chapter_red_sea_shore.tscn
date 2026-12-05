@@ -1,0 +1,241 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/story/red_sea_harbor.gd" id="1"]
+[ext_resource type="PackedScene" path="res://art/story/chapter1/red_sea/harbor_works.scn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/story/red_sea_walker.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://art/story/chapter1/red_sea/shore_and_wreck.scn" id="4"]
+[ext_resource type="PackedScene" path="res://art/story/chapter1/red_sea/outer_docks.scn" id="5"]
+[ext_resource type="Shader" path="res://shaders/preview/red_sea_industrial_sky.gdshader" id="6"]
+[ext_resource type="Shader" path="res://shaders/preview/red_sea_industrial_water.gdshader" id="7"]
+
+[ext_resource type="ArrayMesh" path="res://art/story/chapter1/red_sea/tide_mesh.res" id="8"]
+
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/tide_contact.res" id="9"]
+[ext_resource type="Texture3D" path="res://resources/preview/red_sea_cloud_volume.tres" id="10"]
+[ext_resource type="Shader" path="res://shaders/preview/red_sea_fog_bank.gdshader" id="11"]
+[ext_resource type="Texture2D" path="res://resources/preview/coast_city_cliff/cc0_kitbash/textures/kloppenheim_07_puresky.res" id="12"]
+[ext_resource type="Texture2DArray" path="res://art/story/chapter1/red_sea/swash_density.res" id="13"]
+[ext_resource type="PackedScene" path="res://scenes/story/red_sea_ward_lighting.tscn" id="14"]
+
+[ext_resource type="PackedScene" path="res://scenes/story/red_sea_city_air.tscn" id="15"]
+
+[ext_resource type="PackedScene" path="res://scenes/story/red_sea_quay_searchlights.tscn" id="16"]
+
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/tide_bed.res" id="17"]
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/coast_sand/coast_sand_01_Diffuse.res" id="18"]
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/coast_sand/coast_sand_01_nor_gl.res" id="19"]
+
+[sub_resource type="ShaderMaterial" id="HarborCloud"]
+resource_local_to_scene = true
+shader = ExtResource("6")
+shader_parameter/cloud_noise = ExtResource("10")
+shader_parameter/cloud_relief = ExtResource("12")
+
+[sub_resource type="Sky" id="Sky"]
+resource_local_to_scene = true
+radiance_size = 1
+process_mode = 2
+sky_material = SubResource("HarborCloud")
+
+[sub_resource type="Environment" id="HarborAir"]
+resource_local_to_scene = true
+background_mode = 2
+sky = SubResource("Sky")
+ambient_light_source = 3
+ambient_light_color = Color(0.32, 0.40, 0.48, 1)
+ambient_light_sky_contribution = 0.55
+ambient_light_energy = 0.22
+reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 1.24
+tonemap_white = 5.4
+fog_enabled = true
+fog_light_color = Color(0.082, 0.118, 0.158, 1)
+fog_light_energy = 0.94
+fog_density = 0.00168
+fog_sky_affect = 0.0
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.00007
+volumetric_fog_length = 1160.0
+volumetric_fog_ambient_inject = 0.11
+volumetric_fog_anisotropy = 0.54
+volumetric_fog_sky_affect = 0.52
+ssao_enabled = true
+ssao_radius = 2.8
+ssao_intensity = 1.42
+ssao_power = 1.5
+ssao_detail = 0.5
+glow_enabled = true
+glow_levels/1 = 0.12
+glow_levels/2 = 0.42
+glow_levels/3 = 0.72
+glow_levels/4 = 0.28
+glow_intensity = 0.65
+glow_strength = 0.96
+glow_bloom = 0.020
+glow_hdr_threshold = 0.88
+adjustment_enabled = true
+adjustment_brightness = 1.02
+adjustment_contrast = 1.00
+adjustment_saturation = 0.95
+
+[sub_resource type="ShaderMaterial" id="RedTide"]
+render_priority = -6
+resource_local_to_scene = true
+shader = ExtResource("7")
+shader_parameter/contact_distance = ExtResource("9")
+shader_parameter/tide_bed = ExtResource("17")
+shader_parameter/shoal_sand = ExtResource("18")
+shader_parameter/shoal_normal = ExtResource("19")
+shader_parameter/wave_sky = ExtResource("12")
+shader_parameter/swash_density = ExtResource("13")
+
+[sub_resource type="FastNoiseLite" id="SeaFogNoise"]
+noise_type = 3
+frequency = 0.078
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture3D" id="MistBanks"]
+width = 48
+height = 32
+depth = 48
+seamless = true
+noise = SubResource("SeaFogNoise")
+
+[sub_resource type="ShaderMaterial" id="HarborMist"]
+shader = ExtResource("11")
+shader_parameter/curl = SubResource("MistBanks")
+shader_parameter/density = 0.012
+
+[sub_resource type="ShaderMaterial" id="DeepMist"]
+shader = ExtResource("11")
+shader_parameter/curl = SubResource("MistBanks")
+shader_parameter/density = 0.0058
+
+[node name="RedSeaHarbor" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Overcast" type="WorldEnvironment" parent="."]
+environment = SubResource("HarborAir")
+
+[node name="Cloudlight" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.37, -0.64, 0)
+light_color = Color(0.62, 0.74, 0.86, 1)
+light_energy = 0.26
+shadow_enabled = true
+directional_shadow_max_distance = 1080.0
+directional_shadow_split_1 = 0.060
+directional_shadow_split_2 = 0.19
+directional_shadow_split_3 = 0.48
+directional_shadow_blend_splits = true
+
+[node name="OutfallWorkLight" type="SpotLight3D" parent="."]
+light_color = Color(1, 0.74, 0.46, 1)
+light_energy = 11.4
+light_specular = 0.54
+light_volumetric_fog_energy = 0.46
+shadow_enabled = true
+spot_range = 16.5
+spot_attenuation = 0.74
+spot_angle = 52.0
+spot_angle_attenuation = 1.55
+
+[node name="OutfallApronBounce" type="SpotLight3D" parent="."]
+light_color = Color(0.88, 0.72, 0.56, 1)
+light_energy = 2.3
+light_specular = 0.30
+light_volumetric_fog_energy = 0.05
+shadow_enabled = true
+spot_range = 12.2
+spot_attenuation = 0.86
+spot_angle = 58.0
+spot_angle_attenuation = 1.25
+
+[node name="WingInspectionWash" type="SpotLight3D" parent="."]
+position = Vector3(27.3, 30.8, -51.2)
+rotation = Vector3(-0.824, -1.281, 0)
+light_color = Color(0.72, 0.80, 0.88, 1)
+light_energy = 11.5
+light_size = 0.95
+light_specular = 0.28
+light_volumetric_fog_energy = 0.018
+shadow_enabled = true
+spot_range = 36.0
+spot_attenuation = 0.84
+spot_angle = 38.0
+spot_angle_attenuation = 2.05
+
+[node name="ForeshoreBounce" type="SpotLight3D" parent="."]
+position = Vector3(25.4, 5.2, -38.8)
+rotation = Vector3(-0.316264, 2.472686, 0)
+light_color = Color(0.72, 0.80, 0.88, 1)
+light_energy = 2.4
+light_specular = 0.46
+light_volumetric_fog_energy = 0.0
+shadow_enabled = true
+spot_range = 23.0
+spot_attenuation = 0.78
+spot_angle = 41.0
+spot_angle_attenuation = 1.24
+
+[node name="WaterlineMist" type="FogVolume" parent="."]
+position = Vector3(-12,4.8,-204)
+size = Vector3(290,32,162)
+material = SubResource("HarborMist")
+
+[node name="PierMist" type="FogVolume" parent="."]
+position = Vector3(38,3.2,-73)
+size = Vector3(31,7,46)
+material = SubResource("HarborMist")
+
+[node name="PumpStationSpindrift" type="FogVolume" parent="."]
+position = Vector3(-52,1.9,-85)
+size = Vector3(47,10,36)
+material = SubResource("HarborMist")
+
+[node name="EstuaryInversion" type="FogVolume" parent="."]
+position = Vector3(6,29,-375)
+size = Vector3(550,115,365)
+material = SubResource("DeepMist")
+
+[node name="LowerCloudOverFoundry" type="FogVolume" parent="."]
+position = Vector3(8,151,-476)
+size = Vector3(176,65,190)
+material = SubResource("HarborMist")
+
+[node name="Tide" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+material_override = SubResource("RedTide")
+mesh = ExtResource("8")
+
+[node name="HarborGeometry" parent="." instance=ExtResource("2")]
+
+[node name="Foreshore" parent="." instance=ExtResource("4")]
+
+[node name="OuterDocks" parent="." instance=ExtResource("5")]
+
+[node name="WardLighting" parent="." instance=ExtResource("14")]
+
+[node name="CityAir" parent="." instance=ExtResource("15")]
+
+[node name="QuaySearchlights" parent="." instance=ExtResource("16")]
+
+[node name="RoofSignals" type="Node3D" parent="."]
+
+[node name="WalkerCapture" parent="." instance=ExtResource("3")]
+
+[node name="Traveler" type="Sprite3D" parent="."]
+pixel_size = 0.055
+billboard = 1
+texture_filter = 0
+shaded = false
+modulate = Color(0.62,0.64,0.66,1)
+cast_shadow = 0
+
+[node name="HarborCamera" type="Camera3D" parent="."]
+rotation = Vector3(0.11862,0,0)
+fov = 31.37
+position = Vector3(0,3,0)
+near = 0.35
+far = 3400.0
+current = true

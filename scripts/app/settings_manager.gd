@@ -9,11 +9,14 @@ const CONFIG := preload("res://resources/demo_config.tres")
 const AUDIO_KEYS := [&"master_volume", &"music_volume", &"sfx_volume"]
 const ACCESSIBILITY_KEYS := ["auto_vault_enabled", "screen_shake_enabled", "canned_laughter_enabled"]
 const SHADOW_QUALITIES := ["low", "standard", "high"]
+const ANTIALIASING_MODES := ["scene", "off", "smaa", "msaa_2x", "msaa_4x"]
+const ANTIALIASING_LABELS := ["随场景", "关闭", "SMAA", "2× MSAA", "4× MSAA"]
 var defaults := {
 	"master_volume": 100,
 	"music_volume": 70,
 	"sfx_volume": 80,
 	"shadow_quality": "standard",
+	"antialiasing": "scene",
 	"auto_vault_enabled": true,
 	"screen_shake_enabled": true,
 	"canned_laughter_enabled": true
@@ -21,6 +24,9 @@ var defaults := {
 
 var values: Dictionary
 var _music_suppression_owners:Dictionary={}
+var _gameplay_aa_defaults: Dictionary[Viewport, Vector2i] = {}
+var _root_default_msaa: Viewport.MSAA
+var _root_aa_owner_id := 0
 
 
 func _ready() -> void:
@@ -30,6 +36,8 @@ func _ready() -> void:
 	values = defaults.duplicate(true)
 	_load_settings()
 	_apply_all_audio()
+	_root_default_msaa = get_tree().root.msaa_3d
+	track_gameplay_viewport(get_tree().root)
 	settings_loaded.emit()
 
 
@@ -63,6 +71,69 @@ func _normalize_shadow_quality(value: Variant) -> String:
 	return String(value) if value is String and value in SHADOW_QUALITIES else "standard"
 
 
+func get_antialiasing() -> String:
+	return _normalize_antialiasing(get_setting(&"antialiasing"))
+
+
+func _normalize_antialiasing(value: Variant) -> String:
+	return value if value is String and value in ANTIALIASING_MODES else ANTIALIASING_MODES[0]
+
+
+## Register the displayed 3D image. Auxiliary targets retain their own sampling.
+func track_gameplay_viewport(viewport: Viewport) -> void:
+	if _gameplay_aa_defaults.has(viewport):
+		return
+	_gameplay_aa_defaults[viewport] = Vector2i(viewport.msaa_3d, viewport.screen_space_aa)
+	viewport.tree_exiting.connect(_forget_gameplay_viewport.bind(viewport), CONNECT_ONE_SHOT)
+	_apply_viewport_antialiasing(viewport)
+
+
+func set_gameplay_viewport_scene_msaa(viewport: Viewport, mode: Viewport.MSAA) -> void:
+	var scene_defaults := _gameplay_aa_defaults[viewport]
+	scene_defaults.x = mode
+	_gameplay_aa_defaults[viewport] = scene_defaults
+	_apply_viewport_antialiasing(viewport)
+
+
+func set_root_scene_msaa(owner: Node, mode: Viewport.MSAA) -> void:
+	_root_aa_owner_id = owner.get_instance_id()
+	owner.tree_exiting.connect(_restore_root_scene_msaa.bind(_root_aa_owner_id), CONNECT_ONE_SHOT)
+	set_gameplay_viewport_scene_msaa(get_tree().root, mode)
+
+
+func _restore_root_scene_msaa(owner_id: int) -> void:
+	if owner_id == _root_aa_owner_id:
+		_root_aa_owner_id = 0
+		set_gameplay_viewport_scene_msaa(get_tree().root, _root_default_msaa)
+
+
+func _forget_gameplay_viewport(viewport: Viewport) -> void:
+	_gameplay_aa_defaults.erase(viewport)
+
+
+func _apply_viewport_antialiasing(viewport: Viewport) -> void:
+	var scene_defaults := _gameplay_aa_defaults[viewport]
+	var msaa := scene_defaults.x as Viewport.MSAA
+	var screen_aa := scene_defaults.y as Viewport.ScreenSpaceAA
+	match get_antialiasing():
+		"off":
+			msaa = Viewport.MSAA_DISABLED
+			screen_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		"smaa":
+			msaa = Viewport.MSAA_DISABLED
+			screen_aa = Viewport.SCREEN_SPACE_AA_SMAA
+		"msaa_2x":
+			msaa = Viewport.MSAA_2X
+			screen_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		"msaa_4x":
+			msaa = Viewport.MSAA_4X
+			screen_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	if viewport.msaa_3d != msaa:
+		viewport.msaa_3d = msaa
+	if viewport.screen_space_aa != screen_aa:
+		viewport.screen_space_aa = screen_aa
+
+
 func set_volume(setting_name: StringName, value: float) -> void:
 	if not setting_name in AUDIO_KEYS:
 		return
@@ -86,6 +157,7 @@ func _normalize_setting(setting_name: StringName, value: Variant) -> Variant:
 	var normalized: Variant = value
 	match setting_name:
 		&"shadow_quality": normalized = _normalize_shadow_quality(value)
+		&"antialiasing": normalized = _normalize_antialiasing(value)
 	return normalized
 
 
@@ -96,6 +168,9 @@ func _set_setting(setting_name: StringName, value: Variant) -> void:
 	values[key] = value
 	if setting_name in AUDIO_KEYS:
 		_apply_audio_setting(setting_name)
+	elif setting_name == &"antialiasing":
+		for viewport: Viewport in _gameplay_aa_defaults:
+			_apply_viewport_antialiasing(viewport)
 	# User changes and explicit settings migrations share one persistence path.
 	_save_settings()
 	setting_changed.emit(setting_name, value)
@@ -110,6 +185,7 @@ func _load_settings(path: String = SETTINGS_PATH) -> void:
 		values["shadow_quality"] = _normalize_shadow_quality(
 			file.get_value("graphics", "shadow_quality", "standard")
 		)
+		values["antialiasing"] = _normalize_antialiasing(file.get_value("graphics", "antialiasing", "scene"))
 		for key in ACCESSIBILITY_KEYS:
 			values[key] = bool(file.get_value("accessibility", key, defaults[key]))
 		if file.has_section_key("graphics","pixelation_enabled") or file.has_section_key("graphics","native_resolution_default_applied"):
@@ -138,6 +214,7 @@ func _save_settings(path: String = SETTINGS_PATH) -> void:
 	for key in AUDIO_KEYS:
 		file.set_value("audio", String(key), get_volume(key))
 	file.set_value("graphics", "shadow_quality", get_shadow_quality())
+	file.set_value("graphics", "antialiasing", get_antialiasing())
 	for key in ACCESSIBILITY_KEYS:
 		file.set_value("accessibility", key, bool(get_setting(StringName(key), defaults[key])))
 	file.save(path)

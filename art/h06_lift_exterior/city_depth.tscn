@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Material" path="res://art/h06_lift_exterior/building_night.tres" id="architecture"]
+[ext_resource type="Material" path="res://art/h06_lift_exterior/lift_city_surface.tres" id="architecture"]
 
 [ext_resource type="Shader" path="res://art/h06_lift_exterior/works_facade.gdshader" id="works"]
 
@@ -182,7 +182,6 @@ mesh = ExtResource("stairwell_block")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 8.0
 instance_shader_parameters/office = 0.43
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="AerialNavigationLight" type="MeshInstance3D" parent="NearHighRises/SwitchingHouse"]
 transform = Transform3D(1.52, 0, 0, 0, 1.52, 0, 0, 0, 1, 6.7, -9.88332, -71.5)
@@ -201,7 +200,6 @@ mesh = ExtResource("vent_manifold")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 18.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="CableHall" type="MeshInstance3D" parent="NearHighRises/SwitchingHouse"]
 transform = Transform3D(15.3625, 0, -0.990542, 0, 22.1, 0, 1.07425, 0, 14.1654, 15.8, -50, -90.3)
@@ -210,7 +208,6 @@ mesh = ExtResource("pump_building")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 53.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="RoofSwitchyard" type="MeshInstance3D" parent="NearHighRises/SwitchingHouse"]
 transform = Transform3D(6.58392, 0, -0.348782, 0, 3.1, 0, 0.460393, 0, 4.98782, 15.2, -34.4481, -80.35)
@@ -219,7 +216,6 @@ mesh = ExtResource("switchyard")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 4.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="TurbineExchange" type="Node3D" parent="NearHighRises"]
 position = Vector3(12, 0, -8)
@@ -231,7 +227,6 @@ mesh = ExtResource("setback_works")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 18.0
 instance_shader_parameters/office = 0.43
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="ServiceAnnex" type="MeshInstance3D" parent="NearHighRises/TurbineExchange"]
 transform = Transform3D(7.03782, 0, 3.02837, 0, 64.6, 0, -2.28673, 0, 9.32035, 42.3, -83, -94.7)
@@ -240,7 +235,6 @@ mesh = ExtResource("stairwell_block")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 59.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="VentBank" type="MeshInstance3D" parent="NearHighRises/TurbineExchange"]
 transform = Transform3D(2.47275, 0, 0.401722, 0, 3.4, 0, -0.803444, 0, 1.23637, 24.6, -8.43004, -92.6)
@@ -249,7 +243,6 @@ mesh = ExtResource("vent_manifold")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 63.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="BoilerTower" type="Node3D" parent="NearHighRises"]
 
@@ -260,7 +253,6 @@ mesh = ExtResource("close_office")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 26.0
 instance_shader_parameters/office = 0.43
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="ExhaustCluster" type="MeshInstance3D" parent="NearHighRises/BoilerTower"]
 transform = Transform3D(2.33395, 0, -0.55547, 0, 3.9, 0, 0.89592, 0, 1.44705, 34.3, -9.60916, -57.6)
@@ -269,7 +261,6 @@ mesh = ExtResource("vent_manifold")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 16.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="ContinuousHull" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
@@ -287,7 +278,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 18.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight01" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, -463, 158.414, -539.738)
@@ -310,7 +300,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 20.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight04" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, -289, 151.733, -508.808)
@@ -326,7 +315,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 22.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight05" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, -231, 153.829, -501.458)
@@ -342,7 +330,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 24.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight07" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, -79, 147.911, -491.199)
@@ -365,7 +352,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 26.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight10" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, 95, 89.4636, -486.911)
@@ -381,7 +367,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 19.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight11" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, 153, 65.675, -488.443)
@@ -397,7 +382,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 21.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight13" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, 233, 29.3442, -495.945)
@@ -420,7 +404,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 23.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight16" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, 407, 10.4738, -518.301)
@@ -436,7 +419,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 25.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="HullLight17" type="MeshInstance3D" parent="Megastructure"]
 transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1, 465, 15.025, -528.713)
@@ -452,7 +434,6 @@ mesh = ExtResource("production_hall")
 material_override = ExtResource("architecture")
 instance_shader_parameters/variation = 27.0
 instance_shader_parameters/office = 0.17
-instance_shader_parameters/haze_depth = 0.055
 
 [node name="SwitchingHouseUnitMastSteel" type="MultiMeshInstance3D" parent="NearHighRises/SwitchingHouse"]
 cast_shadow = 0

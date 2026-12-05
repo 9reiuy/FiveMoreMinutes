@@ -44,7 +44,7 @@ func _ready() -> void:
 	player.suppress_local_weapon_name_label = true
 	player.set_attacking_enabled(false)
 	player.set_dash_enabled(false)
-	bridge.volume_shadow_enabled = true
+	bridge.character_pixel_shadow_enabled = true
 	bridge.configure(player,bridge.get_node("ActorDepthViewport"),
 			bridge.get_node("ActorDepthViewport/ActorDepthRenderRoot"),canvas,[^"CharacterVisual"])
 	bridge.set_world_camera(camera_3d)

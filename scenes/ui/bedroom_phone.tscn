@@ -1,11 +1,10 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/bedroom_phone.gd" id="1_phone"]
 [ext_resource type="Resource" path="res://resources/demo_config.tres" id="2_config"]
 [ext_resource type="Texture2D" path="res://art/Badroom/Phone.png" id="3_phone_shell"]
 [ext_resource type="Script" path="res://scripts/ui/phone_drag_scroll.gd" id="4_drag_scroll"]
 [ext_resource type="Theme" path="res://resources/themes/phone_pixel_scrollbar.tres" id="5_scroll_theme"]
-[ext_resource type="Script" path="res://scripts/ui/quicklink_content.gd" id="6_quicklink"]
 [ext_resource type="Script" path="res://scripts/ui/screen_clip.gd" id="7_screen_clip"]
 
 [node name="BedroomPhone" type="Control"]
@@ -54,7 +53,7 @@ custom_minimum_size = Vector2(64, 53)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="QuickLinkSlot" type="Control" parent="ScreenClip/AppGrid"]
+[node name="CommsSlot" type="Control" parent="ScreenClip/AppGrid"]
 custom_minimum_size = Vector2(64, 53)
 layout_mode = 2
 mouse_filter = 2
@@ -85,23 +84,6 @@ theme_override_constants/margin_right = 10
 custom_minimum_size = Vector2(116, 0)
 layout_mode = 2
 size_flags_horizontal = 3
-
-[node name="QuicklinkScroll" type="ScrollContainer" parent="ScreenClip"]
-visible = false
-layout_mode = 0
-offset_left = 6.0
-offset_top = 60.0
-offset_right = 132.0
-offset_bottom = 230.0
-mouse_filter = 0
-horizontal_scroll_mode = 0
-theme = ExtResource("5_scroll_theme")
-script = ExtResource("4_drag_scroll")
-
-[node name="QuicklinkContent" type="Control" parent="ScreenClip/QuicklinkScroll"]
-custom_minimum_size = Vector2(121, 313)
-layout_mode = 2
-script = ExtResource("6_quicklink")
 
 [node name="SettingsScrollBar" type="VScrollBar" parent="ScreenClip"]
 visible = false

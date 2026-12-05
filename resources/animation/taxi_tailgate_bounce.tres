@@ -1,0 +1,7 @@
+[gd_resource type="Curve" format=3]
+
+[resource]
+resource_name = "Taxi tailgate rebound"
+bake_resolution = 128
+_data = [Vector2(0, 0), 0.0, 3.4, 0, 0, Vector2(0.14, 1), 0.0, 0.0, 0, 0, Vector2(0.32, 0), -2.9, 2.9, 0, 0, Vector2(0.46, 0.38), 0.0, 0.0, 0, 0, Vector2(0.61, 0), -1.4, 1.4, 0, 0, Vector2(0.74, 0.125), 0.0, 0.0, 0, 0, Vector2(0.9, 0), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 8

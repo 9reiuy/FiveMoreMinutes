@@ -12,8 +12,7 @@ static func configure() -> void:
 	# binding so a right click cannot trigger two gameplay actions at once.
 	_ensure_mouse_action("throw_weapon", MOUSE_BUTTON_RIGHT)
 	_remove_mouse_action("block", MOUSE_BUTTON_RIGHT)
-	# Manual fast dash/time toggles are retired. Scripted slow motion and the
-	# Space roll still use their existing runtime APIs.
+	# Clear the retired fast dash and old time shortcuts before binding Shift.
 	for action: StringName in [&"dash",&"toggle_slow_time",&"bullet_time"]:
 		_add_key_action(action,[])
 		InputMap.action_erase_events(action)
@@ -36,6 +35,7 @@ static func configure() -> void:
 	for action: StringName in InputMap.get_actions():
 		_remove_key_action(action,KEY_SHIFT)
 		_remove_key_action(action,KEY_T)
+	_add_key_action(&"toggle_slow_time", [KEY_SHIFT])
 
 
 static func _add_key_action(action: StringName, keys: Array[int]) -> void:

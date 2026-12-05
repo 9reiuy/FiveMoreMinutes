@@ -5,8 +5,10 @@ const PIXELS_PER_WORLD_CELL := 32.0
 const STANDING_CONTACT_CLEARANCE := 0.02
 const PERF_TRACE=preload("res://scripts/app/performance_markers.gd")
 const CHARACTER_PROJECTION := preload("res://scripts/dream/character_visual_projection.gd")
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 const ENEMY_PIXEL_ACTIONS := preload("res://scripts/entities/employee_pixel_actions.gd")
 const PLAYER_WALK_RUN := preload("res://scripts/entities/player_pixel_stride.gd")
+const PLAYER_M24_PRONE := preload("res://scripts/entities/player_m24_prone_pose.gd")
 const ACTOR_VOLUME_SHADOW := preload("res://scripts/dream/actor_volume_shadow.gd")
 ## Formal Player/Enemy visual carriers share one receiver layer.  The Player's
 ## shadow-only carrier stays separate because a Light3D cull mask applies to
@@ -14,6 +16,8 @@ const ACTOR_VOLUME_SHADOW := preload("res://scripts/dream/actor_volume_shadow.gd
 ## Player while excluding only the Player shadow from that light.
 const CHARACTER_VISUAL_LAYER := 2
 const PLAYER_SHADOW_LAYER := 4
+const OFFICE_ENEMY_SHADOW_LAYER := 1 << 13
+const SHADOW_CARD_HEIGHT_SCALE := 0.71
 const VISUAL_CONFIG: Resource = preload("res://resources/demo_config.tres")
 const BLOOD_SURFACE_SHADER := preload("res://shaders/dream3d/blood_lit_carrier.gdshader")
 const BLOOD_GROUND_SHADER := preload("res://shaders/dream3d/blood_lit_ground_carrier.gdshader")
@@ -74,15 +78,13 @@ var character_local_light: OmniLight3D
 var character_local_light_enabled := false
 var character_local_light_height := 0.22
 const CHARACTER_LOCAL_LIGHT_RECEIVER_MASK := 1 | CHARACTER_VISUAL_LAYER
-## Actors that already expose the formal 2D `Shadow` sprite have a dedicated
-## ground-contact shadow bridge.  Keep the legacy ShadowProxy node for the
-## lighting/test contract, but do not also cast the entire upright actor
-## capture onto the floor; that produces the oversized, displaced silhouette
-## visible beside the intended ground ellipse.
 var shadow_proxy_enabled := true
-## Explicit office-only opt-in, assigned by the owning world before configure.
+## The owning scene selects the character's caster before configure.
+var character_pixel_shadow_enabled := false
 var volume_shadow_enabled := false
 var volume_shadow: Node3D
+var _shadow_contact := Vector3.ZERO
+var _weapon_shadow_proxy: Sprite3D
 ## 血迹等永久静态视觉的生命周期：settle 后停止完整 _process，仅保留必要同步。
 ## STATIC_FROZEN = Floor/静态 Wall 血（捕获与 transform 均冻结）；
 ## TRANSFORM_ONLY = Door 血（capture 冻结，transform 轻量跟随门叶）。
@@ -114,9 +116,11 @@ var _contact_right_texture: Texture2D
 var grip_local := Vector2.ZERO
 var weapon_reference_height := 0.0
 var weapon_capture_rotation_delta := 0.0
+var _held_weapon_owner_order := 0.0
 var _grip_actor: EmployeeEnemy
 var _pixel_actions: ENEMY_PIXEL_ACTIONS
 var _player_stride: PLAYER_WALK_RUN
+var _player_prone: PLAYER_M24_PRONE
 var _grip_capture := Transform2D.IDENTITY
 var _grip_chest := Vector2.ZERO
 var _firearm_shot_pending := false
@@ -178,6 +182,7 @@ func _reset_actor_node_caches() -> void:
 	_grip_actor = null
 	_pixel_actions = null
 	_player_stride = null
+	_player_prone = null
 	_firearm_shot_pending = false
 	_cached_character_visual = null
 	_cached_weapon_root = null
@@ -218,7 +223,7 @@ func _notification(what: int) -> void:
 	if what==NOTIFICATION_PREDELETE and character_projection:
 		# Release sibling viewport dependencies before either capture is deleted.
 		for material in [lit_material,weapon_material]:
-			if material != null: material.set_shader_parameter("actor_pixel_rim_other_capture",null)
+			if material != null: CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_other_capture", null)
 
 ## Reuse only an already-configured projectile carrier. Character/blood
 ## captures never enter this pool; their state and ownership stay unchanged.
@@ -414,12 +419,14 @@ func configure(source: Node2D, viewport: SubViewport, root: Node2D,
 		return
 	character_projection = source_paths.has(^"CharacterVisual") and (
 		_cached_is_player or _cached_is_enemy)
+	character_pixel_shadow_enabled = character_pixel_shadow_enabled and (
+		character_projection or source_actor.is_in_group(&"reception_npc"))
 	if character_projection:
 		var weapon_root := _cached_weapon_root
 		grip_local = weapon_root.position if weapon_root != null else Vector2(0, -18)
 	shadow_proxy_enabled = _cached_shadow_node == null
-	if volume_shadow_enabled and character_projection:
-		shadow_proxy_enabled = false
+	if character_pixel_shadow_enabled or (volume_shadow_enabled and character_projection):
+		shadow_proxy_enabled = character_pixel_shadow_enabled
 	source_actor.tree_exiting.connect(_on_source_tree_exiting, CONNECT_ONE_SHOT)
 	actor_sprite = Sprite3D.new()
 	actor_sprite.name = "DepthVisual"
@@ -500,14 +507,18 @@ func configure(source: Node2D, viewport: SubViewport, root: Node2D,
 		actor_sprite.material_override = blood_material
 		actor_sprite.shaded = false
 	elif lit_visual:
-		lit_material = ShaderMaterial.new()
+		var receives_cutout := _should_receive_occlusion_cutout()
+		if character_projection and not receives_cutout:
+			lit_material = CHARACTER_COVERAGE.create()
+		else:
+			lit_material = ShaderMaterial.new()
+			lit_material.shader = preload("res://shaders/dream3d/lit_pixel_carrier.gdshader")
+			lit_material.set_shader_parameter("occlusion_cutout_enabled", receives_cutout)
 		var is_character := source_actor.is_in_group(&"dream_player") or source_actor.is_in_group(&"dream_enemies")
-		var carrier_shader: Shader = preload("res://shaders/dream3d/lit_pixel_carrier.gdshader")
 		# The volume owns cast shadows; it must not disable receiving actual room,
 		# window, flashlight or furniture shadows on the visible character plane.
-		lit_material.shader = carrier_shader
-		lit_material.set_shader_parameter("capture_texture", render_viewport.get_texture())
-		lit_material.set_shader_parameter("actor_pixel_rim_enabled", character_projection and CHARACTER_PIXEL_RIM_ENABLED)
+		CHARACTER_COVERAGE.set_parameter(lit_material, &"capture_texture", render_viewport.get_texture())
+		CHARACTER_COVERAGE.set_parameter(lit_material, &"actor_pixel_rim_enabled", character_projection and CHARACTER_PIXEL_RIM_ENABLED)
 		lit_material.set_meta(&"runtime_uniform_owner", true)
 		_sync_character_readability()
 		# Keep the visibility floor scoped to the formal Player/Enemy gameplay
@@ -517,30 +528,23 @@ func configure(source: Node2D, viewport: SubViewport, root: Node2D,
 		var emission_strength := CHARACTER_EMISSION_FALLBACK
 		if emission_variant != null:
 			emission_strength = clampf(float(emission_variant), 0.0, 1.0)
-		lit_material.set_shader_parameter(
-			"character_emission_strength",
+		CHARACTER_COVERAGE.set_parameter(lit_material,
+			&"character_emission_strength",
 			emission_strength if is_character else 0.0
 		)
 		var scale_variant: Variant = VISUAL_CONFIG.get(&"character_light_scale")
 		var light_scale := 0.50
 		if scale_variant != null:
 			light_scale = clampf(float(scale_variant), 0.0, 2.0)
-		lit_material.set_shader_parameter(
-			"character_light_scale",
+		CHARACTER_COVERAGE.set_parameter(lit_material,
+			&"character_light_scale",
 			light_scale if is_character else 1.0
-		)
-		# Furniture is a real visual occluder, while Player/Enemy/weapon/effect
-		# carriers are not.  The shared screen-space cutout stays disabled unless
-		# the gameplay owner explicitly belongs to the formal prop group.
-		lit_material.set_shader_parameter(
-			"occlusion_cutout_enabled",
-			_should_receive_occlusion_cutout()
 		)
 		# Character art has the same colour space in every room. Existing lit props
 		# outside the office still use their authored light response.
 		var actor_capture := _cached_is_player or _cached_is_enemy or source_paths.has(^"CharacterVisual")
-		lit_material.set_shader_parameter("legacy_prop_response", not actor_capture and not office_linear_lighting)
-		lit_material.set_shader_parameter("hdr_capture", render_viewport.use_hdr_2d)
+		CHARACTER_COVERAGE.set_parameter(lit_material, &"legacy_prop_response", not actor_capture and not office_linear_lighting)
+		CHARACTER_COVERAGE.set_parameter(lit_material, &"hdr_capture", render_viewport.use_hdr_2d)
 		actor_sprite.material_override = lit_material
 		if office_power_cut:
 			actor_sprite.set_instance_shader_parameter(&"office_power_cut", true)
@@ -553,19 +557,10 @@ func configure(source: Node2D, viewport: SubViewport, root: Node2D,
 	if volume_shadow_enabled and ground_only:
 		# Weaken only this passive capture, never the shared 2D Shadow sprite.
 		actor_sprite.modulate.a = 0.28
-	if volume_shadow_enabled and character_projection:
-		volume_shadow = ACTOR_VOLUME_SHADOW.new()
-		volume_shadow.name = "ActorVolumeShadow"
-		add_child(volume_shadow)
-		var player_caster := source_actor.is_in_group(&"dream_player")
-		# Keep the player's existing body shadow, without the coarse gun box
-		# that projects a detached rod behind the head. Visible gun art is separate.
-		var enemy_layer := (1 << 13) if office_linear_lighting else CHARACTER_VISUAL_LAYER
-		volume_shadow.configure(source_actor, PLAYER_SHADOW_LAYER if player_caster else enemy_layer, not player_caster)
+	if volume_shadow_enabled and character_projection and not character_pixel_shadow_enabled:
+		_create_volume_shadow()
 	if solid_visual:
-		# 投影代理：与可见精灵同一 capture、同一 transform 的 SHADOWS_ONLY 孪生。
-		# 阴影仍是真实像素剪影（不是整块矩形），与 Actor 对齐、不参与碰撞；
-		# HP 条/表情等半透明捕获像素也因此不再向墙面投出噪声影。
+		# Reuse the live capture alpha and draw only into the shadow map.
 		shadow_proxy = Sprite3D.new()
 		shadow_proxy.name = "ShadowProxy"
 		shadow_proxy.texture = actor_sprite.texture
@@ -576,17 +571,19 @@ func configure(source: Node2D, viewport: SubViewport, root: Node2D,
 		shadow_proxy.alpha_scissor_threshold = actor_sprite.alpha_scissor_threshold
 		shadow_proxy.shaded = false
 		shadow_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		shadow_proxy.layers = (
-			PLAYER_SHADOW_LAYER
-			if source_actor.is_in_group(&"dream_player")
-			else actor_sprite.layers
-		)
+		shadow_proxy.layers = PLAYER_SHADOW_LAYER if _cached_is_player else actor_sprite.layers
+		if character_projection or character_pixel_shadow_enabled:
+			shadow_proxy.layers = _character_shadow_layer()
+			shadow_proxy.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			shadow_proxy.set_meta(&"character_pixel_shadow_caster", true)
 		shadow_proxy.rotation = actor_sprite.rotation
 		add_child(shadow_proxy)
 		shadow_proxy.visible = shadow_proxy_enabled
 	_create_character_local_light()
 	if character_projection:
 		_create_character_layers()
+		if character_pixel_shadow_enabled:
+			_create_weapon_shadow()
 	if hide_source_canvas != null:
 		hide_source_canvas.visible = false
 	configured = true
@@ -731,10 +728,10 @@ func _create_character_layers() -> void:
 		if layer_name == "Weapon":
 			weapon_capture_root = capture
 			weapon_sprite = sprite
-			weapon_material = lit_material.duplicate() as ShaderMaterial
+			weapon_material = CHARACTER_COVERAGE.duplicate_material(lit_material)
 			# Readability belongs to the body, not a detached glowing gun.
-			weapon_material.set_shader_parameter("enemy_rim_enabled", false)
-			weapon_material.set_shader_parameter("capture_texture", viewport.get_texture())
+			CHARACTER_COVERAGE.set_parameter(weapon_material, &"enemy_rim_enabled", false)
+			CHARACTER_COVERAGE.set_parameter(weapon_material, &"capture_texture", viewport.get_texture())
 			sprite.material_override = weapon_material
 			if office_power_cut:
 				sprite.set_instance_shader_parameter(&"office_power_cut", true)
@@ -755,10 +752,10 @@ func _create_character_layers() -> void:
 		_bind_character_rim_other(weapon_material,actor_sprite.texture,weapon_size/body_size)
 
 func _bind_character_rim_other(material: ShaderMaterial, texture: Texture2D, uv_scale: Vector2) -> void:
-	material.set_shader_parameter("actor_pixel_rim_has_other_capture",true)
-	material.set_shader_parameter("actor_pixel_rim_other_capture",texture)
-	material.set_shader_parameter("actor_pixel_rim_other_uv_scale",uv_scale)
-	material.set_shader_parameter("actor_pixel_rim_other_uv_offset",(Vector2.ONE-uv_scale)*0.5)
+	CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_has_other_capture", true)
+	CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_other_capture", texture)
+	CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_other_uv_scale", uv_scale)
+	CHARACTER_COVERAGE.set_parameter(material, &"actor_pixel_rim_other_uv_offset", (Vector2.ONE - uv_scale) * 0.5)
 
 
 func _capture_root_for_path(path: NodePath) -> Node2D:
@@ -844,7 +841,8 @@ func _character_colour_origin(camera: Camera3D, height: float) -> Vector3:
 	else:
 		_refresh_body_contact()
 		contact_in_capture = body_contact_local + viewport_offset - Vector2(render_viewport.size) * 0.5
-	var offset := camera.global_basis.orthonormalized() * Vector3(contact_in_capture.x, -contact_in_capture.y, 0.0) / PIXELS_PER_WORLD_CELL
+	_shadow_contact = Vector3(contact_in_capture.x, -contact_in_capture.y, 0.0) / PIXELS_PER_WORLD_CELL
+	var offset := camera.global_basis.orthonormalized() * _shadow_contact
 	# The crawl cels already have the standing contact line baked into them.
 	var contact_clearance := 0.012 if corpse_contact or wounded_contact else floor_contact_lift + STANDING_CONTACT_CLEARANCE
 	return _character_ground() + Vector3.UP * (height / PIXELS_PER_WORLD_CELL + contact_clearance) - offset
@@ -878,6 +876,10 @@ func _sync_character_planes(camera: Camera3D, height: float) -> void:
 	_align_character_layers()
 	body_reference_origin = _character_ground()
 	body_reference_normal = Vector3(camera.global_basis.z.x, 0, camera.global_basis.z.z).normalized()
+	if _player_prone != null:
+		var laid_down := _player_prone.extension()
+		body_reference_origin += Vector3.UP * (0.11 * laid_down)
+		body_reference_normal = body_reference_normal.slerp(Vector3.UP, laid_down)
 	var body_plane_changed := body_reference_origin != _last_body_plane_origin or body_reference_normal != _last_body_plane_normal
 	if body_plane_changed:
 		_last_body_plane_origin = body_reference_origin
@@ -897,6 +899,8 @@ func _sync_character_planes(camera: Camera3D, height: float) -> void:
 	# On a side aim the horizontal gun plane crosses the upright jacket one
 	# art pixel above the palm, keeping the hand visible at the silhouette.
 	var grip_pixel := _grip_chest + Vector2.UP if _grip_actor != null else grip_local
+	if _player_prone != null:
+		grip_pixel.y += _player_prone.weapon_drop()
 	if _grip_actor != null and _pixel_actions != null:
 		grip_pixel += _pixel_actions.chest_at_rest_offset
 	var grip_capture := grip_pixel + viewport_offset - Vector2(render_viewport.size) * 0.5
@@ -910,6 +914,33 @@ func _sync_character_planes(camera: Camera3D, height: float) -> void:
 		CHARACTER_PROJECTION.set_material_plane(weapon_sprite.material_overlay as ShaderMaterial, Vector3(0, weapon_reference_height, 0), Vector3.UP)
 	if body_plane_changed:
 		CHARACTER_PROJECTION.set_material_plane(attachment_sprite.material_override as ShaderMaterial, body_reference_origin, body_reference_normal)
+	if _cached_is_player:
+		_sync_held_weapon_owner_depth(body_plane_changed)
+
+
+func _sync_held_weapon_owner_depth(body_plane_changed: bool) -> void:
+	var order := 0.0
+	if is_instance_valid(_cached_weapon_root) and source_actor.get(&"selected_weapon_id") == DreamGunAtlas.M24_ID:
+		order = -1.0 if _cached_weapon_root.z_index < 0 else 1.0
+	var order_changed := order != _held_weapon_owner_order
+	if order_changed:
+		_held_weapon_owner_order = order
+		CHARACTER_COVERAGE.set_parameter(weapon_material, &"held_weapon_owner_order", order)
+	if order == 0.0:
+		return
+	if order_changed or body_plane_changed:
+		CHARACTER_COVERAGE.set_parameter(weapon_material, &"held_weapon_owner_origin", body_reference_origin)
+		CHARACTER_COVERAGE.set_parameter(weapon_material, &"held_weapon_owner_normal", body_reference_normal)
+	# Both cards share a camera plane, but stride can shift or rotate the
+	# body separately. Map the weapon texel to the body it actually overlaps.
+	var to_body := actor_sprite.global_transform.affine_inverse() * weapon_sprite.global_transform
+	var body_size := Vector2(render_viewport.size) * actor_sprite.pixel_size
+	var weapon_size := Vector2(layer_viewports[0].size) * weapon_sprite.pixel_size
+	var axis_x := Vector2(to_body.basis.x.x, -to_body.basis.x.y) * weapon_size.x / body_size
+	var axis_y := Vector2(-to_body.basis.y.x, to_body.basis.y.y) * weapon_size.y / body_size
+	var center := Vector2(0.5, 0.5) + Vector2(to_body.origin.x, -to_body.origin.y) / body_size
+	CHARACTER_COVERAGE.set_parameter(weapon_material, &"held_weapon_owner_uv_axes", Vector4(axis_x.x, axis_x.y, axis_y.x, axis_y.y))
+	CHARACTER_COVERAGE.set_parameter(weapon_material, &"held_weapon_owner_uv_center", center)
 
 
 ## Project the complete displayed corpse onto its real gameplay floor. Inputs
@@ -992,6 +1023,38 @@ func get_attached_part_world_position(part: Node2D) -> Vector3:
 	if camera == null or not is_instance_valid(source_actor):
 		return global_position
 	return _actor_pixel_world_position(camera, source_actor.to_local(part.global_position))
+
+
+## Frame the complete painted phone stance once across the six animation cels.
+func get_phone_pose_world_frame(camera: Camera3D) -> Dictionary:
+	if not configured or not character_projection or not _cached_is_player \
+			or not is_instance_valid(_cached_character_visual) or not is_instance_valid(camera):
+		return {}
+	var pose := _cached_character_visual.get_node_or_null(^"PhonePose") as Sprite2D
+	if pose == null:
+		return {}
+	var bounds: Rect2 = pose.global_transform * pose.get_meta(&"phone_pose_bounds", pose.get_rect())
+	if not bounds.has_area():
+		return {}
+	var height := _source_fake_height_pixels()
+	var point := bounds.get_center() - source_actor.global_position
+	point += source_actor.global_transform.basis_xform(Vector2(0.0, height))
+	point += viewport_offset - Vector2(render_viewport.size) * 0.5
+	var basis := camera.global_basis.orthonormalized()
+	var center := _character_colour_origin(camera, height) + basis * Vector3(point.x, -point.y, 0.0) / PIXELS_PER_WORLD_CELL
+	return {"center": center, "height": bounds.size.y / PIXELS_PER_WORLD_CELL}
+
+
+func get_fist_guard_world_position(guard_center: Vector2) -> Vector3:
+	var camera := _active_world_camera()
+	if camera == null or not character_projection or not configured or not _cached_is_player or not is_instance_valid(source_actor):
+		return Vector3.INF
+	var body: Node2D = source_actor.body_pivot
+	var in_card := body.transform * guard_center
+	if _player_stride != null and source_actor.supports_walk_run_pose():
+		in_card.y += _player_stride.body_depth
+	var visual: Node2D = body.get_parent()
+	return _actor_pixel_world_position(camera, source_actor.to_local(visual.to_global(in_card)))
 
 func get_hit_feedback_depth_plane() -> Dictionary:
 	var camera:=_active_world_camera()
@@ -1085,6 +1148,8 @@ func _weapon_visual_snapshot_synced(gameplay_point: Vector2, camera: Camera3D) -
 
 
 func _set_character_layer_activity(active: bool) -> void:
+	if not active and is_instance_valid(_weapon_shadow_proxy):
+		_weapon_shadow_proxy.hide()
 	if not character_projection:
 		return
 	weapon_sprite.visible = active
@@ -1282,25 +1347,70 @@ func _weapon_capture_delta(camera: Camera3D) -> float:
 	var direction := Vector2.RIGHT.rotated(gameplay_heading)
 	var grip_world := map_parent.to_global(Vector3(root.global_position.x / PIXELS_PER_WORLD_CELL,
 		weapon_reference_height, root.global_position.y / PIXELS_PER_WORLD_CELL))
+	if _cached_is_player and source_actor.get(&"selected_weapon_id") == DreamGunAtlas.M24_ID:
+		direction = source_actor.get_aim_direction()
+		gameplay_heading = direction.angle()
+		grip_world = _m24_projected_grip(camera, root)
 	var world_direction := map_parent.global_basis * Vector3(direction.x, 0.0, direction.y)
 	var projected := camera.unproject_position(grip_world + world_direction) - camera.unproject_position(grip_world)
 	if projected.length_squared() < 0.0001:
 		return weapon_capture_rotation_delta
 	return wrapf(projected.angle() - gameplay_heading, -PI, PI)
 
+func _m24_projected_grip(camera: Camera3D, root: Node2D) -> Vector3:
+	# Use the grip and height of the rendered card. The same map heading can
+	# project at a different screen angle when the camera moves.
+	var height := _source_fake_height_pixels()
+	var card_basis := camera.global_basis.orthonormalized()
+	var card_origin := _character_colour_origin(camera, height)
+	var capture_offset := viewport_offset - Vector2(render_viewport.size) * 0.5
+	if _player_stride != null:
+		capture_offset += _player_stride.weapon_shift
+	var grip_pixel := root.global_position - source_actor.global_position + capture_offset
+	grip_pixel += source_actor.global_transform.basis_xform(Vector2(0, height))
+	var grip_colour := card_origin + card_basis * Vector3(grip_pixel.x, -grip_pixel.y, 0) / PIXELS_PER_WORLD_CELL
+	var rest_pixel := grip_local + capture_offset
+	if _player_prone != null:
+		rest_pixel.y += _player_prone.weapon_drop()
+	var rest_height := card_origin.y + (card_basis * Vector3(rest_pixel.x, -rest_pixel.y, 0)).y / PIXELS_PER_WORLD_CELL
+	var plane_height := maxf(rest_height, height / PIXELS_PER_WORLD_CELL + 0.05)
+	return CHARACTER_PROJECTION.intersect_reference_plane(camera, grip_colour, Vector3(0, plane_height, 0), Vector3.UP)
+
+
+func get_m24_prone_eye_rect() -> Rect2:
+	if _player_prone == null or clone_roots.is_empty():
+		return Rect2()
+	var camera := _active_world_camera()
+	var head := clone_roots[0].get_node_or_null(^"BodyPivot/Head") as Sprite2D
+	if camera == null or head == null or not head.is_visible_in_tree():
+		return Rect2()
+	var pixel := head.to_global(PLAYER_M24_PRONE.EYE_CENTER) - Vector2(render_viewport.size) * 0.5
+	var world_eye := actor_sprite.to_global(Vector3(pixel.x, -pixel.y, 0.0) / PIXELS_PER_WORLD_CELL)
+	if camera.is_position_behind(world_eye):
+		return Rect2()
+	var center := camera.unproject_position(world_eye)
+	var one_pixel := actor_sprite.global_basis.x / PIXELS_PER_WORLD_CELL
+	var pixel_size := camera.unproject_position(world_eye + one_pixel).distance_to(center)
+	var radius := PLAYER_M24_PRONE.EYE_SHADE_RADIUS * pixel_size
+	return Rect2(center - radius, radius * 2.0)
+
+
 func _sync_weapon_capture_pose(camera: Camera3D, upright: bool) -> void:
-	weapon_capture_rotation_delta = _weapon_capture_delta(camera)
 	_grip_actor = null
 	_pixel_actions = null
 	_player_stride = null
-	if not upright:
-		return
-	if _cached_is_player and source_actor.has_method(&"supports_walk_run_pose") and source_actor.supports_walk_run_pose():
+	_player_prone = null
+	if upright and _cached_is_player:
+		var prone := source_actor.get(&"m24_prone_pose") as PLAYER_M24_PRONE
+		if prone != null and prone.progress > 0.0:
+			_player_prone = prone
+	if upright and _cached_is_player and source_actor.has_method(&"supports_walk_run_pose") and source_actor.supports_walk_run_pose():
 		var stride: PLAYER_WALK_RUN = source_actor.walk_run_pose
 		if not stride.action.is_empty():
 			_player_stride = stride
 			stride.project(source_actor, camera, get_parent_node_3d().global_basis, _character_ground())
-	if not _cached_is_enemy:
+	weapon_capture_rotation_delta = _weapon_capture_delta(camera)
+	if not upright or not _cached_is_enemy:
 		return
 	var enemy := source_actor as EmployeeEnemy
 	if enemy != null and enemy.supports_pixel_action_pose() and not enemy.pixel_actions.action.is_empty():
@@ -1488,6 +1598,13 @@ func _process_profiled(_delta:float)->void:
 		skip_staggered_enemy_sync = not fast_motion and ((Engine.get_process_frames() + get_instance_id()) & 1) == 1
 	if not skip_capture_sync and not skip_staggered_enemy_sync:
 		_sync_weapon_capture_pose(camera, upright_contact)
+		var fist_heading := Vector2.ZERO
+		if _player_stride != null and source_actor.selected_weapon_id.is_empty():
+			fist_heading = source_actor.character_screen_direction(source_actor.get_aim_direction(), true)
+		var prone_heading := Vector2.ZERO
+		if _player_prone != null:
+			var aim: Vector2 = source_actor.get_aim_direction()
+			prone_heading = aim.rotated(weapon_capture_rotation_delta)
 		_firearm_shot_pending = false
 		var projected_history := bool(source_actor.get_meta(&"projectile_history_projected", false))
 		var shot_heading := _shot_capture_heading(camera) if has_shot_origin and not projected_history else NAN
@@ -1542,14 +1659,18 @@ func _process_profiled(_delta:float)->void:
 				if _pixel_actions != null:
 					_pixel_actions.apply_body(source_actor, copy, signf(capture.determinant()))
 					capture.origin += _pixel_actions.root_delta
-			if _player_stride != null and (source == character_body or (source.name == &"HealOverlay" and source.visible)):
-				_player_stride.apply_to(copy)
 			capture.origin += viewport_offset
 			if not optimize_capture_transform or copy.transform != capture:
 				copy.transform = capture
+			if _player_stride != null and (source == character_body or (source.name == &"HealOverlay" and source.visible)):
+				_player_stride.apply_to(copy, fist_heading)
+			if _player_prone != null and (source == character_body or (source.name == &"HealOverlay" and source.visible)):
+				_player_prone.apply_to(copy, prone_heading)
 			if _grip_actor != null and source == _cached_weapon_root and _pixel_actions != null and _pixel_actions.wave_weight > 0.0:
 				_pose_armed_wave(copy, height)
 			var target_vis := source_actor.visible and source.visible
+			if target_vis and source is PlayerWorldHealthBar:
+				target_vis = (source as PlayerWorldHealthBar).is_gameplay_hud_visible()
 			if not optimize_capture_transform or copy.visible != target_vis:
 				copy.visible = target_vis
 			if source != source_actor:
@@ -1636,12 +1757,13 @@ func _process_profiled(_delta:float)->void:
 			_sync_character_planes(camera, height)
 			_sync_volume_shadow(camera, height)
 	if shadow_proxy != null:
-		# 代理与可见精灵逐帧同 transform：阴影剪影始终贴合真实像素。
-		if shadow_proxy.is_inside_tree() and actor_sprite.is_inside_tree():
+		shadow_proxy.visible = actor_sprite.visible and shadow_proxy_enabled
+		if character_pixel_shadow_enabled and camera != null and character_projection:
+			_sync_character_pixel_shadow(camera, corpse_contact, wounded_contact)
+		elif shadow_proxy.is_inside_tree() and actor_sprite.is_inside_tree():
 			shadow_proxy.global_transform = actor_sprite.global_transform
 		else:
 			shadow_proxy.transform = actor_sprite.transform
-		shadow_proxy.visible = actor_sprite.visible and shadow_proxy_enabled
 	# Never render distant or hidden captures continuously. Gameplay still runs.
 	if shared_capture_managed:
 		# The floor pool owns the shared target. An individual casing must never
@@ -1677,6 +1799,98 @@ func _process_profiled(_delta:float)->void:
 	_set_character_layer_activity(on_screen and source_actor.visible and room_presentation_active)
 
 
+func _character_shadow_layer() -> int:
+	if _cached_is_player:
+		return PLAYER_SHADOW_LAYER
+	return OFFICE_ENEMY_SHADOW_LAYER if _cached_is_enemy and office_linear_lighting else CHARACTER_VISUAL_LAYER
+
+
+func _create_volume_shadow() -> void:
+	volume_shadow = ACTOR_VOLUME_SHADOW.new()
+	volume_shadow.name = "ActorVolumeShadow"
+	add_child(volume_shadow)
+	volume_shadow.configure(source_actor, _character_shadow_layer(), not _cached_is_player)
+	volume_shadow.hide()
+
+
+func _create_weapon_shadow() -> void:
+	# Armed enemies already cast a weapon shadow. Use their existing gun capture
+	# as a matching silhouette, including motion relative to the body.
+	if _weapon_shadow_proxy != null or not _cached_is_enemy or not source_paths.has(^"WeaponRoot"):
+		return
+	_weapon_shadow_proxy = shadow_proxy.duplicate(0) as Sprite3D
+	_weapon_shadow_proxy.name = "WeaponShadowProxy"
+	_weapon_shadow_proxy.texture = weapon_sprite.texture
+	_weapon_shadow_proxy.hide()
+	add_child(_weapon_shadow_proxy)
+
+
+func set_character_pixel_shadow_enabled(enabled: bool) -> void:
+	if enabled == character_pixel_shadow_enabled:
+		return
+	character_pixel_shadow_enabled = enabled
+	if not configured or not character_projection:
+		return
+	shadow_proxy_enabled = enabled or (not volume_shadow_enabled and _cached_shadow_node == null)
+	if enabled:
+		if is_instance_valid(volume_shadow):
+			volume_shadow.hide()
+			volume_shadow.queue_free()
+			volume_shadow = null
+		_create_weapon_shadow()
+	else:
+		if is_instance_valid(_weapon_shadow_proxy):
+			_weapon_shadow_proxy.hide()
+		if volume_shadow_enabled and not is_instance_valid(volume_shadow):
+			_create_volume_shadow()
+	shadow_proxy.visible = shadow_proxy_enabled and actor_sprite.visible
+	if room_presentation_active:
+		_process(0.0)
+
+
+func _sync_character_pixel_shadow(camera: Camera3D, corpse_contact: bool, wounded_contact: bool) -> void:
+	if not shadow_proxy.visible:
+		if _weapon_shadow_proxy != null:
+			_weapon_shadow_proxy.hide()
+		return
+	var camera_basis := camera.global_basis.orthonormalized()
+	var right := camera_basis.x.slide(Vector3.UP).normalized()
+	var facing := right.cross(Vector3.UP)
+	var floor_fraction := 0.0
+	if wounded_contact:
+		floor_fraction = (source_actor as EmployeeEnemy).wounded_crawl.fall_fraction
+	elif corpse_contact and is_instance_valid(_cached_character_visual):
+		floor_fraction = smoothstep(0.1, 1.45, absf(_cached_character_visual.rotation))
+	elif _player_prone != null:
+		floor_fraction = _player_prone.extension()
+	if floor_fraction > 0.0:
+		facing = facing.slerp(Vector3.UP, floor_fraction)
+	var upright := Basis(right, facing.cross(right) * SHADOW_CARD_HEIGHT_SCALE, facing)
+	var pose := actor_sprite.global_transform
+	var to_shadow := upright * camera_basis.transposed()
+	var cast_basis := to_shadow * pose.basis
+	var foot := pose * _shadow_contact
+	# Anchor the flipped/rotated sprite at its current contact on the real body
+	# plane, retaining jump height and avoiding a second camera-facing plate.
+	var ground := _character_ground()
+	if corpse_contact or wounded_contact:
+		ground.y = maxf(ground.y + 0.012, foot.y)
+	elif _player_prone != null:
+		ground.y += 0.11 * floor_fraction
+	foot -= facing * facing.dot(foot - ground)
+	var cast_origin := foot - cast_basis * _shadow_contact
+	shadow_proxy.global_transform = Transform3D(cast_basis, cast_origin)
+	if _weapon_shadow_proxy != null:
+		var held: Variant = source_actor.get("held_weapon_id")
+		_weapon_shadow_proxy.visible = not corpse_contact and not wounded_contact and room_presentation_active \
+			and is_instance_valid(_cached_weapon_root) and _cached_weapon_root.visible \
+			and held != null and not String(held).is_empty()
+		if _weapon_shadow_proxy.visible:
+			var weapon_pose := weapon_sprite.global_transform
+			_weapon_shadow_proxy.global_transform = Transform3D(
+				to_shadow * weapon_pose.basis, cast_origin + to_shadow * (weapon_pose.origin - pose.origin))
+
+
 func _sync_volume_shadow(camera: Camera3D, height: float) -> void:
 	if volume_shadow == null:
 		return
@@ -1701,6 +1915,8 @@ func _sync_volume_shadow(camera: Camera3D, height: float) -> void:
 	if _player_stride != null:
 		travel_lean = _player_stride.travel_lean
 	var prone := (source_actor as EmployeeEnemy).wounded_crawl.fall_fraction if _has_wounded_crawl_pose() else 0.0
+	if _player_prone != null:
+		prone = _player_prone.progress
 	volume_shadow.sync_pose(_character_ground(), get_parent_node_3d().global_basis, height / PIXELS_PER_WORLD_CELL, grip, muzzle, travel_lean, prone)
 
 func _sync_static_capture() -> void:
@@ -1898,6 +2114,8 @@ func _on_source_tree_exiting() -> void:
 		actor_sprite.hide()
 	if is_instance_valid(shadow_proxy):
 		shadow_proxy.hide()
+	if is_instance_valid(_weapon_shadow_proxy):
+		_weapon_shadow_proxy.hide()
 	if is_instance_valid(character_local_light):
 		character_local_light.hide()
 	if is_inside_tree() and not is_queued_for_deletion():
@@ -1989,8 +2207,12 @@ func _sync_node(source: Node2D, copy: Node2D, skip_transform: bool = false, opti
 			if copy.flip_h != source.flip_h: copy.flip_h = source.flip_h
 			if copy.flip_v != source.flip_v: copy.flip_v = source.flip_v
 		elif source is Polygon2D and copy is Polygon2D:
-			copy.polygon = source.polygon
+			if copy.polygon != source.polygon: copy.polygon = source.polygon
 			if copy.color != source.color: copy.color = source.color
+	if source is Polygon2D and copy is Polygon2D and copy.texture != source.texture:
+		# A directional hair strip swaps its cropped texture and matching UVs.
+		copy.texture = source.texture
+		copy.uv = source.uv
 	if source.has_method("copy_depth_visual_state_to"):
 		source.call("copy_depth_visual_state_to", copy)
 	var src_child_count := source.get_child_count()
@@ -2099,11 +2321,11 @@ func _sync_character_readability() -> void:
 		and not bool(source_actor.get("dead")))
 	if active!=_enemy_rim_active or lit_material.get_shader_parameter("enemy_rim_enabled")!=active:
 		_enemy_rim_active=active
-		lit_material.set_shader_parameter("enemy_rim_enabled",active)
+		CHARACTER_COVERAGE.set_parameter(lit_material, &"enemy_rim_enabled", active)
 	if active:
 		var color := Color.WHITE if _combat_range_primary else Color(0.63, 0.78, 0.88, 1.0)
 		if lit_material.get_shader_parameter("enemy_rim_color") != color:
-			lit_material.set_shader_parameter("enemy_rim_color", color)
+			CHARACTER_COVERAGE.set_parameter(lit_material, &"enemy_rim_color", color)
 
 func set_smoke_silhouette(enabled: bool) -> void:
 	smoke_silhouette=enabled
@@ -2111,8 +2333,8 @@ func set_smoke_silhouette(enabled: bool) -> void:
 	if is_instance_valid(attachment_sprite):targets.append(attachment_sprite.material_override)
 	for material in targets:
 		if material is ShaderMaterial and material.get_shader_parameter("smoke_silhouette")!=enabled:
-			material.set_shader_parameter("smoke_silhouette",enabled)
-	if enabled and lit_material!=null:lit_material.set_shader_parameter("enemy_rim_enabled",false)
+			CHARACTER_COVERAGE.set_parameter(material, &"smoke_silhouette", enabled)
+	if enabled and lit_material!=null:CHARACTER_COVERAGE.set_parameter(lit_material, &"enemy_rim_enabled", false)
 	for sprite in [actor_sprite,weapon_sprite,attachment_sprite]:
 		if not is_instance_valid(sprite):continue
 		var overlay: ShaderMaterial=sprite.get_meta(&"smoke_overlay") if sprite.has_meta(&"smoke_overlay") else null

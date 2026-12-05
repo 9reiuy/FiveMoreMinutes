@@ -34,6 +34,10 @@ var restart_in_progress := false
 var ui_layer: CanvasLayer
 ## Created only on an explicit request; no automatic message triggers.
 var player_cue: CanvasLayer
+var _phone_hud_hidden := false
+var _gameplay_hud_visible := true
+var _phone_cue_was_visible := true
+var _phone_guidance_was_visible := true
 
 func configure(owner_world: Node3D, ui: CanvasLayer, cursor: Control) -> void:
 	preload("res://scripts/app/game_input_actions.gd").configure()
@@ -112,6 +116,36 @@ func configure(owner_world: Node3D, ui: CanvasLayer, cursor: Control) -> void:
 	ui.add_child(damage_flash)
 	ui.move_child(damage_flash,0)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+func is_gameplay_hud_visible() -> bool:
+	if _phone_hud_hidden:
+		return _gameplay_hud_visible
+	return is_instance_valid(ui_layer) and ui_layer.visible
+
+
+func set_gameplay_hud_visible(wanted: bool) -> void:
+	_gameplay_hud_visible = wanted
+	if is_instance_valid(ui_layer):
+		ui_layer.visible = wanted and not _phone_hud_hidden
+
+
+func set_phone_hud_hidden(hidden: bool) -> void:
+	if _phone_hud_hidden == hidden:
+		return
+	# Preserve the floor's own visibility requests while the phone is over it.
+	var wanted := is_gameplay_hud_visible()
+	_phone_hud_hidden = hidden
+	set_gameplay_hud_visible(wanted)
+	if is_instance_valid(player_cue):
+		if hidden:
+			_phone_cue_was_visible = player_cue.visible
+		player_cue.visible = _phone_cue_was_visible and not hidden
+	var guidance := world.get(&"objective_guidance") as CanvasLayer if is_instance_valid(world) else null
+	if is_instance_valid(guidance):
+		if hidden:
+			_phone_guidance_was_visible = guidance.visible
+		guidance.visible = _phone_guidance_was_visible and not hidden
 
 
 func configure_dungeon_minimap(
@@ -419,6 +453,9 @@ func play_player_cue(message: String, seconds: float = -1.0, artwork: PRINT_STYL
 		player_cue = PLAYER_CUE.instantiate()
 		player_cue.custom_viewport = get_tree().root
 		ui_layer.get_parent().add_child(player_cue)
+		if _phone_hud_hidden:
+			_phone_cue_was_visible = player_cue.visible
+			player_cue.hide()
 	return player_cue.play_cue(message, seconds, artwork, red_message)
 
 

@@ -361,7 +361,7 @@ func reset_motion() -> void:
 
 func start_boost() -> bool:
 	if not active or destroyed or not is_instance_valid(driver) or boost_recharge > 0.0 \
-		or Input.is_action_pressed(&"roll"):
+		or driver.phone_input_locked or Input.is_action_pressed(&"roll"):
 		return false
 	boost_left = BOOST_DURATION
 	boost_recharge = BOOST_COOLDOWN
@@ -373,7 +373,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	if key == KEY_E:
-		var used := try_exit() if is_instance_valid(driver) else board(world.get("player") as PLAYER)
+		var player := world.get("player") as PLAYER
+		if is_instance_valid(player) and player.phone_input_locked:
+			return
+		var used := try_exit() if is_instance_valid(driver) else board(player)
 		if used or is_instance_valid(driver):
 			# E is also weapon pickup. Consume its polling path for this press.
 			world.set("weapon_interaction_consumed_until_release", true)
@@ -418,10 +421,11 @@ func _physics_process(delta: float) -> void:
 	if driver.dead or driver.airborne_knockback:
 		_release_driver()
 		return
-	var throttle := Input.get_axis(&"move_down", &"move_up")
-	var turn := Input.get_axis(&"move_left", &"move_right")
+	var driving_input := not driver.phone_input_locked
+	var throttle := Input.get_axis(&"move_down", &"move_up") if driving_input else 0.0
+	var turn := Input.get_axis(&"move_left", &"move_right") if driving_input else 0.0
 	# Space retains its on-foot roll binding; only the mounted controller reads it as a handbrake.
-	handbraking = Input.is_action_pressed(&"roll")
+	handbraking = driving_input and Input.is_action_pressed(&"roll")
 	_handbrake_blend = move_toward(_handbrake_blend, 1.0 if handbraking else 0.0,
 		(8.0 if handbraking else 4.0) * delta)
 	var target := throttle * (FORWARD_SPEED if throttle >= 0.0 else REVERSE_SPEED)

@@ -1,0 +1,18 @@
+[gd_resource type="NoiseTexture3D" load_steps=2 format=3]
+
+[sub_resource type="FastNoiseLite" id="CloudDensity"]
+seed = 481
+noise_type = 0
+frequency = 0.047
+fractal_type = 1
+fractal_octaves = 4
+fractal_lacunarity = 2.07
+fractal_gain = 0.47
+
+[resource]
+width = 64
+height = 64
+depth = 64
+seamless = true
+normalize = true
+noise = SubResource("CloudDensity")

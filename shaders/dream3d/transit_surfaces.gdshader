@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/dream3d/occlusion_cutout.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 
 uniform vec4 face_colour : source_color = vec4(.64, .60, .53, 1.0);
 uniform vec4 joint_colour : source_color = vec4(.25, .23, .20, 1.0);
@@ -65,10 +66,16 @@ void fragment() {
 	ALBEDO = mix(colour, joint_colour.rgb * (.84 + patches * .23), joint);
 	ROUGHNESS = mix(clamp(finish_roughness + dirt * .33 + grain * .07, .14, .93), .93, joint);
 	SPECULAR = mix(.34, .12, joint);
+	// The tile shoulder has a fixed width in metres, independent of colour AA.
+	vec2 shoulder = 1.0 - smoothstep(vec2(joint_width) - half_pixel,
+		vec2(joint_width + .012) + half_pixel, inset);
+	float relief = -.006 * max(shoulder.x, shoulder.y) + mix(.001, .003, terrazzo) * patches;
 	if (wall_surface && surface_world.y < .19) {
 		ALBEDO = skirting_colour.rgb * (.83 + patches * .23);
 		ROUGHNESS = .61 + dirt * .21;
+		relief = .001 * patches;
 	}
+	NORMAL = surface_relief_normal(NORMAL, VERTEX, relief);
 
 	float fade = 1.0;
 	if (west_fade.x < west_fade.y) {

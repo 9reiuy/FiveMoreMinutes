@@ -18,6 +18,7 @@ const HAND_PRESENTATION := preload("res://scripts/entities/enemy_hand_presentati
 const PIXEL_ACTIONS := preload("res://scripts/entities/employee_pixel_actions.gd")
 const WOUNDED_CRAWL := preload("res://scripts/entities/employee_wounded_crawl.gd")
 const PUNCH := preload("res://scripts/entities/player_punch_motion.gd")
+const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
 var hand_presentation: RefCounted
 var pixel_actions: PIXEL_ACTIONS
 const RANGED_WINDUP_TEXTURE: Texture2D = preload("res://art/Effects/shot.png")
@@ -46,7 +47,7 @@ const EMPLOYEE_RIGHT_FOOT_REGION: Rect2 = Rect2(113, 12, 4, 9)
 const EMPLOYEE_LEFT_HAND_REGION: Rect2 = Rect2(134, 15, 5, 4)
 const EMPLOYEE_RIGHT_HAND_REGION: Rect2 = Rect2(149, 15, 5, 4)
 
-enum StatusMark { NONE, QUESTION, ALERT }
+enum StatusMark { NONE, QUESTION, ALERT, SUSPICION }
 signal status_mark_requested(enemy: EmployeeEnemy, mark: StatusMark)
 
 ## Emitted for death/room lifecycle consumers.  The legacy reward count is
@@ -114,10 +115,18 @@ var target: Node2D
 ## A posted guard can rotate and attack without seeking a better firing position.
 var holds_combat_position := false
 
-## All enemies in OTXO-style CQB use formal visual perception (120° FOV & LOS).
+## The core field of view still governs combat after an enemy has turned to face a target.
 var uses_visual_perception: bool = true
 var lkp_search_time_left: float = 0.0
 var door_kick_cooldown_left: float = 0.0
+const PERIPHERAL_SIGHT_DOT := -0.174 # 100 degrees from forward
+const FOCUSED_SIGHT_DOT := 0.866 # 30 degrees from forward
+const NEAR_NOTICE_RANGE := 48.0
+const IMMEDIATE_NOTICE_RANGE := 96.0
+const AWARENESS_DECAY_SECONDS := 0.75
+var visual_awareness := 0.0
+var _perception_elapsed := 0.0
+var _first_peripheral_contact := false
 
 ## Last observation shared by combat, search and door traversal.
 var can_see_target: bool = false
@@ -171,6 +180,11 @@ var movement_speed_multiplier := 1.0
 
 var knockback_velocity := Vector2.ZERO
 var knockback_left := 0.0
+var _knockback_credit_player: Node
+var _owned_knockback_player: Node
+var _owned_knockback_frame := -1
+var _owned_knockback_position := Vector2.INF
+var _defeat_credit_player: Node
 var _firearm_recoil_velocity := Vector2.ZERO
 
 var wander_target := Vector2.ZERO
@@ -812,6 +826,7 @@ func configure(
 	boss_variant = false
 	uses_visual_perception = true
 	can_see_target = false
+	_reset_visual_awareness()
 	last_status_mark = StatusMark.NONE
 	has_last_known_target_position = false
 	last_known_target_position = Vector2.ZERO
@@ -1079,6 +1094,7 @@ func _physics_process(delta: float) -> void:
 	PERF_TRACE.end(self,"enemy_physics",started)
 
 func _physics_process_profiled(delta:float)->void:
+	_owned_knockback_frame = -1
 	if melee_attack_windup_pending and not _can_continue_melee_windup():
 		_cancel_melee_attack_windup()
 	if dead:
@@ -1110,6 +1126,8 @@ func _physics_process_profiled(delta:float)->void:
 
 	if _process_knockback(delta):
 		_firearm_recoil_velocity = Vector2.ZERO
+		var before_knockback_move := global_position
+		var moved_by := _knockback_credit_player
 		move_and_slide()
 
 		if get_slide_collision_count() > 0:
@@ -1118,6 +1136,10 @@ func _physics_process_profiled(delta:float)->void:
 		# 即使门洞没有真实碰撞体，
 		# 击退中的Enemy也会被当前房间arena_bounds拦住。
 		_constrain_knockback_to_room_bounds()
+		if is_instance_valid(moved_by) and global_position != before_knockback_move:
+			_owned_knockback_player = moved_by
+			_owned_knockback_frame = Engine.get_physics_frames()
+			_owned_knockback_position = global_position
 
 		return
 	if burning_panic:
@@ -1131,6 +1153,7 @@ func _physics_process_profiled(delta:float)->void:
 	# physical branch above has already handled active knockback and the _process
 	# callback continues the visual knockdown timer/get-up tween.
 	if not target_valid:
+		_reset_visual_awareness()
 		_cancel_ranged_attack_windup()
 		_firearm_recoil_velocity = Vector2.ZERO
 		velocity = Vector2.ZERO
@@ -1261,18 +1284,41 @@ func _steering_identity() -> int:
 func _update_target_perception_clock(delta: float) -> void:
 	if _smoke_blocks_target():
 		_lose_target_in_smoke()
+		_decay_visual_awareness(delta)
+		_perception_elapsed = 0.0
 		return
 	if not uses_visual_perception:
 		_update_direct_target_awareness()
 		return
+	_perception_elapsed += delta
 	perception_update_left -= delta
 	if perception_update_left > 0.0:
 		return
-	_update_visual_target_perception()
+	_update_visual_target_perception(_perception_elapsed)
+	_perception_elapsed = 0.0
 	perception_update_left = _perception_update_interval()
 
 
+func _reset_visual_awareness() -> void:
+	visual_awareness = 0.0
+	_perception_elapsed = 0.0
+	_first_peripheral_contact = false
+
+
+func _decay_visual_awareness(delta: float) -> void:
+	visual_awareness = move_toward(visual_awareness, 0.0, delta / AWARENESS_DECAY_SECONDS)
+
+
+func _notice_seconds(distance: float, facing_dot: float, sight_range: float) -> float:
+	if distance <= NEAR_NOTICE_RANGE:
+		return 0.34
+	var alignment := clampf(inverse_lerp(PERIPHERAL_SIGHT_DOT, FOCUSED_SIGHT_DOT, facing_dot), 0.0, 1.0)
+	var distance_factor := lerpf(0.7, 1.0, distance / sight_range)
+	return lerpf(1.55, 0.60, alignment) * distance_factor
+
+
 func _update_direct_target_awareness() -> void:
+	_reset_visual_awareness()
 	if _smoke_blocks_target():
 		_lose_target_in_smoke()
 		return
@@ -1323,9 +1369,11 @@ func _update_direct_target_awareness() -> void:
 			state = State.ALERT
 
 
-func _update_visual_target_perception() -> void:
+func _update_visual_target_perception(sample_delta: float = -1.0) -> void:
+	var elapsed := _perception_update_interval() if sample_delta < 0.0 else sample_delta
 	if _smoke_blocks_target():
 		_lose_target_in_smoke()
+		_decay_visual_awareness(elapsed)
 		return
 	# Direct callers also respect the actor's configured perception mode.
 	if not uses_visual_perception:
@@ -1335,38 +1383,53 @@ func _update_visual_target_perception() -> void:
 		dead
 		or not is_instance_valid(target)
 		or state in [State.KNOCKED_DOWN, State.GETTING_UP]
+		or target.get("dead") == true
 	):
 		can_see_target = false
-		return
-	if target.get("dead") == true:
-		can_see_target = false
+		_reset_visual_awareness()
 		return
 
 	# This is the only normal gameplay path allowed to sample the Player's
 	# live position.  Every combat consumer below reads the cached result.
 	var candidate_position := _sample_combat_target_position()
+	var offset := candidate_position - global_position
+	var distance := offset.length()
+	var sight_range := _cfg("employee_vision_range", 320.0)
+	var facing_dot := 1.0
+	var in_core := false
+	var can_notice := false
+	# Keep newly confirmed peripheral contact long enough for the existing AI
+	# to turn. Once the enemy turns or loses LOS, normal combat vision resumes.
+	if distance <= sight_range:
+		if distance > 0.001 and not holds_combat_position:
+			facing_dot = _get_gameplay_facing_direction().dot(offset / distance)
+		var half_fov := deg_to_rad(_cfg("employee_vision_fov_degrees", 140.0) * 0.5)
+		in_core = facing_dot >= cos(half_fov)
+		var in_periphery := (not hostile or _first_peripheral_contact) and (facing_dot >= PERIPHERAL_SIGHT_DOT or distance <= NEAR_NOTICE_RANGE)
+		can_notice = in_core or in_periphery
+	if not can_notice or not _has_target_line_of_sight(candidate_position):
+		can_see_target = false
+		_first_peripheral_contact = false
+		_decay_visual_awareness(elapsed)
+		return
+
+	if not hostile:
+		if in_core and facing_dot >= FOCUSED_SIGHT_DOT and distance <= IMMEDIATE_NOTICE_RANGE:
+			visual_awareness = 1.0
+		else:
+			visual_awareness = move_toward(visual_awareness, 1.0, elapsed / _notice_seconds(distance, facing_dot, sight_range))
+		if visual_awareness < 1.0:
+			can_see_target = false
+			return
+		_first_peripheral_contact = not in_core
+	elif in_core:
+		_first_peripheral_contact = false
+
+	visual_awareness = 0.0
+	can_see_target = true
 	var candidate_velocity := Vector2.ZERO
 	if target is CharacterBody2D:
 		candidate_velocity = (target as CharacterBody2D).velocity
-	var offset := candidate_position - global_position
-	var distance := offset.length()
-	var visible := distance <= _cfg("employee_vision_range", 320.0)
-
-	if visible and distance > 0.001 and not holds_combat_position:
-		var facing := _get_gameplay_facing_direction()
-		var half_fov := deg_to_rad(
-			_cfg("employee_vision_fov_degrees", 140.0) * 0.5
-		)
-		visible = facing.dot(offset / distance) >= cos(half_fov)
-
-	if visible:
-		visible = _has_target_line_of_sight(candidate_position)
-
-	var was_visible := can_see_target
-	can_see_target = visible
-	if not visible:
-		return
-
 	var room_id := last_known_room
 	var world := _get_world()
 	if world != null and world.has_method("get_current_room_id"):
@@ -1375,7 +1438,7 @@ func _update_visual_target_perception() -> void:
 		room_id = int(world.call("get_current_room_id"))
 	_remember_target_position(candidate_position, room_id, candidate_velocity)
 
-	if not was_visible and not hostile:
+	if not hostile:
 		# Visual discovery is the only new neutral->hostile path.  Existing
 		# damage, boss, and panic events remain immediate event-driven awareness.
 		hostile = true
@@ -1956,6 +2019,7 @@ func _search_last_known_position(target_position: Vector2, delta: float) -> void
 func _finish_target_search() -> void:
 	lkp_search_time_left = 0.0
 	has_last_known_target_position = false
+	_reset_visual_awareness()
 	hostile = false
 	state = State.NEUTRAL_WANDER
 	wander_target = _request_wander_target()
@@ -3826,6 +3890,7 @@ func _smoke_blocks_target() -> bool:
 
 func _lose_target_in_smoke() -> void:
 	can_see_target=false
+	_first_peripheral_contact = false
 	unarmed_attack_active=false
 	_cancel_ranged_attack_windup()
 
@@ -3907,6 +3972,7 @@ func take_damage(
 			_knockback_force = _interrupt_with_punch(punch, hit_origin)
 	if damage_source == &"scientist_poison":
 		if current_health <= 0.0:
+			_defeat_credit_player = null
 			_die()
 		elif health_bar != null and feedback_config != null:
 			health_bar.show_after_damage(current_health, maximum_health, feedback_config.enemy_hp_bar_visible_duration)
@@ -3944,6 +4010,7 @@ func take_damage(
 	)
 
 	var world := _get_world()
+	var hit_player := KILL_CREDIT.player_for_damage(world, damage_source, self, hit_origin)
 	var enter_wounded_crawl := current_health <= 0.0 and not finishing_hit and _roll_wounded_crawl(world, damage_source)
 	var lethal := current_health <= 0.0 and not enter_wounded_crawl
 
@@ -4010,6 +4077,8 @@ func take_damage(
 	# ============================================================
 
 	if current_health <= 0.0:
+		if damage_source != &"secondary_collision":
+			_defeat_credit_player = hit_player
 		bleeding_trail_left = 0.0
 		bleeding_trail_interval_left = 0.0
 		# The living-hit path below is intentionally skipped once health reaches
@@ -4100,7 +4169,8 @@ func take_damage(
 
 	apply_knockback(
 		direction,
-		hit_force
+		hit_force,
+		hit_player
 	)
 	if punch >= 0 and actual > 0.0:
 		knockback_left = maxf(knockback_left, PUNCH.STAGGER)
@@ -4241,6 +4311,7 @@ func start_knockdown(
 	if state in [State.KNOCKED_DOWN, State.GETTING_UP]:
 		return
 
+	_knockback_credit_player = KILL_CREDIT.player_for_damage(_get_world(), source, self)
 	var knock_direction: Vector2 = (
 		direction.normalized()
 		if direction.length_squared() > 0.001
@@ -4637,7 +4708,7 @@ func _drop_held_weapon(
 	)
 
 
-func force_pit_death(pit_position: Vector2 = Vector2.INF) -> void:
+func force_pit_death(pit_position: Vector2 = Vector2.INF, physical_contact: bool = false) -> void:
 	if dead:
 		return
 	set_meta(&"pit_death", true)
@@ -4647,6 +4718,13 @@ func force_pit_death(pit_position: Vector2 = Vector2.INF) -> void:
 	if escape_direction.length_squared() <= 0.001:
 		escape_direction = Vector2.UP
 	_remember_death_burst(escape_direction, maxf(death_burst_force, 180.0), &"pit")
+	_defeat_credit_player = null
+	# The floor checks before actor physics and exterior falls check after it.
+	# Include the last real step even when knockback expired during that move.
+	if (physical_contact and _owned_knockback_frame >= 0
+			and Engine.get_physics_frames() - _owned_knockback_frame <= 1
+			and global_position.is_equal_approx(_owned_knockback_position)):
+		_defeat_credit_player = _owned_knockback_player
 	if current_health > 0.0:
 		current_health = 0.0
 	_die()
@@ -4658,6 +4736,7 @@ func defeat_by_parry(hit_origin: Vector2) -> void:
 	take_damage(maxf(current_health,1.0),hit_origin,1.0,&"player_projectile_parry")
 	if not dead and not is_wounded_crawling() and not (had_helmet and not helmet_equipped):
 		current_health=0.0
+		_defeat_credit_player = KILL_CREDIT.player_for_damage(_get_world(), &"player_projectile_parry")
 		_die()
 
 
@@ -4777,6 +4856,13 @@ func _die() -> void:
 	var inherited_death_velocity := (velocity + knockback_velocity) * float(_cfg(&"corpse_inherited_velocity_ratio",0.35))
 
 	dead = true
+	if (is_in_group(&"dream_enemies") and not has_meta(&"training_model_source")
+			and not get_meta(&"narrative_character_pose", false)
+			and not get_meta(&"skip_time_reserve_credit", false)):
+		KILL_CREDIT.award(_defeat_credit_player)
+	_defeat_credit_player = null
+	_knockback_credit_player = null
+	_owned_knockback_player = null
 	if not from_crawl:
 		_prepare_corpse_upper_parts()
 	# Lock the authored closed-eye frame before any death movement, blood,
@@ -5314,6 +5400,7 @@ func set_room_runtime_active(
 	if dead:
 		return
 	if not active:
+		_reset_visual_awareness()
 		_cancel_ranged_attack_windup()
 
 	room_runtime_active = active
@@ -5603,7 +5690,8 @@ func _find_room_debris_root() -> Node2D:
 
 func apply_knockback(
 	direction: Vector2,
-	strength: float
+	strength: float,
+	hit_player: Node = null
 ) -> void:
 	if is_wounded_crawling() or direction.length_squared() <= 0.001:
 		return
@@ -5615,6 +5703,7 @@ func apply_knockback(
 	):
 		return
 
+	_knockback_credit_player = hit_player
 	knockback_velocity = (
 		direction.normalized()
 		* minf(
@@ -5781,7 +5870,8 @@ func _constrain_knockback_to_room_bounds() -> void:
 func _receive_flying_enemy_impact(
 	impact_direction: Vector2,
 	impact_speed: float,
-	source_position: Vector2
+	source_position: Vector2,
+	impact_player: Node
 ) -> void:
 	if dead or not is_damage_runtime_active():
 		return
@@ -5846,17 +5936,21 @@ func _receive_flying_enemy_impact(
 	_apply_secondary_collision_damage(
 		collision_damage,
 		direction,
-		transfer_force
+		transfer_force,
+		impact_player
 	)
 
 	if dead:
 		return
 
+	var already_recovering := state in [State.KNOCKED_DOWN, State.GETTING_UP]
 	start_knockdown(
 		direction,
 		&"enemy_collision",
 		transfer_force
 	)
+	if not already_recovering and knockdown_inertia_active:
+		_knockback_credit_player = impact_player
 
 
 func _handle_knockback_collisions() -> void:
@@ -5929,7 +6023,8 @@ func _handle_knockback_collisions() -> void:
 			other._receive_flying_enemy_impact(
 				impact_direction,
 				impact_speed,
-				global_position
+				global_position,
+				_knockback_credit_player
 			)
 
 			hit_enemy = true
@@ -6003,7 +6098,8 @@ func _handle_knockback_collisions() -> void:
 			_apply_secondary_collision_damage(
 				base_damage * damage_multiplier,
 				impact_direction,
-				impact_speed
+				impact_speed,
+				_knockback_credit_player
 			)
 
 			if dead:
@@ -6049,11 +6145,13 @@ func _handle_knockback_collisions() -> void:
 func _apply_secondary_collision_damage(
 	amount: float,
 	burst_direction: Vector2 = Vector2.ZERO,
-	burst_force: float = -1.0
+	burst_force: float = -1.0,
+	impact_player: Node = null
 ) -> void:
 	if dead or amount <= 0.0:
 		return
 	if is_wounded_crawling():
+		_defeat_credit_player = impact_player
 		take_damage(amount, global_position - burst_direction, burst_force, &"secondary_collision")
 		return
 	var secondary_direction := burst_direction.normalized()
@@ -6085,6 +6183,7 @@ func _apply_secondary_collision_damage(
 		return
 
 	if current_health <= 0.0:
+		_defeat_credit_player = impact_player
 		var lethal_world := _get_world()
 		if lethal_world != null and lethal_world.has_method("spawn_black_blood"):
 			var secondary_blood_result: Variant = lethal_world.call(
@@ -6834,6 +6933,8 @@ func _update_status_mark() -> void:
 	var mark := StatusMark.NONE
 	if state in [State.FLEE, State.KNOCKED_DOWN] or (hostile and can_see_target):
 		mark = StatusMark.ALERT
+	elif not hostile and visual_awareness > 0.0:
+		mark = StatusMark.SUSPICION
 	elif state == State.ATTACK_PLAYER:
 		if panic_counterattack_active:
 			mark = StatusMark.ALERT

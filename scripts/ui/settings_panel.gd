@@ -2,6 +2,7 @@
 extends Control
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
+const SETTINGS := preload("res://scripts/app/settings_manager.gd")
 const SHADOW_QUALITIES := ["low", "standard", "high"]
 const NIER_ACCENT := Color("396fe2")
 const NIER_KNOCKOUT := Color("f2efe6")  # cream on #396FE2 fill
@@ -21,6 +22,8 @@ const CONTROL_COL_WIDTH := 120.0
 @onready var sfx_desc: Button = $Rows/SFX/Desc
 @onready var shadow_quality_option: OptionButton = $Rows/ShadowQuality/Option
 @onready var shadow_quality_desc: Button = $Rows/ShadowQuality/Desc
+@onready var antialiasing_option: OptionButton = $Rows/Antialiasing/Option
+@onready var antialiasing_desc: Button = $Rows/Antialiasing/Desc
 @onready var assistance_button: Button = $Rows/AssistanceButton
 @onready var assistance_options: VBoxContainer = $Rows/AssistanceOptions
 @onready var auto_vault_check: CheckBox = $Rows/AssistanceOptions/AutoVault/Check
@@ -42,11 +45,8 @@ func _ready() -> void:
 	master_slider.value_changed.connect(_on_volume_changed.bind(&"master_volume"))
 	music_slider.value_changed.connect(_on_volume_changed.bind(&"music_volume"))
 	sfx_slider.value_changed.connect(_on_volume_changed.bind(&"sfx_volume"))
-	shadow_quality_option.focus_mode = Control.FOCUS_NONE
-	shadow_quality_option.mouse_entered.connect(_play_hover)
-	for quality_name in ["低", "默认", "高"]:
-		shadow_quality_option.add_item(quality_name)
-	shadow_quality_option.item_selected.connect(_on_shadow_quality_selected)
+	_setup_cycle_option(shadow_quality_option, &"shadow_quality", SHADOW_QUALITIES, ["低", "默认", "高"])
+	_setup_cycle_option(antialiasing_option, &"antialiasing", SETTINGS.ANTIALIASING_MODES, SETTINGS.ANTIALIASING_LABELS)
 	assistance_button.pressed.connect(_toggle_assistance)
 	for check in [auto_vault_check, screen_shake_check, canned_laughter_check]:
 		check.focus_mode = Control.FOCUS_NONE
@@ -85,6 +85,7 @@ func _wire_row_selection() -> void:
 	_bind_control_hover(music_slider, music_desc)
 	_bind_control_hover(sfx_slider, sfx_desc)
 	_bind_control_hover(shadow_quality_option, shadow_quality_desc)
+	_bind_control_hover(antialiasing_option, antialiasing_desc)
 	_bind_control_hover(auto_vault_check, auto_vault_desc)
 	_bind_control_hover(screen_shake_check, screen_shake_desc)
 	_bind_control_hover(canned_laughter_check, canned_laughter_desc)
@@ -97,7 +98,7 @@ func _reregister_row_buttons() -> void:
 	else:
 		buttons = [
 			master_desc, music_desc, sfx_desc,
-			shadow_quality_desc, assistance_button,
+			shadow_quality_desc, antialiasing_desc, assistance_button,
 		]
 	for button in buttons:
 		_style_desc_button(button)
@@ -148,6 +149,7 @@ func _sync_all() -> void:
 		sfx_slider.value = sm.call("get_volume", &"sfx_volume")
 		var quality_index := SHADOW_QUALITIES.find(String(sm.call("get_setting", &"shadow_quality", "standard")))
 		shadow_quality_option.select(quality_index if quality_index >= 0 else 1)
+		antialiasing_option.select(SETTINGS.ANTIALIASING_MODES.find(sm.get_antialiasing()))
 		auto_vault_check.set_pressed_no_signal(bool(sm.get_setting(&"auto_vault_enabled", true)))
 		screen_shake_check.set_pressed_no_signal(bool(sm.get_setting(&"screen_shake_enabled", true)))
 		canned_laughter_check.set_pressed_no_signal(bool(sm.get_setting(&"canned_laughter_enabled", true)))
@@ -190,7 +192,7 @@ func _toggle_assistance() -> void:
 
 func _apply_assistance_page() -> void:
 	# Rows is centered under RowsCenter after ready; keep using its cached node.
-	for name in ["Master","Music","SFX","Pixelation","ShadowQuality"]:
+	for name in ["Master", "Music", "SFX", "ShadowQuality", "Antialiasing"]:
 		var section := rows.get_node(NodePath(name)) as Control
 		section.visible = not assistance_open
 	assistance_options.visible = assistance_open
@@ -207,13 +209,21 @@ func _on_assistance_toggled(enabled: bool, key: StringName) -> void:
 	SFX.play_event(&"confirm")
 
 
-func _on_shadow_quality_selected(index: int) -> void:
-	if syncing or index < 0 or index >= SHADOW_QUALITIES.size():
+func _setup_cycle_option(option: OptionButton, key: StringName, values: Array, labels: Array) -> void:
+	option.focus_mode = Control.FOCUS_NONE
+	option.mouse_entered.connect(_play_hover)
+	for label: String in labels:
+		option.add_item(label)
+	option.item_selected.connect(_on_cycle_option_selected.bind(option, key, values))
+
+
+func _on_cycle_option_selected(index: int, option: OptionButton, key: StringName, values: Array) -> void:
+	if syncing or index < 0 or index >= values.size():
 		return
 	var sm := _get_sm()
 	if sm != null:
-		sm.call("set_setting", &"shadow_quality", SHADOW_QUALITIES[index])
-	_refresh_one_cycle_caption(shadow_quality_option)
+		sm.set_setting(key, values[index])
+	_refresh_one_cycle_caption(option)
 	SFX.play_event(&"confirm")
 
 
@@ -242,7 +252,7 @@ func _apply_nier_control_styles() -> void:
 		_style_nier_slider(slider)
 	for check in [auto_vault_check, screen_shake_check, canned_laughter_check]:
 		_style_nier_checkbox(check)
-	for option in [shadow_quality_option]:
+	for option in [shadow_quality_option, antialiasing_option]:
 		_style_nier_cycle(option)
 	_style_nier_link_button(assistance_button)
 	_refresh_cycle_captions()
@@ -596,7 +606,7 @@ func _apply_cycle_bracket_colors(option: OptionButton) -> void:
 func _refresh_cycle_captions() -> void:
 	if not is_node_ready():
 		return
-	for option in [shadow_quality_option]:
+	for option in [shadow_quality_option, antialiasing_option]:
 		if option != null:
 			_refresh_one_cycle_caption(option)
 
@@ -667,10 +677,11 @@ func _wire_desc_confirm_actions() -> void:
 		)
 		canned_laughter_desc.set_meta(&"nier_desc_confirm", true)
 	if not bool(shadow_quality_desc.get_meta(&"nier_desc_confirm", false)):
-		shadow_quality_desc.pressed.connect(func() -> void:
-			_cycle_option(shadow_quality_option, 1)
-		)
+		shadow_quality_desc.pressed.connect(_cycle_option.bind(shadow_quality_option, 1))
 		shadow_quality_desc.set_meta(&"nier_desc_confirm", true)
+	if not bool(antialiasing_desc.get_meta(&"nier_desc_confirm", false)):
+		antialiasing_desc.pressed.connect(_cycle_option.bind(antialiasing_option, 1))
+		antialiasing_desc.set_meta(&"nier_desc_confirm", true)
 
 
 func _cycle_option(option: OptionButton, step: int) -> void:
@@ -745,7 +756,7 @@ func _apply_two_column_layout() -> void:
 			(box as HBoxContainer).alignment = BoxContainer.ALIGNMENT_BEGIN
 	var desc_nodes: Array[Button] = [
 		master_desc, music_desc, sfx_desc,
-		shadow_quality_desc, auto_vault_desc, screen_shake_desc, canned_laughter_desc,
+		shadow_quality_desc, antialiasing_desc, auto_vault_desc, screen_shake_desc, canned_laughter_desc,
 	]
 	for desc in desc_nodes:
 		if desc == null:
@@ -759,7 +770,7 @@ func _apply_two_column_layout() -> void:
 	for check in [auto_vault_check, screen_shake_check, canned_laughter_check]:
 		if check != null:
 			check.custom_minimum_size = Vector2(CONTROL_COL_WIDTH, maxf(check.custom_minimum_size.y, 20.0))
-	for option in [shadow_quality_option]:
+	for option in [shadow_quality_option, antialiasing_option]:
 		if option != null:
 			option.custom_minimum_size = Vector2(CONTROL_COL_WIDTH, maxf(option.custom_minimum_size.y, 20.0))
 	# Assistance link sits on the left rail only, but the row itself is centered with peers.
@@ -787,6 +798,8 @@ func _control_for_desc(desc: Button) -> Control:
 		return sfx_slider
 	if desc == shadow_quality_desc:
 		return shadow_quality_option
+	if desc == antialiasing_desc:
+		return antialiasing_option
 	if desc == auto_vault_desc:
 		return auto_vault_check
 	if desc == screen_shake_desc:

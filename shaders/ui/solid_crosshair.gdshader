@@ -16,6 +16,14 @@ uniform float reload_progress = 0.0;
 uniform vec4 reload_fill_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 reload_track_color : source_color = vec4(0.04, 0.055, 0.085, 0.56);
 
+// Radial ammo progress directly on the outer weapon crosshair itself:
+// remaining bullet percentage stays crisp white (or warning red when low),
+// while the spent portion of the crosshair smoothly turns gray clockwise from 12 o'clock.
+uniform float ammo_enabled = 0.0;
+uniform float ammo_ratio = 1.0;
+uniform vec4 ammo_fill_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform vec4 ammo_spent_color : source_color = vec4(0.38, 0.41, 0.46, 0.78);
+
 vec2 rot2(vec2 p, float a) {
 	float c = cos(a);
 	float s = sin(a);
@@ -136,6 +144,25 @@ void fragment() {
 		d_throw = sd_box(rp - vec2(12.2 + 2.0 * (1.0 - throw_aim), 0.0), vec2(1.4, 0.60));
 	}
 
+	// Signed pixel distance to the clockwise remaining-ammo wedge starting at 12 o'clock (-PI/2):
+	// negative inside remaining ammo arc, positive inside spent gray arc (exact Euclidean distance).
+	float remain_mask = 1.0;
+	if (ammo_enabled > 0.5) {
+		float frac = (reloading > 0.5) ? clamp(reload_progress, 0.0, 1.0) : clamp(ammo_ratio, 0.0, 1.0);
+		if (frac <= 0.001) {
+			remain_mask = 0.0;
+		} else if (frac >= 0.999) {
+			remain_mask = 1.0;
+		} else {
+			float half_ang = frac * 3.14159265;
+			float center_ang = -1.57079633 + half_ang;
+			vec2 sc_dir = vec2(cos(center_ang), sin(center_ang));
+			vec2 q = vec2(p.x * sc_dir.x + p.y * sc_dir.y, abs(-p.x * sc_dir.y + p.y * sc_dir.x));
+			float d_wedge = -q.x * sin(half_ang) + q.y * cos(half_ang);
+			remain_mask = coverage(d_wedge);
+		}
+	}
+
 	float d_reload_track = 1e5;
 	float d_reload_fill = 1e5;
 	if (reloading > 0.5) {
@@ -165,10 +192,16 @@ void fragment() {
 		out_col = blend_over(out_col, vec4(reload_track_color.rgb, reload_track_color.a * track_cov));
 	}
 
-	// 3. Main weapon reticle (dims gently during reload so the sweep ring leads the eye).
+	// 3. Main outer weapon crosshair itself acts as the radial ammo progress bar:
+	//    remaining fraction = crisp white (or warning red when low), spent fraction = muted gray.
 	float outer_cov = coverage(d_outer);
-	float outer_alpha = reticle_color.a * ((reloading > 0.5) ? 0.36 : 1.0);
-	out_col = blend_over(out_col, vec4(reticle_color.rgb, outer_alpha * outer_cov));
+	vec4 outer_col = reticle_color;
+	if (ammo_enabled > 0.5) {
+		vec4 active_col = (reloading > 0.5) ? reload_fill_color : ammo_fill_color;
+		outer_col = mix(ammo_spent_color, active_col, remain_mask);
+	}
+	float outer_alpha = outer_col.a * ((reloading > 0.5) ? 0.55 : 1.0);
+	out_col = blend_over(out_col, vec4(outer_col.rgb, outer_alpha * outer_cov));
 
 	// 4. Optional throw-aim ticks.
 	if (throw_aim > 0.01) {

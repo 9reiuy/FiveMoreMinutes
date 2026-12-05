@@ -97,22 +97,20 @@ func run() -> void:
 	main.chapter_one.state.stage="COAST"; main.chapter_one.resume()
 	while main.transition_running: await frames(1)
 	var display: Node=main.current_screen; var coast: Node3D=display.coast
-	check(coast.scene_file_path=="res://scenes/preview/night_coast_city_cliff_sample.tscn","actual chapter entry selects the promoted cliff/city coast")
-	check(coast.has_node("OffshoreAtmosphere/DistantCity") and coast.atmosphere.city_signal,"production coast includes megastructure city and roof beacons")
-	check(coast.atmosphere.signal_message=="S" and not display.already_observed,"fresh chapter clue requires actual observation")
-	coast.external_step=true; coast.player_position=Vector3(-3,0,6.3); coast._place_character(); coast.update_camera(0.,true)
-	var dark_time:=-1.
-	for i in 1800:
-		var t: float=i*.02
-		if coast.visibility_at(t)<.001 and coast.visibility_at(t+1.5)<.025: dark_time=t; break
-	check(dark_time>=0.,"promoted coast retains a complete cloud-hidden Morse window")
-	coast.atmosphere.configure_city_signal("S"); coast.clock=dark_time; coast._update_light()
-	for i in 65: coast.advance(1./30.); await frames(2)
-	check(display.already_observed and main.chapter_one.state.stage=="COAST_READ","real rooftop sequence commits the chapter clue through the production route")
+	check(coast.scene_file_path=="res://scenes/story/chapter_red_sea_shore.tscn","actual chapter entry selects the red sea harbor")
+	check(coast.signal_nodes.size()==3 and not display.already_observed,"fresh chapter starts with three rooftop emitters and an unread clue")
+	Input.action_press("move_up")
+	var walk_deadline := Time.get_ticks_msec()+14000
+	while coast.camera_reveal<.98 and Time.get_ticks_msec()<walk_deadline: await process_frame
+	Input.action_release("move_up")
+	check(coast.camera_reveal>=.98,"ordinary movement reaches the harbor overlook")
+	var signal_deadline := Time.get_ticks_msec()+60000
+	while not display.already_observed and Time.get_ticks_msec()<signal_deadline: await process_frame
+	check(display.already_observed and main.chapter_one.state.stage=="COAST_READ" and main.chapter_one.state.clues==["ch1_S"],"real rooftop sequence commits the chapter clue through the production route")
 	await RenderingServer.frame_post_draw; display.view.get_texture().get_image().save_png(OUT+"/promoted_coast.png")
 	main.chapter_one.resume()
 	while main.transition_running: await frames(1)
-	check(main.current_screen.already_observed and main.current_screen.coast.atmosphere.city_signal,"continue restores the observed clue on the promoted coast")
+	check(main.current_screen.already_observed and main.chapter_one.state.clues==["ch1_S"],"continue restores exactly one observed harbor clue")
 	FileAccess.open(OUT+"/result.json",FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"tutorial":measurements,"formal_changed_pixels":changed},"\t"))
 	print("ACTUAL_LAMPS_COAST checks=",checks," failures=",failures)
 	main.queue_free(); await frames(8); quit(1 if failures else 0)

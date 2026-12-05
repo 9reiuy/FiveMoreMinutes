@@ -1,6 +1,7 @@
 extends "res://scripts/dream/office_skeleton_world_base.gd"
 ## Parallel Level 1-1: Chronon Research Unit '回' Stairwell & Central H06 Containment Bay.
 
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 const L := preload("res://scripts/levels/chapter_01/h06_base_layout.gd")
 const ART := preload("res://scripts/levels/chapter_01/h06_gallery_art.gd")
 const OPTICS := preload("res://scripts/dream/office_light_optics.gd")
@@ -109,9 +110,9 @@ func _sync_player_readability() -> void:
 		if mat != null and not mat.has_meta(&"h06_readability_tuned"):
 			mat.set_meta(&"h06_readability_tuned", true)
 			# No local readability light bulb; keep only a faint dark-room visibility floor.
-			mat.set_shader_parameter("character_emission_strength", 0.018)
-			mat.set_shader_parameter("character_light_scale", 0.50)
-			mat.set_shader_parameter("actor_pixel_rim_strength", 0.42)
+			CHARACTER_COVERAGE.set_parameter(mat, &"character_emission_strength", 0.018)
+			CHARACTER_COVERAGE.set_parameter(mat, &"character_light_scale", 0.50)
+			CHARACTER_COVERAGE.set_parameter(mat, &"actor_pixel_rim_strength", 0.42)
 
 
 func _sync_height_immediate() -> void:
@@ -172,9 +173,12 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 		_camera_elevation = h
 		_camera_initialized = true
 	camera_rig.position.y += _camera_elevation
-	var elevated_ground := Vector3(xz.x, h, xz.y)
-	var screen_pos := camera_3d.unproject_position(to_global(elevated_ground))
-	gameplay_canvas.transform = Transform2D(Vector2.RIGHT, Vector2.DOWN, screen_pos - gp)
+	_project_gameplay_canvas(gp)
+
+
+func _get_gameplay_camera_ground_position(gameplay_position: Vector2) -> Vector3:
+	var xz := gameplay_position / CELL_PIXELS
+	return to_global(Vector3(xz.x, _floor_height_at(xz), xz.y))
 
 
 func get_gameplay_aim_position() -> Vector2:

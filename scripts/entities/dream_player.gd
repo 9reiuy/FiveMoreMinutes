@@ -14,8 +14,10 @@ var helmet_equipped := false:
 const HEAL_EFFECT_SCENE := preload("res://scenes/entities/heal_effect.tscn")
 const ROLL_SPEED_TRAIL_SCRIPT := preload("res://scripts/entities/roll_speed_trail.gd")
 const DIVE_ROLL_POSE := preload("res://scripts/entities/player_dive_roll_pose.gd")
+const HAIR_SPRING := preload("res://scripts/entities/player_side_bangs.gd")
 const WALK_RUN := preload("res://scripts/entities/player_pixel_stride.gd")
 const DEATH_RAGDOLL := preload("res://scripts/entities/player_death_ragdoll.gd")
+const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
 const CONFIG := preload("res://resources/demo_config.tres")
 const FIREARM_RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
 const WEAPON_POSE := preload("res://scripts/dream/dream_weapon_pose.gd")
@@ -29,7 +31,7 @@ const TACTICAL_GHOST_PREVIEW_SCRIPT := preload("res://scripts/entities/tactical_
 
 ## Eight authored views with a combined head/upper body; see shared atlas map.
 const CHARACTER_ATLAS = preload("res://scripts/data/player_character_atlas.gd")
-const PLAYER_CHARACTER_ATLAS: Texture2D = preload("res://art/Dream/dream_chr_32x32.png")
+const PLAYER_CHARACTER_ATLAS: Texture2D = CHARACTER_ATLAS.ART
 const PLAYER_HEAD_LEFT_OPEN_REGION := Rect2(64, 0, 32, 32)
 const PLAYER_HEAD_LEFT_BLINK_REGION := Rect2(64, 32, 32, 32)
 const PLAYER_HEAD_LEFT_CLOSED_REGION := Rect2(64, 64, 32, 32)
@@ -49,6 +51,14 @@ const PLAYER_RIGHT_FOOT_BACK_REGION := Rect2(48, 140, 4, 9)
 const PLAYER_LEFT_HAND_REGION := Rect2(37, 16, 5, 4)
 const PLAYER_RIGHT_HAND_REGION := Rect2(52, 16, 5, 4)
 const UNARMED_FIST_REST_OFFSET := Vector2(0,-3)
+const HEAD_FRAME_EYES_CLOSED := 2
+const SPEECH_FRAME_SECONDS := 0.12
+const FIREARM_EYES_CLOSED_SECONDS := 0.18
+const M24_ID := DreamGunAtlas.M24_ID
+const M24_SLOT: StringName = &"personal_m24"
+const M24_MOVEMENT_SCALE := 0.5
+const M24_PRONE_POSE := preload("res://scripts/entities/player_m24_prone_pose.gd")
+const PLAYER_EXPRESSION_EFFECT := preload("res://scripts/entities/player_expression_effect.gd")
 
 ## Backward compatibility aliases for existing references
 const PLAYER_HEAD_OPEN_REGION := PLAYER_HEAD_LEFT_OPEN_REGION
@@ -57,9 +67,11 @@ const PLAYER_HEAD_CLOSED_REGION := PLAYER_HEAD_LEFT_CLOSED_REGION
 const PLAYER_BODY_REGION := PLAYER_BODY_FRONT_REGION
 const PLAYER_LEFT_FOOT_REGION := PLAYER_LEFT_FOOT_FRONT_REGION
 const PLAYER_RIGHT_FOOT_REGION := PLAYER_RIGHT_FOOT_FRONT_REGION
-const AMMO_WEAPON_IDS: Array[String] = ["basic", "shotgun", "assault_rifle", "mp5"]
+const AMMO_WEAPON_IDS: Array[String] = ["basic", "shotgun", "assault_rifle", "mp5", M24_ID]
 
 signal health_changed(current: float, maximum: float)
+## Restore the source pose before the ragdoll samples it.
+signal dying
 signal died
 signal dash_state_changed(remaining: float, total: float, active: bool, charges: int, maximum_charges: int)
 signal weapon_fired(recoil_multiplier: float)
@@ -102,6 +114,10 @@ enum DashInputState {
 
 @export var movement_speed := DemoConfig.DEFAULT_PLAYER_MOVE_SPEED
 @export var maximum_health := 80.0
+## Optional sheet with the six views and separate strands of the second player.
+@export var twintail_atlas: Texture2D
+@export var expression_effect_atlas: Texture2D = PLAYER_EXPRESSION_EFFECT.DEFAULT_EFFECTS
+@export var has_personal_m24 := false
 
 @onready var auto_weapon: Node = $AutoWeapon
 @onready var shotgun_weapon: Node = $ShotgunWeapon
@@ -109,6 +125,9 @@ enum DashInputState {
 @onready var books_weapon := get_node_or_null("BooksWeapon") as MELEE_WEAPON
 @onready var assault_rifle_weapon: Node = get_node_or_null("AssaultRifleWeapon")
 @onready var mp5_weapon: Node = get_node_or_null("MP5Weapon")
+var m24_weapon: Node
+var m24_prone_pose: M24_PRONE_POSE
+var _back_m24: Sprite2D
 
 @onready var visual: Node2D = $CharacterVisual
 ## Keep the old variable names as aliases so the existing movement code remains one system.
@@ -146,6 +165,7 @@ var current_health := 80.0
 ## start of a Dream and are kept separate from the temporary card upgrades.
 var profile_hp_cells := 4
 var movement_enabled := true
+var phone_input_locked := false
 var combat_dialogue_active := false
 var mounted_vehicle: CharacterBody2D
 var scripted_locomotion_active := false
@@ -160,6 +180,7 @@ var invulnerability_left := 0.0
 var invulnerability_reason: StringName = &""
 var dash_invulnerability_left := 0.0
 var dead := false
+var time_reserve := TIME_RESERVE.new()
 
 var selected_weapon_id := "basic"
 var ranged_weapon_id := "basic"
@@ -287,6 +308,10 @@ var character_facing_back := false
 var character_facing_right := false
 var character_facing_index := CHARACTER_ATLAS.Facing.DOWN
 var player_facing_frames: Dictionary = {}
+var _twintail_springs: Array[HAIR_SPRING] = []
+var _twintail_textures: Dictionary = {}
+var _twintail_facing := -1
+var _twintail_rolling := false
 var idle_animation_time := 0.0
 var walk_animation_time := 0.0
 var walk_visual_bounce := 0.0
@@ -303,9 +328,13 @@ var player_head_right_frames: Array[Texture2D] = []
 var player_head_back_frame: Texture2D = null
 var player_head_frames: Array[Texture2D] = []
 var player_head_frame_index := 0
+var _speech_open_frames: Dictionary[int, Texture2D] = {}
+var _speech_frame := -1
 var player_blink_time_left := 2.5
 var player_blink_phase_left := 0.0
 var player_blink_phase := 0
+var _firearm_eyes_closed_left := 0.0
+var expression_effect: PLAYER_EXPRESSION_EFFECT
 
 ## 以场景中保存的中性位置加八向衣摆校正为基准；走路和踢腿共用当前方向基准。
 var head_base_position := Vector2.ZERO
@@ -314,6 +343,7 @@ var left_leg_home_position := Vector2.ZERO
 var right_leg_home_position := Vector2.ZERO
 var left_leg_base_position := Vector2.ZERO
 var right_leg_base_position := Vector2.ZERO
+var _leg_art_facing: int = CHARACTER_ATLAS.Facing.DOWN
 var left_hand_base_position := Vector2.ZERO
 var right_hand_base_position := Vector2.ZERO
 var body_base_rotation := 0.0
@@ -416,6 +446,8 @@ func configure_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades:
 	runtime_config = config
 	runtime_permanent_upgrades = permanent_upgrades.duplicate(true)
 	weapon_id = DreamGunAtlas.sanitize_weapon_id(weapon_id)
+	if weapon_id == M24_ID and not has_personal_m24:
+		weapon_id = ""
 
 	var category := DreamGunAtlas.get_category(weapon_id)
 
@@ -423,7 +455,9 @@ func configure_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades:
 		selected_weapon_id = ""
 		ranged_weapon_id = ""
 		melee_weapon_id = ""
-		active_weapon_category = DreamGunAtlas.CATEGORY_RANGED
+		active_weapon_category = DreamGunAtlas.CATEGORY_FIST if has_personal_m24 else DreamGunAtlas.CATEGORY_RANGED
+	elif weapon_id == M24_ID:
+		active_weapon_category = M24_SLOT
 	elif category == DreamGunAtlas.CATEGORY_MELEE:
 		melee_weapon_id = weapon_id
 		active_weapon_category = DreamGunAtlas.CATEGORY_MELEE
@@ -433,6 +467,7 @@ func configure_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades:
 
 	selected_weapon_id = weapon_id
 	_ensure_ammo_state(ranged_weapon_id)
+	_ensure_personal_m24_ammo()
 
 	_apply_profile_stats(false)
 
@@ -448,6 +483,8 @@ func configure_weapon(weapon_id: String, config: DemoConfig, permanent_upgrades:
 		assault_rifle_weapon.configure_weapon(config, permanent_upgrades)
 	if mp5_weapon != null:
 		mp5_weapon.configure_weapon(config, permanent_upgrades)
+	if m24_weapon != null:
+		m24_weapon.configure_weapon(config, permanent_upgrades)
 
 	critical_chance = clampf(config.player_base_critical_chance, 0.0, 1.0)
 	critical_damage_multiplier = maxf(config.player_critical_damage_multiplier, 1.0)
@@ -589,6 +626,8 @@ func equip_weapon(
 	skin_index: int = -1,
 	loaded_rounds: int = -1
 ) -> void:
+	if weapon_id == M24_ID and not has_personal_m24:
+		return
 	_cancel_punch()
 	_cancel_melee_visual()
 	_set_weapon_activity(false)
@@ -604,7 +643,7 @@ func equip_weapon(
 		selected_weapon_id = ""
 		ranged_weapon_id = ""
 		melee_weapon_id = ""
-		active_weapon_category = DreamGunAtlas.CATEGORY_RANGED
+		active_weapon_category = DreamGunAtlas.CATEGORY_FIST if has_personal_m24 else DreamGunAtlas.CATEGORY_RANGED
 		_cancel_reload_visual()
 		_set_weapon_activity(false)
 		_refresh_held_weapon_visual()
@@ -613,7 +652,9 @@ func equip_weapon(
 
 	var category := DreamGunAtlas.get_category(weapon_id)
 
-	if category == DreamGunAtlas.CATEGORY_MELEE:
+	if weapon_id == M24_ID:
+		active_weapon_category = M24_SLOT
+	elif category == DreamGunAtlas.CATEGORY_MELEE:
 		melee_weapon_id = weapon_id
 		if weapon_id == "books" and skin_index >= 0:
 			melee_weapon_skin_index = DreamGunAtlas.normalize_skin_index(weapon_id, skin_index)
@@ -639,6 +680,8 @@ func equip_weapon(
 		assault_rifle_weapon.configure_weapon(config, permanent_upgrades)
 	if mp5_weapon != null:
 		mp5_weapon.configure_weapon(config, permanent_upgrades)
+	if weapon_id == M24_ID and m24_weapon != null:
+		m24_weapon.configure_weapon(config, permanent_upgrades)
 
 	var weapon := get_active_weapon()
 
@@ -683,7 +726,7 @@ func store_weapon_in_category(
 	if dead or config == null:
 		return false
 	var stored_id := DreamGunAtlas.sanitize_weapon_id(weapon_id)
-	if stored_id.is_empty():
+	if stored_id.is_empty() or stored_id == M24_ID:
 		return false
 	var category := DreamGunAtlas.get_category(stored_id)
 	# The inventory-only API is intentionally race-safe: a second pickup request
@@ -736,6 +779,8 @@ func store_weapon_in_category(
 
 
 func get_weapon_in_category(category: StringName) -> String:
+	if category == M24_SLOT:
+		return M24_ID if has_personal_m24 else ""
 	if category == DreamGunAtlas.CATEGORY_MELEE:
 		return melee_weapon_id
 	if category == DreamGunAtlas.CATEGORY_FIST:
@@ -744,7 +789,43 @@ func get_weapon_in_category(category: StringName) -> String:
 
 
 func has_any_weapon() -> bool:
-	return not ranged_weapon_id.is_empty() or not melee_weapon_id.is_empty()
+	return has_personal_m24 or not ranged_weapon_id.is_empty() or not melee_weapon_id.is_empty()
+
+
+func can_aim_m24() -> bool:
+	return (selected_weapon_id == M24_ID and visible and movement_enabled and attacking_enabled
+		and not dead and not dashing and not vault_active and not airborne_knockback and not kick_active
+		and not tactical_plan_active and not combat_dialogue_active and not dash_aim_active
+		and not scripted_locomotion_active
+		and external_knockback_left <= 0.0 and knockback_recovery_left <= 0.0
+		and not is_instance_valid(mounted_vehicle))
+
+
+func _wants_m24_prone() -> bool:
+	return (is_inside_tree() and can_aim_m24() and m24_weapon != null and m24_weapon.active and not get_tree().paused
+		and Input.is_action_pressed(&"throw_weapon") and _presentation_pointer_input_allowed())
+
+
+func is_m24_scope_active() -> bool:
+	return m24_prone_pose != null and m24_prone_pose.progress >= 1.0 and _wants_m24_prone()
+
+
+func _update_m24_prone(delta: float) -> void:
+	if m24_prone_pose == null:
+		return
+	if not can_aim_m24() or not m24_weapon.active:
+		_cancel_m24_prone()
+		return
+	var previous := m24_prone_pose.progress
+	m24_prone_pose.advance(_wants_m24_prone(), delta)
+	if m24_prone_pose.progress != previous:
+		_update_weapon_root_position()
+
+
+func _cancel_m24_prone() -> void:
+	if m24_prone_pose != null and m24_prone_pose.progress > 0.0:
+		m24_prone_pose.progress = 0.0
+		_update_weapon_root_position()
 
 
 func is_throw_aim_active() -> bool:
@@ -759,6 +840,7 @@ func begin_throw_aim() -> bool:
 		dead
 		or throw_aim_active
 		or selected_weapon_id.is_empty()
+		or selected_weapon_id == M24_ID
 		or not movement_enabled
 		or dashing
 		or airborne_knockback
@@ -809,7 +891,7 @@ func _throw_active_weapon() -> bool:
 ## mirrors take_active_weapon_for_throw()'s data calculation; no inventory or
 ## cooldown state changes until the release commits the actual throw.
 func get_active_throw_profile() -> Dictionary:
-	if dead or selected_weapon_id.is_empty():
+	if dead or selected_weapon_id.is_empty() or selected_weapon_id == M24_ID:
 		return {}
 	var thrown_weapon_id := selected_weapon_id
 	var category: StringName = DreamGunAtlas.get_category(thrown_weapon_id)
@@ -873,7 +955,7 @@ func get_active_throw_profile() -> Dictionary:
 ## Atomically removes only the active slot and returns the data needed by the
 ## existing WorldWeapon scene to perform a real physical throw.
 func take_active_weapon_for_throw() -> Dictionary:
-	if dead or selected_weapon_id.is_empty():
+	if dead or selected_weapon_id.is_empty() or selected_weapon_id == M24_ID:
 		return {}
 	if throw_aim_active:
 		_cancel_throw_aim()
@@ -938,12 +1020,16 @@ func take_active_weapon_for_throw() -> Dictionary:
 		if category == DreamGunAtlas.CATEGORY_RANGED
 		else ranged_weapon_id
 	)
+	if fallback_weapon_id.is_empty() and has_personal_m24:
+		fallback_weapon_id = M24_ID
 	selected_weapon_id = fallback_weapon_id
 	active_weapon_category = (
 		DreamGunAtlas.get_category(fallback_weapon_id)
 		if not fallback_weapon_id.is_empty()
 		else category
 	)
+	if fallback_weapon_id == M24_ID:
+		active_weapon_category = M24_SLOT
 
 	_cancel_reload_visual()
 	_set_weapon_activity(not dead)
@@ -991,9 +1077,15 @@ func switch_weapon_slot(direction: int = 1) -> bool:
 		DreamGunAtlas.CATEGORY_MELEE,
 		DreamGunAtlas.CATEGORY_FIST,
 	]
+	if has_personal_m24:
+		if ranged_weapon_id.is_empty():
+			categories.erase(DreamGunAtlas.CATEGORY_RANGED)
+		if melee_weapon_id.is_empty():
+			categories.erase(DreamGunAtlas.CATEGORY_MELEE)
+		categories.push_front(M24_SLOT)
 	var current_index := categories.find(active_weapon_category)
 	if current_index < 0:
-		current_index = 0
+		current_index = categories.find(DreamGunAtlas.CATEGORY_FIST) if has_personal_m24 else 0
 	var step := 1 if direction >= 0 else -1
 	var next_index := posmod(current_index + step, categories.size())
 	active_weapon_category = categories[next_index]
@@ -1101,6 +1193,7 @@ func _ready() -> void:
 	add_to_group(&"dream_player")
 	_ensure_weapon_switch_input_actions()
 
+	health_changed.connect(time_reserve.set_health)
 	current_health = maximum_health
 	health_changed.emit(current_health, maximum_health)
 
@@ -1129,8 +1222,10 @@ func _ready() -> void:
 		assault_rifle_weapon.weapon_fired.connect(_on_weapon_fired)
 	if mp5_weapon != null:
 		mp5_weapon.weapon_fired.connect(_on_weapon_fired)
+	if has_personal_m24:
+		_setup_personal_m24()
 
-	configure_weapon("basic", CONFIG)
+	configure_weapon(M24_ID if has_personal_m24 else "basic", CONFIG)
 
 	tactical_preview_overlay = TACTICAL_GHOST_PREVIEW_SCRIPT.new()
 	tactical_preview_overlay.name = "TacticalGhostPreview"
@@ -1145,33 +1240,92 @@ func _ready() -> void:
 	queue_redraw()
 
 
+func _setup_personal_m24() -> void:
+	m24_prone_pose = M24_PRONE_POSE.new()
+	m24_weapon = preload("res://scripts/dream/assault_rifle_weapon.gd").new()
+	m24_weapon.name = "M24Weapon"
+	m24_weapon.weapon_id = M24_ID
+	add_child(m24_weapon)
+	m24_weapon.weapon_fired.connect(_on_weapon_fired)
+	var sight := preload("res://scripts/dream/player_m24_sight.gd").new()
+	sight.configure(self, m24_weapon)
+	m24_weapon.add_child(sight)
+
+	_back_m24 = Sprite2D.new()
+	_back_m24.name = "SlungM24"
+	_back_m24.texture = DreamGunAtlas.M24_TEXTURE
+	_back_m24.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_back_m24.scale = Vector2.ONE * DreamGunAtlas.M24_HELD_SCALE
+	head_part.add_child(_back_m24)
+
+
+func _refresh_m24_back_pose(facing: int) -> void:
+	if _back_m24 == null:
+		return
+	var view := CHARACTER_ATLAS.art_facing(facing, twintail_atlas != null)
+	var from_back := CHARACTER_ATLAS.is_back(view)
+	var barrel_left := view in [CHARACTER_ATLAS.Facing.LEFT, CHARACTER_ATLAS.Facing.DOWN_LEFT, CHARACTER_ATLAS.Facing.UP_LEFT]
+	var side := -1.0 if barrel_left else 1.0
+	_back_m24.visible = selected_weapon_id != M24_ID or _twintail_rolling or dead
+	_back_m24.position = Vector2(16.0 + side * (2.0 if from_back else 6.0), 16.0)
+	_back_m24.offset = Vector2(3.5 * side, 1.0)
+	_back_m24.rotation = deg_to_rad(-56.0 * side)
+	_back_m24.flip_h = barrel_left
+	_back_m24.z_index = 0 if from_back else -2
+
+
+func character_art() -> Texture2D:
+	return twintail_atlas if twintail_atlas != null else PLAYER_CHARACTER_ATLAS
+
+
+func standing_foot_adjustment(left: bool) -> Vector2:
+	return CHARACTER_ATLAS.standing_foot_adjustment(_leg_art_facing, left, twintail_atlas != null)
+
+
 func _setup_character_parts() -> void:
 	set_meta(&"character_combined_upper_body",true)
 	set_meta(&"character_upper_torso_center",CHARACTER_ATLAS.TORSO_CENTER)
+	var art := character_art()
+	var twintails := twintail_atlas != null
 	left_leg_home_position = left_leg.position
 	right_leg_home_position = right_leg.position
 	left_leg_base_position = left_leg_home_position
 	right_leg_base_position = right_leg_home_position
 	body_base_position = body_pivot.position
 	head_base_position = head_part.position
+	if twintails:
+		# Align the boot tops with the longer dress hem in the assembled reference.
+		right_leg_home_position.x += 1.0
+		head_base_position.y -= 2.0
+		head_part.position = head_base_position
+		_setup_twintails(art)
+	if expression_effect_atlas != null:
+		expression_effect = PLAYER_EXPRESSION_EFFECT.new()
+		expression_effect.name = "ExpressionEffect"
+		head_part.add_child(expression_effect)
+		expression_effect.configure(art, expression_effect_atlas, twintails)
+		expression_effect.playback_finished.connect(func(): _set_player_head_frame(player_head_frame_index))
 	left_hand_base_position = left_hand_part.position if left_hand_part != null else Vector2.ZERO
 	right_hand_base_position = right_hand_part.position if right_hand_part != null else Vector2.ZERO
 	body_base_rotation = body_pivot.rotation
 
 	player_facing_frames.clear()
-	for facing_index in 8: player_facing_frames[facing_index]=CHARACTER_ATLAS.frames(facing_index)
+	for facing_index in 8:
+		player_facing_frames[facing_index] = CHARACTER_ATLAS.frames(facing_index, art)
+	for facing in [CHARACTER_ATLAS.Facing.DOWN_LEFT, CHARACTER_ATLAS.Facing.DOWN, CHARACTER_ATLAS.Facing.DOWN_RIGHT]:
+		_speech_open_frames[facing] = CHARACTER_ATLAS.texture(CHARACTER_ATLAS.speech_region(facing), art)
 	player_head_left_frames.assign(player_facing_frames[CHARACTER_ATLAS.Facing.LEFT])
 	player_head_right_frames.assign(player_facing_frames[CHARACTER_ATLAS.Facing.RIGHT])
 	player_head_back_frame=player_facing_frames[CHARACTER_ATLAS.Facing.UP][0]
 	player_head_frames.assign(player_facing_frames[character_facing_index])
 
-	var left_foot_front_texture: AtlasTexture = _make_player_atlas_texture(PLAYER_LEFT_FOOT_FRONT_REGION)
-	var right_foot_front_texture: AtlasTexture = _make_player_atlas_texture(PLAYER_RIGHT_FOOT_FRONT_REGION)
-	var left_foot_back_texture: AtlasTexture = _make_player_atlas_texture(PLAYER_LEFT_FOOT_BACK_REGION)
-	var right_foot_back_texture: AtlasTexture = _make_player_atlas_texture(PLAYER_RIGHT_FOOT_BACK_REGION)
+	var left_foot_front_texture := CHARACTER_ATLAS.texture(CHARACTER_ATLAS.foot_region(false, true, twintails), art)
+	var right_foot_front_texture := CHARACTER_ATLAS.texture(CHARACTER_ATLAS.foot_region(false, false, twintails), art)
+	var left_foot_back_texture := CHARACTER_ATLAS.texture(CHARACTER_ATLAS.foot_region(true, true, twintails), art)
+	var right_foot_back_texture := CHARACTER_ATLAS.texture(CHARACTER_ATLAS.foot_region(true, false, twintails), art)
 
-	var left_hand_texture: AtlasTexture = _make_player_atlas_texture(PLAYER_LEFT_HAND_REGION)
-	var right_hand_texture: AtlasTexture = _make_player_atlas_texture(PLAYER_RIGHT_HAND_REGION)
+	var left_hand_texture := CHARACTER_ATLAS.texture(PLAYER_LEFT_HAND_REGION, art)
+	var right_hand_texture := CHARACTER_ATLAS.texture(PLAYER_RIGHT_HAND_REGION, art)
 
 	front_part_textures = {
 		"head": player_head_left_frames[0],
@@ -1204,11 +1358,79 @@ func _setup_character_parts() -> void:
 	_sync_heal_part_positions()
 
 
-func _make_player_atlas_texture(region: Rect2) -> AtlasTexture:
-	var texture: AtlasTexture = AtlasTexture.new()
-	texture.atlas = PLAYER_CHARACTER_ATLAS
-	texture.region = region
-	return texture
+func _setup_twintails(art: Texture2D) -> void:
+	var source := art.get_image()
+	if source.is_compressed():
+		source.decompress()
+	for facing in [CHARACTER_ATLAS.Facing.DOWN_LEFT, CHARACTER_ATLAS.Facing.DOWN,
+			CHARACTER_ATLAS.Facing.UP_LEFT, CHARACTER_ATLAS.Facing.UP]:
+		for strand in CHARACTER_ATLAS.twintail_parts(facing):
+			var region: Rect2 = strand.region
+			_twintail_textures[region] = ImageTexture.create_from_image(source.get_region(Rect2i(region)))
+	var heal_head := heal_overlay.get_node(^"BodyPivot/Head")
+	var pose := CHARACTER_ATLAS.twintail_parts(character_facing_index)
+	for index in 2:
+		var strand := HAIR_SPRING.new()
+		var heal_strand := Node2D.new()
+		strand.name = "Twintail%d" % index
+		heal_strand.name = strand.name
+		for root in [strand, heal_strand]:
+			var sprite := Sprite2D.new()
+			sprite.name = "Strand"
+			sprite.centered = false
+			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			root.add_child(sprite)
+		heal_head.add_child(heal_strand)
+		strand.bind_twintail(self, heal_strand)
+		var part := pose[index]
+		strand.set_twintail_pose(_twintail_textures[part.region], part.offset, part.layer, part.mirrored)
+		head_part.add_child(strand)
+		_twintail_springs.append(strand)
+	_twintail_facing = CHARACTER_ATLAS.art_facing(character_facing_index, true)
+
+
+func _apply_twintails(facing: int) -> void:
+	facing = CHARACTER_ATLAS.art_facing(facing, true)
+	if _twintail_springs.is_empty() or facing == _twintail_facing:
+		return
+	_twintail_facing = facing
+	var strands := CHARACTER_ATLAS.twintail_parts(facing)
+	for index in _twintail_springs.size():
+		var part := strands[index]
+		_twintail_springs[index].set_twintail_pose(
+			_twintail_textures[part.region], part.offset, part.layer, part.mirrored)
+
+
+func begin_twintail_roll(roll_head: Node2D) -> void:
+	_twintail_rolling = true
+	if _back_m24 != null:
+		_back_m24.reparent(roll_head, false)
+	for strand in _twintail_springs:
+		strand.set_physics_process(false)
+		strand.overlay.hide()
+		strand.reparent(roll_head, false)
+
+
+func pose_roll_twintails(facing: int, delta: float, follow_angle: float) -> void:
+	_apply_twintails(facing)
+	_refresh_m24_back_pose(facing)
+	for strand in _twintail_springs:
+		strand.step_roll(delta, follow_angle)
+
+
+func end_twintail_roll() -> void:
+	if not _twintail_rolling:
+		return
+	_twintail_rolling = false
+	if _back_m24 != null:
+		_back_m24.reparent(head_part, false)
+		_refresh_m24_back_pose(character_facing_index)
+	for strand in _twintail_springs:
+		strand.reparent(head_part, false)
+		strand.overlay.show()
+		strand.resume_after_roll()
+	var portrait := _visible_expression_face(character_facing_back)
+	_apply_twintails(CHARACTER_ATLAS.Facing.DOWN if portrait != null else character_facing_index)
 
 
 func _get_character_parts(root: Node) -> Array[Sprite2D]:
@@ -1232,8 +1454,17 @@ func _get_character_parts(root: Node) -> Array[Sprite2D]:
 
 func _apply_character_part_set(use_back: bool) -> void:
 	var textures: Dictionary = back_part_textures if use_back else front_part_textures
+	var head_texture: Texture2D = textures.get("head")
+	if not player_head_frames.is_empty():
+		var frame := HEAD_FRAME_EYES_CLOSED if _firearm_eyes_closed_left > 0.0 else player_head_frame_index
+		player_head_frame_index = clampi(frame, 0, player_head_frames.size() - 1)
+		head_texture = _current_head_frame_texture()
+	var portrait := _visible_expression_face(use_back)
+	if portrait != null:
+		head_texture = portrait
 	# Recompute from saved scene anchors, never from last frame's animated feet.
-	var leg_offset := CHARACTER_ATLAS.foot_offset(character_facing_index)
+	_leg_art_facing = get_head_art_facing()
+	var leg_offset := CHARACTER_ATLAS.foot_offset(_leg_art_facing, twintail_atlas != null)
 	left_leg_base_position = left_leg_home_position + leg_offset
 	right_leg_base_position = right_leg_home_position + leg_offset
 
@@ -1247,22 +1478,25 @@ func _apply_character_part_set(use_back: bool) -> void:
 
 		root_left.texture = textures.get("left_foot") as Texture2D
 		root_right.texture = textures.get("right_foot") as Texture2D
-		root_left.position = left_leg_base_position
-		root_right.position = right_leg_base_position
+		root_left.position = left_leg_base_position + standing_foot_adjustment(true)
+		root_right.position = right_leg_base_position + standing_foot_adjustment(false)
 		root_body.texture = textures.get("body") as Texture2D
-		root_left.visible = true
-		root_right.visible = true
+		# The full-body phone frame already contains the feet. An aim turn can
+		# update the ordinary art underneath it without revealing those feet.
+		var show_feet: bool = root != visual or not phone_input_locked
+		root_left.visible = show_feet
+		root_right.visible = show_feet
 		root_body.visible = false
 		root_head.visible = true
-		if not player_head_frames.is_empty():
-			root_head.texture = player_head_frames[clampi(player_head_frame_index, 0, player_head_frames.size() - 1)]
-		else:
-			root_head.texture = textures.get("head") as Texture2D
+		root_head.texture = head_texture
 		if root_left_hand != null:
 			root_left_hand.texture = textures.get("left_hand") as Texture2D
 		if root_right_hand != null:
 			root_right_hand.texture = textures.get("right_hand") as Texture2D
 
+	if not _twintail_rolling:
+		_apply_twintails(CHARACTER_ATLAS.Facing.DOWN if portrait != null else character_facing_index)
+		_refresh_m24_back_pose(character_facing_index)
 	_update_hands_visibility()
 
 
@@ -1607,14 +1841,64 @@ func _update_punch_visual(screen_direction: Vector2) -> void:
 	punch_right_hand_offset = PUNCH.hand_travel(PUNCH.REAR, screen_direction, guard if left_strikes else punch_pose.fist)
 
 
+func play_character_expression(row: int, loop := true) -> void:
+	if expression_effect == null or dead:
+		return
+	expression_effect.select(row, loop)
+	_set_player_head_frame(player_head_frame_index)
+
+
+func _visible_expression_face(use_back: bool) -> Texture2D:
+	if expression_effect == null or use_back or _firearm_eyes_closed_left > 0.0:
+		return null
+	return expression_effect.face_texture()
+
+
+## Driven by the dialogue clock. Negative time releases the speaking pose.
+func set_dialogue_speech_time(elapsed: float) -> void:
+	if _speech_open_frames.is_empty():
+		return
+	var frame := -1
+	if elapsed >= 0.0 and not dead:
+		frame = 1 - floori(elapsed / SPEECH_FRAME_SECONDS) % 2
+	if frame == _speech_frame:
+		return
+	_speech_frame = frame
+	_set_player_head_frame(HEAD_FRAME_EYES_CLOSED if _firearm_eyes_closed_left > 0.0 else 0)
+
+
+func get_head_art_facing() -> int:
+	if _visible_expression_face(character_facing_back) != null:
+		return CHARACTER_ATLAS.Facing.DOWN
+	if _speech_frame >= 0 and _firearm_eyes_closed_left <= 0.0:
+		# Pure side views use the nearest authored speaking angle for both mouth frames.
+		return CHARACTER_ATLAS.art_facing(character_facing_index, true)
+	return character_facing_index
+
+
+func _current_head_frame_texture() -> Texture2D:
+	if _speech_frame >= 0 and _firearm_eyes_closed_left <= 0.0:
+		var facing := get_head_art_facing()
+		if _speech_open_frames.has(facing):
+			return _speech_open_frames[facing] if _speech_frame == 1 else player_facing_frames[facing][0]
+	return player_head_frames[player_head_frame_index]
+
+
 func _set_player_head_frame(frame_index: int) -> void:
 	if player_head_frames.is_empty():
 		return
 	player_head_frame_index = clampi(frame_index, 0, player_head_frames.size() - 1)
+	if _leg_art_facing != get_head_art_facing():
+		_apply_character_part_set(character_facing_back)
+		return
+	var portrait := _visible_expression_face(character_facing_back)
+	var texture := portrait if portrait != null else _current_head_frame_texture()
 	for root in [visual, heal_overlay]:
 		var head := root.get_node_or_null("BodyPivot/Head") as Sprite2D
 		if head != null:
-			head.texture = player_head_frames[player_head_frame_index]
+			head.texture = texture
+	if expression_effect != null and not _twintail_rolling:
+		_apply_twintails(CHARACTER_ATLAS.Facing.DOWN if portrait != null else character_facing_index)
 
 
 func _get_next_blink_delay() -> float:
@@ -1624,8 +1908,17 @@ func _get_next_blink_delay() -> float:
 	)
 
 
-func _update_player_blink(delta: float) -> void:
-	var blocked := dead or dashing or airborne_knockback or kick_active or character_facing_back
+func _update_player_blink(delta: float, simulation_delta: float) -> void:
+	if _firearm_eyes_closed_left > 0.0:
+		# Advance with the weapon cooldown, including during slow motion.
+		_firearm_eyes_closed_left = maxf(0.0, _firearm_eyes_closed_left - simulation_delta)
+		if _firearm_eyes_closed_left > 0.0:
+			return
+		_set_player_head_frame(0)
+
+	var holding_sight := m24_prone_pose != null and m24_prone_pose.progress >= 1.0
+	var blocked := dead or dashing or airborne_knockback or kick_active or character_facing_back or holding_sight \
+		or _speech_frame >= 0 or _visible_expression_face(character_facing_back) != null
 	if blocked:
 		if player_blink_phase != 0 or player_head_frame_index != 0:
 			player_blink_phase = 0
@@ -1650,7 +1943,7 @@ func _update_player_blink(delta: float) -> void:
 	if player_blink_phase == 1:
 		player_blink_phase = 2
 		player_blink_phase_left = maxf(runtime_config.player_blink_frame_seconds, 0.02)
-		_set_player_head_frame(2)
+		_set_player_head_frame(HEAD_FRAME_EYES_CLOSED)
 	else:
 		player_blink_phase = 0
 		_set_player_head_frame(0)
@@ -1696,9 +1989,28 @@ func _camera_relative_movement_input(screen_input: Vector2) -> Vector2:
 
 
 func _read_gameplay_movement_input() -> Vector2:
+	if phone_input_locked:
+		return Vector2.ZERO
 	return _camera_relative_movement_input(
 		Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	)
+
+
+## The Dream player and externally driven 3D capsules use the same response.
+func approach_ground_velocity(current: Vector2, desired_velocity: Vector2, delta: float) -> Vector2:
+	var response_rate: float = (
+		maxf(runtime_config.player_movement_acceleration, 1.0)
+		if desired_velocity.length_squared() > 0.0001
+		else maxf(runtime_config.player_movement_deceleration, 1.0)
+	)
+	return current.move_toward(desired_velocity, response_rate * delta)
+
+
+func resolve_ground_velocity(measured: Vector2, desired: Vector2, speed_limit: float) -> Vector2:
+	if desired.length_squared() <= 0.0001:
+		return measured.limit_length(speed_limit)
+	var direction := desired.normalized()
+	return direction * clampf(measured.dot(direction), 0.0, maxf(speed_limit, 1.0))
 
 
 func _physics_process(delta: float) -> void:
@@ -1715,7 +2027,9 @@ func _physics_process_profiled(delta:float)->void:
 			death_ragdoll.step(delta)
 			knockback_height = death_ragdoll.height
 		return
+	var simulation_delta := delta
 	delta = combat_action_delta(delta)
+	var allow_manual_input := not phone_input_locked
 	if not movement_enabled or scripted_locomotion_active or dead or dashing or vault_active or airborne_knockback:
 		_firearm_recoil_velocity = Vector2.ZERO
 	var firearm_recoil := _firearm_recoil_velocity
@@ -1727,7 +2041,7 @@ func _physics_process_profiled(delta:float)->void:
 	# player-driven time activity signal.
 	_time_locomotion_speed = 0.0
 	block_active = (
-		not dead
+		allow_manual_input
 		and InputMap.has_action("block")
 		and Input.is_action_pressed("block")
 	)
@@ -1745,32 +2059,35 @@ func _physics_process_profiled(delta:float)->void:
 	_update_dash_recharge(delta)
 	_update_ammo(delta)
 	_update_weapon_name(delta)
-	_update_player_blink(delta)
+	_update_player_blink(delta, simulation_delta)
 	if is_instance_valid(mounted_vehicle):
+		_cancel_m24_prone()
 		velocity = Vector2.ZERO
 		_time_locomotion_velocity = mounted_vehicle.velocity
 		_time_locomotion_speed = mounted_vehicle.velocity.length()
 		_update_direction_animation(Vector2.ZERO, delta)
 		_apply_driving_pose()
 		return
-	if not combat_dialogue_active:
+	if allow_manual_input and not combat_dialogue_active:
 		if Input.is_action_just_pressed("weapon_next"):
 			switch_weapon_slot(1)
 		elif Input.is_action_just_pressed("weapon_previous"):
 			switch_weapon_slot(-1)
 
+	_update_m24_prone(simulation_delta)
 	_update_punch(delta)
 
-	if not combat_dialogue_active and Input.is_action_just_pressed("reload_weapon"):
+	if allow_manual_input and not combat_dialogue_active and Input.is_action_just_pressed("reload_weapon"):
 		request_reload()
 
-	var kick_pressed: bool = Input.is_action_just_pressed("kick")
+	var kick_pressed: bool = allow_manual_input and Input.is_action_just_pressed("kick")
 	var throw_action_down: bool = (
 		InputMap.has_action("throw_weapon")
 		and Input.is_action_pressed("throw_weapon")
 	)
 	var throw_pressed: bool = (
-		InputMap.has_action("throw_weapon")
+		allow_manual_input
+		and InputMap.has_action("throw_weapon")
 		and Input.is_action_just_pressed("throw_weapon")
 	)
 	var throw_released: bool = (
@@ -1781,7 +2098,8 @@ func _physics_process_profiled(delta:float)->void:
 	# release commits the same formal extraction used by knockdown drops.
 	if throw_aim_active:
 		if (
-			dead
+			not allow_manual_input
+			or dead
 			or selected_weapon_id.is_empty()
 			or not movement_enabled
 			or dashing
@@ -1801,6 +2119,7 @@ func _physics_process_profiled(delta:float)->void:
 		and not airborne_knockback
 		and knockback_recovery_left <= 0.0
 		and not selected_weapon_id.is_empty()
+		and selected_weapon_id != M24_ID
 		and not tactical_plan_active
 	):
 		begin_throw_aim()
@@ -1838,7 +2157,8 @@ func _physics_process_profiled(delta:float)->void:
 		last_move_direction = input_vector.normalized()
 	var roll_pressed := Input.is_action_just_pressed(&"roll")
 	if (
-		movement_enabled
+		allow_manual_input
+		and movement_enabled
 		and dash_input_state == DashInputState.IDLE
 		and (roll_pressed or Input.is_action_just_pressed(&"dash"))
 		and _presentation_pointer_input_allowed()
@@ -2017,7 +2337,9 @@ func _physics_process_profiled(delta:float)->void:
 		return
 
 	# During the short assisted approach the punch owns the step. Dash and knockback still take priority.
-	if punch_active and not punch_hit_applied and punch_assist_target != null:
+	if (m24_prone_pose != null and m24_prone_pose.progress > 0.0) or (
+		punch_active and not punch_hit_applied and punch_assist_target != null
+	):
 		input_vector = Vector2.ZERO
 		_time_locomotion_velocity = Vector2.ZERO
 	if try_auto_vault(input_vector):
@@ -2027,23 +2349,19 @@ func _physics_process_profiled(delta:float)->void:
 	_update_sleep_spindle(delta)
 
 	var position_before := global_position
-	var walk_held := Input.is_action_pressed(&"walk_modifier")
+	var walk_held := allow_manual_input and Input.is_action_pressed(&"walk_modifier")
 	var movement_speed_multiplier := WALK_RUN.WALK_SPEED_RATIO if block_active or walk_held else 1.0
-	var effective_speed := scripted_locomotion_speed if scripted_locomotion_active else (movement_speed * movement_speed_multiplier)
+	var carrying_m24 := selected_weapon_id == M24_ID and not scripted_locomotion_active
+	var speed_limit := movement_speed * M24_MOVEMENT_SCALE if carrying_m24 else movement_speed
+	var effective_speed := scripted_locomotion_speed if scripted_locomotion_active else speed_limit * movement_speed_multiplier
 	var desired_velocity: Vector2 = (
 		input_vector.normalized() * effective_speed
 		if input_vector.length_squared() > 0.0001
 		else Vector2.ZERO
 	)
-	var response_rate: float = (
-		maxf(runtime_config.player_movement_acceleration, 1.0)
-		if desired_velocity.length_squared() > 0.0001
-		else maxf(runtime_config.player_movement_deceleration, 1.0)
-	)
-	_time_locomotion_velocity = _time_locomotion_velocity.move_toward(
-		desired_velocity,
-		response_rate * delta
-	)
+	_time_locomotion_velocity = approach_ground_velocity(_time_locomotion_velocity, desired_velocity, delta)
+	if carrying_m24:
+		_time_locomotion_velocity = _time_locomotion_velocity.limit_length(speed_limit)
 	velocity = _time_locomotion_velocity
 	var impulse_velocity_before := Vector2.ZERO
 	if movement_impulse_left > 0.0:
@@ -2073,23 +2391,11 @@ func _physics_process_profiled(delta:float)->void:
 	if delta > 0.000001:
 		var actual_step := global_position - position_before
 		var locomotion_step := actual_step - impulse_velocity_before * delta
-		if desired_velocity.length_squared() > 0.0001:
-			var locomotion_direction := desired_velocity.normalized()
-			var signed_speed := locomotion_step.dot(locomotion_direction) / delta
-			_time_locomotion_velocity = locomotion_direction * clampf(
-				maxf(signed_speed, 0.0),
-				0.0,
-				maxf(movement_speed, 1.0)
-			)
-		else:
-			# Convert displacement back to a gameplay-speed sample before clamping;
-			# limiting the displacement itself would mix pixel/frame and pixel/second.
-			# A wall can absorb the recoil. Subtracting the full impulse must not
-			# create locomotion speed for a stationary player.
-			var speed_limit := maxf(movement_speed, 1.0)
-			if firearm_recoil != Vector2.ZERO:
-				speed_limit = _time_locomotion_velocity.length()
-			_time_locomotion_velocity = (locomotion_step / delta).limit_length(speed_limit)
+		var velocity_limit := maxf(speed_limit, 1.0)
+		# Recoil absorbed by a wall must not add to an idle player's speed.
+		if desired_velocity.length_squared() <= 0.0001 and firearm_recoil != Vector2.ZERO:
+			velocity_limit = _time_locomotion_velocity.length()
+		_time_locomotion_velocity = resolve_ground_velocity(locomotion_step / delta, desired_velocity, velocity_limit)
 		stride_motion = locomotion_step.normalized() * _time_locomotion_velocity.length()
 	_time_locomotion_speed = _time_locomotion_velocity.length()
 	_update_direction_animation(facing_motion, delta, stride_motion)
@@ -2370,23 +2676,31 @@ func _play_footsteps_for_gait() -> void:
 
 ## Presentation axes only. Gameplay aim, hit rays and weapon markers stay in
 ## map space; eight-way art must face the direction seen by the real Camera.
-func character_screen_direction(map_direction: Vector2) -> Vector2:
+func character_screen_direction(map_direction: Vector2, from_fist_guard := false) -> Vector2:
 	var world := _dream_world() as Node3D
 	if world == null: return map_direction.normalized()
 	var camera := world.get("camera_3d") as Camera3D
 	var reference: Variant = get_meta(&"depth_visual_bridge") if has_meta(&"depth_visual_bridge") else null
 	var bridge: Node3D = reference.get_ref() if reference is WeakRef else null
 	if camera == null or not camera.is_inside_tree() or not is_instance_valid(bridge): return map_direction.normalized()
+	var actor_sprite := bridge.get(&"actor_sprite") as Node3D
+	if not is_instance_valid(actor_sprite) or not actor_sprite.is_inside_tree():
+		return map_direction.normalized()
 	var map_root := bridge.get_parent_node_3d()
-	var point: Vector3 = bridge.actor_sprite.global_position
+	var point := actor_sprite.global_position
+	if from_fist_guard and bridge.has_method("get_fist_guard_world_position"):
+		var guard: Vector3 = bridge.get_fist_guard_world_position(PUNCH.HAND_POSE.GUARD_CENTER)
+		if guard.is_finite():
+			point = guard
 	var world_direction := map_root.global_basis*Vector3(map_direction.x,0,map_direction.y)/32.
 	var projected := camera.unproject_position(point+world_direction)-camera.unproject_position(point)
 	return projected.normalized() if projected.length_squared()>.000001 else map_direction.normalized()
 
 func supports_walk_run_pose() -> bool:
 	if (not has_meta(&"depth_visual_bridge") or dead or dashing or vault_active or airborne_knockback
-			or kick_active or punch_active or throw_aim_active or is_instance_valid(mounted_vehicle)
-			or knockback_recovery_left > 0.0 or dash_aim_active or tactical_plan_active):
+			or kick_active or punch_active or throw_aim_active or phone_input_locked or is_instance_valid(mounted_vehicle)
+			or knockback_recovery_left > 0.0 or dash_aim_active or tactical_plan_active
+			or (m24_prone_pose != null and m24_prone_pose.progress > 0.0)):
 		return false
 	var melee := get_active_weapon() as MELEE_WEAPON
 	return not is_instance_valid(melee) or not melee.melee_action_active
@@ -2407,7 +2721,7 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 	if aim_dir.length_squared() <= 0.0001:
 		aim_dir = direction
 
-	var screen_direction := character_screen_direction(aim_dir)
+	var screen_direction := character_screen_direction(aim_dir, selected_weapon_id.is_empty())
 	var facing_index: int = CHARACTER_ATLAS.facing(screen_direction)
 	var facing_back: bool = CHARACTER_ATLAS.is_back(facing_index)
 	var facing_right := screen_direction.x >= 0.
@@ -2553,12 +2867,12 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 
 		_set_part_position(
 			left_leg,
-			left_leg_base_position + CHARACTER_ATLAS.standing_foot_adjustment(character_facing_index, true)
+			left_leg_base_position + standing_foot_adjustment(true)
 		)
 
 		_set_part_position(
 			right_leg,
-			right_leg_base_position + CHARACTER_ATLAS.standing_foot_adjustment(character_facing_index, false)
+			right_leg_base_position + standing_foot_adjustment(false)
 		)
 
 		var body_breath := roundf(
@@ -2900,19 +3214,20 @@ func _update_visual_feedback() -> void:
 	)
 
 	heal_overlay.position = visual.position
+	_update_weapon_root_position()
+	heal_overlay.visible = visual.visible and not phone_input_locked
 
+
+func _update_weapon_root_position() -> void:
 	## WeaponRoot必须跟随角色攻击动作一起运动。
-	weapon_root.position = (
-		runtime_config.player_weapon_root_offset
-		+ lucille_character_offset
-		+ kick_character_offset
-		+ Vector2(
-			0.0,
-			-knockback_height
-		)
-	)
-
-	heal_overlay.visible = visual.visible
+	var drop := 0.0
+	if selected_weapon_id == M24_ID and m24_prone_pose != null:
+		# Mount the stock below the face. The muzzle and both hands follow
+		# this shift; the depth bridge retains the established firing height.
+		var stock_clearance := lerpf(4.0, 7.0, m24_prone_pose.extension())
+		drop = m24_prone_pose.weapon_drop() + stock_clearance
+	weapon_root.position = (runtime_config.player_weapon_root_offset + lucille_character_offset
+		+ kick_character_offset + Vector2(0.0, drop - knockback_height))
 
 
 func _update_dash_recharge(delta: float) -> void:
@@ -3060,7 +3375,7 @@ func _cancel_dash_aim() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_instance_valid(mounted_vehicle):
+	if phone_input_locked or is_instance_valid(mounted_vehicle):
 		return
 	if tactical_plan_active:
 		if event is InputEventMouseButton and event.pressed:
@@ -3110,6 +3425,8 @@ func _throw_empty_weapon_on_press() -> bool:
 		return false
 	if ammo.reserve > 0:
 		request_reload()
+		return false
+	if selected_weapon_id == M24_ID:
 		return false
 	if _weapon_extraction_tick == Engine.get_physics_frames():
 		return false
@@ -4947,14 +5264,19 @@ func receive_damage(
 func _commit_death(impact: Vector2, report_health: bool = false) -> void:
 	if dead:
 		return
+	dying.emit()
+	set_dialogue_speech_time(-1.0)
+	play_character_expression(-1)
 	var direction := impact.normalized() if impact.length_squared() > 0.001 else Vector2.DOWN
 	var incoming_velocity := velocity
 	var initial_height := knockback_height
 	var world := _dream_world()
 	if last_damage_source != &"exterior_fall" and visible and is_instance_valid(visual):
 		death_ragdoll = DEATH_RAGDOLL.new()
-		death_ragdoll.detach_weapon(self, world, held_weapon_sprite, direction)
+		if selected_weapon_id != M24_ID:
+			death_ragdoll.detach_weapon(self, world, held_weapon_sprite, direction)
 	dead = true
+	_refresh_m24_back_pose(character_facing_index)
 	knockback_recovery_left = 0.0
 	_cancel_vault()
 	cancel_dash()
@@ -5020,6 +5342,9 @@ func revive_for_floor_restart(
 		death_ragdoll = null
 		remove_meta(&"player_death_ragdoll")
 	dead = false
+	if _firearm_eyes_closed_left > 0.0:
+		_firearm_eyes_closed_left = 0.0
+		_set_player_head_frame(0)
 	if has_meta(&"exterior_fall_restore"):
 		var restore: Dictionary = get_meta(&"exterior_fall_restore")
 		collision_layer = int(restore.layer)
@@ -5060,6 +5385,7 @@ func revive_for_floor_restart(
 		configure_weapon(fallback_weapon_id, config, permanent_upgrades)
 	else:
 		ammo_states.clear()
+		_ensure_personal_m24_ammo()
 		if not ranged_weapon_id.is_empty():
 			_ensure_ammo_state(ranged_weapon_id)
 		if selected_weapon_id.is_empty():
@@ -5075,6 +5401,7 @@ func revive_for_floor_restart(
 	_refresh_held_weapon_visual()
 	_update_hands_visibility()
 	health_changed.emit(current_health, maximum_health)
+	time_reserve.reset()
 	dash_state_changed.emit(dash_cooldown_left, dash_cooldown, dashing, dash_charges, max_dash_charges)
 	_emit_ammo_state()
 	if is_instance_valid(player_hp_bar) and runtime_config != null:
@@ -5586,6 +5913,7 @@ func _set_weapon_activity(enabled: bool) -> void:
 	)
 	if not enabled:
 		_cancel_throw_aim()
+		_cancel_m24_prone()
 
 	auto_weapon.active = enabled and selected_weapon_id == "basic"
 	shotgun_weapon.active = enabled and selected_weapon_id == "shotgun"
@@ -5600,6 +5928,8 @@ func _set_weapon_activity(enabled: bool) -> void:
 		assault_rifle_weapon.active = enabled and selected_weapon_id == "assault_rifle"
 	if mp5_weapon != null:
 		mp5_weapon.active = enabled and selected_weapon_id == "mp5"
+	if m24_weapon != null:
+		m24_weapon.active = enabled and selected_weapon_id == M24_ID
 
 	if held_weapon_sprite != null:
 		held_weapon_sprite.visible = (enabled or _keep_weapon_pose) and _has_armed_pose()
@@ -5607,6 +5937,8 @@ func _set_weapon_activity(enabled: bool) -> void:
 
 ## 剧情Dream始终使用鼠标左键手动攻击（飞扑空中可射击，落地翻滚期间禁止射击）。
 func should_trigger_weapon_attack() -> bool:
+	if selected_weapon_id == M24_ID and not is_m24_scope_active():
+		return false
 	if not _presentation_pointer_input_allowed():
 		return false
 	if dashing and not is_dive_airborne():
@@ -5640,10 +5972,25 @@ func _has_weapon_attack_input() -> bool:
 
 
 func _presentation_pointer_input_allowed() -> bool:
+	if phone_input_locked:
+		return false
 	# Optional presentation adapter (e.g. an integer-letterboxed preview).
 	# Normal gameplay supplies no gate and retains its existing input rules.
 	var gate: Variant = get_meta(&"presentation_pointer_gate", Callable())
 	return not (gate is Callable and gate.is_valid()) or bool(gate.call())
+
+
+func set_phone_input_locked(locked: bool) -> void:
+	phone_input_locked = locked
+	if locked:
+		# Clearing the input actions also releases held buttons. Cancel their
+		# previews first so those releases cannot throw a weapon or start a dash.
+		_cancel_throw_aim()
+		_cancel_dash_input()
+		_cancel_m24_prone()
+		for weapon in [lucille_weapon, books_weapon]:
+			if is_instance_valid(weapon):
+				weapon.clear_attack_buffer()
 
 
 func get_presentation_pointer_position() -> Vector2:
@@ -5666,6 +6013,8 @@ func weapon_uses_ammo(
 
 
 func try_consume_ammo_for_attack() -> bool:
+	if selected_weapon_id == M24_ID and not is_m24_scope_active():
+		return false
 	if not weapon_uses_ammo():
 		return true
 
@@ -5744,7 +6093,7 @@ func restore_ammo_states(saved: Dictionary) -> void:
 	for key: Variant in saved:
 		var weapon_id := str(key)
 		var value: Variant = saved[key]
-		if not weapon_uses_ammo(weapon_id) or not value is Dictionary:
+		if not weapon_uses_ammo(weapon_id) or (weapon_id == M24_ID and not has_personal_m24) or not value is Dictionary:
 			continue
 		var capacity := _get_magazine_capacity(weapon_id)
 		var current := clampi(int(value.get("current", capacity)), 0, capacity)
@@ -5755,8 +6104,15 @@ func restore_ammo_states(saved: Dictionary) -> void:
 			"reload_left": maxf(0.0, float(value.get("reload_left", 0.0))) if reserve > 0 and current < capacity else 0.0,
 		}
 	_ensure_ammo_state(ranged_weapon_id)
+	_ensure_personal_m24_ammo()
 	_sync_reload_visual_to_selected_weapon()
 	_emit_ammo_state()
+
+
+func _ensure_personal_m24_ammo() -> void:
+	if has_personal_m24 and not ammo_states.has(M24_ID):
+		_ensure_ammo_state(M24_ID)
+		ammo_states[M24_ID].reserve = maxi(0, runtime_config.m24_starting_reserve)
 
 
 func _start_reload(weapon_id: String) -> bool:
@@ -5881,6 +6237,11 @@ func _emit_ammo_state() -> void:
 
 
 func _refresh_held_weapon_visual() -> void:
+	if selected_weapon_id != M24_ID:
+		_cancel_m24_prone()
+	if m24_prone_pose != null:
+		_update_weapon_root_position()
+	_refresh_m24_back_pose(character_facing_index)
 	if held_weapon_sprite == null:
 		return
 
@@ -5890,6 +6251,8 @@ func _refresh_held_weapon_visual() -> void:
 	)
 
 	held_weapon_sprite.scale = Vector2.ONE * runtime_config.held_weapon_world_scale
+	if selected_weapon_id == M24_ID:
+		held_weapon_sprite.scale *= DreamGunAtlas.M24_HELD_SCALE
 
 	held_weapon_sprite.texture_filter = (
 		CanvasItem.TEXTURE_FILTER_NEAREST
@@ -5964,12 +6327,19 @@ func _update_held_weapon_aim() -> void:
 func _update_held_weapon_aim_at(mouse_screen: Vector2) -> void:
 	if hand_anchor == null:
 		return
-	# The formal 3D muzzle depends on the held pose, while the held pose depends
-	# on aim. Resolve once with the previous muzzle, then once with this frame's
-	# muzzle. This avoids a one-frame aim lag when crossing the actor or turning.
+	# Most weapons aim from their muzzle. The longer M24 uses its fixed grip as
+	# the aim pivot so a nearby pointer can't make the barrel reverse direction.
 	var melee := get_active_weapon() as MELEE_WEAPON
 	var resolved_direction := Vector2.RIGHT
-	for iteration in 2:
+	var held_m24 := selected_weapon_id == M24_ID
+	var side_radius := maxf(runtime_config.held_weapon_distance + 3.0, 12.0)
+	if held_m24 and m24_prone_pose != null:
+		side_radius = lerpf(side_radius, 7.5, m24_prone_pose.extension())
+	var forward_radius := side_radius if held_m24 else maxf(runtime_config.held_weapon_distance * 0.82, 8.0)
+	var muzzle_distance := runtime_config.held_weapon_distance
+	if held_m24:
+		muzzle_distance += DreamGunAtlas.M24_MUZZLE.x * held_weapon_sprite.scale.x
+	for _iteration in (1 if held_m24 else 2):
 		var direction := _aim_direction_at(mouse_screen)
 		if melee != null and melee.melee_action_active:
 			direction = melee.swing_direction
@@ -5977,16 +6347,23 @@ func _update_held_weapon_aim_at(mouse_screen: Vector2) -> void:
 			direction = Vector2.RIGHT
 		var pose: Dictionary = WEAPON_POSE.solve(
 			direction,
-			maxf(runtime_config.held_weapon_distance + 3.0, 12.0),
-			maxf(runtime_config.held_weapon_distance * 0.82, 8.0),
-			runtime_config.held_weapon_distance
+			side_radius,
+			forward_radius,
+			muzzle_distance
 		)
 		resolved_direction = pose.get("aim_direction", direction)
-		hand_anchor.position = pose.get("orbit_offset", Vector2.ZERO)
-		hand_anchor.rotation = resolved_direction.angle()
-		held_weapon_sprite.flip_v = resolved_direction.x < 0.0
-
+		var visual_heading := character_screen_direction(resolved_direction) if held_m24 else resolved_direction
 		var orbit_offset: Vector2 = pose.get("orbit_offset", Vector2.ZERO)
+		if held_m24 and m24_prone_pose != null:
+			# Reach out along the barrel when the stock projects over the face.
+			orbit_offset += resolved_direction * (9.5 * m24_prone_pose.forward_extension(visual_heading))
+		hand_anchor.position = orbit_offset
+		hand_anchor.rotation = resolved_direction.angle()
+		held_weapon_sprite.flip_v = visual_heading.x < 0.0
+		if held_m24:
+			var barrel_y := DreamGunAtlas.M24_MUZZLE.y * held_weapon_sprite.scale.y
+			held_weapon_sprite.position.y = barrel_y if held_weapon_sprite.flip_v else -barrel_y
+
 		var muzzle_local: Vector2 = pose.get("muzzle_local", Vector2(runtime_config.held_weapon_distance, 0.0))
 		var origin_offset := orbit_offset + muzzle_local.rotated(resolved_direction.angle())
 		weapon_origin.position = origin_offset
@@ -6005,7 +6382,8 @@ func _on_weapon_fired(multiplier: float) -> void:
 		# 挥击开始只给很轻的动作感；真正的重反馈在Impact信号到达时触发。
 		camera_level = &"small"
 	if not is_melee:
-		_request_combat_camera_impulse(camera_level, get_aim_direction())
+		if selected_weapon_id != M24_ID:
+			_request_combat_camera_impulse(camera_level, get_aim_direction())
 		_apply_firearm_recoil(multiplier)
 
 	weapon_fired.emit(
@@ -6031,6 +6409,8 @@ func _on_weapon_fired(multiplier: float) -> void:
 
 	else:
 		weapon_visual_tween = create_tween()
+		if selected_weapon_id == M24_ID:
+			weapon_visual_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 
 		var recoil := (
 			-runtime_config.weapon_recoil_distance
@@ -6046,6 +6426,9 @@ func _on_weapon_fired(multiplier: float) -> void:
 			recoil,
 			runtime_config.weapon_recoil_kick_seconds
 		)
+		if selected_weapon_id == M24_ID:
+			# Give the full recoil pose one tick before easing back to aim.
+			weapon_visual_tween.tween_interval(1.0 / Engine.physics_ticks_per_second)
 
 		weapon_visual_tween.tween_property(
 			weapon_motion,
@@ -6090,6 +6473,9 @@ func _apply_firearm_recoil(multiplier: float) -> void:
 			impulse_level = &"heavy"
 		&"assault_rifle", &"mp5":
 			impulse_level = &"medium"
+		&"m24":
+			recoil = runtime_config.player_default_firearm_recoil
+			impulse_level = &"heavy"
 		&"lucille":
 			impulse_level = &"heavy"
 		_:
@@ -6103,8 +6489,18 @@ func _apply_firearm_recoil(multiplier: float) -> void:
 	_request_combat_camera_impulse(impulse_level, -direction.normalized())
 
 
-func apply_firearm_body_recoil(weapon_id: StringName, direction: Vector2, multiplier: float) -> void:
-	if dead or not movement_enabled or scripted_locomotion_active or dashing or vault_active or airborne_knockback:
+func on_firearm_volley_spawned(weapon_id: StringName, direction: Vector2, multiplier: float) -> void:
+	if dead:
+		return
+	if twintail_atlas != null:
+		var starts_closing := _firearm_eyes_closed_left <= 0.0
+		_firearm_eyes_closed_left = FIREARM_EYES_CLOSED_SECONDS
+		if starts_closing:
+			player_blink_phase = 0
+			player_blink_phase_left = 0.0
+			player_blink_time_left = maxf(player_blink_time_left, 0.25)
+			_set_player_head_frame(HEAD_FRAME_EYES_CLOSED)
+	if not movement_enabled or scripted_locomotion_active or dashing or vault_active or airborne_knockback:
 		return
 	_firearm_recoil_velocity = FIREARM_RULES.body_recoil_after_shot(
 		runtime_config, weapon_id, direction, _firearm_recoil_velocity, multiplier
@@ -6492,6 +6888,8 @@ func _update_weapon_name(delta: float) -> void:
 
 func get_active_weapon() -> Node:
 	match DreamGunAtlas.get_behavior_id(selected_weapon_id):
+		M24_ID:
+			return m24_weapon
 		"mp5":
 			return mp5_weapon
 		"assault_rifle":
@@ -6512,6 +6910,8 @@ func get_active_weapon() -> Node:
 
 func _get_weapon_node(weapon_id: String) -> Node:
 	match DreamGunAtlas.get_behavior_id(weapon_id):
+		M24_ID:
+			return m24_weapon
 		"mp5":
 			return mp5_weapon
 		"assault_rifle":
@@ -6536,10 +6936,17 @@ func get_weapon_origin() -> Vector2:
 	return weapon_origin.global_position
 
 
+func get_m24_muzzle_position() -> Vector2:
+	var tip := DreamGunAtlas.M24_MUZZLE
+	if held_weapon_sprite.flip_v:
+		tip.y = -tip.y
+	return held_weapon_sprite.to_global(tip)
+
+
 func get_projectile_origin() -> Vector2:
 	if not is_inside_tree() or projectile_origin == null:
 		return global_position
-	var nominal_pos: Vector2 = projectile_origin.global_position
+	var nominal_pos := get_m24_muzzle_position() if selected_weapon_id == M24_ID else projectile_origin.global_position
 	var start_pos: Vector2 = aim_origin.global_position if aim_origin != null else global_position
 	var space_state := get_world_2d().direct_space_state if get_world_2d() != null else null
 	if space_state == null:
@@ -6600,7 +7007,7 @@ func is_time_activity_active() -> bool:
 		return false
 	if is_instance_valid(mounted_vehicle):
 		return mounted_vehicle.velocity.length_squared() > 1.0 \
-			or not is_zero_approx(Input.get_axis(&"move_down", &"move_up"))
+			or (not phone_input_locked and not is_zero_approx(Input.get_axis(&"move_down", &"move_up")))
 	# Throw aim is presentation-only while RMB is held. It is deliberately not
 	# treated as locomotion activity; the separate T action owns manual time.
 	if throw_aim_active:
@@ -6613,7 +7020,7 @@ func is_time_activity_active() -> bool:
 		return true
 	if external_knockback_left > 0.0 or punch_active or kick_active:
 		return true
-	if movement_enabled and Input.get_vector("move_left", "move_right", "move_up", "move_down").length_squared() > 0.0001:
+	if movement_enabled and not phone_input_locked and Input.get_vector("move_left", "move_right", "move_up", "move_down").length_squared() > 0.0001:
 		return true
 	for weapon in [lucille_weapon, books_weapon]:
 		if weapon != null and bool(weapon.get("melee_action_active")):
@@ -6635,6 +7042,8 @@ func get_aim_direction() -> Vector2:
 		return mounted_vehicle.call("get_forward_direction")
 	if punch_active:
 		return punch_direction
+	if selected_weapon_id == M24_ID and is_instance_valid(hand_anchor):
+		return hand_anchor.global_transform.x.normalized()
 	if DreamGunAtlas.get_category(selected_weapon_id) == DreamGunAtlas.CATEGORY_MELEE:
 		var melee := lucille_weapon if DreamGunAtlas.uses_lucille_motion(selected_weapon_id) else books_weapon
 		if is_instance_valid(melee) and melee.melee_action_active and melee.direction_locked:
@@ -6648,7 +7057,7 @@ func _aim_direction_at(mouse_screen: Vector2) -> Vector2:
 		if override_val is Vector2 and (override_val as Vector2).length_squared() > 0.0001:
 			last_aim_direction = (override_val as Vector2).normalized()
 			return last_aim_direction
-	var camera_direction := _camera_muzzle_aim_direction_at(mouse_screen)
+	var camera_direction := _camera_plane_aim_direction_at(mouse_screen, selected_weapon_id.is_empty())
 	if camera_direction.length_squared() > 0.0001:
 		last_aim_direction = camera_direction.normalized()
 		return last_aim_direction
@@ -6673,7 +7082,11 @@ func _camera_muzzle_aim_direction() -> Vector2:
 
 
 func _camera_muzzle_aim_direction_at(mouse: Vector2) -> Vector2:
-	if not is_inside_tree() or projectile_origin == null:
+	return _camera_plane_aim_direction_at(mouse, false)
+
+
+func _camera_plane_aim_direction_at(mouse: Vector2, from_fist_guard: bool) -> Vector2:
+	if not is_inside_tree():
 		return Vector2.ZERO
 	var world := _dream_world() as Node3D
 	if world == null:
@@ -6683,21 +7096,28 @@ func _camera_muzzle_aim_direction_at(mouse: Vector2) -> Vector2:
 		return Vector2.ZERO
 	var bridge_ref: Variant = get_meta(&"depth_visual_bridge") if has_meta(&"depth_visual_bridge") else null
 	var bridge: Node = bridge_ref.get_ref() if bridge_ref is WeakRef else null
-	if bridge == null or not is_instance_valid(bridge) or not bridge.has_method("get_weapon_visual_snapshot"):
+	if not is_instance_valid(bridge):
 		return Vector2.ZERO
-	var snapshot: Dictionary = bridge.call("get_weapon_visual_snapshot", projectile_origin.global_position)
-	if not snapshot.has("world_origin"):
+	var aim_origin_world: Vector3
+	if from_fist_guard and bridge.has_method("get_fist_guard_world_position"):
+		aim_origin_world = bridge.get_fist_guard_world_position(PUNCH.HAND_POSE.GUARD_CENTER)
+	elif projectile_origin != null and bridge.has_method("get_weapon_visual_snapshot"):
+		var origin_marker := aim_origin if selected_weapon_id == M24_ID else projectile_origin
+		var snapshot: Dictionary = bridge.get_weapon_visual_snapshot(origin_marker.global_position)
+		aim_origin_world = snapshot.get("world_origin", Vector3.INF)
+	else:
 		return Vector2.ZERO
-	var muzzle_world: Vector3 = snapshot["world_origin"]
+	if not aim_origin_world.is_finite():
+		return Vector2.ZERO
 	var ray_origin := camera.project_ray_origin(mouse)
 	var ray_direction := camera.project_ray_normal(mouse)
-	var muzzle_plane := Plane(world.global_basis.y.normalized(), muzzle_world)
-	var target_variant: Variant = muzzle_plane.intersects_ray(ray_origin, ray_direction)
+	var aim_plane := Plane(world.global_basis.y.normalized(), aim_origin_world)
+	var target_variant: Variant = aim_plane.intersects_ray(ray_origin, ray_direction)
 	if not target_variant is Vector3:
 		return Vector2.ZERO
-	var delta_local := world.to_local(target_variant as Vector3) - world.to_local(muzzle_world)
+	var delta_local := world.to_local(target_variant as Vector3) - world.to_local(aim_origin_world)
 	var direction := Vector2(delta_local.x, delta_local.z)
-	# Inside the muzzle's projected screen pixel the ray has no stable heading.
+	# Inside the projected origin's screen pixel the ray has no stable heading.
 	# Keep the last valid direction instead of snapping to an arbitrary axis.
 	return direction.normalized() if direction.length_squared() > 0.0001 else last_aim_direction
 

@@ -9,6 +9,7 @@ const M := preload("res://scripts/levels/prologue/level_01/maintenance_environme
 const CUTOUT := preload("res://scripts/dream/authored_occlusion_cutout.gd")
 const OPTICS := preload("res://scripts/dream/office_light_optics.gd")
 const H06_MODEL := "res://art/Dream/H06/crawler_h06.glb"
+const INSTRUMENT_CASE := preload("res://shaders/dream3d/h06_instrument_case.gdshader")
 const ACTOR_EDGE := 4 | (1 << 6)
 
 var world: Node3D
@@ -26,6 +27,7 @@ var _conduit_pool: OmniLight3D
 var _standby_glow: OmniLight3D
 var _reveal_tween: Tween
 var _spotlight_revealed := false
+var _instrument_case_finish: ShaderMaterial
 
 
 func _init(owner_world: Node3D, defer_atrium_surfaces := false) -> void:
@@ -391,11 +393,21 @@ func _safety_cone(at: Vector3, knocked := false) -> void:
 
 
 func _white_instrument_box(at: Vector3, yaw_deg: float) -> void:
+	if _instrument_case_finish == null:
+		var paint := m.endfield_white_tube
+		_instrument_case_finish = ShaderMaterial.new()
+		_instrument_case_finish.shader = INSTRUMENT_CASE
+		_instrument_case_finish.set_shader_parameter("painted_finish", paint.albedo_texture)
+		_instrument_case_finish.set_shader_parameter("paint_tint", paint.albedo_color)
+		_instrument_case_finish.set_shader_parameter("paint_repeat", paint.uv1_scale)
+		_instrument_case_finish.set_shader_parameter("finish_roughness", paint.roughness)
+		_instrument_case_finish.set_shader_parameter("finish_metallic", paint.metallic)
+		_instrument_case_finish.set_shader_parameter("finish_specular", paint.metallic_specular)
 	var n := Node3D.new()
 	n.position = at
 	n.rotation.y = deg_to_rad(yaw_deg)
 	wall_root.add_child(n)
-	m.box(n, "CaseBody", Vector3(0.42, 0.36, 0.34), Vector3(0.0, 0.18, 0.0), m.endfield_white_tube)
+	m.box(n, "CaseBody", Vector3(0.42, 0.36, 0.34), Vector3(0.0, 0.18, 0.0), _instrument_case_finish)
 	m.box(n, "CaseTrim", Vector3(0.44, 0.06, 0.36), Vector3(0.0, 0.05, 0.0), m.steel_beam)
 	m.box(n, "CaseLabel", Vector3(0.18, 0.08, 0.02), Vector3(0.0, 0.24, 0.175), m.endfield_yellow)
 

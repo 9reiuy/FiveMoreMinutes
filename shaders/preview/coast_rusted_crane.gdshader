@@ -1,7 +1,9 @@
 shader_type spatial;
 #include "res://shaders/dream3d/office_dither_lighting.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 uniform float moon_visibility=1.;
 uniform vec4 painted_steel : source_color=vec4(.46,.30,.15,1.);
+uniform sampler2D steel_normal : hint_normal, filter_nearest_mipmap, repeat_enable;
 varying vec3 steel_world;
 void vertex(){
  steel_world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -17,6 +19,10 @@ void fragment(){
  color=mix(color,vec3(.12,.14,.16),step(.94,grain(p+13.)));
  ALBEDO=color; ROUGHNESS=1.; SPECULAR=0.;
  EMISSION=color*.30*mix(.18,1.,moon_visibility);
+ vec3 axis = abs(office_dither_normal);
+ vec2 uv = axis.y > max(axis.x, axis.z) ? steel_world.xz : (axis.x > axis.z ? steel_world.zy : steel_world.xy);
+ vec2 slope = texture(steel_normal, uv * .5).rg * 2.0 - 1.0;
+ NORMAL = surface_detail_normal(NORMAL, VERTEX, uv, slope * .34);
 }
 void light(){
  float response=ATTENUATION*max(dot(NORMAL,LIGHT),0.);

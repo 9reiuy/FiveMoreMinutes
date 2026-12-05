@@ -9,6 +9,7 @@ const TRAIN_CHAPTER := preload("res://scripts/levels/prologue/metro/train_chapte
 const VAN_AMBUSH := preload("res://scripts/levels/prologue/level_02/parking_van_ambush.gd")
 const TUTORIAL_STAGE := preload("res://scripts/levels/tutorial/prologue_tutorial_stage.gd")
 const MAINTENANCE_ENTRY_ORDERS := preload("res://scripts/levels/prologue/level_01/maintenance_entry_orders.gd")
+const PLAYER_EXPRESSIONS := preload("res://scripts/entities/player_expression_effect.gd")
 const STORY_LOADOUT := preload("res://scripts/story/chapter_loadout.gd")
 const LINK := Rect2i(38, 5, 3, 2)
 const GARAGE_OFFSET := Vector2i(43, -19)
@@ -309,6 +310,10 @@ func _build_doors() -> void:
 		.095, "right", _next_door_id, &"single")
 	_storage_door.hide()
 	door_root.add_child(_storage_door)
+	var panel_finish := _storage_door.left_visual.material_override.duplicate() as ShaderMaterial
+	panel_finish.set_shader_parameter("panel_normal", STORAGE_AREA.SERVICE_DOOR_NORMAL)
+	panel_finish.set_shader_parameter("panel_normal_scale", 4.2)
+	_storage_door.left_visual.material_override = panel_finish
 	_storage_cutout.register_tree(_storage_door, true)
 	var first_body := collision_root.get_child_count()
 	_storage_door.configure_gameplay_collision(collision_root, CELL_PIXELS, WORLD_WALL_LAYER)
@@ -817,6 +822,7 @@ func commit_tutorial_hard_cut_to_maintenance() -> void:
 		var shot_dir := (opening_enemy.global_position - player.global_position).normalized()
 		if shot_dir.length_squared() <= 0.001:
 			shot_dir = Vector2.RIGHT
+		opening_enemy.set_meta(&"skip_time_reserve_credit", true)
 		super.resolve_player_hit(opening_enemy, maxf(opening_enemy.current_health + 25.0, 50.0),
 			player.global_position, &"player_projectile_basic")
 		opening_enemy.velocity *= 0.30
@@ -887,6 +893,7 @@ func _on_player_empty_fire_attempted() -> void:
 		return
 	if is_instance_valid(run_interface) and run_interface.play_player_cue("扔出去", 2.0, OPENING_THROW_ART, "没子弹了"):
 		_tutorial_empty_cue_shown = true
+		player.play_character_expression(PLAYER_EXPRESSIONS.MainExpression.SPEECHLESS, false)
 
 
 func skip_tutorial_to_maintenance() -> void:

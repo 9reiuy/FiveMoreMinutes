@@ -9,6 +9,9 @@ const HANDOVER_STATUS := "正在移交控制器"
 const FOOTAGE_STATUS := "正在调取录像画面"
 const METER_WIDTH := 144
 const INSET := 48
+const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
+@onready var _voice := BLIPS.new()
+var _voice_line := ""
 
 @onready var status: Label = $Status
 @onready var logo_clip: Control = $LogoClip
@@ -20,7 +23,12 @@ var progress := 0.0
 var font: FontFile
 
 
+func _ready() -> void:
+	add_child(_voice)
+
+
 func reset_terminal() -> void:
+	stop_voice()
 	if font == null:
 		font = STYLE.pixel_font()
 		for label: Label in [logo, status]:
@@ -46,9 +54,38 @@ func advance(seconds: float, ratio: float) -> void:
 		logo_elapsed = 0.0
 		status.text = FOOTAGE_STATUS
 		logo_clip.show()
+	_update_voice()
 	if logo_clip.visible:
 		logo_clip.size = Vector2(logo.size.x, roundf(logo.size.y * smoothstep(0.0, 0.32, logo_elapsed)))
 	queue_redraw()
+
+
+func _update_voice() -> void:
+	if logo_elapsed >= 0.49:
+		_reveal_voice(WELCOME, _welcome_count())
+		return
+	var remaining := elapsed
+	for line: String in BOOT_LINES:
+		if remaining < (line.length() * CHAR_SECONDS + LINE_PAUSE):
+			_reveal_voice(line, mini(line.length(), floori(remaining / CHAR_SECONDS)))
+			return
+		remaining -= line.length() * CHAR_SECONDS + LINE_PAUSE
+
+
+func _reveal_voice(line: String, count: int) -> void:
+	if _voice_line != line:
+		_voice.begin_line(BLIPS.TERMINAL, line)
+		_voice_line = line
+	_voice.reveal(count)
+
+
+func _welcome_count() -> int:
+	return clampi(floori((logo_elapsed - 0.49) * 39.0), 0, WELCOME.length())
+
+
+func stop_voice() -> void:
+	_voice_line = ""
+	_voice.clear_line()
 
 
 func finish() -> void:
@@ -117,7 +154,7 @@ func _draw_company_signature() -> void:
 		return
 	var caption_y := logo_clip.position.y + logo.size.y + 17.0
 	draw_string(font, Vector2(0, caption_y), "OSHIMA HEAVY INDUSTRIES", HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, STYLE.BRIGHT)
-	var count := clampi(floori((logo_elapsed - 0.49) * 39.0), 0, WELCOME.length())
+	var count := _welcome_count()
 	# Reserve the final line width so the typewriter always writes left to right.
 	var left := roundf((size.x - font.get_string_size(WELCOME, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x) * 0.5)
 	draw_string(font, Vector2(left, caption_y + 20.0), WELCOME.left(count), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, STYLE.CORE)

@@ -89,7 +89,7 @@ func duck(hold: float = 0.8) -> void:
 	set_process(true)
 
 func _on_sfx_played(event_id: StringName) -> void:
-	if event_id == &"text_blip":
+	if event_id in [&"text_blip", &"dialogue_blip"]:
 		duck(1.1)
 	elif event_id in SFX.COMBAT_DUCK_EVENTS or event_id == &"explosion":
 		duck()

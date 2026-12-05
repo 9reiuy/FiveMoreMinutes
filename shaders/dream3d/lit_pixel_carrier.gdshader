@@ -40,6 +40,7 @@ global uniform vec2 occlusion_viewport_size;
 // their own pixels intact; the wall/door/furniture material receives the hole.
 uniform bool occlusion_cutout_enabled = false;
 #include "res://shaders/dream3d/character_pixel_rim.gdshaderinc"
+#include "res://shaders/dream3d/lit_pixel_carrier_response.gdshaderinc"
 
 // Cutouts use a stylized gradient circular halftone effect.
 // The hole is fully transparent at the core and dissolves into a 45-degree
@@ -88,26 +89,12 @@ float combined_cutout(vec2 screen_uv) {
 	return f;
 }
 
-// A standard 2D capture holds display-referred RGB. Forward+ needs linear
-// albedo; HDR 2D captures already contain linear colour.
-float _srgb_encode(float linear_value) {
-	return linear_value <= 0.0031308 ? linear_value * 12.92 : 1.055 * pow(linear_value, 1.0 / 2.4) - 0.055;
-}
-
-vec3 capture_albedo(vec3 rgb) {
-	#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
-	if (!legacy_prop_response) {
-		if (hdr_capture) { return rgb; }
-		return mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
-	}
-	#endif
-	return vec3(_srgb_encode(rgb.r), _srgb_encode(rgb.g), _srgb_encode(rgb.b));
-}
-
 void fragment() {
 	vec4 pixel = texture(capture_texture, UV);
 	vec3 spatial_position = reference_view_position(VERTEX, INV_VIEW_MATRIX, VIEW_MATRIX);
-	DEPTH = reference_fragment_depth(spatial_position, FRAGCOORD.z, PROJECTION_MATRIX);
+	vec3 draw_position = spatial_position;
+	if (pixel.a > 0.05) { draw_position = held_weapon_draw_position(spatial_position, VERTEX, UV, INV_VIEW_MATRIX); }
+	DEPTH = reference_fragment_depth(draw_position, FRAGCOORD.z, PROJECTION_MATRIX);
 	if (reference_depth_enabled) { LIGHT_VERTEX = spatial_position; }
 	ALBEDO = capture_albedo(pixel.rgb);
 	ALPHA = pixel.a;

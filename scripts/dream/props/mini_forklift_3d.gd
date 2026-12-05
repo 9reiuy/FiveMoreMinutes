@@ -11,6 +11,8 @@ const STEEL_MET := "res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01
 const MET12_NOR := "res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_NormalGL.png"
 const MET12_ROUGH := "res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_Roughness.png"
 const STABLE_SHADOW := preload("res://scripts/dream/props/forklift_shadow_caster.gd")
+const WORK_PAINT := preload("res://shaders/dream3d/forklift_work_paint.gdshader")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 
 ## Calibrated cab dimensions for DreamPlayer (32 px/m -> standing ~1.06 m, seated ~0.94 m, max hair ~0.94 m).
 const MODEL_SCALE := 1.14
@@ -47,6 +49,7 @@ const MAST_PIVOT := Vector3(0.79, 0.34, 0.0)
 static var _cached_meshes: Dictionary = {}
 static var _cached_textures: Dictionary = {}
 static var _cached_wreck_finishes: Dictionary = {}
+static var _service_body_mesh: ArrayMesh
 
 
 class MeshBuilder extends RefCounted:
@@ -224,6 +227,41 @@ func set_driver_onboard(occupied: bool) -> void:
 		part.material_override.set_shader_parameter(&"occlusion_cutout_enabled", part.get_meta(&"parked_blood_cutout", true))
 
 
+func apply_service_finish() -> void:
+	if _service_body_mesh == null:
+		# The service mesh carries its paint under the parked cutout overrides.
+		var finishes: Dictionary = _cached_meshes.finishes.duplicate()
+		var paint := ShaderMaterial.new()
+		paint.shader = WORK_PAINT
+		paint.set_shader_parameter("paint_colour", finishes.orange.albedo_color)
+		paint.set_shader_parameter("wear_texture", load(STEEL_ROUGH))
+		paint.set_shader_parameter("paint_normal", NORMALS.pixels(NORMALS.PAINTED_METAL))
+		var dark_paint := paint.duplicate() as ShaderMaterial
+		dark_paint.set_shader_parameter("paint_colour", finishes.orange_dark.albedo_color)
+		var canopy := ShaderMaterial.new()
+		canopy.shader = WORK_PAINT
+		canopy.set_shader_parameter("canopy_plate", true)
+		canopy.set_shader_parameter("canopy_steel_colour", load(STEEL_DIFF))
+		canopy.set_shader_parameter("paint_normal", NORMALS.pixels(NORMALS.BRUSHED_STEEL))
+		var steel := finishes.steel.duplicate() as StandardMaterial3D
+		steel.roughness_texture = null
+		steel.roughness = .29
+		steel.metallic_texture = null
+		steel.metallic = .82
+		steel.normal_enabled = true
+		steel.normal_texture = NORMALS.pixels(NORMALS.BRUSHED_STEEL)
+		steel.normal_scale = .28
+		steel.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+		finishes["orange"] = paint
+		finishes["orange_dark"] = dark_paint
+		finishes["canopy_panel"] = canopy
+		finishes["steel"] = steel
+		var body := MeshBuilder.new()
+		_build_body(body, MeshBuilder.new(), finishes)
+		_service_body_mesh = body.bake()
+	body_mesh_instance.mesh = _service_body_mesh
+
+
 ## Returns AABB corners on XZ floor for 2D collider fitting (chassis + extended fork span).
 static func get_footprint_rect() -> Rect2:
 	return Rect2(CHASSIS_MIN_X, -OUTER_WIDTH * 0.5, TOTAL_LENGTH, OUTER_WIDTH)
@@ -290,10 +328,7 @@ static func _get_or_build_meshes() -> Dictionary:
 	var opaque := MeshBuilder.new()
 	var glass_builder := MeshBuilder.new()
 
-	_build_chassis_and_fenders(opaque, mats)
-	_build_cab_and_seat(opaque, mats)
-	_build_canopy_and_windshield(opaque, glass_builder, mats)
-	_build_central_mast_and_forks(opaque, mats)
+	_build_body(opaque, glass_builder, mats)
 
 	_cached_meshes = {
 		"opaque": opaque.bake(),
@@ -302,6 +337,13 @@ static func _get_or_build_meshes() -> Dictionary:
 		"finishes": mats,
 	}
 	return _cached_meshes
+
+
+static func _build_body(body: MeshBuilder, glass: MeshBuilder, finishes: Dictionary) -> void:
+	_build_chassis_and_fenders(body, finishes)
+	_build_cab_and_seat(body, finishes)
+	_build_canopy_and_windshield(body, glass, finishes)
+	_build_central_mast_and_forks(body, finishes)
 
 
 static func _create_materials() -> Dictionary:
@@ -681,7 +723,8 @@ static func _build_canopy_and_windshield(m: MeshBuilder, g: MeshBuilder, mats: D
 	# Raise the complete canopy and its supports, keeping the driver beneath the opaque roof.
 	var rise := CANOPY_RAISE
 	_bevel_box(m, charcoal, Vector3(-0.19, 1.52 + rise, 0.0), Vector3(0.92, 0.12, 1.10), 0.038)
-	_bevel_box(m, dark, Vector3(-0.21, 1.585 + rise, 0.0), Vector3(0.68, 0.022, 0.88), 0.01) # subtle raised roof rib
+	var canopy_panel: Material = mats.get("canopy_panel", dark)
+	_bevel_box(m, canopy_panel, Vector3(-0.21, 1.585 + rise, 0.0), Vector3(0.68, 0.022, 0.88), 0.01)
 
 	# Signature 4 recessed pill-oval cutouts across front canopy header brow
 	_bevel_box(m, charcoal, Vector3(0.245, 1.515 + rise, 0.0), Vector3(0.03, 0.08, 0.72), 0.01)

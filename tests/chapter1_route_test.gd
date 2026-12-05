@@ -578,11 +578,11 @@ func run() -> void:
 		check(world.stage==WORLD.Stage.EXIT and world.blockout.inclined_lift.travel==world.blockout.inclined_lift.Travel.ARRIVING,"boss defeat continues the ride to the upper stop")
 		check(retired_roots.all(func(ref: WeakRef): return not is_instance_valid(ref.get_ref())),"all five previous sets of floors, walls, lights and collision have actually been freed")
 		var lift := world.blockout.inclined_lift
-		var ride_seconds := lift.ARRIVAL_TIME + lift.EXTERIOR_CRUISE + lift.EXTERIOR_BRAKE
+		var ride_seconds := lift.ARRIVAL_TIME + lift.EXTERIOR_CRUISE + WORLD.UPPER_DOCK.DIRECTOR.END_TIME
 		for i in ceili((ride_seconds + 1.0) * Engine.physics_ticks_per_second):
 			if world.stage==WORLD.Stage.DONE:break
 			await physics_frame
-		check(world.stage==WORLD.Stage.DONE and is_zero_approx(world.blockout.inclined_lift.speed),"arriving upstairs completes the chapter")
+		check(world.stage==WORLD.Stage.DONE and is_zero_approx(world.blockout.inclined_lift.speed),"the upper dock sequence completes the chapter")
 		await frames(24)
 		await capture("05c-finish")
 		check(await press_restart(KEY_F5),"F5 restarts the chapter after completion")

@@ -2,6 +2,7 @@ extends RefCounted
 
 const BODY_RECOIL_DECAY := 14.0
 const BODY_RECOIL_SETTLE_SPEED := 1.0
+const PROTAGONIST_2_SPREAD_DEGREES := 30.0
 
 
 static func body_recoil_after_shot(
@@ -15,7 +16,7 @@ static func body_recoil_after_shot(
 	match weapon_id:
 		&"shotgun":
 			strength = _value(config, "player_shotgun_recoil", 155.0)
-		&"assault_rifle", &"mp5":
+		&"assault_rifle", &"mp5", &"m24":
 			strength = _value(config, "player_assault_rifle_recoil", 55.0)
 		_:
 			return current
@@ -53,6 +54,9 @@ static func parameters(config: Resource, weapon_id: StringName) -> Dictionary:
 		&"assault_rifle":
 			fields = ["assault_rifle_damage", "assault_rifle_range", "assault_rifle_projectile_speed", "assault_rifle_attack_interval"]
 			defaults = [3.0, 270.0, 180.0, 0.15]
+		&"m24":
+			fields = ["m24_damage", "m24_range", "m24_projectile_speed", "m24_attack_interval"]
+			defaults = [70.0, 1000.0, 1800.0, 1.10]
 		&"shotgun":
 			fields = ["shotgun_pellet_damage", "shotgun_max_distance", "shotgun_projectile_speed", "shotgun_attack_interval"]
 			defaults = [3.0, 270.0, 155.0, 0.8]
@@ -75,6 +79,7 @@ static func magazine_capacity(config: Resource, weapon_id: StringName) -> int:
 		&"shotgun": return maxi(1, int(_value(config, "shotgun_magazine_size", 5.0)))
 		&"assault_rifle": return maxi(1, int(_value(config, "assault_rifle_magazine_size", 20.0)))
 		&"mp5": return maxi(1, int(_value(config, "mp5_magazine_size", 30.0)))
+		&"m24": return maxi(1, int(_value(config, "m24_magazine_size", 5.0)))
 		_: return 0
 
 
@@ -107,6 +112,15 @@ static func directions(direction: Vector2, pellet_count: int = 1, spread_degrees
 			angle = random_source.randf_range(-spread * .5, spread * .5) if random_source != null else randf_range(-spread * .5, spread * .5)
 		result.append(center.rotated(deg_to_rad(angle)))
 	return result
+
+
+static func has_player_spread_penalty(shooter: Node, weapon_id: StringName) -> bool:
+	return weapon_id != &"m24" and shooter.get(&"twintail_atlas") != null
+
+
+static func player_directions(shooter: Node, weapon_id: StringName, direction: Vector2, pellet_count: int, spread_degrees: float) -> Array[Vector2]:
+	var cone := PROTAGONIST_2_SPREAD_DEGREES if has_player_spread_penalty(shooter, weapon_id) else spread_degrees
+	return directions(direction, pellet_count, cone)
 
 
 static func setup_projectile(projectile: Node, direction: Vector2, damage: float, distance: float, speed: float, team: StringName, source: Node2D, weapon_id: StringName) -> void:

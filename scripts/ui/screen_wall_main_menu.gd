@@ -37,6 +37,7 @@ func _ready() -> void:
 	wall_viewport.own_world_3d = true
 	wall_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(wall_viewport)
+	get_node("/root/SettingsManager").track_gameplay_viewport(wall_viewport)
 	wall_texture = TextureRect.new()
 	wall_texture.name = "ScreenWallBackground"
 	wall_texture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

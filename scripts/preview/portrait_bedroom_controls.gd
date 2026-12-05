@@ -1,4 +1,5 @@
 extends "res://scripts/bedroom/bedroom.gd"
+## Retired with the illustrated bedroom on 2026-12-05. The scene and art stay in the project and are not a formal entry.
 ## The original evening, dialogue and inventory rules remain the authority. Pick the 3D meshes.
 const HOTSPOTS := {
 	"Mattress":"bed", "WovenRunner":"bed", "Pillow":"bed", "Headboard":"bed", "BedFrame":"bed",

@@ -39,13 +39,13 @@ static func build(root: Node3D, world: Node3D, floor_cells: Dictionary, room_cel
 					holder.set_meta(&"dream_room_id", room_id)
 					root.add_child(holder)
 					var reach := maxf(6.0, Vector2(height, size.length() * .5).length() * 1.8)
-					_add_light(holder, "RoomLight", reach, false)
+					_add_light(holder, "RoomLight", reach, false, world.character_pixel_shadows_enabled)
 					_add_light(holder, "RoomFill", reach, true)
 					root._build_fixture_mesh(holder, str(room.get("archetype", "office")), Rect2i(Vector2i.ZERO, Vector2i(size)))
 					index += 1
 
 
-static func _add_light(holder: Node3D, label: String, reach: float, indirect: bool) -> void:
+static func _add_light(holder: Node3D, label: String, reach: float, indirect: bool, enemy_shadows := false) -> void:
 	var light := OmniLight3D.new()
 	light.name = label
 	light.light_color = Color("f1edff")
@@ -60,6 +60,8 @@ static func _add_light(holder: Node3D, label: String, reach: float, indirect: bo
 	light.light_size = 0.0 if indirect else .5
 	light.light_cull_mask = ((PRIMARY_RECEIVERS & ~4) | ARCHITECTURE_CASTERS) if indirect else (PRIMARY_RECEIVERS | ENEMY_CASTERS)
 	light.shadow_caster_mask = (ARCHITECTURE_CASTERS | ROOF) if indirect else (1 | 4 | 8 | ROOF)
+	if enemy_shadows:
+		light.shadow_caster_mask |= ENEMY_CASTERS
 	holder.add_child(light)
 
 

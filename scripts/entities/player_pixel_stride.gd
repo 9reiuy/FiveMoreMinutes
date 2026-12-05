@@ -5,6 +5,7 @@ const ACTIONS := preload("res://resources/animation/pixel_actor_actions.tres")
 const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 const ATLAS := preload("res://scripts/data/player_character_atlas.gd")
 const HANDS := preload("res://scripts/story/pixel_actor_hands.gd")
+const HAND_POSE := preload("res://scripts/entities/humanoid_hand_pose.gd")
 const WALK_SPEED_RATIO := 0.5
 const REST_AXES := Vector4(1, 0, 0, 1)
 const SETTLE_SECONDS := 0.14
@@ -28,7 +29,7 @@ var _hands := Vector4.ZERO
 var _from_hands := Vector4.ZERO
 var _planted_left := Transform2D.IDENTITY
 var _planted_right := Transform2D.IDENTITY
-var _body_depth := 0.0
+var body_depth := 0.0
 var _screen_side := 1.0
 
 func reset() -> void:
@@ -41,6 +42,7 @@ func reset() -> void:
 	flight_pixels = 0.0
 	card_pose = Transform2D.IDENTITY
 	weapon_shift = Vector2.ZERO
+	body_depth = 0.0
 
 func advance(motion: Vector2, full_speed: float, delta: float) -> void:
 	var speed := motion.length()
@@ -93,9 +95,8 @@ func project(actor: Node2D, camera: Camera3D, map_basis: Basis, floor_world: Vec
 	_screen_side = clampf(-screen_move.x * 1.6, -1.0, 1.0)
 	var lean_world := map_basis * Vector3(travel_lean.x, 0.0, travel_lean.y)
 	var screen_lean := (camera.unproject_position(floor_world + lean_world) - screen_floor).normalized() * travel_lean.length()
-	var facing: int = actor.character_facing_index
-	var left_hip: Vector2 = actor.left_leg_base_position + ATLAS.standing_foot_adjustment(facing, true)
-	var right_hip: Vector2 = actor.right_leg_base_position + ATLAS.standing_foot_adjustment(facing, false)
+	var left_hip: Vector2 = actor.left_leg_base_position + actor.standing_foot_adjustment(true)
+	var right_hip: Vector2 = actor.right_leg_base_position + actor.standing_foot_adjustment(false)
 	var left_rect: Rect2 = actor.left_leg.get_rect()
 	var right_rect: Rect2 = actor.right_leg.get_rect()
 	_planted_left = GAIT.foot_transform(left_rect, left_hip, GAIT.screen_axes(_left, screen_move))
@@ -113,22 +114,36 @@ func project(actor: Node2D, camera: Camera3D, map_basis: Basis, floor_world: Vec
 	card_pose.origin.y += floor_y - maxf(left_sole, right_sole) - flight_pixels * scale
 
 	# Toward/away motion is foreshortened on the eight-view card.
-	_body_depth = screen_lean.y * 7.0
+	body_depth = screen_lean.y * 7.0
 	var chest_base: Vector2 = actor.body_pivot.position + actor.head_base_position + ATLAS.TORSO_CENTER
 	var chest := upper * chest_base
-	weapon_shift = (card_pose * (upper * (chest_base + Vector2(0.0, _body_depth)))) - chest
+	weapon_shift = (card_pose * (upper * (chest_base + Vector2(0.0, body_depth)))) - chest
 
-func apply_to(copy: Node2D) -> void:
+func apply_to(copy: Node2D, fist_heading := Vector2.ZERO) -> void:
 	copy.get_node(^"LeftFoot").transform = _planted_left
 	copy.get_node(^"RightFoot").transform = _planted_right
 	var upper := copy.get_node(^"BodyPivot") as Node2D
-	upper.position.y += _body_depth
+	upper.position.y += body_depth
 	var left := upper.get_node(^"LeftHand") as Sprite2D
 	var right := upper.get_node(^"RightHand") as Sprite2D
+	var left_sway := Vector2(_hands.x * _screen_side, _hands.y)
+	var right_sway := Vector2(_hands.z * _screen_side, _hands.w)
+	if fist_heading != Vector2.ZERO and left.visible and right.visible:
+		var local_heading := upper.global_transform.affine_inverse().basis_xform(fist_heading.rotated(-card_pose.get_rotation()))
+		var phase := HAND_POSE.guard_phase(local_heading)
+		var left_phase := phase - HAND_POSE.GUARD_HALF_GAP
+		var right_phase := phase + HAND_POSE.GUARD_HALF_GAP
+		# Keep each arm's gait sway without pulling the centre of the guard off aim.
+		var sway_center := (left_sway + right_sway) * 0.5
+		left.position = HAND_POSE.orbit_center(left_phase) - left.get_rect().get_center() + left_sway - sway_center
+		right.position = HAND_POSE.orbit_center(right_phase) - right.get_rect().get_center() + right_sway - sway_center
+		left.z_index = HAND_POSE.orbit_depth(left_phase, left.z_index)
+		right.z_index = HAND_POSE.orbit_depth(right_phase, right.z_index)
+		return
 	if left.visible:
-		left.position += Vector2(_hands.x * _screen_side, _hands.y)
+		left.position += left_sway
 	if right.visible:
-		right.position += Vector2(_hands.z * _screen_side, _hands.w)
+		right.position += right_sway
 
 static func _floor_edge(transform: Transform2D, rect: Rect2) -> float:
 	return maxf((transform * Vector2(rect.position.x, rect.end.y)).y, (transform * rect.end).y)

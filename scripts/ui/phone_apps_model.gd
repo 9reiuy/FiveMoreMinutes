@@ -7,6 +7,9 @@ signal story_effect_requested(effect: StringName)
 const CONFIG := preload("res://resources/demo_config.tres")
 const FORMAT := preload("res://scripts/ui/display_format.gd")
 const TEXT := preload("res://scripts/data/text_content.gd")
+const CHAT_TEXT_LIMIT := 280
+const CHAT_CONTACTS := {"mother": "妈妈", "work_lead": "部门主管"}
+var chat_owner := "p1"
 var profile: Dictionary = {}
 var bedroom_phone: Control
 var clock_provider: Callable
@@ -15,11 +18,118 @@ func configure(state: Dictionary, phone: Control = null, clock: Callable = Calla
 	profile = state
 	bedroom_phone = phone
 	clock_provider = clock
+	if chat_owner == "p1":
+		sync_mother_messages(profile)
+
+# Keep the story's delivery records in place: hunger events, vibration and old
+# saves identify them by id. The conversation keeps the read state and replies.
+static func is_mother_message(message: Dictionary) -> bool:
+	var id := str(message.get("id", ""))
+	return id.begins_with("mother_") or id.begins_with("mom_") or str(message.get("category", "")) in ["妈妈", "生活"]
+
+static func _source_id(message: Dictionary) -> String:
+	var id := str(message.get("id", ""))
+	if id.begins_with("mother_") or id.begins_with("mom_"):
+		return id
+	var body := str(message.get("text", ""))
+	for template in TEXT.get_phone_message_templates():
+		if is_mother_message(template) and str(template.get("text", "")) == body:
+			return str(template.id)
+	return id if not id.is_empty() else "%d:%s" % [int(message.get("received_day_id", 0)), body]
+
+static func _store_history(state: Dictionary, owner: String, contact_id: String, history: Array) -> void:
+	var conversations: Dictionary = state.get("phone_conversations", {})
+	var contacts: Dictionary = conversations.get(owner, {})
+	contacts[contact_id] = history
+	conversations[owner] = contacts
+	state.phone_conversations = conversations
+
+static func sync_mother_messages(state: Dictionary) -> void:
+	var history: Array = state.get("phone_conversations", {}).get("p1", {}).get("mother", [])
+	var delivered := {}
+	for item: Dictionary in history:
+		if item.has("source_id"):
+			delivered[item.source_id] = item
+	var received := false
+	for message in state.get("online_messages", []):
+		if not message is Dictionary or not is_mother_message(message):
+			continue
+		var source_id := _source_id(message)
+		if not delivered.has(source_id):
+			var day := int(message.get("received_day_id", 0))
+			var item := {"text": str(message.get("text", "")), "outgoing": false,
+					"source_id": source_id, "day": day, "sequence": int(message.get("message_sequence", 0)),
+					"time": str(message.get("time", "第%d天" % (day + 1))), "is_read": false}
+			history.append(item)
+			delivered[source_id] = item
+			received = true
+		var entry: Dictionary = delivered[source_id]
+		entry.is_read = bool(entry.is_read) or bool(message.get("is_read", false))
+		message.is_read = entry.is_read
+	if received:
+		history.sort_custom(func(a: Dictionary, b: Dictionary):
+			return a.day < b.day if a.day != b.day else a.sequence < b.sequence)
+		_store_history(state, "p1", "mother", history)
+
+func get_chat_history(contact_id: String) -> Array:
+	return profile.get("phone_conversations", {}).get(chat_owner, {}).get(contact_id, [])
+
+func get_chat_contacts() -> Array[Dictionary]:
+	var contacts: Array[Dictionary] = []
+	for contact_id: String in CHAT_CONTACTS:
+		var history := get_chat_history(contact_id)
+		var last: Dictionary = history.back() if not history.is_empty() else {}
+		contacts.append({"id": contact_id, "name": CHAT_CONTACTS[contact_id],
+				"preview": last.get("text", ""), "time": last.get("time", ""),
+				"unread_count": _count_unread(history)})
+	return contacts
+
+static func _count_unread(history: Array) -> int:
+	var count := 0
+	for item: Dictionary in history:
+		if not bool(item.get("outgoing", false)) and not bool(item.get("is_read", false)):
+			count += 1
+	return count
+
+func get_chat_unread_count() -> int:
+	var total := 0
+	for contact_id: String in CHAT_CONTACTS:
+		total += _count_unread(get_chat_history(contact_id))
+	return total
+
+func mark_chat_read(contact_id: String) -> void:
+	var history := get_chat_history(contact_id)
+	if _count_unread(history) == 0:
+		return
+	for item: Dictionary in history:
+		if not bool(item.outgoing):
+			item.is_read = true
+	if chat_owner == "p1" and contact_id == "mother":
+		sync_mother_messages(profile)
+	profile_changed.emit()
+
+func send_chat_message(contact_id: String, text: String) -> bool:
+	var body := text.strip_edges()
+	if not CHAT_CONTACTS.has(contact_id) or body.replace("　", " ").strip_edges().is_empty() or body.length() > CHAT_TEXT_LIMIT:
+		return false
+	var history := get_chat_history(contact_id)
+	var day := int(profile.get("calendar_day_id", 0))
+	var sequence := int(profile.get("online_message_sequence_next", 1))
+	if not history.is_empty():
+		sequence = maxi(sequence, int(history.back().sequence) + 1)
+	var timestamp := str(get_status().time)
+	if timestamp == "--:--":
+		timestamp = "第%d天" % (day + 1)
+	history.append({"text": body, "outgoing": true, "day": day, "sequence": sequence, "time": timestamp})
+	profile.online_message_sequence_next = sequence + 1
+	_store_history(profile, chat_owner, contact_id, history)
+	profile_changed.emit()
+	return true
 
 func get_messages() -> Array:
 	var result: Array = []
 	for message in profile.get("online_messages", []):
-		if message is Dictionary:
+		if message is Dictionary and not is_mother_message(message):
 			result.append(message)
 	result.sort_custom(func(a: Dictionary, b: Dictionary):
 		var a_day := int(a.get("received_day_id", 0))

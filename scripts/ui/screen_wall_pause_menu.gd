@@ -287,11 +287,11 @@ func option_screen_position(id: StringName) -> Vector2:
 	return content_screen_position(button.get_global_rect().get_center())
 
 func _refresh_cycle_hover(at: Vector2) -> void:
-	var quality: OptionButton=settings_panel.shadow_quality_option
-	if settings_open and quality.get_global_rect().has_point(at):
-		settings_panel._update_cycle_bracket_hover_side(quality,quality.get_global_transform().affine_inverse()*at)
-	else:
-		settings_panel._on_nier_cycle_bracket_clear(quality)
+	for option: OptionButton in [settings_panel.shadow_quality_option, settings_panel.antialiasing_option]:
+		if settings_open and option.is_visible_in_tree() and option.get_global_rect().has_point(at):
+			settings_panel._update_cycle_bracket_hover_side(option, option.get_global_transform().affine_inverse() * at)
+		else:
+			settings_panel._on_nier_cycle_bracket_clear(option)
 
 func _input(event: InputEvent) -> void:
 	if not root.visible or wall_view==null: return

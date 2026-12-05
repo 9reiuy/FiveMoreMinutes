@@ -2,6 +2,9 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_always, diffuse_lambert;
 #include "res://shaders/dream3d/architecture_cutaway.gdshaderinc"
 #include "res://shaders/dream3d/light_noise_contour.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
+uniform sampler2D wall_finish_normal : hint_normal, filter_nearest_mipmap, repeat_enable;
+uniform float wall_normal_scale = 0.0;
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 uniform int world_surface = 0;
 uniform vec4 tile_rect = vec4(0.0, 0.0, 16.0, 16.0);
@@ -88,6 +91,12 @@ void fragment() {
 		atlas_uv = (tile_rect.xy + floor(panel * tile_rect.zw) + vec2(.5)) / atlas_size;
 	}
 	ALBEDO = texture(atlas, atlas_uv).rgb;
+	if (wall_normal_scale > 0.0) {
+		float along = abs(world_normal.x) > abs(world_normal.z) ? architecture_world.z : architecture_world.x;
+		vec2 wall_uv = vec2(along, architecture_world.y) * 0.5;
+		vec2 slope = texture(wall_finish_normal, wall_uv).rg * 2.0 - 1.0;
+		NORMAL = surface_detail_normal(NORMAL, VERTEX, wall_uv, wall_normal_scale * slope);
+	}
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	float occlusion_cut = occlusion_cutout_enabled ? combined_cutout(SCREEN_UV) : 1.0;

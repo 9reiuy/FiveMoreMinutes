@@ -28,33 +28,47 @@ const ROUTES := [
 	[PANEL_VAN, Vector3(263,5,-327), Vector3(160,5,-326), Vector3(59,7,-355), Vector3(12,8,-392), 75.4, 13.5, .61],
 ]
 var vehicles: Array[MeshInstance3D] = []
+var routes: Array = ROUTES
+var loop_routes := false
+var trail_across_loop := false
+var fleet_finish: Material = PAINT
+var lamp_sockets: Dictionary = REAR_LAMPS
+var ribbon_finish: Material = TAIL_LIGHT
+var trail_seconds := .78
 
 var _ribbons: Array[MeshInstance3D] = []
 
 func _ready() -> void:
 	var twin_strip := _make_light_ribbons()
-	for route: Array in ROUTES:
+	for route: Array in routes:
 		var craft := MeshInstance3D.new()
-		craft.mesh = route[0]
-		craft.name = craft.mesh.resource_name
-		craft.material_override = PAINT
+		craft.name = route[0].resource_name
+		craft.material_override = fleet_finish
 		craft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		craft.set_instance_shader_parameter(&"livery", route[7])
+		if fleet_finish:
+			craft.set_instance_shader_parameter(&"livery", route[7])
 		add_child(craft, true)
 		vehicles.append(craft)
 
 		var streak := MeshInstance3D.new()
 		streak.name = "RearLightTrails"
 		streak.mesh = twin_strip
-		streak.material_override = TAIL_LIGHT
+		streak.material_override = ribbon_finish
 		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var box := craft.mesh.get_aabb()
-		# Shader vertices extend backwards by at most one and a quarter car lengths.
-		streak.custom_aabb = AABB(box.position - Vector3(2, 2, box.size.z * 1.3), box.size + Vector3(4, 4, box.size.z * 1.3))
-		streak.set_instance_shader_parameter(&"tail_lamp", REAR_LAMPS[route[0]])
+		_mount_body(craft, streak, route[0])
 		craft.add_child(streak)
 		_ribbons.append(streak)
 	set_time(0.0)
+
+func _mount_body(craft: MeshInstance3D, streak: MeshInstance3D, model: Mesh) -> void:
+	craft.mesh = model
+	var box := model.get_aabb()
+	var reach := box.size.z * 1.3
+	streak.custom_aabb = AABB(box.position - Vector3(2, 2, reach), box.size + Vector3(4, 4, reach))
+	streak.set_instance_shader_parameter(&"tail_lamp", lamp_sockets[model])
+
+func _body_for_pass(route: Array, _pass: int) -> Mesh:
+	return route[0]
 
 func _make_light_ribbons() -> ArrayMesh:
 	var positions := PackedVector3Array()
@@ -90,18 +104,28 @@ func _pose(route: Array, u: float) -> Transform3D:
 
 func set_time(seconds: float) -> void:
 	for i in vehicles.size():
-		var route: Array = ROUTES[i]
-		var u := clampf((seconds + float(route[6])) / float(route[5]), 0.0, 1.0)
+		var route: Array = routes[i]
+		var progress := (seconds + float(route[6])) / float(route[5])
+		if loop_routes:
+			var model := _body_for_pass(route, floori(progress))
+			if vehicles[i].mesh != model:
+				_mount_body(vehicles[i], _ribbons[i], model)
+		var u := fposmod(progress,1.0) if loop_routes else clampf(progress,0.0,1.0)
 		var pose := _pose(route, u)
 		vehicles[i].transform = pose
 		var first: Vector3 = route[1]
 		var speed := first.bezier_derivative(route[2], route[3], route[4], u).length()
 		var length_m := vehicles[i].mesh.get_aabb().size.z
-		var history := minf(0.78 / float(route[5]), length_m * 1.25 / maxf(speed, 0.01))
+		var history := minf(trail_seconds / float(route[5]), length_m * 1.25 / maxf(speed, 0.01))
 		var inverse := pose.inverse()
-		var half_pose := inverse * _pose(route, maxf(0.0, u - history * 0.5))
-		var end_pose := inverse * _pose(route, maxf(0.0, u - history))
-		var lamp: Vector3 = REAR_LAMPS[route[0]]
+		var first_sample := u-history
+		var half_sample := u-history*0.5
+		if not trail_across_loop:
+			first_sample = maxf(0.0,first_sample)
+			half_sample = maxf(0.0,half_sample)
+		var half_pose := inverse * _pose(route, half_sample)
+		var end_pose := inverse * _pose(route, first_sample)
+		var lamp: Vector3 = lamp_sockets[vehicles[i].mesh]
 		var stern := Vector3(0.0, lamp.y, lamp.z)
 		var streak := _ribbons[i]
 		streak.set_instance_shader_parameter(&"half_offset", half_pose * stern)

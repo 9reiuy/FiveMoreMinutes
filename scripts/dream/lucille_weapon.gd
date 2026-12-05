@@ -113,7 +113,10 @@ func queue_press() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED:
-		_buffer_left = 0.0
+		clear_attack_buffer()
+
+func clear_attack_buffer() -> void:
+	_buffer_left = 0.0
 
 func _physics_process(delta: float) -> void:
 	if get_parent().has_method("combat_action_delta"): delta=get_parent().combat_action_delta(delta)

@@ -154,7 +154,8 @@ static func materials() -> Dictionary:
 	steel_dark.albedo_texture = iron_diff
 	steel_dark.metallic = 0.46
 	steel_dark.roughness = 0.56
-	steel_dark.normal_texture = met_nor
+	steel_dark.normal_enabled = true
+	steel_dark.normal_texture = iron_nor
 	steel_dark.normal_scale = 0.42
 	steel_dark.roughness_texture = met_rough
 	steel_dark.uv1_triplanar = true
@@ -165,6 +166,7 @@ static func materials() -> Dictionary:
 	steel_mid.albedo_texture = iron_diff
 	steel_mid.metallic = 0.65
 	steel_mid.roughness = 0.46
+	steel_mid.normal_enabled = true
 	steel_mid.normal_texture = iron_nor
 	steel_mid.normal_scale = 0.42
 	steel_mid.roughness_texture = iron_rough
@@ -176,6 +178,7 @@ static func materials() -> Dictionary:
 	steel_bright.albedo_texture = iron_diff
 	steel_bright.metallic = 0.80
 	steel_bright.roughness = 0.36
+	steel_bright.normal_enabled = true
 	steel_bright.normal_texture = iron_nor
 	steel_bright.normal_scale = 0.35
 	steel_bright.roughness_texture = iron_rough
@@ -187,6 +190,7 @@ static func materials() -> Dictionary:
 	safety_yellow.albedo_color = Color.WHITE
 	safety_yellow.metallic = 0.14
 	safety_yellow.roughness = 0.64
+	safety_yellow.normal_enabled = true
 	safety_yellow.normal_texture = met_nor
 	safety_yellow.normal_scale = 0.32
 	safety_yellow.roughness_texture = met_rough
@@ -199,6 +203,7 @@ static func materials() -> Dictionary:
 	rack_orange.albedo_color = Color.WHITE
 	rack_orange.metallic = 0.18
 	rack_orange.roughness = 0.62
+	rack_orange.normal_enabled = true
 	rack_orange.normal_texture = met_nor
 	rack_orange.normal_scale = 0.32
 	rack_orange.roughness_texture = met_rough
@@ -211,6 +216,7 @@ static func materials() -> Dictionary:
 	dark_crate.albedo_color = Color.WHITE
 	dark_crate.metallic = 0.12
 	dark_crate.roughness = 0.70
+	dark_crate.normal_enabled = true
 	dark_crate.normal_texture = met_nor
 	dark_crate.normal_scale = 0.38
 	dark_crate.roughness_texture = met_rough
@@ -221,6 +227,7 @@ static func materials() -> Dictionary:
 	olive_crate.albedo_color = Color.WHITE
 	olive_crate.metallic = 0.08
 	olive_crate.roughness = 0.74
+	olive_crate.normal_enabled = true
 	olive_crate.normal_texture = met_nor
 	olive_crate.normal_scale = 0.34
 	olive_crate.roughness_texture = met_rough
@@ -231,6 +238,7 @@ static func materials() -> Dictionary:
 	tan_carton.albedo_color = Color.WHITE
 	tan_carton.metallic = 0.0
 	tan_carton.roughness = 0.90
+	tan_carton.normal_enabled = true
 	tan_carton.normal_texture = iron_nor
 	tan_carton.normal_scale = 0.18
 	tan_carton.roughness_texture = iron_rough
@@ -241,6 +249,7 @@ static func materials() -> Dictionary:
 	timber.albedo_texture = wood_diff
 	timber.metallic = 0.0
 	timber.roughness = 0.88
+	timber.normal_enabled = true
 	timber.normal_texture = wood_nor
 	timber.normal_scale = 0.28
 	timber.roughness_texture = wood_rough
@@ -253,6 +262,7 @@ static func materials() -> Dictionary:
 	tote_white.metallic = 0.04
 	tote_white.roughness = 0.48
 	tote_white.roughness_texture = met_rough
+	tote_white.normal_enabled = true
 	tote_white.normal_texture = met_nor
 	tote_white.normal_scale = 0.16
 	tote_white.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -269,6 +279,7 @@ static func materials() -> Dictionary:
 	stripe_white.albedo_color = Color("a6afb4")
 	stripe_white.roughness = 0.92
 	stripe_white.roughness_texture = iron_rough
+	stripe_white.normal_enabled = true
 	stripe_white.normal_texture = met_nor
 	stripe_white.normal_scale = 0.24
 	stripe_white.metallic = 0.02
@@ -282,6 +293,7 @@ static func materials() -> Dictionary:
 	corrugated.metallic = 0.56
 	corrugated.roughness = 0.58
 	corrugated.roughness_texture = iron_rough
+	corrugated.normal_enabled = true
 	corrugated.normal_texture = met_nor
 	corrugated.normal_scale = 0.34
 	corrugated.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS

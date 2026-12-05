@@ -3,14 +3,19 @@ shader_type spatial;
 // 贴图/UV/roughness/specular 一致。门体旋转/物理/描边与本材质无关。
 render_mode blend_mix, depth_draw_never, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/dream3d/architecture_cutaway.gdshaderinc"
+#include "res://shaders/dream3d/surface_relief.gdshaderinc"
 varying vec3 door_pattern_position;
+varying float door_face;
 
 void vertex() {
 	architecture_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	door_pattern_position = VERTEX * vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	door_face = abs(NORMAL.z);
 }
 
 uniform sampler2D albedo_texture : source_color, filter_nearest_mipmap, repeat_disable;
+uniform sampler2D panel_normal : hint_normal, filter_nearest_mipmap, repeat_disable;
+uniform float panel_normal_scale = 0.0;
 uniform bool mirror_u = false;
 uniform bool office_metal = false;
 uniform bool metal_glass = false;
@@ -97,6 +102,14 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
+	if (panel_normal_scale > 0.0 && door_face > 0.9) {
+		vec2 panel_uv = door_pattern_position.xy / panel_size * vec2(1.0, -1.0) + 0.5;
+		if (mirror_u) {
+			panel_uv.x = 1.0 - panel_uv.x;
+		}
+		vec2 slope = texture(panel_normal, panel_uv).rg * 2.0 - 1.0;
+		NORMAL = surface_detail_normal(NORMAL, VERTEX, panel_uv, panel_normal_scale * slope);
+	}
 	float occlusion_cut = base.a * combined_cutout(SCREEN_UV);
 	if (occlusion_cut < 0.35) { discard; }
 	ALPHA = occlusion_cut;

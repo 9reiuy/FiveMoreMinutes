@@ -152,7 +152,7 @@ func run() -> void:
 	for i in 180:
 		if main._supported_dream_world!=world: break
 		await frames(1)
-	check(main.chapter_one.state.stage=="EVENING" and main.current_screen.scene_file_path=="res://scenes/bedroom/bedroom.tscn","terminal exit preserves tutorial to illustrated-bedroom story flow")
+	check(main.chapter_one.state.stage=="EVENING" and main._supported_dream_world.scene_file_path=="res://scenes/story/chapter_bedroom.tscn","terminal exit opens the walkable bedroom")
 	FileAccess.open(OUT+"/timing.json",FileAccess.WRITE).store_string(JSON.stringify(timeline))
 	FileAccess.open(OUT+"/result.json",FileAccess.WRITE).store_string(JSON.stringify({"pid":OS.get_process_id(),"audio":AudioServer.get_driver_name(),"renderer":RenderingServer.get_current_rendering_method(),"checks":checks,"failures":failures,"before_px_s":before,"after_px_s":after,"gpu":RenderingServer.get_video_adapter_name()},"	"))
 	main.queue_free(); await frames(8)

@@ -61,8 +61,12 @@ func run() -> void:
 	var source_screen: Vector2=world.gameplay_canvas.transform*player.global_position
 	check(projected.distance_to(source_screen)<.05,"gameplay canvas follows corrected actual Camera projection")
 	main.game_phone.open_phone(); await create_timer(.8).timeout
-	check(main.game_phone.is_open() and world.phone_camera_weight>.9,"actual game phone opens and zooms while paused")
-	check(world.camera_3d.h_offset==0 and world.camera_3d.v_offset==0,"phone zoom has no quantized camera offset")
+	check(main.game_phone.is_open() and not paused and world.phone_camera_weight>.9,"actual game phone opens and zooms in the live scene")
+	var phone_camera: Camera3D = world.camera_3d
+	var pose_frame: Dictionary = world.player_depth_bridge.get_phone_pose_world_frame(phone_camera)
+	var phone_center := phone_camera.unproject_position(pose_frame.center)
+	var frame_size := phone_camera.get_viewport().get_visible_rect().size
+	check(phone_center.distance_to(frame_size * Vector2(.64,.50)) < 4.0,"phone pose is centred beside the handset without pixel snapping")
 	main.game_phone.close_phone(); await create_timer(.8).timeout
 	check(not main.game_phone.is_open() and world.phone_camera_weight<.001,"phone closing restores ordinary camera")
 	world._update_camera_and_actor_projection(0.)

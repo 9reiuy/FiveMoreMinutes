@@ -3,6 +3,9 @@ extends Control
 ## canvas; the former low-resolution rendering path is permanently retired.
 const WORLD = preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
 const DEFAULT_PIXEL_SIZE := Vector2i(640, 360)
+const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
+const TIME_RESERVE_METER := preload("res://scripts/ui/player_time_reserve_meter.gd")
+const TIME_RESERVE_OFFSET := Vector2(-27.0, 0.0)
 
 @export var preview_seed := 42001
 @export var muted := true
@@ -12,12 +15,16 @@ const DEFAULT_PIXEL_SIZE := Vector2i(640, 360)
 @export var pixel_size := DEFAULT_PIXEL_SIZE
 @export var tonal_enhancement_enabled := true
 
+@onready var _settings_manager := get_node("/root/SettingsManager")
+@onready var _time_controller := get_node_or_null("/root/DreamTimeController")
+
 var world: Node3D
 var world_viewport: SubViewport
 var container: SubViewportContainer
 var semantic_material: ShaderMaterial
 var camera_finish: Node
 var status_label: Label
+var time_reserve_meter: TIME_RESERVE_METER
 var selective_enabled := false:
 	set(_value):selective_enabled=false
 ## Rectangle in the root viewport's logical canvas coordinates.
@@ -32,6 +39,8 @@ var _pointer_seen := false
 var _initialized := false
 var _canvas_dirty := false
 var _saved_mute := false
+var _time_reserve_player: Node2D
+var _time_reserve: TIME_RESERVE
 ## Preparation screens keep crisp UI hidden until the journey commits.
 var staging := false
 
@@ -77,7 +86,8 @@ func _ready() -> void:
 	world.set_meta(&"tonal_enhancement_enabled",tonal_enhancement_enabled)
 	if world.has_signal(&"level_msaa_changed"):
 		world_viewport.msaa_3d = world.level_msaa_3d
-		world.level_msaa_changed.connect(world_viewport.set_msaa_3d)
+		world.level_msaa_changed.connect(_on_world_msaa_changed)
+	_settings_manager.track_gameplay_viewport(world_viewport)
 	world_viewport.add_child(world)
 	_sync_visual_enhancement()
 
@@ -94,6 +104,7 @@ func _ready() -> void:
 				break
 		world.night_lighting.set_flashlight_enabled(false)
 	_install_coordinate_mapping()
+	_install_time_reserve_meter()
 	# Only resolve reserved combat effect codes. Ordinary scene RGB passes
 	# through unchanged; there is no palette, quantizer or colour scheme.
 	var semantic_layer := CanvasLayer.new()
@@ -126,6 +137,10 @@ func _ready() -> void:
 	_update_status()
 
 
+func _on_world_msaa_changed(mode: Viewport.MSAA) -> void:
+	_settings_manager.set_gameplay_viewport_scene_msaa(world_viewport, mode)
+
+
 func _install_coordinate_mapping() -> void:
 	var player: Node = world.get("player")
 	if is_instance_valid(player):
@@ -149,6 +164,108 @@ func _process(_delta: float) -> void:
 		_canvas_dirty = false
 		_retarget_canvas_layers()
 	container.mouse_filter = Control.MOUSE_FILTER_STOP if _pointer_inside() else Control.MOUSE_FILTER_IGNORE
+	_update_time_reserve_meter()
+
+
+func _install_time_reserve_meter() -> void:
+	var actor := world.get(&"player") as Node2D
+	if _time_controller == null or not is_instance_valid(actor) or not world.has_method(&"get_gameplay_world_position"):
+		return
+	_time_reserve = actor.get(&"time_reserve") as TIME_RESERVE
+	if _time_reserve == null:
+		return
+	_time_reserve_player = actor
+	time_reserve_meter = TIME_RESERVE_METER.new()
+	time_reserve_meter.name = &"PlayerTimeReserveMeter"
+	add_child(time_reserve_meter)
+	time_reserve_meter.set_capacity_silently(_time_reserve.capacity / TIME_RESERVE.CAPACITY)
+	_reset_time_reserve_meter()
+	_time_reserve.capacity_changed.connect(_on_time_reserve_capacity_changed)
+	_time_reserve.changed.connect(_on_time_reserve_changed)
+	_time_reserve.recovered_passively.connect(_on_time_reserve_recovered_passively)
+	_time_reserve.toggled.connect(_on_time_reserve_toggled)
+	_time_reserve.reserve_reset.connect(_reset_time_reserve_meter)
+
+
+func _on_time_reserve_capacity_changed(seconds_ceiling: float) -> void:
+	if _can_show_time_reserve():
+		time_reserve_meter.set_capacity(seconds_ceiling / TIME_RESERVE.CAPACITY)
+	else:
+		time_reserve_meter.set_capacity_silently(seconds_ceiling / TIME_RESERVE.CAPACITY)
+
+
+func _on_time_reserve_changed(seconds: float) -> void:
+	if _can_show_time_reserve():
+		time_reserve_meter.set_reserve(seconds / TIME_RESERVE.CAPACITY)
+	else:
+		time_reserve_meter.set_reserve_silently(seconds / TIME_RESERVE.CAPACITY)
+
+
+func _on_time_reserve_recovered_passively(seconds: float) -> void:
+	time_reserve_meter.set_reserve_silently(seconds / TIME_RESERVE.CAPACITY)
+
+
+func _on_time_reserve_toggled(seconds: float, active: bool) -> void:
+	if _can_show_time_reserve():
+		time_reserve_meter.show_toggle(seconds / TIME_RESERVE.CAPACITY, active)
+	else:
+		_reset_time_reserve_meter()
+
+
+func _reset_time_reserve_meter() -> void:
+	time_reserve_meter.reset_meter(_time_reserve.seconds / TIME_RESERVE.CAPACITY)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and is_instance_valid(time_reserve_meter):
+		time_reserve_meter.hide_immediately()
+
+
+func _can_show_time_reserve() -> bool:
+	return not staging and is_visible_in_tree() and _time_controller.can_use_manual_time(_time_reserve_player)
+
+
+func _update_time_reserve_meter() -> void:
+	if time_reserve_meter == null:
+		return
+	if not _can_show_time_reserve():
+		time_reserve_meter.hide_immediately()
+		return
+	time_reserve_meter.modulate.a = 0.0 if _time_reserve_player.get(&"phone_input_locked") == true else 1.0
+	var bridge := world.get(&"player_depth_bridge") as Node3D
+	# The depth bridge deliberately hides the source canvas. The actor's local
+	# visibility still matches the rendered character's own visibility.
+	if not _time_reserve_player.visible or (bridge != null and not bridge.is_visible_in_tree()):
+		time_reserve_meter.hide_immediately()
+		return
+	var camera := world_viewport.get_camera_3d()
+	if camera == null:
+		time_reserve_meter.hide_immediately()
+		return
+	var center: Vector3
+	var offset := TIME_RESERVE_OFFSET
+	if bridge != null and bridge.configured:
+		# The visible body's midpoint sits above its torso contact marker.
+		var head: Vector3 = bridge.get_status_mark_world_position()
+		var torso: Vector3 = bridge.get_hit_feedback_world_position()
+		center = head.lerp(torso, 0.68)
+	else:
+		center = world.get_gameplay_world_position(_time_reserve_player.global_position, 0.65)
+		offset.y = -19.0
+	if camera.is_position_behind(center):
+		time_reserve_meter.hide_immediately()
+		return
+	var actor_point := world_to_hud(camera.unproject_position(center))
+	var anchor := actor_point + offset
+	var half_height := TIME_RESERVE_METER.HALF_HEIGHT
+	var safe_rect := content_rect.grow_individual(-5.0, -half_height, -5.0, -half_height)
+	if not content_rect.has_point(actor_point) or not safe_rect.has_point(anchor):
+		time_reserve_meter.hide_immediately()
+		return
+	time_reserve_meter.position = anchor
+	time_reserve_meter.sync_draining(_time_reserve.active)
+	time_reserve_meter.advance_real(_time_controller.get_real_delta(), _time_reserve.quiet_age)
+	time_reserve_meter.visible = time_reserve_meter.is_revealed()
 
 
 

@@ -1,7 +1,7 @@
 param(
     [switch]$Diagnostic,
     [string]$DiagnosticProfile='',
-    [ValidateSet('main','tutorial','level01','level02','level02vehicles','prologue','linked0102','level06','chapter1','h06chapter','h06boss')][string]$Presentation='main',
+    [ValidateSet('main','tutorial','level01','level02','level02vehicles','prologue','linked0102','level06','level07','level08','chapter1','h06chapter','h06boss','rooftopdiner','chapter17','chapter18')][string]$Presentation='main',
     [string]$Godot='',
     [switch]$CheckOnly
 )
@@ -17,10 +17,15 @@ $presentations = @{
     level06 = @{Scene='res://scenes/levels/prologue/Prologue.tscn'; Profile='.runtime\train_06\user_data'; UserArgs=@('--train-only')}
     chapter1 = @{Scene='res://scenes/levels/chapter_01/Chapter1.tscn'; Profile='.runtime\h06_chapter\user_data'}
     h06boss = @{Scene='res://scenes/testing/H06BossAttackLab.tscn'; Profile='.runtime\h06_boss_test\user_data'}
+    level07 = @{Scene='res://scenes/preview/rooftop_diner.tscn'; Profile='.runtime\rooftop_diner\user_data'}
+    level08 = @{Scene='res://scenes/preview/prologue_08_taxi.tscn'; Profile='.runtime\prologue_08_taxi\user_data'}
+    chapter17 = @{Scene='res://scenes/levels/chapter_01/Chapter17UpperDock.tscn'; Profile='.runtime\chapter_17_upper_dock\user_data'}
+    chapter18 = @{Scene='res://scenes/levels/chapter_01/Chapter18AirChase.tscn'; Profile='.runtime\chapter_18_air_chase\user_data'}
 }
 $normalProfiles = @($presentations.Values | ForEach-Object { Join-Path $projectRoot $_.Profile })
 $presentations.linked0102 = $presentations.prologue
 $presentations.h06chapter = $presentations.chapter1
+$presentations.rooftopdiner = $presentations.level07
 $entry = $presentations[$Presentation]
 $localScene = Join-Path $projectRoot ($entry.Scene.Substring('res://'.Length))
 if (-not (Test-Path -LiteralPath $localScene -PathType Leaf)) { throw "Scene not found: $localScene" }

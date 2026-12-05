@@ -4,6 +4,7 @@ extends Node3D
 signal elevator_entered
 signal weapon_equipped(weapon_id: String)
 
+const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_material.gd")
 const CELL_PIXELS := 32.0
 
 # Room dimensions
@@ -239,11 +240,11 @@ func _process(delta: float) -> void:
 			var player_hud_pos: Vector2 = _get_player_hud_pos()
 			dialogue_bubble.set_player_hud_position(player_hud_pos)
 
-	if not Input.is_action_pressed("pickup_weapon"):
+	if player.phone_input_locked or not Input.is_action_pressed("pickup_weapon"):
 		interaction_consumed_until_release = false
 
 	var is_ui_blocking: bool = elevator_transition_in_progress or (tarot_overlay != null and tarot_overlay.visible) or (dialogue_dialog != null and dialogue_dialog.visible) or (dialogue_controller != null and dialogue_controller.is_active()) or (dialogue_bubble != null and dialogue_bubble.visible)
-	if not is_ui_blocking:
+	if not is_ui_blocking and not player.phone_input_locked:
 		if elevator_approach_active:
 			if Input.is_action_just_pressed("pickup_weapon") and not interaction_consumed_until_release:
 				interaction_consumed_until_release = true
@@ -451,6 +452,7 @@ func _setup_player() -> void:
 
 func _configure_depth_visuals() -> void:
 	player_depth_bridge.lobby_height_owner=self
+	player_depth_bridge.character_pixel_shadow_enabled = true
 	player_depth_bridge.office_linear_lighting=RenderingServer.get_current_rendering_method()=="forward_plus"
 	player_depth_bridge.configure(
 		player,
@@ -466,6 +468,7 @@ func _configure_depth_visuals() -> void:
 	if waitress_npc != null:
 		var npc_bridge := ACTOR_DEPTH_BRIDGE_SCENE.instantiate() as Node3D
 		npc_bridge.set_script(LOBBY_DEPTH_BRIDGE);npc_bridge.lobby_height_owner=self
+		npc_bridge.character_pixel_shadow_enabled = true
 		npc_bridge.office_linear_lighting=RenderingServer.get_current_rendering_method()=="forward_plus"
 		actor_depth_bridges_root.add_child(npc_bridge)
 		var viewport := npc_bridge.get_node("ActorDepthViewport") as SubViewport
@@ -481,9 +484,9 @@ func _configure_actor_light_response(bridge: Node3D) -> void:
 	for field in ["lit_material","weapon_material"]:
 		var material: ShaderMaterial=bridge.get(field)
 		if material!=null:
-			material.set_shader_parameter("character_emission_strength",0.0)
-			material.set_shader_parameter("character_light_scale",1.0)
-			material.set_shader_parameter("enemy_rim_self_emission",false)
+			CHARACTER_COVERAGE.set_parameter(material, &"character_emission_strength", 0.0)
+			CHARACTER_COVERAGE.set_parameter(material, &"character_light_scale", 1.0)
+			CHARACTER_COVERAGE.set_parameter(material, &"enemy_rim_self_emission", false)
 
 
 func _setup_dash_aim_presentation() -> void:
@@ -624,16 +627,16 @@ func _update_camera_and_projection(delta: float) -> void:
 	var composed_focus := normal_focus.lerp(DIALOGUE_FOCUS_TARGET_3D, dialogue_camera_weight)
 	if is_instance_valid(entry_cab) and entry_ride_started_usec > 0:
 		composed_focus = composed_focus.lerp(entry_cab.get_camera_focus_world(), entry_camera_weight)
-	var phone_fov: float = authoritative_camera_fov * PHONE_CAMERA.zoom_factor(phone_camera_weight)
-	phone_fov = lerpf(phone_fov, 24.0, entry_camera_weight)
-	composed_focus += PHONE_CAMERA.focus_offset(camera_3d, phone_camera_weight, phone_fov)
 	camera_rig.position = composed_focus
 
 	if camera_3d.projection == Camera3D.PROJECTION_PERSPECTIVE:
-		camera_3d.fov = phone_fov
+		camera_3d.fov = lerpf(authoritative_camera_fov, 24.0, entry_camera_weight)
 		camera_3d.position=GAMEPLAY_CAMERA_OFFSET.lerp(Vector3(0,10.5,10.5),entry_camera_weight)
 		camera_3d.rotation.x=lerpf(GAMEPLAY_CAMERA_PITCH,-PI/4.0,entry_camera_weight)
 
+	camera_3d.h_offset=0.0
+	camera_3d.v_offset=0.0
+	PHONE_CAMERA.frame_player(camera_3d, player_depth_bridge, phone_camera_weight)
 	var screen_position := camera_3d.unproject_position(ground_position)
 	gameplay_canvas.transform = Transform2D(Vector2.RIGHT, Vector2.DOWN, screen_position - gameplay_position)
 
@@ -697,6 +700,10 @@ func get_vision_occluder_collision_mask() -> int:
 func _update_interaction_prompt(presentation_delta: float=0.0) -> void:
 	var is_ui_blocking: bool = elevator_transition_in_progress or (tarot_overlay != null and tarot_overlay.visible) or (dialogue_dialog != null and dialogue_dialog.visible) or (dialogue_controller != null and dialogue_controller.is_active()) or (dialogue_bubble != null and dialogue_bubble.visible)
 	if is_ui_blocking:
+		npc_hint_bubble.dismiss(0)
+		interaction_prompt.dismiss(true)
+		return
+	if player.phone_input_locked:
 		npc_hint_bubble.dismiss(0)
 		interaction_prompt.dismiss(true)
 		return
@@ -912,7 +919,7 @@ func _on_waitress_interaction_requested() -> void:
 		{"text": "祝您今晚工作顺利！您一定会回来的……我、我在这里等……不！不是催您回来！", "expression": "normal"}
 	]
 	dialogue_controller.start_dialogue_sequence(dialogue_bubble,lines,_get_waitress_hud_pos,
-		{"compact_dialogue":true,"countdown_extra":4.0},_get_player_hud_pos)
+		{"compact_dialogue":true,"countdown_extra":4.0,"voice_bank":preload("res://sfx/dialogue/receptionist.tres")},_get_player_hud_pos)
 	_tween_dialogue_camera_weight(1.0,.40)
 
 func _on_waitress_dialogue_interrupted() -> void:

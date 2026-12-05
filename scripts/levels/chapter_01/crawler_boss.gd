@@ -4,6 +4,7 @@ signal health_changed(ratio: float)
 signal defeated
 const SHOT := preload("res://scenes/entities/basic_projectile.tscn")
 const RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
+const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
 const MAX_HEALTH := 160.0
 const ATTACKS := preload("res://scripts/levels/chapter_01/crawler_attacks.gd")
 var current_health := MAX_HEALTH
@@ -139,6 +140,8 @@ func present_projectile_shield_impact(at: Vector2, direction: Vector2, height: f
 
 func take_damage(amount: float,hit_at: Vector2=Vector2.ZERO,_force: float=1.0,source: StringName=&"") -> void:
 	if dead or amount <= 0: return
+	var hit_target: Node = motion if source == &"" and not has_meta(&"last_damage_source") else self
+	var hit_player := KILL_CREDIT.player_for_damage(world, source, hit_target, hit_at)
 	if attacks != null:
 		amount *= attacks.damage_factor(hit_at, source)
 	var previous_health := current_health
@@ -150,6 +153,7 @@ func take_damage(amount: float,hit_at: Vector2=Vector2.ZERO,_force: float=1.0,so
 	health_changed.emit(ratio)
 	if current_health > 0: return
 	dead = true
+	KILL_CREDIT.award(hit_player)
 	_fade_red_lamps(.035,.32)
 	if attacks!=null:attacks.stop()
 	if is_instance_valid(motion): motion.disable()

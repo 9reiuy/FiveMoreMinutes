@@ -21,6 +21,8 @@ func _process(delta: float) -> void:
 		var camera := _active_world_camera()
 		if camera != null:
 			_place_npc_on_pixel_grid(camera)
+			if character_pixel_shadow_enabled:
+				_sync_character_pixel_shadow(camera, false, false)
 		_sync_contact_shadow()
 		return
 	# Other presentation planes use the generic carrier branch.

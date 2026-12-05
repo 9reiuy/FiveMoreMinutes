@@ -7,6 +7,9 @@ const BAR_SIZE := Vector2(324.0, 22.0)
 
 var _fill: ShaderMaterial
 var _ratio := 1.0
+var hud_player: Node
+var _phone_hud_hidden := false
+var _layer_was_visible := true
 
 
 func _ready() -> void:
@@ -46,6 +49,19 @@ func _ready() -> void:
 	_fill.set_shader_parameter(&"size_px", BAR_SIZE)
 	bar.material = _fill
 	add_child(bar)
+
+
+func _process(_delta: float) -> void:
+	var hidden := is_instance_valid(hud_player) and bool(hud_player.get(&"phone_input_locked"))
+	if hidden == _phone_hud_hidden:
+		return
+	var layer := get_parent() as CanvasLayer
+	if not is_instance_valid(layer):
+		return
+	_phone_hud_hidden = hidden
+	if hidden:
+		_layer_was_visible = layer.visible
+	layer.visible = _layer_was_visible and not hidden
 
 
 func set_health_ratio(ratio: float) -> void:

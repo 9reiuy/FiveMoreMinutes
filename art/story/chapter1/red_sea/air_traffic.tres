@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/preview/red_sea_traffic_body.gdshader" id="coachwork"]
+[ext_resource type="Texture2DArray" path="res://art/h06_lift_exterior/civilian_panels.res" id="panels"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_BaseColor.png" id="grain"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Normal.png" id="normal"]
+
+[resource]
+resource_name = "Harbor vehicle enamel, glass and running lights"
+shader = ExtResource("coachwork")
+shader_parameter/coachwork = ExtResource("panels")
+shader_parameter/enamel_grain = ExtResource("grain")
+shader_parameter/pressed_metal = ExtResource("normal")

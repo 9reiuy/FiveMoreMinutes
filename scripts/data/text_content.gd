@@ -27,7 +27,7 @@ const ALLOWED_ACTION_IDS := {
 	"close": true,
 	"begin_sleep": true,
 	"begin_hungry_sleep": true,
-	"open_quicklink": true,
+	"order_cheap_meal": true,
 	"defer_food_purchase": true,
 	"take_melatonin": true,
 	"finish_delivery_meal": true,

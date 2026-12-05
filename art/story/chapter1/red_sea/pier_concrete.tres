@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/preview/red_sea_seawall_material.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/sea_concrete/hacked_concrete_color.res" id="2"]
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/sea_concrete/hacked_concrete_normal.res" id="3"]
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/sea_concrete/hacked_concrete_rough.res" id="4"]
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/sea_concrete/concrete_layers_color.res" id="5"]
+[ext_resource type="Texture2D" path="res://art/story/chapter1/red_sea/sea_concrete/concrete_layers_normal.res" id="6"]
+
+[resource]
+resource_name = "Slipformed flared sea pier"
+shader = ExtResource("1")
+shader_parameter/aggregate = ExtResource("2")
+shader_parameter/aggregate_normal = ExtResource("3")
+shader_parameter/aggregate_roughness = ExtResource("4")
+shader_parameter/form_skin = ExtResource("5")
+shader_parameter/form_normal = ExtResource("6")
+shader_parameter/dry_cement = Color(0.57, 0.552, 0.506, 1)
+shader_parameter/bay_length = 13.2
+shader_parameter/lift_height = 5.35
+shader_parameter/vertical_joint = 0.62
+shader_parameter/scan_width = 2.65
+shader_parameter/formwork = 0.38

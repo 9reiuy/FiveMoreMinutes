@@ -22,7 +22,7 @@ for i, (name, caption) in enumerate([
     ('home_reception', '四宫格 · 大厅正式入口'),
     ('sounds', '声音 · 三条滑杆'),
     ('messages', '讯息 · 真实内容与滚动'),
-    ('shop_readonly', '楼层购物 · 只浏览'),
+    ('comms_floor', '楼层通讯 · 联系人'),
 ]):
     image = Image.open(SOURCE / f'{name}.png').convert('RGB').crop((0, 0, 640, 1080))
     gallery.paste(title(image.resize((320, 540), Image.Resampling.NEAREST), caption), (i * 320, 0))

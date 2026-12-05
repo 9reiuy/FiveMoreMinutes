@@ -61,7 +61,8 @@ func run() -> void:
 	check(main._supported_dream_world.body.visible,"sleeping self remains visible in wake room")
 	main.chapter_one.state.stage="COAST"; main.chapter_one.show_coast(); await settle()
 	await frames(12); await snap("coast")
-	check(main.current_screen.coast.story_mode,"formal coast hides experimental input")
-	check(main.current_screen.coast.atmosphere.signal_nodes.filter(func(node): return node.visible).size()==3,"first fragment uses three spatial dots")
+	var coast: Node3D = main.current_screen.coast
+	check(coast.scene_file_path=="res://scenes/story/chapter_red_sea_shore.tscn","chapter route opens the reference harbor")
+	check(not main.current_screen.already_observed and coast.signal_nodes.size()==3,"first visit starts with an unread clue and three rooftop emitters")
 	print("CHAPTER1_SMOKE checks=",checks," failures=",failures)
 	main.queue_free(); await frames(3); quit(failures)

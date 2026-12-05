@@ -326,7 +326,7 @@ func _build_washroom(parent: Node3D, fixtures: FIXTURES) -> void:
 	var inset := M.metal(Color("263b3c"), .71)
 	M.box(parent, "TowelDispenser", Vector3(.69, .62, .16), Vector3(23.08, 1.52, 3.69), metal)
 	M.box(parent, "TowelSlot", Vector3(.56, .065, .014), Vector3(23.08, 1.38, 3.777), inset)
-	var diffuser := M.metal(Color("d2eee7"), .49)
+	var diffuser := M.metal(Color("d2eee7"), .49, false)
 	diffuser.emission_enabled = true
 	diffuser.emission = Color("caece5")
 	diffuser.emission_energy_multiplier = .84
@@ -451,7 +451,7 @@ func _light(parent: Node3D, at: Vector2, yaw: float, colour: Color, energy: floa
 			M.box(fixture, "PanelEnd", Vector3(.075, .097, .50), Vector3(x, 0, 0), housing)
 	else:
 		M.box(fixture, "FixtureTray", Vector3(span + .14, .10, .22), Vector3.ZERO, housing)
-	var glass := M.metal(colour, .55)
+	var glass := M.metal(colour, .55, false)
 	glass.emission_enabled = true
 	glass.emission = colour
 	glass.emission_energy_multiplier = .91 if panel else 1.25

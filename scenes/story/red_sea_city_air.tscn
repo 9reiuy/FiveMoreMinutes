@@ -1,0 +1,88 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/preview/red_sea_street_air.gdshader" id="1"]
+[ext_resource type="Texture3D" path="res://resources/preview/red_sea_cloud_volume.tres" id="2"]
+
+[sub_resource type="ShaderMaterial" id="SeaHaze"]
+shader = ExtResource("1")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/extinction = 0.017
+shader_parameter/scatter = Color(0.68, 0.76, 0.84, 1)
+shader_parameter/night_bounce = Color(0.28, 0.39, 0.52, 1)
+
+
+[sub_resource type="ShaderMaterial" id="DistantInversion"]
+shader = ExtResource("1")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/extinction = 0.040
+shader_parameter/scatter = Color(0.72, 0.74, 0.78, 1)
+shader_parameter/night_bounce = Color(0.34, 0.36, 0.42, 1)
+
+
+[sub_resource type="ShaderMaterial" id="Lanes"]
+shader = ExtResource("1")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/extinction = 0.030
+shader_parameter/scatter = Color(0.74, 0.74, 0.76, 1)
+shader_parameter/night_bounce = Color(0.38, 0.34, 0.36, 1)
+
+
+[sub_resource type="ShaderMaterial" id="HighMist"]
+shader = ExtResource("1")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/extinction = 0.022
+shader_parameter/scatter = Color(0.66, 0.75, 0.83, 1)
+shader_parameter/night_bounce = Color(0.26, 0.36, 0.48, 1)
+
+
+[sub_resource type="ShaderMaterial" id="BehindSeawall"]
+shader = ExtResource("1")
+shader_parameter/weather = ExtResource("2")
+shader_parameter/extinction = 0.034
+shader_parameter/scatter = Color(0.78, 0.72, 0.68, 1)
+shader_parameter/night_bounce = Color(0.46, 0.34, 0.28, 1)
+
+
+[node name="CityAir" type="Node3D"]
+
+[node name="HarborShelf" type="FogVolume" parent="."]
+position = Vector3(-132, 27, -540)
+rotation = Vector3(0, 0.66, 0)
+size = Vector3(349, 80, 652)
+shape = 3
+material = SubResource("SeaHaze")
+
+[node name="DistantDistrictHaze" type="FogVolume" parent="."]
+position = Vector3(-174, 92, -898)
+rotation = Vector3(0, 0.69, 0)
+size = Vector3(225, 181, 400)
+shape = 3
+material = SubResource("DistantInversion")
+
+[node name="WesternServiceLane" type="FogVolume" parent="."]
+position = Vector3(-132, 83, -738)
+rotation = Vector3(0, 0.34, 0)
+size = Vector3(75, 69, 253)
+shape = 3
+material = SubResource("Lanes")
+
+[node name="MiddleDistrictHaze" type="FogVolume" parent="."]
+position = Vector3(-31, 73, -554)
+rotation = Vector3(0, -0.51, 0)
+size = Vector3(78, 74, 257)
+shape = 3
+material = SubResource("Lanes")
+
+[node name="HighRidgeMist" type="FogVolume" parent="."]
+position = Vector3(-7, 151, -722)
+rotation = Vector3(0, 0.66, 0)
+size = Vector3(270, 83, 390)
+shape = 3
+material = SubResource("HighMist")
+
+[node name="LandwardPass" type="FogVolume" parent="."]
+position = Vector3(81, 58, -222)
+rotation = Vector3(0, -0.27, 0)
+size = Vector3(29, 45, 102)
+shape = 3
+material = SubResource("BehindSeawall")
