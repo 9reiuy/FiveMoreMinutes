@@ -377,7 +377,7 @@ func run() -> void:
 	if native: preload("res://tests/support/background_gpu.gd").start(self)
 	root.size = Vector2i(1280,720)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	root.add_child(lab)
 	lab.enemies.value = 0
 	lab.checks.ai.button_pressed = false

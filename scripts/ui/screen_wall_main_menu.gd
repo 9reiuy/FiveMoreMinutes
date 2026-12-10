@@ -162,7 +162,7 @@ func _input(event: InputEvent) -> void:
 	if wall_view == null:
 		return
 	if _settings_are_open():
-		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+		if event.is_action_pressed(&"ui_cancel"):
 			consume_escape()
 			get_viewport().set_input_as_handled()
 		return
@@ -178,7 +178,7 @@ func _input(event: InputEvent) -> void:
 	var blocked := overlay.visible or announcement_window.visible
 	if blocked and not event is InputEventMouseMotion:
 		return
-	if not (event is InputEventMouse or event is InputEventKey):
+	if not (event is InputEventMouse or event is InputEventKey or event is InputEventJoypadButton):
 		return
 	_forward_wall_input(event)
 

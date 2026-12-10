@@ -1,5 +1,5 @@
 extends Node3D
-## Standalone A/B lab; never loaded by Main or the random-floor generator.
+## A/B hand-motion fixture for automated checks.
 const RIG = preload("res://scripts/dream/preview/elliptical_hand_rig.gd")
 const PLAYER = preload("res://scenes/entities/dream_player.tscn")
 var actors: Array[Node2D] = []

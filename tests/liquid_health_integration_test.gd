@@ -62,7 +62,7 @@ func run() -> void:
 	main.queue_free()
 	await frames(12)
 	check(not is_instance_id_valid(old_meter_id), "Leaving Main disposes its health meter")
-	var tutorial_lab: Control = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	var tutorial_lab: Control = load("res://scripts/testing/game_test_lab.gd").create()
 	tutorial_lab.presentation_scene_path = "res://scenes/levels/tutorial/Tutorial.tscn"
 	root.add_child(tutorial_lab)
 	await frames(16)

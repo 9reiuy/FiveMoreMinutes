@@ -65,7 +65,7 @@ func shot(label: String) -> void:
 	check(root.get_texture().get_image().save_png(OUT + label + ".png") == OK, "Camera capture " + label)
 
 func create_lab(saved: bool = false) -> void:
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	lab.presentation_scene_path = CANDIDATE
 	root.add_child(lab)
 	menu = lab.presentation

@@ -17,7 +17,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var clock: Node = root.get_node("DreamTimeController")
 	clock.set_lifecycle_enabled(false); clock.set_process(false); Engine.time_scale = 1.0
-	world = load("res://scenes/testing/LabWorld.tscn").instantiate()
+	world = load("res://scripts/testing/lab_world.gd").create()
 	world.generate_on_ready = false; world.lab_ai = false; world.lab_enemy_count = 0
 	world.lab_furniture = true; world.lab_whitebox = false; world.persist_profile = false
 	display = load("res://scenes/dream/preview/SelectivePixelPreview.tscn").instantiate()

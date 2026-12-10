@@ -200,6 +200,7 @@ func _test_fifty_nonlethal_recoveries(anchor: Vector2) -> void:
 
 func _test_dead_stays_dead(anchor: Vector2) -> void:
 	var enemy := _make_enemy(anchor + Vector2(150.0, 0.0), 1.0)
+	world.enemy_death_stagger_chance = 0.0
 	enemy.take_damage(10.0, enemy.global_position - Vector2(10.0, 0.0), 90.0, &"player_projectile")
 	_check(enemy.dead, "lethal hit enters dead state")
 	await _frames(60)

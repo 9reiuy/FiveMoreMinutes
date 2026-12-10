@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://shaders/dream3d/surface_bevel_wear.gdshaderinc"
 
 uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -10,7 +11,9 @@ uniform float dampness : hint_range(0.0, 1.0) = 1.0;
 uniform float age : hint_range(0.0, 1.0) = 0.28;
 uniform vec2 city_loop = vec2(0.0);
 uniform float world_repeat_z = 0.0;
+uniform mat4 world_to_patio = mat4(1.0);
 varying vec2 deck_metres;
+varying vec2 patio_metres;
 
 float panel_variation(vec2 point) {
 	uvec2 cell = uvec2(ivec2(point));
@@ -27,6 +30,7 @@ void vertex() {
 	if (world_repeat_z > 0.0) {
 		deck_metres.y -= floor((MODEL_MATRIX[3].z + .002) / world_repeat_z) * world_repeat_z;
 	}
+	patio_metres = (world_to_patio * vec4(deck_metres.x, 0.0, deck_metres.y, 1.0)).xz;
 }
 
 void fragment() {
@@ -56,9 +60,9 @@ void fragment() {
 	float directional_grain = texture(weather, deck_metres * vec2(1.69, .29) + vec2(.13, .76)).r;
 	float fine_dirt = smoothstep(.29, .69, directional_grain * .61 + wear * .39);
 
-	float drain = 1.0 - smoothstep(.57, 1.36, length((deck_metres - vec2(-.16, 3.68)) * vec2(.52, .81)));
-	float landing = 1.0 - smoothstep(.38, 1.33, length((deck_metres - vec2(4.18, -3.77)) * vec2(.83, .70)));
-	float entry = 1.0 - smoothstep(.22, 1.18, length((deck_metres - vec2(.36, -3.26)) * vec2(.79, 1.0)));
+	float drain = 1.0 - smoothstep(.57, 1.36, length((patio_metres - vec2(-.16, 3.68)) * vec2(.52, .81)));
+	float landing = 1.0 - smoothstep(.38, 1.33, length((patio_metres - vec2(4.18, -3.77)) * vec2(.83, .70)));
+	float entry = 1.0 - smoothstep(.22, 1.18, length((patio_metres - vec2(.36, -3.26)) * vec2(.79, 1.0)));
 	float wetness = max(max(drain, landing), entry * .73) * smoothstep(.25, .63, wear + .12) * dampness;
 
 	vec3 colour = concrete_tint.rgb * (.82 + .22 * batch);
@@ -95,8 +99,10 @@ void fragment() {
 	vec2 slope = (edge - flat_face) * edge.yx * corner_cover * .36;
 	slope += (corner_cover - corner_face) * edge.x * edge.y * .26;
 	vec2 texture_normal = (texture(concrete_normal, uv).rg * 2.0 - 1.0) * vec2(.28, -.28);
-	vec2 relief = texture_normal * slab - inward * slope;
+	vec2 rain_rip = sbw_rain_ripples(deck_metres, TIME, 1.05, 1.45, 0.36, 0.42) * slab * smoothstep(0.08, 0.65, wetness);
+	vec2 relief = texture_normal * slab - inward * slope + rain_rip;
 	mat3 world_to_view = mat3(VIEW_MATRIX);
 	float normal_weight = max(0.0, dot(NORMAL, world_to_view[1]));
 	NORMAL = normalize(NORMAL + world_to_view * vec3(relief.x, 0.0, relief.y) * normal_weight);
+	ROUGHNESS = sbw_aa_roughness(NORMAL, ROUGHNESS);
 }

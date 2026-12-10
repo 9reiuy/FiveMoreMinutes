@@ -10,6 +10,7 @@ const PROJECTILE_SCENE := preload("res://scenes/entities/basic_projectile.tscn")
 const FIREARM_RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
 const PUNCH := preload("res://scripts/entities/player_punch_motion.gd")
 const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
+const STAGGER := preload("res://scripts/entities/enemy_death_stagger.gd")
 const HURTBOX_SCRIPT := preload("res://scenes/dream/rooms/hurtbox.gd")
 
 const MAX_HP := 100.0
@@ -28,6 +29,7 @@ var player: Node2D
 var bounds := Rect2()
 var hp := MAX_HP
 var dead := false
+var death_stagger: STAGGER
 var alert := false
 var deploy := 0.0
 var facing := Vector2.DOWN
@@ -159,6 +161,9 @@ func get_damage_number_offset() -> Vector2:
 func _physics_process(delta: float) -> void:
 	if dead or not is_instance_valid(world) or world.floor_transition_in_progress:
 		return
+	if death_stagger != null:
+		death_stagger.advance_machine(delta, _move_disabled, _die)
+		return
 	_route_time-=delta
 	_reload_left=maxf(0.0,_reload_left-delta)
 	if punch_recovery_left > 0.0 or not is_standing_for_punch():
@@ -288,6 +293,7 @@ func _smoke_blocks_player() -> bool:
 
 
 func _fire(direction: Vector2) -> void:
+	if dead or death_stagger != null: return
 	if _smoke_blocks_player():return
 	if not is_instance_valid(world) or not is_instance_valid(_muzzle):
 		return
@@ -358,9 +364,11 @@ func get_weapon_visual_snapshot(point: Vector2) -> Dictionary:
 ## 玩家弹道通过 resolve_player_hit 调用，签名固定为四个参数。
 func take_damage(amount: float, hit_origin: Vector2 = Vector2.ZERO, _force: float = 1.0,
 		source: StringName = &"") -> void:
-	if dead:
+	if dead or amount <= 0.0:
 		return
 	var hit_player := KILL_CREDIT.player_for_damage(world, source, self, hit_origin)
+	if STAGGER.intercept_machine_hit(self, hp, amount, facing, global_position - hit_origin, hit_player, source):
+		return
 	hp -= amount
 	alert = true
 	var punch := PUNCH.SOURCES.find(source)
@@ -376,16 +384,34 @@ func take_damage(amount: float, hit_origin: Vector2 = Vector2.ZERO, _force: floa
 	if amount>0.0 and hp>0.0 and is_instance_valid(visual): visual.flash_hit()
 	if is_instance_valid(health_bar_3d) and health_bar_3d.has_method("redraw"):
 		health_bar_3d.call("redraw", hp, MAX_HP)
-	if hp <= 0.0:
-		_die(hit_player)
-	elif hp<=MAX_HP*.30 and is_instance_valid(world):
+	if hp<=MAX_HP*.30 and is_instance_valid(world):
 		preload("res://scripts/dream/burning_effects.gd").install(world).ignite(self, hit_player if amount > 0.0 else null)
+
+
+func _disarm_for_stagger(remaining: float) -> void:
+	hp = remaining
+	alert = false
+	_aiming = false
+	_magazine_primed = false
+	velocity = Vector2.ZERO
+	if is_instance_valid(health_bar_3d):
+		health_bar_3d.redraw(hp, MAX_HP)
+
+
+func _move_disabled(displacement: Vector2, delta: float) -> void:
+	deploy = move_toward(deploy, 0.0, delta / DEPLOY_SECONDS)
+	if not is_standing_for_punch():
+		punch_height = maxf(0.0, punch_height + punch_vertical_speed * delta)
+		punch_vertical_speed = punch_vertical_speed - EmployeeEnemy.KNOCKDOWN_GRAVITY * delta if punch_height > 0.0 else 0.0
+	if not displacement.is_zero_approx() and NAV.segment_clear(self, global_position, global_position + displacement):
+		move_and_collide(displacement)
 
 
 func _die(killer: Node = null) -> void:
 	if dead:
 		return
 	dead = true
+	death_stagger = null
 	KILL_CREDIT.award(killer)
 	_aiming=false
 	set_deferred("collision_layer",0)

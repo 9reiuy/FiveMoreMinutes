@@ -11,6 +11,7 @@ const OPTION_FRAME_TEXTURE := preload("res://art/icon/space-worm-theme/general/B
 
 @export var show_selection_frame := true
 @export var enable_hover_scale := true
+@export var play_navigation_sound := true
 ## NieR-style list: solid accent fill + inverted selected text. Off by default so
 ## opening/results/confirmation/upgrade keep the legacy Blue.png chrome.
 @export var solid_fill := false
@@ -221,7 +222,7 @@ func _activate(option: Button, play_sound: bool) -> void:
 	_active_option = option
 	_triangle_anim_elapsed = 0.0
 	selection_changed.emit(option)
-	if play_sound:
+	if play_sound and play_navigation_sound:
 		SFX.play_event(&"watch_tick")
 	for other in _options:
 		if not is_instance_valid(other):
@@ -610,6 +611,20 @@ func trigger_active() -> bool:
 	# pressed → _on_option_pressed plays the confirm spring once (avoid double-fire).
 	_active_option.pressed.emit()
 	return true
+
+
+## Menu navigation shared by ordinary controls and the settings rows. The footer can retain
+## its highlighted Back button when none of the settings rows is highlighted.
+func handle_vertical_input(event: InputEvent, footer: PixelOptionGroup = null) -> bool:
+	if event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"move_down"):
+		activate_delta(1)
+		return true
+	if event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"move_up"):
+		activate_delta(-1)
+		return true
+	if event.is_action_pressed(&"ui_accept") or (InputMap.has_action(&"confirm") and event.is_action_pressed(&"confirm")):
+		return trigger_active() or (footer != null and footer.trigger_active())
+	return false
 
 
 static func triangle_animation_offset(elapsed: float) -> float:

@@ -12,7 +12,9 @@ func _initialize() -> void:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(OUTPUT)
 	AudioServer.set_bus_mute(0,true)
-	entry = load("res://scenes/testing/BloodSurfaceLab.tscn").instantiate(); root.add_child(entry)
+	entry = load("res://scripts/testing/game_test_lab.gd").create()
+	entry.presentation = load("res://scripts/testing/blood_surface_sample.gd").new()
+	root.add_child(entry)
 	sample = entry.presentation
 	while not sample.ready_world: await process_frame
 	var controller := root.get_node_or_null("DreamTimeController")

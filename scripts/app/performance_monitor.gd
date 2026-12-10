@@ -14,7 +14,7 @@ const WARMUP_WINDOW_SEC := 2.5
 const CONTEXT_INTERVAL_USEC := 250000
 const HUD_INTERVAL_USEC := 250000
 
-var current_mode: DisplayMode = DisplayMode.MINI
+var current_mode: DisplayMode = DisplayMode.HIDDEN
 var is_report_open := false
 var recorder = RECORDER.new()
 var recording_enabled := false
@@ -119,7 +119,6 @@ func _ready() -> void:
 			script_run = true
 	var standalone := OS.has_feature("prologue_demo")
 	recording_enabled = not script_run and not standalone
-	if script_run or standalone: current_mode = DisplayMode.HIDDEN
 	if standalone: set_process_input(false)
 	if "--perf-record" in OS.get_cmdline_user_args(): recording_enabled = true
 	session_start_usec = Time.get_ticks_usec()
@@ -228,14 +227,14 @@ func open_report_dialog() -> void:
 	is_report_open = true
 	record_event("report_opened")
 	report_text_label.text = generate_report_text()
-	report_dialog.visible = true
+	_update_display_mode()
 	var saved := export_report_to_file()
 	report_status_label.text = "本局记录：" + ProjectSettings.globalize_path(recorder.directory) if recorder.active else saved
 
 
 func close_report_dialog() -> void:
 	is_report_open = false
-	report_dialog.visible = false
+	_update_display_mode()
 	record_event("report_closed")
 
 
@@ -684,9 +683,10 @@ func export_report_to_file() -> String:
 
 
 func _update_display_mode() -> void:
-	hud_root.visible = current_mode != DisplayMode.HIDDEN
+	hud_root.visible = current_mode != DisplayMode.HIDDEN or is_report_open
 	mini_bar.visible = current_mode == DisplayMode.MINI
 	detailed_panel.visible = current_mode == DisplayMode.DETAILED
+	report_dialog.visible = is_report_open
 
 
 # --- 动态构建 UI 控件 ---

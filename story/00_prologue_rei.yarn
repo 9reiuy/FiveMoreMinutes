@@ -1,0 +1,242 @@
+title: Intro_OperatingRoom
+chapter: 开场
+chapter_order: 0
+order: 1
+level: 开场
+display: 开场 · 手术室回环
+lane: secret
+kind: cutscene
+pacing: 悬念冷开场
+status: implemented
+runtime: live
+summary: 手术椅在黑暗中被顶光照亮，左右传来的对话随光圈闭合切入 0-0。
+source: story/00_prologue_rei.yarn
+next_nodes: Tutorial_00
+---
+<<beat or_intro_topdown_spotlight_open>>
+dark_left: 浅层诱导没反应，她还在抗拒。 #id:or_a1 #cps:20
+dark_right: 别硬来，接旧终端切片。[pause=0.3/]从她上班开始。 #id:or_b1 #cps:20
+dark_left: OHI-BIOS v4.2 校准就绪——[color=#8ed0b1]请到这边来。[/color] #id:or_mon_1 #cps:22
+<<jump Tutorial_00>>
+<<beat or_intro_spotlight_close>>
+===
+
+title: Intro_OperatingRoom_Reversal
+chapter: 开场
+chapter_order: 0
+level: 0-0
+display: 手术室 · 提前醒来
+lane: secret
+kind: cutscene
+pacing: 突醒与挣脱
+status: implemented
+runtime: live
+summary: 手术椅旁的束带应声脱落，圈外工作人员第一次失措。
+---
+<<beat or_ngplus_topdown_mask_rip_rei_stand>>
+dark_left: [size=18][shake]等等、怎么回事？！[/shake][/size]终端断开了！ #id:or_ng_1 #cps:26
+dark_right: 才到 [color=#ff6464][b]4%[/b][/color] 她怎么就醒了？！[pause=0.2/][shake]快按住她！[/shake] #id:or_ng_2 #cps:26
+<<beat route_to_chapter4_revenge_entry>>
+===
+
+title: Tutorial_00
+chapter: 开场
+chapter_order: 0
+order: 2
+level: 0-0
+display: 0-0 吊屏教程
+lane: rei
+kind: tutorial
+pacing: 教学/核验
+status: implemented
+runtime: reference
+summary: 大岛考勤终端打卡（全勤 2792 天），射击假人第三枪硬切进入真实危机 0-1。
+foreshadow: ohi_med:plant
+source: scripts/levels/tutorial/tutorial_checkin_terminal.gd
+next_nodes: Prologue_01_Maintenance
+---
+<<beat checkin_terminal>>
+terminal: 你好，员工 OHI-4092。
+terminal: 今天是您的全勤第 2792 天。
+terminal: 距离法定退休还有 11,428 天。
+terminal: 感谢您为大岛重工效力。
+<<beat corridor_rotation_notice>>
+<<beat range_guidance>>
+terminal: 请到这边来
+<<beat third_shot_hard_cut>>
+<<jump Prologue_01_Maintenance>>
+===
+
+title: Prologue_01_Maintenance
+chapter: 序章
+chapter_order: 1
+order: 3
+level: 0-1
+display: 0-1 维修通道
+lane: rei
+kind: choice
+pacing: 战斗+审问
+status: implemented
+runtime: reference
+summary: 硬切醒于清扫现场，慢动作反杀守卫；出口审问重伤守卫问出 OHI-MED 与优化指标，并决定生死。
+foreshadow: ohi_med:plant
+source: scripts/levels/prologue/level_01/maintenance_wounded_guard.gd
+next_nodes: Prologue_02_Garage
+---
+<<beat hard_cut_slowmo>>
+rei: .[pause=0.3/].[pause=0.3/].[pause=0.3/][pause=0.6/]?[pause=0.6/] #id:entry_rei
+guard: 她有[color=#ff6464]武器[/color]! #id:entry_weapon
+guard: [size=18][shake]控制住她[/shake][/size] #id:entry_restrain
+<<beat combat_clear_wounded_guard>>
+wounded_guard: [size=18]别[/size]...[pause=0.6/]别杀我[pause=0.6/]，我只是想要[size=18][color=#7ed2f2]药[/color][/size] #id:wg_1
+-> 什么药
+    wounded_guard: 公司每月发的 [color=#7ed2f2]OHI-MED[/color] #id:wg_2
+    -> 我为什么在这里
+        wounded_guard: 公司安排的[color=#ff6464]优化[/color]指标[pause=0.6/]，我只是按命令行事 #id:wg_3
+        wounded_guard: 明明一切进展顺利[pause=0.6/]...结果你突然醒来了 #id:wg_4
+        -> 杀死
+            <<set $guard_01_killed = true>>
+            <<beat execute_guard>>
+        -> 不杀死
+            <<set $guard_01_killed = false>>
+            <<beat spare_guard>>
+===
+
+title: Prologue_02_Garage
+chapter: 序章
+chapter_order: 1
+order: 4
+level: 0-2
+display: 0-2 地下车库
+lane: rei
+kind: combat
+pacing: 入场过场+战斗+留镜伏笔
+status: implemented
+runtime: live
+summary: 进入车库时，镜头移到东侧安全出口，公司职员 A 边走边下令。镜头回到玩家后接厢型车伏击。清场离开时，镜头留在柱影里亮起并震动两次的手机上。
+foreshadow: cow_phone:plant
+source: scripts/levels/prologue/level_02/garage_boss_cinematic.gd
+next_nodes: Prologue_03_Storage
+---
+<<beat pan_east_passage>>
+boss_a: [color=#7ed2f2]4092[/color] 的顶替流程今早就走完了，表彰稿都排好了。 #id:boss_order_1
+boss_a: 底下的安保折损直接走季度[color=#ff6464]耗材账[/color][pause=0.4/]，谁按住她，谁免这轮优化。 #id:boss_order_2
+boss_a: 别让她回到公司。 #id:boss_order
+<<beat boss_exit_combat_resume>>
+<<beat van_ambush_spawn_phone_silent>>
+<<beat garage_combat_nonblocking_barks>>
+<<beat exit_camera_linger_phone_vibrate>>
+===
+
+title: Prologue_03_Storage
+chapter: 序章
+chapter_order: 1
+order: 5
+level: 0-3
+display: 0-3 仓储区
+lane: rei
+kind: combat
+pacing: 战斗
+status: implemented
+runtime: live
+summary: 从车库安全出口进入仓储区，清除守卫后前往地下通道。
+source: scripts/levels/prologue/level_03/storage_warehouse_area.gd
+next_nodes: Prologue_04_Concourse
+---
+<<beat warehouse_combat>>
+===
+
+title: Prologue_04_Concourse
+chapter: 序章
+chapter_order: 1
+order: 6
+level: 0-4
+display: 0-4 地下通道
+lane: rei
+kind: combat
+pacing: 战斗推进
+status: implemented
+runtime: live
+summary: 过渡高压战斗通道；守卫按发现/交火/队友倒地状态触发不锁控实战短句。
+source: scripts/levels/prologue/level_04/transit_concourse_area.gd
+next_nodes: Prologue_05_Station
+---
+<<beat transit_concourse_combat>>
+===
+
+title: Prologue_05_Station
+chapter: 序章
+chapter_order: 1
+order: 7
+level: 0-5
+display: 0-5 下港站台
+lane: rei
+kind: combat
+pacing: 战斗+登车
+status: implemented
+runtime: live
+summary: 首班列车下客敌兵并驶离（配不锁控实战短句）；清场后二班列车进站开尾门，登车进入末班列车。
+source: scripts/levels/prologue/metro/linked_metro_area.gd
+next_nodes: Prologue_06_Train
+---
+<<beat first_train_disembark>>
+<<beat clear_platform_second_train_board>>
+===
+
+title: Prologue_06_Train
+chapter: 序章
+chapter_order: 1
+order: 8
+level: 0-6
+display: 0-6 末班列车
+lane: rei
+kind: boss
+pacing: Boss战+倒叙转场
+status: implemented
+runtime: live
+summary: 六节车厢推进遭遇并行列车 Boss「公司职员A」，分拍抛出“有人替你打卡”悬念；击败进岔道后上楼叠「20 分钟前 // 下港街区」切 0-7。
+source: scripts/levels/prologue/metro/train_chapter.gd
+next_nodes: Prologue_07_Diner, Chapter1_01_HangarFirst
+---
+<<beat parallel_train_boss_arrive>>
+boss_a: 我以为你已经被[color=#ff6464]处理[/color]了。 #id:train_boss_1
+boss_a: 连这批药都能扛过去[pause=0.4/]……真是麻烦的[b]次品[/b]。 #id:train_boss_1b
+<<beat train_boss_half_hp>>
+boss_a: 上面已经有人替你[color=#8ed0b1]打卡[/color]了，你拼命往回跑干嘛？ #id:train_boss_1c
+boss_a: 真是没用。 #id:train_boss_2
+system: [size=18][color=#ff6464][shake]快躲开[/shake][/color][/size] #id:train_warn
+<<beat boss_defeated_switch_track_stairs_to_07>>
+<<beat show_timestamp_20min_ago>>
+===
+
+title: Prologue_Combat_Barks
+chapter: 序章
+chapter_order: 1
+order: 8.5
+level: 0-1~0-5
+display: 序章战斗不锁控喊话池
+lane: rei
+kind: combat
+pacing: 不锁控战斗气泡
+status: implemented
+runtime: live
+hidden_in_lane: true
+summary: 挂入 0-1、0-2、0-4、0-5 的三态实战守卫短句池（发现/交火/慌乱，无彩色花哨标签，不锁控瞬显）。
+source: scripts/story/combat_bark_director.gd
+---
+guard: 在那！ #id:bark_spot_1 #state:spot
+guard: [shake]她有枪！[/shake] #id:bark_spot_2 #state:spot
+guard: 站住！ #id:bark_spot_3 #state:spot
+guard: 别动！ #id:bark_spot_4 #state:spot
+guard: 她醒了！ #id:bark_spot_01 #state:spot #only:0-1
+guard: 压住她！ #id:bark_engage_1 #state:engage
+guard: 包过去！ #id:bark_engage_2 #state:engage
+guard: 拦住她！ #id:bark_engage_3 #state:engage
+guard: 别让她跑了！ #id:bark_engage_4 #state:engage
+guard: 开火！ #id:bark_engage_5 #state:engage
+guard: [shake]有人倒了！[/shake] #id:bark_panic_1 #state:panic
+guard: 挡不住了！ #id:bark_panic_2 #state:panic
+guard: 退后！ #id:bark_panic_3 #state:panic
+guard: 叫支援！ #id:bark_panic_4 #state:panic
+guard: 别硬冲！ #id:bark_panic_5 #state:panic
+===

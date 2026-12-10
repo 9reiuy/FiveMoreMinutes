@@ -1,6 +1,6 @@
 extends SceneTree
 
-const WORLD = preload("res://scenes/dream/Dream3D_OfficeSample.tscn")
+const FIXTURE := preload("res://tests/support/office_render_fixture.gd")
 const ROOM_ART = preload("res://scripts/dream/office_room_low_pixel_art.gd")
 const KEYS := ["conference", "manager", "archive", "server", "pantry", "restroom", "lounge", "reception", "lift"]
 
@@ -21,7 +21,7 @@ func run() -> void:
 	root.add_child(layer)
 	for mode in ["before", "after"]:
 		ROOM_ART.enabled = mode == "after"
-		var world = WORLD.instantiate()
+		var world = FIXTURE.create(false)
 		world.generate_on_ready = false
 		world.persist_profile = false
 		root.add_child(world)

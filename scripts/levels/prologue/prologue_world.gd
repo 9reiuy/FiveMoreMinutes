@@ -2,11 +2,17 @@ extends "res://scripts/levels/prologue/level_01/maintenance_world.gd"
 ## The authored regions share one Player, Camera and floor graph.
 
 const GARAGE_AREA := preload("res://scripts/levels/prologue/level_02/parking_garage_area.gd")
+const GARAGE_BOSS_CINEMATIC := preload("res://scripts/levels/prologue/level_02/garage_boss_cinematic.gd")
 const STORAGE_AREA := preload("res://scripts/levels/prologue/level_03/storage_warehouse_area.gd")
+const CONTROL_LOCK := preload("res://scripts/story/story_player_control_lock.gd")
 const TRANSIT_AREA := preload("res://scripts/levels/prologue/level_04/transit_concourse_area.gd")
 const METRO_AREA := preload("res://scripts/levels/prologue/metro/linked_metro_area.gd")
 const TRAIN_CHAPTER := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
 const VAN_AMBUSH := preload("res://scripts/levels/prologue/level_02/parking_van_ambush.gd")
+const GARAGE_EXIT_LINGER := preload("res://scripts/levels/prologue/level_02/garage_exit_phone_linger.gd")
+const COMBAT_BARKS := preload("res://scripts/story/combat_bark_director.gd")
+const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
+const TIMELINE_CARD := preload("res://scenes/story/twenty_minutes_earlier.tscn")
 const TUTORIAL_STAGE := preload("res://scripts/levels/tutorial/prologue_tutorial_stage.gd")
 const MAINTENANCE_ENTRY_ORDERS := preload("res://scripts/levels/prologue/level_01/maintenance_entry_orders.gd")
 const PLAYER_EXPRESSIONS := preload("res://scripts/entities/player_expression_effect.gd")
@@ -18,6 +24,7 @@ const STORAGE_ROOM_ID := GARAGE_ROOM_ID + 1
 const STORAGE_OFFSET := GARAGE_OFFSET + Vector2i(GARAGE_AREA.EXIT.end.x, GARAGE_AREA.EXIT.position.y)
 const STORAGE_MOUTH_X := STORAGE_OFFSET.x + STORAGE_AREA.WEST_EDGE
 const STORAGE_REVEAL_X := STORAGE_MOUTH_X + .42
+const STORAGE_ENTRY_POSITION := Vector2(STORAGE_OFFSET) + Vector2(.92, .5)
 const TRANSIT_ROOM_ID := STORAGE_ROOM_ID + 1
 const STORAGE_EXIT_EDGE := STORAGE_OFFSET + Vector2i(STORAGE_AREA.EXIT.end.x, STORAGE_AREA.EXIT.position.y)
 const TRANSIT_OFFSET := STORAGE_EXIT_EDGE - TRANSIT_AREA.SERVICE.position
@@ -41,8 +48,19 @@ signal train_chapter_started
 signal train_chapter_completed
 signal tutorial_hard_cut_completed
 signal tutorial_punchline_finished
+signal tutorial_monitor_destroyed
 signal story_checkpoint_reached(checkpoint: Dictionary)
 
+@export var debug_force_ng_plus := false:
+	set(value):
+		debug_force_ng_plus = value
+		if is_instance_valid(_tutorial_stage):
+			_tutorial_stage.refresh_monitor_playthrough()
+var game_cleared_once := false:
+	set(value):
+		game_cleared_once = value
+		if is_instance_valid(_tutorial_stage):
+			_tutorial_stage.refresh_monitor_playthrough()
 var story_mode := false
 var story_checkpoint: Dictionary = {}
 var _restoring_story_checkpoint := false
@@ -66,6 +84,9 @@ var _storage_art: Node3D
 var _storage_cutout: AUTHORED_CUTOUT
 var _storage_backstop: CollisionShape2D
 var _storage_door: PhysicalDoor3D
+var _garage_boss: GARAGE_BOSS_CINEMATIC
+var _garage_exit_linger: GARAGE_EXIT_LINGER
+var _combat_barks: COMBAT_BARKS
 var _transit_art: Node3D
 var _transit: TRANSIT_AREA
 var _transit_cutout: AUTHORED_CUTOUT
@@ -75,9 +96,9 @@ var _metro_backstop: CollisionShape2D
 var _train: TRAIN_CHAPTER
 var _prepared_train: TRAIN_CHAPTER
 var _train_transfer := false
+var _train_control_lock: CONTROL_LOCK
 var _train_cover: CanvasLayer
 var _storage_blocked_cells: Dictionary = {}
-var _storage_exit_wave_started := false
 var _pending_guards: Array[Dictionary] = []
 var _garage_return_zoom := -1.0
 var _tutorial_stage: Node
@@ -115,7 +136,7 @@ func is_tutorial_active() -> bool:
 
 
 func is_intro_input_locked() -> bool:
-	if _tutorial_post_cut_hold or is_wounded_guard_dialogue_active():
+	if _tutorial_post_cut_hold or is_wounded_guard_dialogue_active() or is_instance_valid(_garage_boss) or (is_instance_valid(_garage_exit_linger) and _garage_exit_linger.active):
 		return true
 	if not _tutorial_active or not is_instance_valid(_tutorial_stage):
 		return false
@@ -386,6 +407,8 @@ func _spawn_elevator() -> bool:
 
 
 func _clear_generated_building() -> void:
+	_cancel_garage_boss()
+	_cancel_garage_exit_linger()
 	if _entry_orders != null:
 		_entry_orders.finish()
 		_entry_orders = null
@@ -393,10 +416,7 @@ func _clear_generated_building() -> void:
 		_train.reset()
 		_train = null
 	_prepared_train = null
-	_train_transfer = false
-	if is_instance_valid(_train_cover):
-		_train_cover.queue_free()
-		_train_cover = null
+	_end_train_transfer()
 	if is_instance_valid(van_ambush):
 		van_ambush.reset_camera()
 	if _garage_return_zoom >= 0.0:
@@ -419,12 +439,9 @@ func _clear_generated_building() -> void:
 	_transit_cutout = null
 	_transit_backstop = null
 	_transit = null
-	if _metro != null and is_instance_valid(_metro.departure):
-		_metro.departure.cancel()
 	_metro = null
 	_metro_backstop = null
 	_storage_blocked_cells.clear()
-	_storage_exit_wave_started = false
 	_pending_guards.clear()
 	_garage = null
 	garage_visible = false
@@ -506,7 +523,7 @@ func _restore_story_checkpoint() -> void:
 	elif level == 6:
 		begin_train_chapter.call_deferred(true)
 	else:
-		_arrive_in_garage()
+		_arrive_in_garage(level == 2)
 		if level >= 3: _arrive_in_storage()
 		if level >= 4: _arrive_in_transit()
 		if level >= 5: _arrive_in_metro()
@@ -538,6 +555,7 @@ func _activate_tutorial_stage() -> void:
 		_tutorial_environment.glow_hdr_threshold = 1.0
 		_tutorial_environment.glow_intensity = 0.75
 		_tutorial_environment.glow_bloom = 0.22
+		preload("res://scripts/dream/surface_reflection_env.gd").apply(_tutorial_environment, "tutorial")
 		$Lighting/WorldEnvironment.environment = _tutorial_environment
 
 	_set_office_light_optics_enabled(false)
@@ -547,6 +565,7 @@ func _activate_tutorial_stage() -> void:
 	_tutorial_stage = TUTORIAL_STAGE.new()
 	add_child(_tutorial_stage)
 	_tutorial_stage.setup(self)
+	_tutorial_stage.monitor_destroyed.connect(func(): tutorial_monitor_destroyed.emit())
 	_tutorial_stage.hard_cut_completed.connect(func():
 		_record_story_checkpoint(1)
 		tutorial_hard_cut_completed.emit())
@@ -881,7 +900,8 @@ func finish_tutorial_post_cut_hold() -> void:
 		player.set_attacking_enabled(true)
 		player.set_dash_enabled(true)
 	if is_instance_valid(level_ambience) and not OS.get_cmdline_user_args().has("--train-only"):
-		level_ambience.play_level(&"0-1")
+		_play_maintenance_ambience()
+	_activate_prologue_barks(&"0-1")
 	if is_instance_valid(_tutorial_stage):
 		_tutorial_stage.finish_maintenance_handoff()
 
@@ -913,6 +933,8 @@ func resolve_player_hit(enemy: Node, base_damage: float, hit_origin: Vector2, da
 
 
 func spawn_weapon_muzzle(at_position: Vector2, direction: Vector2, effect_kind: StringName, source_actor: Node2D = null) -> void:
+	if _tutorial_active and is_instance_valid(_tutorial_stage) and _tutorial_stage._range_blackout_active:
+		return
 	super.spawn_weapon_muzzle(at_position, direction, effect_kind, source_actor)
 	if _tutorial_active and is_instance_valid(_tutorial_stage):
 		_tutorial_stage.on_weapon_muzzle(at_position, direction, effect_kind, source_actor)
@@ -924,10 +946,12 @@ func add_projectile(projectile: Node2D, source_actor: Node2D = null) -> void:
 		projectile.queue_free()
 		return
 	super.add_projectile(projectile, source_actor)
+	if _tutorial_active and is_instance_valid(_tutorial_stage):
+		_tutorial_stage.inspect_range_projectile(projectile, source_actor)
 
 
 func _update_world_weapon_interaction() -> void:
-	if _tutorial_active or _tutorial_post_cut_hold:
+	if _tutorial_active or _tutorial_post_cut_hold or is_instance_valid(_garage_boss) or (is_instance_valid(_garage_exit_linger) and _garage_exit_linger.active):
 		return
 	super._update_world_weapon_interaction()
 
@@ -954,8 +978,17 @@ func _physics_process(delta: float) -> void:
 		_train.advance(delta)
 		return
 	if player.dead:
-		if _metro != null and is_instance_valid(_metro.departure):
-			_metro.departure.cancel()
+		_cancel_garage_boss()
+		_cancel_garage_exit_linger()
+		return
+	if is_instance_valid(_garage_exit_linger) and _garage_exit_linger.active:
+		_garage_exit_linger.advance(delta)
+		return
+	if is_instance_valid(_garage_boss):
+		_garage_boss.advance(delta)
+		if _garage_boss.beat == GARAGE_BOSS_CINEMATIC.Beat.DONE:
+			_cancel_garage_boss()
+			_start_garage_combat()
 		return
 	var at := _player_ground_anchor_position()
 	var cell := _cell_for_gameplay_position(at)
@@ -979,12 +1012,7 @@ func _physics_process(delta: float) -> void:
 		if cleared and z <= METRO_REVEAL_Z and room_id == METRO_ROOM_ID:
 			_arrive_in_metro()
 	elif garage_exit_reached:
-		var storage_at := at / CELL_PIXELS - Vector2(STORAGE_OFFSET)
-		if (spawn_content and not _storage_exit_wave_started and room_id == STORAGE_ROOM_ID
-			and STORAGE_AREA.is_in_stockroom(storage_at)):
-			_storage_exit_wave_started = true
-			_pending_guards.append_array(STORAGE_AREA.EXIT_WAVE)
-		var cleared := not spawn_content or (_storage_exit_wave_started and _pending_guards.is_empty() and _get_alive_employee_count() == 0)
+		var cleared := not spawn_content or (_pending_guards.is_empty() and _get_alive_employee_count_in_room(STORAGE_ROOM_ID) == 0)
 		_set_exit_access(_transit_backstop, cleared)
 		if cleared and x >= TRANSIT_REVEAL_X and room_id == TRANSIT_ROOM_ID:
 			_arrive_in_transit()
@@ -993,7 +1021,7 @@ func _physics_process(delta: float) -> void:
 			and _get_alive_employee_count() == 0)
 		_set_exit_access(_storage_backstop, cleared)
 		if cleared and x >= STORAGE_REVEAL_X and room_id == STORAGE_ROOM_ID:
-			_arrive_in_storage()
+			_begin_garage_exit_linger()
 	else:
 		var cleared := not spawn_content or (opening_complete and not is_wounded_guard_dialogue_active()
 			and _get_alive_employee_count() == _get_alive_employee_count_in_room(GARAGE_ROOM_ID) + get_spared_exit_guard_count())
@@ -1026,21 +1054,118 @@ func is_player_dash_landing_allowed(position: Vector2) -> bool:
 	return (room_id >= 0 and room_id < GARAGE_ROOM_ID) or (_exit_unlocked and room_id == GARAGE_ROOM_ID)
 
 
-func _arrive_in_garage() -> void:
+func _arrive_in_garage(play_intro := true) -> void:
 	garage_visible = true
 	_set_exit_access(_backstop, false)
 	_retire_region(_maintenance_nodes, 0, GARAGE_ROOM_ID)
 	for area in _garage_art:
 		area.show()
 	authored_cutout = _garage.cutout
+	level_ambience.play_fixed_level(&"0-2", GARAGE_AREA.AMBIENCE_SOURCES, GARAGE_OFFSET)
+	_record_story_checkpoint(2)
+	if spawn_content and play_intro:
+		_set_garage_enemies_active(false, true)
+		_start_garage_boss()
+	else:
+		_start_garage_combat()
+
+
+func _start_garage_combat() -> void:
 	_set_garage_enemies_active(true)
 	if is_instance_valid(van_ambush):
 		van_ambush.begin_player_tracking()
-	level_ambience.play_level(&"0-2")
-	_record_story_checkpoint(2)
+	_activate_prologue_barks(&"0-2")
+
+
+func _start_garage_boss() -> void:
+	if is_instance_valid(_combat_barks):
+		_combat_barks.clear_all()
+	_garage_boss = GARAGE_BOSS_CINEMATIC.new()
+	_garage_boss.name = "GarageBossCinematic"
+	add_child(_garage_boss)
+	_garage_boss.play(self, GARAGE_OFFSET, GARAGE_AREA.EXIT, _storage_backstop.get_parent() as PhysicsBody2D)
+
+
+func _cancel_garage_boss() -> void:
+	if is_instance_valid(_garage_boss):
+		_garage_boss.cancel()
+		_garage_boss.queue_free()
+	_garage_boss = null
+
+
+func _begin_garage_exit_linger() -> void:
+	if is_instance_valid(_garage_exit_linger) and _garage_exit_linger.active:
+		return
+	if is_instance_valid(_combat_barks):
+		_combat_barks.clear_all()
+	var phone: Node3D = null
+	if is_instance_valid(van_ambush):
+		van_ambush.reset_camera()
+		phone = van_ambush.ensure_dropped_phone()
+	_garage_exit_linger = GARAGE_EXIT_LINGER.new()
+	_garage_exit_linger.name = "GarageExitPhoneLinger"
+	add_child(_garage_exit_linger)
+	_garage_exit_linger.completed.connect(_on_garage_exit_linger_completed, CONNECT_ONE_SHOT)
+	_garage_exit_linger.start(self, GARAGE_OFFSET, phone, STORAGE_ENTRY_POSITION * CELL_PIXELS)
+
+
+func _on_garage_exit_linger_completed() -> void:
+	var cover: CanvasLayer = _garage_exit_linger.handoff_black_cover() if is_instance_valid(_garage_exit_linger) else null
+	if is_instance_valid(_garage_exit_linger):
+		_garage_exit_linger.queue_free()
+	_garage_exit_linger = null
+	# Snap Rei cleanly inside the 0-3 doorway before swapping regions under black.
+	var doorway := STORAGE_ENTRY_POSITION * CELL_PIXELS
+	if is_instance_valid(player):
+		player.global_position = doorway
+		if player is CollisionObject2D:
+			PhysicsServer2D.body_set_state(player.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, doorway))
+		last_safe_floor_position = doorway
+	_arrive_in_storage()
+	if is_instance_valid(cover):
+		var rect := cover.get_child(0) as ColorRect if cover.get_child_count() > 0 else null
+		if is_instance_valid(rect):
+			var reveal := create_tween().set_ignore_time_scale(true)
+			reveal.tween_property(rect, "color:a", 0.0, 0.24)
+			reveal.tween_callback(cover.queue_free)
+		else:
+			cover.queue_free()
+
+
+func _cancel_garage_exit_linger() -> void:
+	if is_instance_valid(_garage_exit_linger):
+		_garage_exit_linger.cancel()
+		_garage_exit_linger.queue_free()
+	_garage_exit_linger = null
+
+
+func _ensure_combat_barks() -> COMBAT_BARKS:
+	if not is_instance_valid(_combat_barks):
+		_combat_barks = COMBAT_BARKS.new()
+		_combat_barks.name = "PrologueCombatBarks"
+		add_child(_combat_barks)
+		_combat_barks.configure(self)
+	return _combat_barks
+
+
+func _activate_prologue_barks(level_tag: StringName) -> void:
+	if not spawn_content:
+		return
+	var barks := _ensure_combat_barks()
+	barks.clear_all()
+	match level_tag:
+		&"0-1":
+			barks.set_enemy_pools(YARN.REI_PROLOGUE, &"Prologue_Combat_Barks", &"0-1", [1, 2], 0.45)
+		&"0-2":
+			barks.set_enemy_pools(YARN.REI_PROLOGUE, &"Prologue_Combat_Barks", &"0-2", [GARAGE_ROOM_ID], 0.65)
+		&"0-4":
+			barks.set_enemy_pools(YARN.REI_PROLOGUE, &"Prologue_Combat_Barks", &"0-4", [TRANSIT_ROOM_ID], 0.65)
+		&"0-5":
+			barks.set_enemy_pools(YARN.REI_PROLOGUE, &"Prologue_Combat_Barks", &"0-5", [METRO_ROOM_ID], 0.80)
 
 
 func _arrive_in_storage() -> void:
+	_cancel_garage_boss()
 	garage_exit_reached = true
 	garage_visible = false
 	_set_exit_access(_storage_backstop, false)
@@ -1061,7 +1186,16 @@ func _arrive_in_storage() -> void:
 	_storage_door.wake_door_physics()
 	if spawn_content:
 		_pending_guards.assign(STORAGE_AREA.GUARDS)
-	level_ambience.play_level(&"0-3")
+	level_ambience.play_fixed_level(&"0-3", [
+		{"label": &"ReturnExtract", "position": Vector3(6.395, 2.23, 4.43),
+			"radius": 14.0, "unit_size": 5.5, "gain_db": -1.5},
+		{"label": &"StorageSteamValve", "position": Vector3(13.8, .22, -.75),
+			"radius": 10.0, "unit_size": 4.0, "gain_db": -4.0},
+		{"label": &"StockroomExtract", "position": Vector3(20.395, 2.27, -.69),
+			"radius": 14.0, "unit_size": 5.0, "gain_db": -1.5},
+	], STORAGE_OFFSET)
+	if is_instance_valid(_combat_barks):
+		_combat_barks.clear_all()
 	_record_story_checkpoint(3)
 
 
@@ -1082,7 +1216,15 @@ func _arrive_in_transit() -> void:
 	authored_cutout = _transit_cutout
 	if spawn_content:
 		_pending_guards.assign(TRANSIT_AREA.GUARDS)
-	level_ambience.play_level(&"0-4")
+	level_ambience.play_fixed_level(&"0-4", [
+		{"label": &"ServicePassageDrain", "position": Vector3(7.21, .10, 13.52),
+			"radius": 13.0, "unit_size": 5.0, "gain_db": -2.0},
+		{"label": &"LaundryVent", "position": Vector3(6.2, .82, 5.15),
+			"radius": 12.0, "unit_size": 4.0, "gain_db": -3.0},
+		{"label": &"NorthTunnelAir", "position": Vector3(12.8, 1.0, TRANSIT_AREA.SPINE.position.y),
+			"radius": 19.0, "unit_size": 6.0, "gain_db": -1.5},
+	], TRANSIT_OFFSET)
+	_activate_prologue_barks(&"0-4")
 	_record_story_checkpoint(4)
 
 
@@ -1103,7 +1245,15 @@ func _arrive_in_metro() -> void:
 		_spawn_room_drop(METRO_ROOM_ID, {"type": &"weapon", "weapon_id": "basic", "ground_position": pickup})
 	_metro.activate(METRO_ROOM_ID)
 	authored_cutout = _metro.cutout
-	level_ambience.play_level(&"0-5")
+	level_ambience.play_fixed_level(&"0-5", [
+		{"label": &"WestTunnelVent", "position": Vector3(-19.5, 2.05, .2),
+			"radius": 18.0, "unit_size": 6.0, "gain_db": -3.0},
+		{"label": &"PlatformTrackAir", "position": Vector3(1.8, .12, 1.75),
+			"radius": 20.0, "unit_size": 6.5, "gain_db": -2.0},
+		{"label": &"EastTunnelVent", "position": Vector3(19.5, 2.05, .2),
+			"radius": 18.0, "unit_size": 6.0, "gain_db": -3.0},
+	], METRO_OFFSET)
+	_activate_prologue_barks(&"0-5")
 	_record_story_checkpoint(5)
 
 
@@ -1121,15 +1271,14 @@ func _begin_train_preparation() -> void:
 func begin_train_chapter(start_black := false) -> void:
 	if _train_transfer or _train != null or player.dead:
 		return
+	if is_instance_valid(_combat_barks):
+		_combat_barks.clear_all()
 	_train_transfer = true
 	_begin_train_preparation()
 	_finish_opening_time()
-	var movement: bool = player.movement_enabled
-	var attack: bool = player.attacking_enabled
-	var dash: bool = player.dash_enabled
-	player.movement_enabled = false
-	player.set_attacking_enabled(false)
-	player.set_dash_enabled(false)
+	var controls := CONTROL_LOCK.new(player)
+	_train_control_lock = controls
+	controls.hold()
 	player.velocity = Vector2.ZERO
 	_clear_room_transition_transients()
 	var black := _make_train_cover()
@@ -1140,7 +1289,7 @@ func begin_train_chapter(start_black := false) -> void:
 		var fade := create_tween().set_ignore_time_scale(true)
 		fade.tween_property(black, "color:a", 1.0, .24)
 		await fade.finished
-	if not _train_transfer or not is_instance_valid(black):
+	if not _is_train_transfer_current(controls, black):
 		return
 	# Hide and disable the station before constructing the new area under black.
 	# The Player and its depth bridge stay in the same world throughout.
@@ -1159,35 +1308,58 @@ func begin_train_chapter(start_black := false) -> void:
 	_garage = null
 	_pending_guards.clear()
 	await get_tree().process_frame
-	if not _train_transfer or not is_instance_valid(black):
+	if not _is_train_transfer_current(controls, black):
 		return
 	while not _prepared_train.art.preparation_complete():
 		_prepared_train.art.prepare_step()
 		await get_tree().process_frame
-		if not _train_transfer or not is_instance_valid(black):
+		if not _is_train_transfer_current(controls, black):
 			return
 	_train = _prepared_train
 	_prepared_train = null
 	_train.activate(bool(get_meta(&"test_train_whitebox", false)))
-	level_ambience.play_level(&"0-6")
+	var train_vents: Array[Dictionary] = []
+	for index in TRAIN_CHAPTER.CONSIST.CAR_COUNT:
+		var carriage := _train.art.player_train.carriage_at(TRAIN_CHAPTER.CONSIST.center(index))
+		var side := -.92 if index % 2 == 0 else .92
+		train_vents.append({
+			"label": StringName("CarriageVent%d" % (index + 1)),
+			"position": Vector3(0.0, 2.05, side), "anchor": carriage,
+			"radius": 17.0, "unit_size": 6.5, "gain_db": -2.0,
+		})
+	level_ambience.play_level(&"0-6", train_vents)
 	_record_story_checkpoint(6)
 	train_chapter_started.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if not is_instance_valid(black):
+	if not _is_train_transfer_current(controls, black):
 		return
 	var reveal := create_tween().set_ignore_time_scale(true)
 	reveal.tween_property(black, "color:a", 0.0, .34)
 	await reveal.finished
-	if not is_instance_valid(black):
+	if not _is_train_transfer_current(controls, black):
 		return
-	_train_cover.queue_free()
-	_train_cover = null
+	_end_train_transfer()
+
+
+func _is_train_transfer_current(controls: CONTROL_LOCK, cover: Variant) -> bool:
+	if not _train_transfer or _train_control_lock != controls:
+		return false
+	if is_instance_valid(cover) and not cover.is_queued_for_deletion():
+		return true
+	_end_train_transfer()
+	return false
+
+
+func _end_train_transfer() -> void:
+	var controls := _train_control_lock
+	_train_control_lock = null
 	_train_transfer = false
-	if not player.dead:
-		player.movement_enabled = movement
-		player.set_attacking_enabled(attack)
-		player.set_dash_enabled(dash)
+	if is_instance_valid(_train_cover):
+		_train_cover.queue_free()
+	_train_cover = null
+	if controls != null:
+		controls.release()
 
 
 func _make_train_cover() -> ColorRect:
@@ -1204,11 +1376,21 @@ func _make_train_cover() -> ColorRect:
 
 
 func finish_train_chapter() -> void:
+	if is_instance_valid(_train_cover):
+		return
 	level_ambience.play_level(&"")
+	if is_instance_valid(_combat_barks):
+		_combat_barks.clear_all()
 	var black := _make_train_cover()
 	var fade := create_tween().set_ignore_time_scale(true)
 	fade.tween_property(black, "color:a", 1.0, .62)
 	await fade.finished
+	if not is_instance_valid(black):
+		return
+	if story_mode and is_instance_valid(_train_cover):
+		var stamp := TIMELINE_CARD.instantiate()
+		_train_cover.add_child(stamp)
+		await stamp.finished
 	if is_instance_valid(black):
 		train_chapter_completed.emit()
 
@@ -1277,13 +1459,15 @@ func _commit_employee_weapon_drop(request: Dictionary) -> void:
 	super._commit_employee_weapon_drop(request)
 
 
-func _set_garage_enemies_active(active: bool) -> void:
+func _set_garage_enemies_active(active: bool, preview_visible := false) -> void:
+	var present := active or preview_visible
 	for child in enemy_root.get_children():
 		var enemy := child as EmployeeEnemy
 		if enemy == null or int(enemy.get_meta(&"dream_room_id", -1)) != GARAGE_ROOM_ID:
 			continue
 		enemy.set_room_runtime_active(active)
-		enemy.set_player_vision_visible(active)
+		enemy.set_room_preview_visible(preview_visible)
+		enemy.set_player_vision_visible(present)
 		if active and bool(enemy.get_meta(&"garage_crash_guard", false)):
 			enemy.set_physics_process(false)
 		if not active and enemy.hurtbox != null:
@@ -1291,8 +1475,8 @@ func _set_garage_enemies_active(active: bool) -> void:
 	for bridge in actor_depth_bridges_root.get_children():
 		var actor: Variant = bridge.get_meta(&"source_actor") if bridge.has_meta(&"source_actor") else null
 		if is_instance_valid(actor) and actor is EmployeeEnemy and bridge.has_method("set_room_presentation_active"):
-			if int(actor.get_meta(&"dream_room_id", -1)) == GARAGE_ROOM_ID and bridge.room_presentation_active != active:
-				bridge.set_room_presentation_active(active)
+			if int(actor.get_meta(&"dream_room_id", -1)) == GARAGE_ROOM_ID and bridge.room_presentation_active != present:
+				bridge.set_room_presentation_active(present)
 
 
 func can_employee_hear_gunshot_at(employee: EmployeeEnemy, sound_position: Vector2, source_room_id: int) -> bool:
@@ -1362,6 +1546,8 @@ func _begin_blood_ground_query_batch() -> Dictionary:
 
 
 func _update_camera_aim_offset(ground: Vector2, delta: float) -> Vector3:
+	if is_instance_valid(_garage_boss) or (is_instance_valid(_garage_exit_linger) and _garage_exit_linger.active):
+		return camera_aim_offset
 	if _train != null and _train.phase == TRAIN_CHAPTER.Phase.APPROACH:
 		var weight := 1.0 - exp(-maxf(config.camera_aim_smoothing, .01) * delta)
 		return camera_aim_offset.lerp(TRAIN_CHAPTER.TAUNT_CAMERA_OFFSET, weight)
@@ -1389,8 +1575,6 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 		camera_aim_offset = Vector3.ZERO
 	var original_fov := authoritative_camera_fov
 	var garage_weight := 0.0
-	if _metro != null and is_instance_valid(_metro.departure):
-		_metro.departure.apply_camera_pose()
 	if is_instance_valid(van_ambush):
 		garage_weight = van_ambush.get_camera_weight()
 	elif _garage_return_zoom >= 0.0:
@@ -1403,6 +1587,9 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 	authoritative_camera_fov = lerpf(base_fov, 53.0, garage_weight)
 	super._update_camera_and_actor_projection(delta)
 	authoritative_camera_fov = original_fov
+	if is_instance_valid(_garage_exit_linger) and _garage_exit_linger.active and _garage_exit_linger.camera_locked:
+		camera_rig.position = _garage_exit_linger.camera_position
+		_project_gameplay_canvas(_player_ground_anchor_position())
 	if intro_cam_override and camera_3d != null:
 		var target_room1_xform := camera_3d.global_transform
 		var target_room1_fov := camera_3d.fov
@@ -1415,8 +1602,8 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 		camera_3d.near = _default_camera_near
 	if _entry_orders != null:
 		_entry_orders.update_bubble()
-	if _metro != null and is_instance_valid(_metro.departure):
-		_metro.departure.update_speech_anchor()
+	if is_instance_valid(_garage_boss):
+		_garage_boss.update_speech_anchor()
 	if _train != null:
 		_train.update_speech_anchor()
 

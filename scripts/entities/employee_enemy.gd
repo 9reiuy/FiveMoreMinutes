@@ -16,7 +16,13 @@ const CORPSE_JOINT := preload("res://scripts/entities/corpse_ragdoll_joint.gd")
 const WEAPON_POSE := preload("res://scripts/dream/dream_weapon_pose.gd")
 const HAND_PRESENTATION := preload("res://scripts/entities/enemy_hand_presentation.gd")
 const PIXEL_ACTIONS := preload("res://scripts/entities/employee_pixel_actions.gd")
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 const WOUNDED_CRAWL := preload("res://scripts/entities/employee_wounded_crawl.gd")
+const INJURY_POSE := preload("res://scripts/entities/employee_injury_pose.gd")
+const IMPACT_POSE := preload("res://scripts/entities/employee_impact_pose.gd")
+const COUNTER_MOTION := preload("res://scripts/entities/employee_counter_motion.gd")
+const DEATH_MOTION := preload("res://scripts/entities/employee_death_motion.gd")
+const DEATH_STAGGER := preload("res://scripts/entities/employee_death_stagger.gd")
 const PUNCH := preload("res://scripts/entities/player_punch_motion.gd")
 const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
 var hand_presentation: RefCounted
@@ -78,7 +84,8 @@ enum State {
 	ROOM_TRANSIT,
 	KNOCKED_DOWN,
 	GETTING_UP,
-	WOUNDED_CRAWL
+	WOUNDED_CRAWL,
+	DYING_STAGGER
 }
 
 @export var movement_speed := DemoConfig.DEFAULT_ENEMY_WALK_SPEED
@@ -164,6 +171,17 @@ var contact_damage := 0.0
 
 var dead := false
 var wounded_crawl: WOUNDED_CRAWL
+## Every combatant with the shared humanoid rig inherits these reactions.
+var injury_performance_enabled := true
+## The depth bridge emits from the posed hand when the visible wound pulses.
+var wound_spray_enabled := true
+var injury_pose: INJURY_POSE
+var impact_pose: IMPACT_POSE
+var _last_gun_reaction := -1
+var death_motion: DEATH_MOTION
+var death_stagger: DEATH_STAGGER
+const CRITICAL_HEALTH_RATIO := 0.30
+const GROUNDED_DEATH_MAX_FORCE := 360.0
 var force_wounded_crawl_on_lethal := false
 var wounded_crawl_damage_locked := false
 var hostile := false
@@ -198,7 +216,7 @@ var burning_panic_turn_left := 0.0
 var burning_panic_destination := Vector2.ZERO
 
 func set_burning_panic(enabled: bool) -> void:
-	if is_wounded_crawling(): return
+	if enabled and is_bleeding_out(): return
 	if enabled and (dead or boss_variant):return
 	if burning_panic==enabled:return
 	burning_panic=enabled
@@ -244,6 +262,7 @@ var panic_decision_room_id := -1
 var panic_counterattack_active := false
 
 var unarmed_attack_active := false
+var counter_motion: COUNTER_MOTION
 var unarmed_attack_elapsed: float = 0.0
 var unarmed_attack_hit_applied := false
 var unarmed_attack_kind: StringName = &""
@@ -366,6 +385,7 @@ var reload_left := 0.0
 var reload_visual_tween: Tween
 
 var walk_phase := 0.0
+var breath_presenter: WeakRef
 var facing_back := false
 var enemy_head_frames: Array[Texture2D] = []
 var enemy_corpse_head_frames: Array[Texture2D] = []
@@ -841,6 +861,12 @@ func configure(
 	)
 
 	current_health = maximum_health
+	injury_pose = null
+	impact_pose = null
+	_last_gun_reaction = -1
+	counter_motion = null
+	death_motion = null
+	death_stagger = null
 	impact_blood_spawned = false
 	death_plasma_spawned = false
 	death_pool_spawned = false
@@ -920,7 +946,7 @@ func _process_profiled(delta:float)->void:
 		_cancel_ranged_attack_windup()
 		_update_death_presentation(delta, false)
 		return
-	if is_wounded_crawling():
+	if is_bleeding_out():
 		return
 	if sky_drop_active:
 		_cancel_ranged_attack_windup()
@@ -1034,11 +1060,22 @@ func _process_profiled(delta:float)->void:
 		_update_status_mark()
 		_update_weapon_aim()
 	_update_hand_presentation()
+	if impact_pose != null and impact_pose.advance(delta):
+		impact_pose = null
+	if injury_pose != null:
+		if current_health > maximum_health * CRITICAL_HEALTH_RATIO:
+			injury_pose = null
+		else:
+			injury_pose.advance(delta)
 	_update_bleeding_trail(delta)
 
 
 func _start_bleeding_trail() -> void:
 	if dead:
+		return
+	if wound_spray_enabled and injury_pose != null:
+		# The visible wound spray already paints its actual landing points.
+		bleeding_trail_left = 0.0
 		return
 
 	bleeding_trail_left = BLEEDING_TRAIL_DURATION
@@ -1099,6 +1136,9 @@ func _physics_process_profiled(delta:float)->void:
 		_cancel_melee_attack_windup()
 	if dead:
 		_update_death_motion(delta)
+		return
+	if death_stagger != null:
+		_advance_death_stagger(delta)
 		return
 	if is_wounded_crawling():
 		if wounded_crawl.advance(self, _get_world(), delta):
@@ -2430,6 +2470,8 @@ func _start_unarmed_counterattack() -> void:
 	if dead or not panic_counterattack_active or held_weapon_id != "":
 		return
 	unarmed_attack_active = true
+	if injury_performance_enabled and combined_upper_body and pixel_actions != null and counter_motion == null:
+		counter_motion = COUNTER_MOTION.new()
 	unarmed_attack_elapsed = 0.0
 	unarmed_attack_hit_applied = false
 	unarmed_attack_direction = global_position.direction_to(melee_attack_target_snapshot if melee_attack_fire_locked else _get_known_target_position())
@@ -2466,8 +2508,8 @@ func _update_unarmed_counterattack(delta: float) -> void:
 		unarmed_attack_kind = &""
 		return
 	unarmed_attack_elapsed += delta
-	var duration := 0.24
-	var impact_time := 0.10
+	var duration := COUNTER_MOTION.DURATION
+	var impact_time := COUNTER_MOTION.CONTACT
 	if not unarmed_attack_hit_applied and unarmed_attack_elapsed >= impact_time:
 		unarmed_attack_hit_applied = true
 		var attack_range := _cfg("employee_unarmed_attack_range", 30.0)
@@ -2746,7 +2788,7 @@ func is_combat_displacement_active() -> bool:
 	return (
 		knockdown_inertia_active
 		or knockback_left > 0.0
-		or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.WOUNDED_CRAWL]
+		or is_bleeding_out() or state in [State.KNOCKED_DOWN, State.GETTING_UP]
 	)
 
 
@@ -2836,7 +2878,7 @@ func on_room_transit_finished() -> void:
 
 
 func on_room_gunshot(world_position: Vector2, source_room_id: int) -> void:
-	if dead or hostile or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.ROOM_TRANSIT, State.WOUNDED_CRAWL]:
+	if dead or hostile or is_bleeding_out() or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.ROOM_TRANSIT]:
 		return
 	var my_room := int(get_meta(&"dream_room_id", -1))
 	var hearing_world := _get_world()
@@ -2986,7 +3028,7 @@ func _refresh_weapon_plan() -> bool:
 func prioritize_weapon_search() -> bool:
 	if (
 		dead
-		or is_wounded_crawling()
+		or is_bleeding_out()
 		or not room_runtime_active
 		or not held_weapon_id.is_empty()
 		or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.ROOM_TRANSIT, State.MOVE_TO_DOOR, State.ATTACK_PLAYER]
@@ -3010,7 +3052,7 @@ func _collect_weapon(
 	pickup: WorldWeaponPickup,
 	allow_arbitration: bool = true
 ) -> void:
-	if burning_panic:
+	if burning_panic or is_bleeding_out():
 		_release_weapon_reservation()
 		return
 	# In the live world, an Enemy only submits a soft request here.  The World
@@ -3073,7 +3115,7 @@ func equip_weapon(
 	weapon_id: String,
 	skin_index: int = -1
 ) -> void:
-	if burning_panic:return
+	if burning_panic or (not weapon_id.is_empty() and is_bleeding_out()):return
 	ranged_attack_magazine_primed=false
 	_cancel_ranged_attack_windup()
 	weapon_id = DREAM_GUN_ATLAS.sanitize_weapon_id(weapon_id)
@@ -3953,7 +3995,9 @@ func take_damage(
 	):
 		return
 
-	var finishing_hit := is_wounded_crawling()
+	var finishing_hit := is_bleeding_out()
+	if death_stagger != null and DEATH_STAGGER.is_residual_damage(damage_source):
+		return
 	var before := current_health
 
 	current_health = 0.0 if finishing_hit else maxf(
@@ -4012,7 +4056,16 @@ func take_damage(
 	var world := _get_world()
 	var hit_player := KILL_CREDIT.player_for_damage(world, damage_source, self, hit_origin)
 	var enter_wounded_crawl := current_health <= 0.0 and not finishing_hit and _roll_wounded_crawl(world, damage_source)
-	var lethal := current_health <= 0.0 and not enter_wounded_crawl
+	var fall: DEATH_MOTION
+	if injury_performance_enabled and current_health <= 0.0 and not finishing_hit and not enter_wounded_crawl:
+		fall = _select_grounded_death_motion(world, damage_source, punch)
+	var enter_stagger := fall != null and DEATH_STAGGER.roll_on_lethal(world)
+	var lethal := current_health <= 0.0 and not enter_wounded_crawl and not enter_stagger
+	if injury_performance_enabled and actual > 0.0 and combined_upper_body and pixel_actions != null \
+			and injury_pose == null and current_health > 0.0 and current_health <= maximum_health * CRITICAL_HEALTH_RATIO \
+			and (_is_gun_damage_source(damage_source) and not String(damage_source).begins_with("player_throw")):
+		injury_pose = INJURY_POSE.new()
+		injury_pose.begin(hit_origin - global_position, direction)
 
 	# ============================================================
 	# 中弹喷血
@@ -4071,6 +4124,8 @@ func take_damage(
 		and current_health > 0.0
 	):
 		_start_bleeding_trail()
+		if injury_performance_enabled:
+			_begin_living_hit_pose(damage_source, punch, direction)
 
 	# ============================================================
 	# 死亡
@@ -4093,6 +4148,10 @@ func take_damage(
 
 		if enter_wounded_crawl:
 			_begin_wounded_crawl(direction, world)
+			return
+		if enter_stagger:
+			current_health = minf(before, 1.0)
+			_begin_death_stagger(direction, hit_origin)
 			return
 
 		if damage_source == &"lucille":
@@ -4117,7 +4176,10 @@ func take_damage(
 				) * lethal_force
 			)
 
+		death_motion = fall
 		_die()
+		if not dead:
+			death_motion = null
 		return
 
 	if (
@@ -4296,7 +4358,7 @@ func start_knockdown(
 ) -> void:
 	if (
 		dead
-		or is_wounded_crawling()
+		or is_bleeding_out()
 		or not is_damage_runtime_active()
 	):
 		return
@@ -4326,6 +4388,7 @@ func start_knockdown(
 		state_before_knockdown = state
 
 	state = State.KNOCKED_DOWN
+	impact_pose = null
 	# A knockdown has higher visual/combat priority than a pending panic punch or
 	# kick.  Cancel its hit window so an enemy cannot keep striking while airborne.
 	unarmed_attack_active = false
@@ -4744,6 +4807,10 @@ func is_wounded_crawling() -> bool:
 	return wounded_crawl != null and not dead
 
 
+func is_bleeding_out() -> bool:
+	return not dead and (death_stagger != null or wounded_crawl != null)
+
+
 func _roll_wounded_crawl(world: Node, source: StringName) -> bool:
 	if not world is Node3D or pixel_actions == null or boss_variant \
 			or bool(get_meta(&"instant_scripted_death", false)):
@@ -4764,10 +4831,9 @@ func _roll_wounded_crawl(world: Node, source: StringName) -> bool:
 	return chance >= 1.0 or roll.randf() < chance
 
 
-func _begin_wounded_crawl(direction: Vector2, world: Node3D) -> void:
+func _disarm_for_bleedout(direction: Vector2) -> void:
+	impact_pose = null
 	set_burning_panic(false)
-	state = State.WOUNDED_CRAWL
-	current_health = minf(1.0, maximum_health)
 	can_see_target = false
 	has_last_known_target_position = false
 	_cancel_ranged_attack_windup()
@@ -4795,6 +4861,48 @@ func _begin_wounded_crawl(direction: Vector2, world: Node3D) -> void:
 	health_bar.hide_immediately()
 	set_auto_aim_locked(false)
 	pixel_actions.advance(&"", Vector2.ZERO, 1.0, 0.0)
+
+
+func _begin_death_stagger(direction: Vector2, hit_origin: Vector2) -> void:
+	var facing := last_facing_direction if not weapon_root.visible or held_weapon_id.is_empty() else Vector2.from_angle(weapon_root.global_rotation)
+	death_stagger = DEATH_STAGGER.new(facing, direction)
+	state = State.DYING_STAGGER
+	if injury_pose == null:
+		injury_pose = INJURY_POSE.new()
+		injury_pose.begin(hit_origin - global_position, direction)
+	_disarm_for_bleedout(direction)
+	last_facing_direction = facing
+	pixel_actions.unarmed_heading = facing
+	pixel_actions.advance(&"idle", Vector2.ZERO, 1.0, 0.0)
+	character_visual.position = character_visual_base_position
+	character_visual.rotation = 0.0
+	hit_flash_left = 0.0
+	if outline_controller != null:
+		outline_controller.set_flash(0.0)
+	_set_enemy_head_frame(0)
+	_reset_visual_awareness()
+	_update_status_mark()
+	_sync_enemy_hands_visibility()
+
+
+func _advance_death_stagger(delta: float) -> void:
+	var motion := death_stagger.advance(delta)
+	injury_pose.advance(delta)
+	if not motion.is_zero_approx():
+		var world := _get_world()
+		var room_allows := _uses_continuous_ground_collision() or room_bounds.has_point(global_position + motion)
+		if room_allows and is_instance_valid(world) and world._is_blood_ground_allowed(body_collision.global_position + motion):
+			move_and_collide(motion)
+	if death_stagger.age >= DEATH_STAGGER.DURATION:
+		current_health = 0.0
+		_die()
+
+
+func _begin_wounded_crawl(direction: Vector2, world: Node3D) -> void:
+	state = State.WOUNDED_CRAWL
+	injury_pose = null
+	current_health = minf(1.0, maximum_health)
+	_disarm_for_bleedout(direction)
 	wounded_crawl = WOUNDED_CRAWL.new(self, direction, world)
 	character_visual.transform = Transform2D(0.0, base_visual_scale.abs(), 0.0, character_visual_base_position)
 	left_leg.hide()
@@ -4822,6 +4930,73 @@ func _begin_wounded_crawl(direction: Vector2, world: Node3D) -> void:
 	wounded_crawl_started.emit()
 
 
+func _begin_living_hit_pose(source: StringName, punch: int, direction: Vector2) -> void:
+	if not combined_upper_body or pixel_actions == null or not is_standing_for_punch() \
+			or burning_panic or sky_drop_active or knockdown_inertia_active:
+		return
+	var incoming: Vector2 = hand_presentation.project_direction(direction)
+	var looking: Vector2 = hand_presentation.project_direction(last_facing_direction)
+	var kind: IMPACT_POSE.Reaction
+	match punch:
+		PUNCH.Strike.WRIST: kind = IMPACT_POSE.Reaction.RELEASE
+		PUNCH.Strike.CROSS: kind = IMPACT_POSE.Reaction.REEL
+		PUNCH.Strike.JAB: kind = IMPACT_POSE.Reaction.FOLD
+		_:
+			if not _is_gun_damage_source(source) or String(source).begins_with("player_throw"):
+				return
+			kind = IMPACT_POSE.Reaction.REEL if absf(incoming.x) > 0.55 else IMPACT_POSE.Reaction.FOLD
+			if _last_gun_reaction == kind:
+				kind = IMPACT_POSE.Reaction.FOLD if kind == IMPACT_POSE.Reaction.REEL else IMPACT_POSE.Reaction.REEL
+			_last_gun_reaction = kind
+	if impact_pose == null:
+		impact_pose = IMPACT_POSE.new()
+	impact_pose.begin(kind, incoming, looking)
+
+
+func _select_grounded_death_motion(world: Node, damage_source: StringName, punch: int = -1) -> DEATH_MOTION:
+	if not world is Node3D or not world.has_method("_is_blood_ground_allowed") \
+			or not world._is_blood_ground_allowed(body_collision.global_position):
+		return null
+	if not combined_upper_body or pixel_actions == null or wounded_crawl != null \
+			or knockdown_airborne or knockdown_inertia_active or sky_drop_active or burning_panic \
+			or state in [State.KNOCKED_DOWN, State.GETTING_UP, State.ROOM_TRANSIT] \
+			or death_burst_force > GROUNDED_DEATH_MAX_FORCE or bool(get_meta(&"instant_scripted_death", false)):
+		return null
+	if not (_is_gun_damage_source(damage_source) or damage_source == &"player_punch") \
+			or damage_source == &"player_projectile_parry" or String(damage_source).begins_with("player_throw"):
+		return null
+	var projected: Vector2 = hand_presentation.project_direction(death_burst_direction)
+	var heading := last_facing_direction if not weapon_root.visible or held_weapon_id.is_empty() else Vector2.from_angle(weapon_root.global_rotation)
+	var screen_look: Vector2 = hand_presentation.project_direction(heading)
+	# The living capture selects its facing in camera space. Retain that face
+	# when the visible pose passes to the source rig for the fall.
+	_set_back_facing(screen_look.y < -0.08)
+	var authored_side := float(get_meta(&"character_authored_facing_x", 1.0))
+	if absf(screen_look.x) > 0.001 and authored_side != 0.0:
+		character_visual.scale.x = absf(character_visual.scale.x) * signf(screen_look.x * authored_side)
+	var facing := signf(character_visual.scale.x)
+	if injury_pose != null:
+		var wound_direction: Vector2 = hand_presentation.project_direction(injury_pose.hit_direction)
+		var motion := DEATH_MOTION.new(DEATH_MOTION.CLUTCH, projected, facing, -1.0, injury_pose.wound_side(wound_direction, facing))
+		# Carry the hand into the fall from its hurt pose.
+		motion.advance(DEATH_MOTION.CLUTCH_CONTACT_SECONDS * injury_pose.brace_weight())
+		return motion
+	var style := DEATH_MOTION.STAGGER if absf(projected.x) >= 0.60 else DEATH_MOTION.BUCKLE
+	match punch:
+		PUNCH.Strike.WRIST: style = DEATH_MOTION.TURN_FALL
+		PUNCH.Strike.CROSS: style = DEATH_MOTION.HEEL_FALL
+		_:
+			if impact_pose != null:
+				match impact_pose.kind:
+					IMPACT_POSE.Reaction.RELEASE: style = DEATH_MOTION.TURN_FALL
+					IMPACT_POSE.Reaction.REEL: style = DEATH_MOTION.HEEL_FALL
+	var fall := DEATH_MOTION.new(style, projected, facing)
+	if impact_pose != null:
+		var chest := impact_pose.chest
+		fall.entry_body_offset = Vector3(chest.x * facing, chest.y, chest.z * facing)
+	return fall
+
+
 func _die() -> void:
 	if dead:
 		return
@@ -4830,6 +5005,14 @@ func _die() -> void:
 		return
 	_cancel_ranged_attack_windup()
 	var from_crawl := wounded_crawl != null
+	var from_stagger := death_stagger != null and not bool(get_meta(&"pit_death", false))
+	if from_stagger:
+		var screen_fall: Vector2 = hand_presentation.project_direction(death_stagger.heading)
+		var facing := signf(character_visual.scale.x)
+		var screen_wound: Vector2 = hand_presentation.project_direction(injury_pose.hit_direction)
+		death_motion = DEATH_MOTION.new(DEATH_MOTION.CLUTCH, screen_fall, facing, -1.0, injury_pose.wound_side(screen_wound, facing))
+		death_motion.advance(0.35 if death_stagger.age >= DEATH_STAGGER.DURATION else death_motion.duration)
+	death_stagger = null
 
 	# A lethal hit can arrive before this frame's normal slide/bounds pass.
 	# Sanitize the ground root before spawning blood or detached sprites so a
@@ -4856,6 +5039,8 @@ func _die() -> void:
 	var inherited_death_velocity := (velocity + knockback_velocity) * float(_cfg(&"corpse_inherited_velocity_ratio",0.35))
 
 	dead = true
+	injury_pose = null
+	impact_pose = null
 	if (is_in_group(&"dream_enemies") and not has_meta(&"training_model_source")
 			and not get_meta(&"narrative_character_pose", false)
 			and not get_meta(&"skip_time_reserve_credit", false)):
@@ -4928,6 +5113,8 @@ func _die() -> void:
 	# one dismember roll changes only its final presentation, never rewards.
 	death_dismember = should_dismember
 	var is_pit_death: bool = bool(get_meta(&"pit_death", false))
+	if from_crawl or (should_dismember and not from_stagger) or is_pit_death:
+		death_motion = null
 	if is_pit_death:
 		corpse_linger_duration = 1.05
 	else:
@@ -4940,6 +5127,9 @@ func _die() -> void:
 	# Lethal blow impulse slides corpse along floor and initiates ragdoll sway.
 	death_ground_velocity = (death_burst_direction * death_burst_force * float(_cfg(&"corpse_impulse_transfer",0.75)) + inherited_death_velocity).limit_length(float(_cfg(&"corpse_max_launch_speed",360.0)))
 	death_vertical_speed = clampf(death_burst_force * 0.16, 40.0, 110.0)
+	if from_stagger:
+		death_ground_velocity = Vector2.ZERO
+		death_vertical_speed = 0.0
 	knockdown_height = death_fake_height
 	death_landed = false
 	character_visual.show()
@@ -4955,7 +5145,9 @@ func _die() -> void:
 		death_ground_velocity = Vector2.ZERO
 		death_pool_spawned = true
 	else:
-		_init_ragdoll_physics()
+		_init_ragdoll_physics(0.18 if death_motion != null else 1.0)
+		if death_motion != null:
+			_advance_death_performance(0.0)
 		corpse_contact = Area2D.new()
 		corpse_contact.name = "CorpseContact"
 		corpse_contact.set_script(CORPSE_CONTACT)
@@ -4987,6 +5179,9 @@ func _update_death_presentation(delta: float, simulate_motion: bool = true) -> v
 
 func _update_death_motion(delta: float) -> void:
 	if not dead or death_presentation_left<=0.0 or delta<=0.0: return
+	if death_motion != null:
+		_advance_death_performance(delta)
+		return
 
 	# 1. Slide and bounce physics while airborne or moving
 	if not death_landed or death_ground_velocity.length_squared() > 0.01 or knockdown_height > 0.0:
@@ -5040,31 +5235,70 @@ func _update_death_motion(delta: float) -> void:
 		if not death_landed:
 			character_visual.rotation = lerpf(character_visual.rotation, signf(death_burst_direction.x + 0.001) * PI * 0.5, minf(1, delta * 10.0))
 		if knockdown_height <= 0.0 and not death_landed:
-			death_landed = true
-			death_vertical_speed = 0.0
-			_spawn_cached_death_blood_pool()
-			_start_corpse_follow_bleed()
-			# Ground impact secondary shock on ragdoll limbs
-			var impact_bounce := clampf(death_burst_force / 220.0, 0.7, 1.8)
-			ragdoll_head_vel += Vector2(random.randf_range(-15.0, 15.0), -32.0) * impact_bounce
-			ragdoll_head_rot_vel += random.randf_range(-6.0, 6.0) * impact_bounce
-			ragdoll_left_hand_vel += Vector2(-22.0, -24.0) * impact_bounce
-			ragdoll_left_hand_rot_vel += random.randf_range(-10.0, 10.0) * impact_bounce
-			ragdoll_right_hand_vel += Vector2(22.0, -24.0) * impact_bounce
-			ragdoll_right_hand_rot_vel += random.randf_range(-10.0, 10.0) * impact_bounce
-			ragdoll_left_foot_vel += Vector2(-15.0, -18.0) * impact_bounce
-			ragdoll_right_foot_vel += Vector2(15.0, -18.0) * impact_bounce
+			_land_corpse()
 	character_visual.rotation += corpse_spin*delta
 	corpse_spin=move_toward(corpse_spin,0.0,4.0*delta)
 	if death_landed and death_ground_velocity.length_squared()<0.01 and absf(corpse_spin)<0.001:
 		death_ground_velocity=Vector2.ZERO
 		set_physics_process(false)
 
+
+func _advance_death_performance(delta: float) -> void:
+	var finished := death_motion.advance(delta)
+	var joints := death_motion.pose
+	var root := joints[DEATH_MOTION.Joint.ROOT]
+	var torso := joints[DEATH_MOTION.Joint.BODY]
+	var face := joints[DEATH_MOTION.Joint.HEAD]
+	var hand_left := joints[DEATH_MOTION.Joint.LEFT_HAND]
+	var hand_right := joints[DEATH_MOTION.Joint.RIGHT_HAND]
+	var foot_left := joints[DEATH_MOTION.Joint.LEFT_FOOT]
+	var foot_right := joints[DEATH_MOTION.Joint.RIGHT_FOOT]
+
+	character_visual.position = character_visual_base_position + Vector2(root.x, root.y)
+	character_visual.rotation = root.z
+	ragdoll_body_pivot_pos = Vector2(torso.x, torso.y)
+	ragdoll_body_pivot_rot = torso.z
+	ragdoll_head_pos = Vector2(face.x, face.y)
+	ragdoll_head_rot = face.z
+	ragdoll_left_hand_pos = Vector2(hand_left.x, hand_left.y)
+	ragdoll_left_hand_rot = hand_left.z
+	ragdoll_right_hand_pos = Vector2(hand_right.x, hand_right.y)
+	ragdoll_right_hand_rot = hand_right.z
+	ragdoll_left_foot_pos = Vector2(foot_left.x, foot_left.y)
+	ragdoll_left_foot_rot = foot_left.z
+	ragdoll_right_foot_pos = Vector2(foot_right.x, foot_right.y)
+	ragdoll_right_foot_rot = foot_right.z
+	_apply_ragdoll_transforms()
+
+	if finished:
+		death_ground_velocity *= death_motion.launch_scale
+		knockdown_height = 0.0
+		death_motion = null
+		_land_corpse(0.45)
+
+
+func _land_corpse(bounce_scale: float = 1.0) -> void:
+	death_landed = true
+	death_vertical_speed = 0.0
+	_spawn_cached_death_blood_pool()
+	_start_corpse_follow_bleed()
+	# The same floor contact excites the joints after either kind of fall.
+	var impact_bounce := clampf(death_burst_force / 220.0, 0.7, 1.8) * bounce_scale
+	ragdoll_head_vel += Vector2(random.randf_range(-15.0, 15.0), -32.0) * impact_bounce
+	ragdoll_head_rot_vel += random.randf_range(-6.0, 6.0) * impact_bounce
+	ragdoll_left_hand_vel += Vector2(-22.0, -24.0) * impact_bounce
+	ragdoll_left_hand_rot_vel += random.randf_range(-10.0, 10.0) * impact_bounce
+	ragdoll_right_hand_vel += Vector2(22.0, -24.0) * impact_bounce
+	ragdoll_right_hand_rot_vel += random.randf_range(-10.0, 10.0) * impact_bounce
+	ragdoll_left_foot_vel += Vector2(-15.0, -18.0) * impact_bounce
+	ragdoll_right_foot_vel += Vector2(15.0, -18.0) * impact_bounce
+
+
 func _update_corpse_visual_pose(delta: float) -> void:
 	if wounded_crawl != null:
 		wounded_crawl.advance_finish(delta)
 	# 2. Step ragdoll until settled; sleep once resting on floor to save CPU
-	if ragdoll_active:
+	if ragdoll_active and death_motion == null:
 		_step_ragdoll_physics(delta)
 		if death_landed and death_ground_velocity.length_squared() < 0.01:
 			if (
@@ -5124,7 +5358,7 @@ func receive_corpse_contact(impulse: Vector2) -> void:
 	corpse_spin = clampf(corpse_spin+local.x*0.012,-2.0,2.0)
 
 
-func _init_ragdoll_physics() -> void:
+func _init_ragdoll_physics(impulse_scale: float = 1.0) -> void:
 	ragdoll_active = true
 	ragdoll_left_hand_pos = Vector2.ZERO
 	ragdoll_right_hand_pos = Vector2.ZERO
@@ -5139,13 +5373,13 @@ func _init_ragdoll_physics() -> void:
 	ragdoll_right_foot_rot = 0.0
 	ragdoll_body_pivot_rot = 0.0
 
-	var force_ratio: float = clampf(death_burst_force / 180.0, 0.7, 2.2)
+	var force_ratio: float = clampf(death_burst_force / 180.0, 0.7, 2.2) * impulse_scale
 	var facing_sign: float = signf(character_visual.scale.x) if absf(character_visual.scale.x) > 0.001 else 1.0
 	var local_impulse: Vector2 = Vector2(death_burst_direction.x * facing_sign, death_burst_direction.y) * (55.0 * force_ratio)
 
 	# Head impulse: whip back & tilt
 	ragdoll_head_vel = local_impulse * 0.85 + Vector2(0.0, -16.0 * force_ratio)
-	ragdoll_head_rot_vel = -signf(local_impulse.x) * (14.0 * force_ratio) + random.randf_range(-2.5, 2.5)
+	ragdoll_head_rot_vel = -signf(local_impulse.x) * (14.0 * force_ratio) + random.randf_range(-2.5, 2.5) * impulse_scale
 
 	# Hands impulse: fling outward & back with tumbling
 	ragdoll_left_hand_vel = local_impulse * 1.25 + Vector2(-48.0, -28.0) * force_ratio
@@ -5309,7 +5543,7 @@ func _start_corpse_follow_bleed() -> void:
 func get_corpse_blood_ground_position() -> Vector2:
 	if wounded_crawl != null:
 		return wounded_crawl.ground_contact(self)
-	var reference: Variant = get_meta(&"depth_visual_bridge", null)
+	var reference: Variant = get_meta(&"depth_visual_bridge") if has_meta(&"depth_visual_bridge") else null
 	var bridge: Node = reference.get_ref() if reference is WeakRef else null
 	if death_landed and is_instance_valid(bridge) and bridge.has_method("get_corpse_blood_ground_position"):
 		return bridge.call("get_corpse_blood_ground_position")
@@ -5405,6 +5639,7 @@ func set_room_runtime_active(
 
 	room_runtime_active = active
 	var crawling := is_wounded_crawling()
+	var standing_collision := active or death_stagger != null
 	if active:
 		room_preview_visible = false
 	_apply_player_vision_visibility()
@@ -5415,7 +5650,7 @@ func set_room_runtime_active(
 	# once it reaches standing, _finish_getting_up() disables processing again.
 	var recovery_active := (
 		sky_drop_active
-		or crawling
+		or is_bleeding_out()
 		or
 		state in [State.KNOCKED_DOWN, State.GETTING_UP]
 		or knockdown_inertia_active
@@ -5431,7 +5666,7 @@ func set_room_runtime_active(
 				2
 			)
 		)
-		if active
+		if standing_collision
 		else 0
 	)
 
@@ -5442,7 +5677,7 @@ func set_room_runtime_active(
 				47
 			)
 		)
-		if active
+		if standing_collision
 		else 0
 	)
 
@@ -5452,19 +5687,19 @@ func set_room_runtime_active(
 	if body_collision != null:
 		body_collision.set_deferred(
 			"disabled",
-			not (active or crawling)
+			not (standing_collision or crawling)
 		)
 
 	var is_otxo := _is_otxo_mode()
 	if hurtbox_collision != null:
 		hurtbox_collision.set_deferred(
 			"disabled",
-			false if is_otxo else not active
+			false if is_otxo else not standing_collision
 		)
 	if hurtbox != null:
 		# 视觉隐藏与受击资格分离：一跳邻房仍需能被真实弹道/近战命中。
 		# OTXO 模式下远处冻结敌人保留受击资格。
-		hurtbox.set_deferred("monitorable", true if is_otxo else active)
+		hurtbox.set_deferred("monitorable", is_otxo or standing_collision)
 	if sky_drop_active:
 		_disable_sky_drop_collision()
 
@@ -5485,6 +5720,8 @@ func is_standing_for_punch() -> bool:
 func is_damage_runtime_active() -> bool:
 	if dead or sky_drop_active or wounded_crawl_damage_locked:
 		return false
+	if death_stagger != null:
+		return true
 	if room_runtime_active and not is_in_group(&"dormant_room_enemy"):
 		return true
 	if _is_otxo_mode():
@@ -5693,7 +5930,7 @@ func apply_knockback(
 	strength: float,
 	hit_player: Node = null
 ) -> void:
-	if is_wounded_crawling() or direction.length_squared() <= 0.001:
+	if is_bleeding_out() or direction.length_squared() <= 0.001:
 		return
 	_cancel_room_transit_for_combat()
 
@@ -6150,7 +6387,7 @@ func _apply_secondary_collision_damage(
 ) -> void:
 	if dead or amount <= 0.0:
 		return
-	if is_wounded_crawling():
+	if is_bleeding_out():
 		_defeat_credit_player = impact_player
 		take_damage(amount, global_position - burst_direction, burst_force, &"secondary_collision")
 		return
@@ -6791,14 +7028,8 @@ func _update_human_animation(
 			* WALK_BODY_BOB_HEIGHT
 		)
 
-	elif not movement_blocked:
-		body_bob = (
-			sin(
-				Time.get_ticks_msec()
-				* 0.0018
-			)
-			* 0.35
-		)
+	elif not movement_blocked and (breath_presenter == null or breath_presenter.get_ref() == null):
+		body_bob = -get_idle_breath_lift()
 
 	if not movement_blocked:
 		head.position = (
@@ -6841,6 +7072,12 @@ func _update_human_animation(
 	# visual-scale baseline; no per-frame hit scaling can accumulate or leave the
 	# actor at a different size.
 	character_visual.scale.y = absf(base_visual_scale.y)
+
+
+func get_idle_breath_lift() -> float:
+	if not supports_pixel_action_pose() or is_bleeding_out():
+		return 0.0
+	return pixel_actions.idle_breath_lift
 
 
 func supports_pixel_action_pose() -> bool:

@@ -22,6 +22,7 @@ var closing := false
 var preview: Node2D
 var preview_head: Sprite2D
 var preview_body_pivot: Node2D
+var preview_breath_material := ShaderMaterial.new()
 var preview_body: Sprite2D
 var preview_left_foot: Sprite2D
 var preview_right_foot: Sprite2D
@@ -34,6 +35,7 @@ var preview_blink_left := 0.0
 var preview_blink_frame := 0
 
 const CARD_SIZE := Vector2(560.0, 292.0)
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 const SEGMENT_SIZE := Vector2(14.0, 12.0)
 const ACTIVE_HP_COLOR := Color("a7b05a")
 const INACTIVE_COLOR := Color("403b49")
@@ -154,6 +156,14 @@ func _refresh_preview() -> void:
 	preview_right_foot = preview.get_node_or_null("RightFoot") as Sprite2D
 	preview_left_hand = preview.get_node_or_null("BodyPivot/LeftHand") as Sprite2D
 	preview_right_hand = preview.get_node_or_null("BodyPivot/RightHand") as Sprite2D
+	if preview_body_pivot != null:
+		var upper_body := CanvasGroup.new()
+		upper_body.fit_margin = 12.0
+		preview_breath_material.shader = preload("res://shaders/character_card_breath.gdshader")
+		upper_body.material = preview_breath_material
+		preview.add_child(upper_body)
+		preview.move_child(upper_body, preview_body_pivot.get_index())
+		preview_body_pivot.reparent(upper_body, false)
 	preview_head_frames.clear()
 	var frame_variant: Variant = player.get("player_head_frames")
 	if frame_variant is Array:
@@ -205,12 +215,10 @@ func _preview_reset_transforms() -> void:
 func _preview_idle_motion() -> void:
 	if preview_body_pivot == null:
 		return
-	var period: float = config.player_idle_breath_period if config != null else 1.8
+	var period: float = config.player_idle_breath_period if config != null else BREATH.PERIOD
 	var amplitude: float = config.player_idle_body_breath_pixels if config != null else 1.0
-	var lift: float = roundf(sin(preview_breath_time * TAU / maxf(period, 0.1)) * amplitude)
-	var base_pivot: Variant = player.get("body_base_position")
-	if base_pivot is Vector2:
-		preview_body_pivot.position = (base_pivot as Vector2) + Vector2(0.0, -lift)
+	var lift := BREATH.sample(preview_breath_time, maxf(period, 0.1)) * amplitude
+	preview_breath_material.set_shader_parameter("lift", lift * preview_body_pivot.get_screen_transform().y.length())
 
 
 func _update_preview_blink(delta: float) -> void:

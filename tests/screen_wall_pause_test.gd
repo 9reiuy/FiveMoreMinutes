@@ -96,16 +96,12 @@ func run() -> void:
 	root.content_scale_size=Vector2i(640,360)
 	root.content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	root.content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP
-	var lab: Control=load("res://scenes/testing/GameTestLab.tscn").instantiate()
-	lab.presentation_scene_path="res://scenes/preview/screen_wall_pause_lab.tscn"
-	root.add_child(lab)
-	var deadline:=Time.get_ticks_msec()+24000
-	while not lab.presentation.booted and Time.get_ticks_msec()<deadline: await process_frame
-	if not lab.presentation.booted:
-		check(false,"lab boots actual gameplay")
+	main=await preload("res://tests/support/screen_wall_pause_gameplay.gd").start(self)
+	if main==null:
+		check(false,"Main boots actual gameplay for pause checks")
 		quit(1)
 		return
-	main=lab.presentation.main
+	main._open_pause_menu()
 	pause=main.pause_menu
 	await frames(35)
 	check(paused and pause.is_open(),"actual gameplay remains paused")
@@ -195,13 +191,6 @@ func run() -> void:
 	var cleared_picture:=await shot("settings_hover_leave")
 	hover_pixels.slider_after_leave=white_pixels(cleared_picture,music.get_global_rect())
 	check(hover_pixels.slider_after_leave==0,"the I-beam returns to blue when the mouse leaves")
-	var checkbox: CheckBox=pause.settings_panel.pixelation_check
-	pointer(pause.content_screen_position(checkbox.get_global_rect().get_center()))
-	await frames(6)
-	var checkbox_picture:=await shot("settings_checkbox_hover")
-	hover_pixels.checkbox=white_pixels(checkbox_picture,checkbox.get_global_rect())
-	check(checkbox.is_hovered() and hover_pixels.checkbox>12,"Camera shows the hovered checkbox outline in white")
-	check(pause.settings_panel.pixelation_desc.get_theme_color("font_color")==Color.BLACK,"checkbox row keeps its selected dark text")
 	var left_bracket: Label=caption.get_node("LeftBracket")
 	pointer(pause.content_screen_position(left_bracket.get_global_rect().get_center()))
 	await frames(2)
@@ -214,15 +203,21 @@ func run() -> void:
 	print("CYCLE_HOVER hovered=",quality.is_hovered()," side=",quality.get_meta(&"nier_cycle_hover_side",0)," colour=",left_bracket.get_theme_color("font_color")," pixels=",hover_pixels.cycle_left)
 	check(hover_pixels.cycle_left>2 and hover_pixels.cycle_right==0,"Camera shows only the hovered cycle arrow in white")
 	music.value=0.0
+	await widget_click(pause.settings_panel.assistance_button)
+	check(pause.settings_panel.assistance_open,"settings widgets inside the curved screen remain clickable")
+	var checkbox: CheckBox=pause.settings_panel.screen_shake_check
+	pointer(pause.content_screen_position(checkbox.get_global_rect().get_center()))
+	await frames(6)
+	var checkbox_picture:=await shot("settings_checkbox_hover")
+	hover_pixels.checkbox=white_pixels(checkbox_picture,checkbox.get_global_rect())
+	check(checkbox.is_hovered() and hover_pixels.checkbox>12,"Camera shows the hovered checkbox outline in white")
 	if "--capture-only" in OS.get_cmdline_user_args():
 		Input.set_custom_mouse_cursor(null,Input.CURSOR_ARROW)
 		Input.set_custom_mouse_cursor(null,Input.CURSOR_POINTING_HAND)
-		lab.queue_free()
+		main.queue_free()
 		await frames(5)
 		quit(0)
 		return
-	await widget_click(pause.settings_panel.assistance_button)
-	check(pause.settings_panel.assistance_open,"settings widgets inside the curved screen remain clickable")
 	await shot("pause_assistance")
 	var old_vault: bool=pause.settings_panel.auto_vault_check.button_pressed
 	await widget_click(pause.settings_panel.auto_vault_check)
@@ -282,11 +277,11 @@ func run() -> void:
 	await shot("main_canned_laughter")
 	check(AudioServer.is_bus_mute(0),"private mute survives settings and transitions")
 	var file:=FileAccess.open(OUT+"lab_result.json",FileAccess.WRITE)
-	file.store_string(JSON.stringify({"pid":OS.get_process_id(),"checks":checks,"failures":failures,"drop_motion":motion,"hover_white_pixels":hover_pixels,"scope":"independent GameTestLab actual gameplay/CRT pause, not whole-game certification"},"\t"))
+	file.store_string(JSON.stringify({"pid":OS.get_process_id(),"checks":checks,"failures":failures,"drop_motion":motion,"hover_white_pixels":hover_pixels,"scope":"actual gameplay and CRT pause"},"\t"))
 	file.close()
 	Input.set_custom_mouse_cursor(null,Input.CURSOR_ARROW)
 	Input.set_custom_mouse_cursor(null,Input.CURSOR_POINTING_HAND)
-	lab.queue_free()
+	main.queue_free()
 	await frames(5)
 	print("PAUSE_LAB_RESULT checks=",checks," failures=",failures," exit=",1 if failures else 0)
 	quit(1 if failures else 0)

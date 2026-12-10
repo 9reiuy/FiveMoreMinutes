@@ -21,17 +21,19 @@
 
 ## 关卡入口
 
-从正式主菜单选「新游戏」可连续游玩开场、吊屏教程和序章 0-1 至 0-6。在 0-6 车站上楼进入第一章，依次经过 1-1 首访、1-2、1-1 返程、1-3、1-4、1-5。监控室科学家的生死影响返程时三名员工的演出。击败 H06 后随货运平台到站，在章末卧室叫醒自己，再前往海岸读信号，完成第一章。
+从正式主菜单选「新游戏」进入吊屏教程，随后进入序章。0-6 车站上楼后依次经过 0-7 星轨餐吧、0-8 夜航出租和 0-9 返回车库，再进入 1-1 H06 机库。监控室科学家的生死影响 1-1 返程时三名员工的演出。1-7 的救援出租车演出结束后接 1-8 街区追逐，完成追逐后进入第一章结束画面。
 
 Windows 下在工程根目录双击对应的启动文件。在 Godot 里打开同一行的场景，按 F6 运行。
 
 | 关卡 | Windows 启动文件 | Godot 场景 |
 |---|---|---|
 | 教学关卡 | [教学关卡.cmd](教学关卡.cmd) | [Tutorial.tscn](scenes/levels/tutorial/Tutorial.tscn) |
-| 序章 · 0-1 至 0-6 | [序章.cmd](序章.cmd) | [Prologue.tscn](scenes/levels/prologue/Prologue.tscn) |
-| 第一章 · 1-1 至 1-5 | [第一章.cmd](第一章.cmd) | [Chapter1.tscn](scenes/levels/chapter_01/Chapter1.tscn) |
+| 序章独立试玩 · 0-1 至 0-6 | [序章.cmd](序章.cmd) | [Prologue.tscn](scenes/levels/prologue/Prologue.tscn) |
+| 0-9 返回车库独立试玩 | [序章-0-9-返回车库.cmd](序章-0-9-返回车库.cmd) | [GarageReturn.tscn](scenes/levels/prologue/level_09/GarageReturn.tscn) |
+| 第一章独立试玩 · 1-1 至 1-7 | [第一章.cmd](第一章.cmd) | [Chapter1.tscn](scenes/levels/chapter_01/Chapter1.tscn) |
+| 1-8 街区追逐独立试玩 | [第一章-1-8-街区样板.cmd](第一章-1-8-街区样板.cmd) | [Chapter18District.tscn](scenes/levels/chapter_01/Chapter18District.tscn) |
 
-关卡场景位于 [scenes/levels](scenes/levels)，对应逻辑位于 [scripts/levels](scripts/levels)。工程根目录也有带编号的序章单关入口和 H06 首领测试入口。
+关卡场景位于 [scenes/levels](scenes/levels)，对应逻辑位于 [scripts/levels](scripts/levels)。工程根目录也有带编号的序章单关入口。
 
 ## 工程目录
 
@@ -50,7 +52,6 @@ Windows 下在工程根目录双击对应的启动文件。在 Godot 里打开�
 
 - [项目协作与美术规范](AGENTS.md)
 - [当前项目上下文](docs/ai/PROJECT_CONTEXT.md)
-- [独立测试场说明](docs/testing/TEST_LAB.md)
 - [游戏效果术语库](GLOSSARY.md)
 - [素材来源与署名](data/asset_attributions.txt)
 

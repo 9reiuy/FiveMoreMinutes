@@ -258,11 +258,13 @@ func build() -> void:
 	armor_mat.uv1_scale = Vector3.ONE * 0.065
 	armor_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 
+	var normals := preload("res://scripts/dream/surface_normals.gd")
 	var dark_iron := StandardMaterial3D.new()
 	dark_iron.albedo_color = Color(0.055, 0.075, 0.10)
-	dark_iron.metallic = 0.38
-	dark_iron.metallic_specular = 0.44
-	dark_iron.roughness = 0.46
+	dark_iron.metallic = 0.72
+	dark_iron.metallic_specular = 0.54
+	dark_iron.roughness = 0.42
+	normals.apply_plain(dark_iron, normals.BRUSHED_STEEL, 0.54, true)
 
 	# Subtle razor-thin metallic bevel catch-light along the underside of cantilevered armor slabs
 	var soffit_rim := StandardMaterial3D.new()
@@ -270,8 +272,10 @@ func build() -> void:
 	soffit_rim.emission_enabled = true
 	soffit_rim.emission = Color(0.38, 0.56, 0.74)
 	soffit_rim.emission_energy_multiplier = 0.18
-	soffit_rim.metallic = 0.28
-	soffit_rim.roughness = 0.42
+	soffit_rim.metallic = 0.68
+	soffit_rim.metallic_specular = 0.58
+	soffit_rim.roughness = 0.36
+	normals.apply_plain(soffit_rim, normals.BRUSHED_STEEL, 0.46, true)
 
 	var armor_st := SurfaceTool.new()
 	armor_st.begin(Mesh.PRIMITIVE_TRIANGLES)

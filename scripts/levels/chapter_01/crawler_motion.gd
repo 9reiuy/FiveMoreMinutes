@@ -201,7 +201,11 @@ func set_arena(owner_node: Node) -> void:
 	gait.reset()
 	_sync_shapes()
 
-func move_toward_point(target: Vector3, delta: float, face: Vector2 = Vector2.INF) -> Vector3:
+func settle_defeat_jump() -> void:
+	var at := global_position / PIXELS
+	teleport(Vector3(at.x, _surface(at).x, at.y))
+
+func move_toward_point(target: Vector3, delta: float, face: Vector2 = Vector2.INF, body_lean := Vector3.ZERO) -> Vector3:
 	last_tick = Engine.get_physics_frames()
 	if jump!=Jump.NONE: return model.position
 	var before := global_position
@@ -232,6 +236,10 @@ func move_toward_point(target: Vector3, delta: float, face: Vector2 = Vector2.IN
 	var normal := Vector3(plane.y, plane.z, plane.w)
 	var forward := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
 	model.rotation.x = atan2(normal.dot(forward), normal.y)
+	if body_lean != Vector3.ZERO:
+		model.position.y -= body_lean.y
+		model.rotation.x += body_lean.x
+		model.rotation.z = body_lean.z
 	gait.update(delta, Vector3(actual.x, 0, actual.y)/(PIXELS*maxf(delta, .0001)),Vector3(desired_velocity.x,0,desired_velocity.y)/PIXELS)
 	_sync_shapes()
 	return model.position

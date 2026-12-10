@@ -1,5 +1,5 @@
 extends SceneTree
-const PREVIEW = preload("res://scenes/dream/preview/PixelShadowPreview.tscn")
+const PREVIEW = preload("res://scripts/dream/preview/pixel_shadow_preview.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -7,7 +7,7 @@ func _initialize() -> void:
 func _run() -> void:
 	root.size = Vector2i(1920, 1080)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	var preview := PREVIEW.instantiate()
+	var preview := PREVIEW.new()
 	root.add_child(preview)
 	await create_timer(3.0).timeout
 	# Freeze one identical gameplay state for all three visual comparisons.

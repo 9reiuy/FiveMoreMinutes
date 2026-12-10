@@ -5,8 +5,12 @@ var pending: Array[String] = ["res://scenes/levels/prologue/PrologueStandalone.t
 var seen: Dictionary = {}
 var missing: Array[String] = []
 var unresolved_literals: Array[String] = []
-var classes: Array[Dictionary]
+var class_paths: Dictionary = {}
+var class_names := RegEx.new()
 var literals := RegEx.new()
+var path_comparison := RegEx.new()
+var resource_load := RegEx.new()
+var project_root := ProjectSettings.globalize_path("res://").trim_suffix("/") + "/"
 
 
 func _initialize() -> void:
@@ -14,8 +18,13 @@ func _initialize() -> void:
 
 
 func run() -> void:
-	classes = ProjectSettings.get_global_class_list()
+	for entry in ProjectSettings.get_global_class_list():
+		class_paths[String(entry.class)] = String(entry.path)
+	if not class_paths.is_empty():
+		class_names.compile("\\b(?:" + "|".join(PackedStringArray(class_paths.keys())) + ")\\b")
 	literals.compile("[\"'](res://[^\"'\\r\\n]*)[\"']")
+	path_comparison.compile("\\.(?:resource_path|scene_file_path)\\s*(?:(?:==|!=)\\s*$|(?:not\\s+)?in\\s*\\[[^\\]]*$)")
+	resource_load.compile("\\b(?:preload|load|load_threaded_request|change_scene_to_file)\\s*\\(\\s*$|#include\\s*$")
 	for property in ProjectSettings.get_property_list():
 		var key := String(property.name)
 		if key.begins_with("autoload/"):
@@ -30,12 +39,18 @@ func run() -> void:
 		if extension in ["gd", "tscn", "tres", "gdshader", "gdshaderinc", "json"]:
 			var code := FileAccess.get_file_as_string(path)
 			for match in literals.search_all(code):
-				add_path(match.get_string(1))
-			if extension == "gd":
-				for entry in classes:
-					if code.contains(String(entry.class)):
-						add_path(entry.path)
-		if extension in ["gd", "tscn", "tres", "scn", "res", "gdshader"]:
+				var start := match.get_start()
+				var line_start := code.rfind("\n", start) + 1
+				var before := code.substr(line_start, start - line_start)
+				var loaded_directly := resource_load.search(before) != null
+				# Comparing an already loaded object's path doesn't load that resource.
+				if extension == "gd" and not loaded_directly and path_comparison.search(before) != null:
+					continue
+				add_path(match.get_string(1), loaded_directly)
+			if extension == "gd" and not class_paths.is_empty():
+				for symbol in class_names.search_all(code):
+					add_path(class_paths[symbol.get_string()], true)
+		if extension in ["gd", "tscn", "tres", "scn", "res", "gdshader", "gdshaderinc"]:
 			for dependency in ResourceLoader.get_dependencies(path):
 				for piece in dependency.split("::"):
 					if piece.begins_with("res://"):
@@ -63,7 +78,15 @@ func run() -> void:
 
 
 func add_path(path: String, required := false) -> void:
-	if not path.begins_with("res://") or path.begins_with("res://.runtime/") or path.begins_with("res://tests/"):
+	# Scripts also compare strings against the URI scheme (e.g. a log filename).
+	# A bare scheme is not an asset directory to export.
+	if not path.begins_with("res://") or path.trim_prefix("res://").strip_edges().is_empty():
+		return
+	if not ProjectSettings.globalize_path(path).simplify_path().begins_with(project_root):
+		if required and not missing.has(path):
+			missing.append(path)
+		return
+	if path.begins_with("res://.runtime/") or path.begins_with("res://tests/"):
 		return
 	if seen.has(path) or pending.has(path):
 		return
@@ -73,12 +96,14 @@ func add_path(path: String, required := false) -> void:
 		add_directory(path)
 	elif "%" in path:
 		var prefix := path.get_slice("%", 0).get_base_dir()
-		if DirAccess.dir_exists_absolute(prefix):
+		if prefix != "res://" and DirAccess.dir_exists_absolute(prefix):
 			add_directory(prefix)
-	elif path.get_extension() in ["gd", "tscn", "tres", "scn", "res", "gdshader", "gdshaderinc", "json", "png", "wav", "ogg", "mp3", "ttf", "otf", "glb"]:
-		if required:
-			if not missing.has(path): missing.append(path)
 		elif not unresolved_literals.has(path):
+			unresolved_literals.append(path)
+	elif required:
+		if not missing.has(path): missing.append(path)
+	elif path.get_extension() in ["gd", "tscn", "tres", "scn", "res", "gdshader", "gdshaderinc", "json", "png", "wav", "ogg", "mp3", "ttf", "otf", "glb"]:
+		if not unresolved_literals.has(path):
 			unresolved_literals.append(path)
 
 

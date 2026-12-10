@@ -1,6 +1,6 @@
 extends RefCounted
 
-enum Outcome { RUNNING, CAUGHT }
+enum Outcome { RUNNING, CAUGHT, ESCAPED }
 
 const SECTOR_LENGTH := 72.0
 const SECTOR_COUNT := 14
@@ -82,9 +82,18 @@ func _remember_positions() -> void:
 func nearest_pursuer() -> float:
 	return distance-pursuit_distance[0]
 
+func escape() -> void:
+	if outcome == Outcome.RUNNING:
+		outcome = Outcome.ESCAPED
+		boosting = false
+
 func advance(delta: float, throttle: float, brake: float, steer: float, wants_boost: bool) -> void:
 	_remember_positions()
 	elapsed += delta
+	if outcome == Outcome.ESCAPED:
+		distance += speed * delta
+		side_speed = move_toward(side_speed, 0.0, 34.0 * delta)
+		return
 	if outcome != Outcome.RUNNING:
 		return
 	var wanted_side := steer*lerpf(7.8,13.6,inverse_lerp(7.0,BOOST_SPEED,speed))
@@ -152,26 +161,23 @@ static func traffic_lane(car: Vector4, time: float) -> float:
 	var weave := .47 if car.z>0.0 else .22
 	return car.y+weave*sin(time*.65+car.x*.34)
 
-static func axis(distance_m: float, district_study := false) -> float:
+static func axis(distance_m: float) -> float:
 	var phase := fposmod(distance_m,LOOP_LENGTH)*TAU/LOOP_LENGTH
-	if district_study:
-		# Long bends leave room to see several districts down the canyon.
-		return 19.4*(sin(phase*2.0-.61)-sin(-.61))+11.2*(sin(phase+.53)-sin(.53)) \
-			+2.1*(sin(phase*4.0+.24)-sin(.24))
-	return 5.8*sin(phase*3.0)+2.8*sin(phase*6.0)
+	# Long bends leave room to see several districts down the canyon.
+	return 19.4*(sin(phase*2.0-.61)-sin(-.61))+11.2*(sin(phase+.53)-sin(.53)) \
+		+2.1*(sin(phase*4.0+.24)-sin(.24))
 
-static func market_axis(distance_m: float, district_study := false) -> float:
+static func market_axis(distance_m: float) -> float:
 	var phase := fposmod(distance_m,LOOP_LENGTH)*TAU/LOOP_LENGTH
-	return axis(distance_m,district_study)+1.42*sin(phase*5.0)+.74*sin(phase*13.0)
+	return axis(distance_m)+1.42*sin(phase*5.0)+.74*sin(phase*13.0)
 
 static func altitude(distance_m: float) -> float:
 	var phase := fposmod(distance_m,LOOP_LENGTH)*TAU/LOOP_LENGTH
 	return 1.45*sin(phase*3.0)-1.24*sin(phase*2.0)
 
-static func point(distance_m: float, offset := 0.0, height := 0.0, origin_at := 0.0,
-		district_study := false) -> Vector3:
-	return Vector3(axis(distance_m,district_study)+offset,altitude(distance_m)+height,origin_at-distance_m)
+static func point(distance_m: float, offset := 0.0, height := 0.0, origin_at := 0.0) -> Vector3:
+	return Vector3(axis(distance_m)+offset,altitude(distance_m)+height,origin_at-distance_m)
 
-static func heading(distance_m: float, district_study := false) -> Vector3:
-	return (point(distance_m+.65,0.0,0.0,distance_m,district_study) \
-		-point(distance_m-.65,0.0,0.0,distance_m,district_study)).normalized()
+static func heading(distance_m: float) -> Vector3:
+	return (point(distance_m+.65,0.0,0.0,distance_m) \
+		-point(distance_m-.65,0.0,0.0,distance_m)).normalized()

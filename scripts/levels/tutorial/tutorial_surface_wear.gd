@@ -7,6 +7,8 @@ const METAL_ALBEDO = preload("res://art/Dream/ReceptionLobby/metro_metal012/Meta
 const METAL_NORMAL = preload("res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_NormalGL.png")
 const METAL_ROUGHNESS = preload("res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_Roughness.png")
 const METALNESS = preload("res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_Metalness.png")
+const PLASTER_NORMAL = preload("res://art/Dream/CC0/PolyHavenResearch/plastered_wall_05_nor_gl.res")
+const PLASTER_ROUGHNESS = preload("res://art/Dream/CC0/PolyHavenResearch/plastered_wall_05_Rough.res")
 
 
 static func wall_material() -> ShaderMaterial:
@@ -17,6 +19,9 @@ static func wall_material() -> ShaderMaterial:
 	material.set_shader_parameter("upper_paint", Color("b8c0bf"))
 	material.set_shader_parameter("lower_paint", Color("667373"))
 	material.set_shader_parameter("skirting_paint", Color("424d50"))
+	material.set_shader_parameter("use_plaster_maps", true)
+	material.set_shader_parameter("plaster_normal", PLASTER_NORMAL)
+	material.set_shader_parameter("plaster_roughness", PLASTER_ROUGHNESS)
 	return material
 
 
@@ -24,8 +29,8 @@ static func equipment_material(colour: Color, roughness := .65) -> ShaderMateria
 	var source := StandardMaterial3D.new()
 	source.albedo_color = colour
 	source.roughness = roughness
-	source.metallic = .18
-	source.metallic_specular = .30
+	source.metallic = .42 if roughness <= .58 else .32
+	source.metallic_specular = .44
 	return _finish(source,{})
 
 
@@ -97,11 +102,11 @@ static func _finish(source: StandardMaterial3D, finishes: Dictionary) -> ShaderM
 	material.set_shader_parameter("finish_colour", source.albedo_color)
 	material.set_shader_parameter("repeat_metres", Vector2(1.05, 1.25))
 	material.set_shader_parameter("albedo_midpoint", Vector3(.88, .88, .88))
-	material.set_shader_parameter("albedo_contrast", .38)
-	material.set_shader_parameter("normal_strength", .24)
-	material.set_shader_parameter("roughness_range", Vector2(maxf(.32, source.roughness - .12), minf(.99, source.roughness + .18)))
-	material.set_shader_parameter("metallic_level", source.metallic)
-	material.set_shader_parameter("specular_level", source.metallic_specular)
+	material.set_shader_parameter("albedo_contrast", .46)
+	material.set_shader_parameter("normal_strength", .48)
+	material.set_shader_parameter("roughness_range", Vector2(maxf(.26, source.roughness - .18), minf(.96, source.roughness + .16)))
+	material.set_shader_parameter("metallic_level", maxf(source.metallic, .32))
+	material.set_shader_parameter("specular_level", maxf(source.metallic_specular, .42))
 	material.set_shader_parameter("wear_amount", 1.05)
 	# Hinged and sliding assemblies carry their finish with the moving mesh.
 	material.set_shader_parameter("object_space_finish", true)

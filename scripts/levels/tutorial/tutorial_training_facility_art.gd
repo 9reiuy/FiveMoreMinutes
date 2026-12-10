@@ -3,6 +3,9 @@ extends RefCounted
 const ART := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
 const SURFACE := preload("res://shaders/dream3d/tutorial_facility_surface.gdshader")
 const WEAR := preload("res://scripts/levels/tutorial/tutorial_surface_wear.gd")
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
+const TILE_NORMAL := preload("res://art/Dream/ReceptionLobby/GreyMatteTiles01/normal.png")
+const TILE_ROUGH := preload("res://art/Dream/ReceptionLobby/GreyMatteTiles01/roughness.png")
 const CABINET_POSITION := Vector3(2.7,0,2.22)
 const CABINET_PICKUP_POSITION := Vector2(2.7,2.37)*32.0
 const CABINET_APPROACH_POSITION := Vector2(2.7,3.20)*32.0
@@ -38,6 +41,19 @@ static func surface(kind: int, colour: Color) -> ShaderMaterial:
 	material.set_shader_parameter("finish_kind",kind)
 	material.set_shader_parameter("finish_colour",colour)
 	material.set_shader_parameter("wear_strength",1.2)
+	material.set_shader_parameter("use_surface_maps", true)
+	if kind == 1 or kind == 2:
+		material.set_shader_parameter("surface_normal", TILE_NORMAL)
+		material.set_shader_parameter("surface_roughness", TILE_ROUGH)
+		material.set_shader_parameter("map_normal_strength", 0.56 if kind == 1 else 0.52)
+	elif kind == 5:
+		material.set_shader_parameter("surface_normal", NORMALS.BRUSHED_STEEL)
+		material.set_shader_parameter("surface_roughness", NORMALS.BRUSHED_STEEL_ROUGH)
+		material.set_shader_parameter("map_normal_strength", 0.58)
+	else:
+		material.set_shader_parameter("surface_normal", NORMALS.STONE)
+		material.set_shader_parameter("surface_roughness", NORMALS.STONE_ROUGH)
+		material.set_shader_parameter("map_normal_strength", 0.50 if kind == 3 else 0.58)
 	return material
 
 static func wall_material() -> ShaderMaterial: return surface(0,Color("36545b"))
@@ -69,7 +85,7 @@ static func fixture(parent: Node3D, title: String, at: Vector3, index: int, yaw:
 		housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	var light := _pool(holder,"ColdPool",Vector3(0,-.32,.38),2.8 if index < 3 else 2.2,7.0 if index < 3 else 5.8)
-	preload("res://scripts/dream/office_light_optics.gd").mark_fixture(holder,light,[tube])
+	preload("res://scripts/dream/office_light_optics.gd").mark_ceiling_fixture(holder,light,[tube])
 	if index < 3:
 		# A second long ribbon washes the yellow back wall; it is owned by the
 		# same room power holder, including its luminous diffuser and optics.

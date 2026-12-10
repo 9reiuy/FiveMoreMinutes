@@ -1,4 +1,10 @@
 extends "res://scripts/dream/preview/selective_pixel_preview.gd"
+
+signal restart_requested
+
+const ARENA := preload("res://scenes/levels/chapter_01/Chapter1World.tscn")
+const PRACTICE_WORLD := preload("res://scripts/testing/h06_boss/boss_lab_world.gd")
+const PRACTICE_PLAYER := preload("res://scripts/testing/lab_player.gd")
 const LOADING := preload("res://scenes/ui/loading_overlay.tscn")
 const TITLES := ["直线炮击","六枚导弹","蓄力跳砸","旋转激光","蓄力冲刺","近身脚踩","半血六向激光","三排导弹齐射"]
 const FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
@@ -13,7 +19,7 @@ var pause_button: Button
 func _ready() -> void:
 	preview_mode=false
 	muted=false
-	world=preload("res://scenes/testing/H06BossAttackWorld.tscn").instantiate()
+	world=_create_practice_world()
 	if get_tree().has_meta(REPLAY_BOARDING):
 		world.replay_boarding=true
 		get_tree().remove_meta(REPLAY_BOARDING)
@@ -28,6 +34,27 @@ func _ready() -> void:
 	entry_loading.show_loading()
 	entry_loading.root_control.modulate.a=1.
 	call_deferred("_prepare_lab")
+
+func _create_practice_world() -> Node3D:
+	var arena := ARENA.instantiate() as Node3D
+	# Changing the script resets its properties to defaults. Preserve the values
+	# stored by the Chapter1World scene and its base dungeon scene.
+	var authored: Dictionary = {}
+	for property: StringName in [
+		&"persist_profile", &"seed", &"spawn_content", &"disable_player_combat",
+		&"enable_game_start_cab_exit", &"enable_enemy_population_refill",
+		&"enhanced_room_dressing", &"sparse_lighting_enabled", &"approved_sample_art_enabled",
+	]:
+		authored[property] = arena.get(property)
+	arena.set_script(PRACTICE_WORLD)
+	for property: StringName in authored:
+		arena.set(property, authored[property])
+	arena.scene_file_path = ""
+	arena.name = &"H06BossAttackWorld"
+	arena.set(&"upper_dock_enabled", false)
+	arena.set_meta(&"h06_soft_warnings", true)
+	arena.get_node(^"GameplayCanvas/GameplayWorld/DreamPlayer").set_script(PRACTICE_PLAYER)
+	return arena
 
 func _prepare_lab() -> void:
 	await get_tree().process_frame
@@ -134,7 +161,7 @@ func toggle_pause() -> void:
 
 func restart() -> void:
 	get_tree().paused=false
-	get_tree().call_deferred("reload_current_scene")
+	restart_requested.emit()
 
 func _input(event: InputEvent) -> void:
 	super._input(event)

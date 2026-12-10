@@ -22,7 +22,7 @@ static func build(g: SET, bridge: Transform3D, span: float, depth: float, housin
 		return
 	var site: Vector4 = SITES[sector]
 	var address := -bridge.origin.z
-	var site_x := ROUTE.axis(address,true)+site.x
+	var site_x := ROUTE.axis(address)+site.x
 	var bridge_x := (bridge.affine_inverse()*Vector3(site_x,bridge.origin.y,bridge.origin.z)).x
 	bridge_x = clampf(bridge_x,-span*.26,span*.26)
 	var relay := Node3D.new()

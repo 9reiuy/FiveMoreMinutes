@@ -42,7 +42,18 @@ static func get_mat(kind: String) -> Material:
 			material.emission = color
 			material.emission_energy_multiplier = 1.4 if kind.begins_with("sign_") else 0.72
 		else:
-			material.metallic = 0.18 if kind == "glass" else 0.32
-			material.roughness = 0.27 if kind == "glass" else 0.76
+			var normals := preload("res://scripts/dream/surface_normals.gd")
+			if kind == "glass":
+				material.metallic = 0.16
+				material.metallic_specular = 0.72
+				material.roughness = 0.12
+				material.clearcoat_enabled = true
+				material.clearcoat = 0.80
+				material.clearcoat_roughness = 0.08
+			else:
+				material.metallic = 0.72 if kind in ["iron", "dark_iron", "brass"] else 0.36
+				material.metallic_specular = 0.54
+				material.roughness = 0.44 if kind in ["iron", "dark_iron", "brass"] else 0.62
+				normals.apply_plain(material, normals.BRUSHED_STEEL, 0.52, true)
 		cache[kind] = material
 	return cache[kind]

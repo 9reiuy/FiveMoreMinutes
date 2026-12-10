@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="PackedScene" path="res://scenes/levels/chapter_01/Chapter18AirChase.tscn" id="1_base"]
-
-[node name="Chapter18DistrictStudy" instance=ExtResource("1_base")]
-district_study = true

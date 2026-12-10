@@ -23,7 +23,7 @@ static func build(g: SET, shell: Mesh, sector: int) -> void:
 	var spec: Array = SITES[sector]
 	var lot: Vector2 = spec[0]
 	var road := ROUTE.SECTOR_LENGTH*float(sector)+lot.y
-	var at := Vector3(ROUTE.axis(road,true)+lot.x,0,-road)
+	var at := Vector3(ROUTE.axis(road)+lot.x,0,-road)
 	var bearing := float(spec[1])
 	var roof := float(spec[2])
 	var use := int(spec[3])

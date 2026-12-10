@@ -43,7 +43,7 @@ static func bake(host: Node3D, palette: Dictionary) -> void:
 
 static func _add_pool(cells: PackedVector4Array, columns: int, hit: Vector3, spread: Vector3, color: Color) -> void:
 	var address := fposmod(-hit.z,ROUTE.LOOP_LENGTH)
-	var bank_row := BAND_PIXELS if hit.x>ROUTE.axis(address,true) else 0
+	var bank_row := BAND_PIXELS if hit.x>ROUTE.axis(address) else 0
 	# Keep the fixture hue but include light reflected by pale concrete and dust.
 	var linear := color.srgb_to_linear()
 	var tint := Vector3(.73,.74,.76).lerp(Vector3(linear.r,linear.g,linear.b),.69)

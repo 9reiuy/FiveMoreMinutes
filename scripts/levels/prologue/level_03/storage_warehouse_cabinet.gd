@@ -9,13 +9,13 @@ const LEVELS := [.23, .81, 1.39, 1.97]
 
 static func finishes() -> Dictionary:
 	return {
-		"zinc": _finish(Color("8d9a94"), .64, .35, .57),
-		"deck": _finish(Color("57675f"), .77, .24, .53),
-		"recess": _finish(Color("2d3733"), .89, .10, .22),
-		"kraft": _finish(Color("987a55"), .93, .10, .38),
-		"faded": _finish(Color("ac9973"), .94, .10, .44),
-		"paper": _finish(Color("c5c8b6"), .87, .17, .38),
-		"tape": _finish(Color("97876b"), .75, .17, .23),
+		"zinc": _finish(Color("8d9a94"), .42, .56, .57, .74, true),
+		"deck": _finish(Color("57675f"), .56, .42, .53, .46, true),
+		"recess": _finish(Color("2d3733"), .84, .14, .22, .18, true),
+		"kraft": _finish(Color("987a55"), .92, .08, .38, 0.0, false),
+		"faded": _finish(Color("ac9973"), .94, .08, .44, 0.0, false),
+		"paper": _finish(Color("c5c8b6"), .88, .09, .38, 0.0, false),
+		"tape": _finish(Color("97876b"), .66, .18, .23, 0.0, false),
 	}
 
 
@@ -69,15 +69,18 @@ static func build(parent: Node3D, length: float, variant: int, materials: Dictio
 	parent.add_child(visual)
 
 
-static func _finish(colour: Color, roughness: float, specular: float, wear: float) -> ShaderMaterial:
+static func _finish(colour: Color, roughness: float, specular: float, wear: float, metallic := 0.0, metal_grain := false) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = FINISH
 	material.set_shader_parameter("finish_colour", colour)
 	material.set_shader_parameter("finish_roughness", roughness)
 	material.set_shader_parameter("finish_specular", specular)
+	material.set_shader_parameter("finish_metallic", metallic)
 	material.set_shader_parameter("surface_wear", wear)
 	var normals := preload("res://scripts/dream/surface_normals.gd")
-	material.set_shader_parameter("stock_normal", normals.pixels(normals.PAINTED_METAL))
+	var src: Texture2D = normals.BRUSHED_STEEL if metallic >= .6 else (normals.PAINTED_METAL if metal_grain else normals.PLASTER)
+	material.set_shader_parameter("use_stock_normal", true)
+	material.set_shader_parameter("stock_normal", normals.pixels(src))
 	return material
 
 

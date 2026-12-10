@@ -1,7 +1,7 @@
 extends SceneTree
 ## Native-GPU acceptance of the independent player's wall visibility sample.
 ## Only this sample is instantiated. Never changes campaign data or production files.
-const SCENE := "res://scenes/preview/hellkind_purple_sample.tscn"
+const WOO_FIXTURE = preload("res://tests/support/woo_visibility_fixture.gd")
 const OUT := "res://.runtime/hellkind_purple_sample_20261103/revision_woo_polygon/validation"
 const BREACH = preload("res://scripts/dream/shared_wall_breach.gd")
 const ORANGE := Color(0.8509804, 0.4196078, 0.0941176)
@@ -814,7 +814,7 @@ func run() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	DisplayServer.window_set_position(Vector2i(-30000, -30000))
 	AudioServer.set_bus_mute(0, true)
-	lab = load(SCENE).instantiate()
+	lab = WOO_FIXTURE.create()
 	root.add_child(lab)
 	while not lab.sample_ready or lab.busy: await process_frame
 	lab.apply_style(3)

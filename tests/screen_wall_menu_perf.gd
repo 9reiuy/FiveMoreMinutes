@@ -25,7 +25,7 @@ func run() -> void:
 	var reports: Array = []
 	for candidate in [false, true]:
 		for focused in [true, false]:
-			var lab: Control = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+			var lab: Control = load("res://scripts/testing/game_test_lab.gd").create()
 			lab.presentation_scene_path = "res://scenes/preview/screen_wall_menu_candidate.tscn" if candidate else "res://tests/fixtures/screen_wall_menu_legacy.tscn"
 			root.add_child(lab)
 			budget.apply_window_focus(focused)

@@ -2,6 +2,7 @@ extends Node3D
 ## One live 2D gameplay owner, passive visual copies, one depth-tested carrier.
 ## No duplicated movement, timers, damage, groups, signals, or collision.
 const PIXELS_PER_WORLD_CELL := 32.0
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 const STANDING_CONTACT_CLEARANCE := 0.02
 const PERF_TRACE=preload("res://scripts/app/performance_markers.gd")
 const CHARACTER_PROJECTION := preload("res://scripts/dream/character_visual_projection.gd")
@@ -84,6 +85,7 @@ var character_pixel_shadow_enabled := false
 var volume_shadow_enabled := false
 var volume_shadow: Node3D
 var _shadow_contact := Vector3.ZERO
+var _idle_breath: Callable
 var _weapon_shadow_proxy: Sprite3D
 ## 血迹等永久静态视觉的生命周期：settle 后停止完整 _process，仅保留必要同步。
 ## STATIC_FROZEN = Floor/静态 Wall 血（捕获与 transform 均冻结）；
@@ -117,6 +119,7 @@ var grip_local := Vector2.ZERO
 var weapon_reference_height := 0.0
 var weapon_capture_rotation_delta := 0.0
 var _held_weapon_owner_order := 0.0
+var _held_weapon_has_rear_texels := false
 var _grip_actor: EmployeeEnemy
 var _pixel_actions: ENEMY_PIXEL_ACTIONS
 var _player_stride: PLAYER_WALK_RUN
@@ -419,6 +422,9 @@ func configure(source: Node2D, viewport: SubViewport, root: Node2D,
 		return
 	character_projection = source_paths.has(^"CharacterVisual") and (
 		_cached_is_player or _cached_is_enemy)
+	if source_paths.has(^"CharacterVisual") and source.has_method(&"get_idle_breath_lift"):
+		_idle_breath = Callable(source, &"get_idle_breath_lift")
+		source.set(&"breath_presenter", weakref(self))
 	character_pixel_shadow_enabled = character_pixel_shadow_enabled and (
 		character_projection or source_actor.is_in_group(&"reception_npc"))
 	if character_projection:
@@ -861,6 +867,17 @@ func _align_character_layers() -> void:
 	elif _pixel_actions != null and _pixel_actions.card_pose != Transform2D.IDENTITY:
 		pose = _transform_character_card(pose, _pixel_actions.card_pose)
 		actor_sprite.global_transform = pose
+	if _idle_breath.is_valid():
+		var lift: float = _idle_breath.call()
+		if lift > 0.0:
+			var body := actor_sprite.global_transform
+			var expanded := BREATH.at_contact(body, _shadow_contact.y, lift)
+			actor_sprite.global_transform = expanded
+			# Carry the detached weapon at its grip without stretching its barrel.
+			var grip := _grip_chest if _grip_actor != null else grip_local
+			var grip_y := (render_viewport.size.y * 0.5 - viewport_offset.y - grip.y) / PIXELS_PER_WORLD_CELL
+			var wrist := Vector3(0.0, grip_y, 0.0)
+			pose.origin += expanded * wrist - body * wrist
 	weapon_sprite.global_transform = pose
 
 
@@ -914,14 +931,24 @@ func _sync_character_planes(camera: Camera3D, height: float) -> void:
 		CHARACTER_PROJECTION.set_material_plane(weapon_sprite.material_overlay as ShaderMaterial, Vector3(0, weapon_reference_height, 0), Vector3.UP)
 	if body_plane_changed:
 		CHARACTER_PROJECTION.set_material_plane(attachment_sprite.material_override as ShaderMaterial, body_reference_origin, body_reference_normal)
-	if _cached_is_player:
+	if _cached_is_player or _held_weapon_owner_order != 0.0 or (
+		is_instance_valid(_cached_weapon_root) and _cached_weapon_root.has_meta(&"held_weapon_owner_order")
+	):
 		_sync_held_weapon_owner_depth(body_plane_changed)
 
 
 func _sync_held_weapon_owner_depth(body_plane_changed: bool) -> void:
 	var order := 0.0
-	if is_instance_valid(_cached_weapon_root) and source_actor.get(&"selected_weapon_id") == DreamGunAtlas.M24_ID:
-		order = -1.0 if _cached_weapon_root.z_index < 0 else 1.0
+	var has_rear_texels := false
+	if is_instance_valid(_cached_weapon_root):
+		if _cached_is_player and source_actor.get(&"selected_weapon_id") == DreamGunAtlas.M24_ID:
+			order = -1.0 if _cached_weapon_root.z_index < 0 else 1.0
+		elif not _cached_is_player:
+			order = float(_cached_weapon_root.get_meta(&"held_weapon_owner_order", 0.0))
+			has_rear_texels = bool(_cached_weapon_root.get_meta(&"held_weapon_has_rear_texels", false))
+	if has_rear_texels != _held_weapon_has_rear_texels:
+		_held_weapon_has_rear_texels = has_rear_texels
+		CHARACTER_COVERAGE.set_parameter(weapon_material, &"held_weapon_has_rear_texels", has_rear_texels)
 	var order_changed := order != _held_weapon_owner_order
 	if order_changed:
 		_held_weapon_owner_order = order
@@ -1426,7 +1453,9 @@ func _sync_weapon_capture_pose(camera: Camera3D, upright: bool) -> void:
 	var carrying_melee: bool = _pixel_actions != null and enemy._weapon_is_melee() and enemy.hand_presentation.grip_root.visible
 	if not enemy._weapon_uses_ammo() and not carrying_melee:
 		return
-	if not enemy.combined_upper_body or enemy.corpse_upper_parts_active or enemy.sky_drop_active or enemy.knockdown_inertia_active \
+	var grip_pixels: Vector2 = enemy.weapon_root.get_meta(&"held_weapon_grip_pixels", Vector2.INF)
+	var has_authored_grip := grip_pixels.is_finite()
+	if (not enemy.combined_upper_body and not has_authored_grip) or enemy.corpse_upper_parts_active or enemy.sky_drop_active or enemy.knockdown_inertia_active \
 			or enemy.state in [EmployeeEnemy.State.KNOCKED_DOWN, EmployeeEnemy.State.GETTING_UP] \
 			or float(enemy.get_meta(&"character_authored_facing_x", 1.0)) == 0.0:
 		return
@@ -1437,10 +1466,12 @@ func _sync_weapon_capture_pose(camera: Camera3D, upright: bool) -> void:
 	var direction := _grip_capture.x.normalized()
 	# Flip the grip and both hands together when the camera looks across the
 	# map. Keep the authored recoil and reload transforms below WeaponRoot.
-	if absf(direction.x) > 0.001 and enemy.held_weapon_sprite.flip_v != (direction.x < 0.0):
+	if not has_authored_grip and absf(direction.x) > 0.001 and enemy.held_weapon_sprite.flip_v != (direction.x < 0.0):
 		_grip_capture.y = -_grip_capture.y
 	_grip_chest = enemy.global_transform.basis_xform(enemy.hand_presentation.chest_at_rest())
 	var hand_offset: Vector2 = enemy.hand_presentation.firearm_hand_offset(direction)
+	if has_authored_grip:
+		hand_offset.y = enemy.character_visual.position.y - enemy.character_visual_base_position.y
 	if _pixel_actions != null:
 		var bounce := enemy.character_visual.position - enemy.character_visual_base_position
 		var counter_roll := -_pixel_actions.card_roll
@@ -1448,7 +1479,7 @@ func _sync_weapon_capture_pose(camera: Camera3D, upright: bool) -> void:
 		hand_offset = _pixel_actions.chest_at_rest_offset + (hand_offset-bounce).rotated(counter_roll)
 		_grip_capture.x = _grip_capture.x.rotated(counter_roll)
 		_grip_capture.y = _grip_capture.y.rotated(counter_roll)
-		if _pixel_actions.muzzle_lift > 0.0:
+		if not has_authored_grip and _pixel_actions.muzzle_lift > 0.0:
 			var pitch := deg_to_rad(ENEMY_PIXEL_ACTIONS.STAGE.READY_BARREL_DEGREES)
 			var side := -1.0 if direction.x < 0.0 else 1.0
 			var raised := Vector2(cos(pitch) * side, -sin(pitch))
@@ -1457,7 +1488,12 @@ func _sync_weapon_capture_pose(camera: Camera3D, upright: bool) -> void:
 			hand_offset += Vector2(side * 8.0, -2.0) * enemy.base_visual_scale.abs() * _pixel_actions.muzzle_lift
 			_grip_capture.x = _grip_capture.x.rotated(lift)
 			_grip_capture.y = _grip_capture.y.rotated(lift)
-	var hand_local: Vector2 = enemy.hand_presentation.grip_right.position
+	if enemy.impact_pose != null:
+		var recoil := enemy.impact_pose.chest
+		_grip_capture.x = _grip_capture.x.rotated(recoil.w)
+		_grip_capture.y = _grip_capture.y.rotated(recoil.w)
+		hand_offset += Vector2(recoil.x, recoil.y) * enemy.base_visual_scale.abs()
+	var hand_local: Vector2 = grip_pixels if has_authored_grip else enemy.hand_presentation.grip_right.position
 	_grip_capture.origin = _grip_chest + hand_offset - _grip_capture.basis_xform(hand_local)
 
 func _pose_armed_wave(weapon_copy: Node2D, height: float) -> void:
@@ -1595,9 +1631,16 @@ func _process_profiled(_delta:float)->void:
 		var employee := source_actor as EmployeeEnemy
 		var actions := employee.pixel_actions if employee != null else null
 		var fast_motion := actions != null and (actions.action == &"run" or actions.armed_cue_active)
+		if employee != null and (employee.impact_pose != null or employee.death_stagger != null or (employee.counter_motion != null and employee.unarmed_attack_active)):
+			fast_motion = true
 		skip_staggered_enemy_sync = not fast_motion and ((Engine.get_process_frames() + get_instance_id()) & 1) == 1
+	var wound_hand: Sprite2D
+	var wound_spray_side := 0.0
 	if not skip_capture_sync and not skip_staggered_enemy_sync:
 		_sync_weapon_capture_pose(camera, upright_contact)
+		var posed_enemy := source_actor as EmployeeEnemy if upright_contact else null
+		var counter := posed_enemy.counter_motion if posed_enemy != null and posed_enemy.unarmed_attack_active else null
+		var injury := posed_enemy.injury_pose if posed_enemy != null and _pixel_actions != null and counter == null else null
 		var fist_heading := Vector2.ZERO
 		if _player_stride != null and source_actor.selected_weapon_id.is_empty():
 			fist_heading = source_actor.character_screen_direction(source_actor.get_aim_direction(), true)
@@ -1646,10 +1689,12 @@ func _process_profiled(_delta:float)->void:
 				var screen_facing := _pixel_actions.screen_look if _pixel_actions != null else Vector2.ZERO
 				if held != null and not String(held).is_empty() and is_instance_valid(_cached_weapon_root):
 					screen_facing = Vector2.from_angle(_cached_weapon_root.global_rotation + weapon_capture_rotation_delta)
+				elif counter != null:
+					screen_facing = posed_enemy.hand_presentation.project_direction(posed_enemy.unarmed_attack_direction)
 				var authored_side := float(source_actor.get_meta(&"character_authored_facing_x",1.0))
 				if screen_facing != Vector2.ZERO and authored_side != 0.0:
 					var employee := source_actor as EmployeeEnemy
-					if employee != null and (_grip_actor != null or _pixel_actions != null):
+					if employee != null and (_grip_actor != null or _pixel_actions != null or counter != null):
 						var back := screen_facing.y < -0.08
 						if back != employee.facing_back:
 							var upper := copy.get_node(^"BodyPivot/Head") as Sprite2D
@@ -1657,8 +1702,22 @@ func _process_profiled(_delta:float)->void:
 					if absf(screen_facing.x) > 0.001 and capture.determinant() * screen_facing.x * authored_side < 0.0:
 						capture.x = -capture.x
 				if _pixel_actions != null:
-					_pixel_actions.apply_body(source_actor, copy, signf(capture.determinant()))
+					var mirror := signf(capture.determinant())
+					_pixel_actions.apply_body(source_actor, copy, mirror)
+					if injury != null:
+						var wound_direction: Vector2 = posed_enemy.hand_presentation.project_direction(injury.hit_direction)
+						var bracing_hand := injury.apply_body(copy, mirror, wound_direction, _grip_actor == posed_enemy)
+						if (posed_enemy.wound_spray_enabled or posed_enemy.death_stagger != null) and _delta > 0.0 and posed_enemy.room_runtime_active and injury.take_wound_pulse():
+							wound_hand = bracing_hand
+							wound_spray_side = injury.wound_side(wound_direction, mirror) * mirror
+					if posed_enemy.death_stagger != null:
+						var travel: Vector2 = posed_enemy.hand_presentation.project_direction(posed_enemy.death_stagger.heading)
+						posed_enemy.death_stagger.apply_body(copy, travel, mirror)
 					capture.origin += _pixel_actions.root_delta
+				if counter != null:
+					counter.apply(posed_enemy, copy, signf(capture.determinant()), screen_facing)
+				if posed_enemy != null and posed_enemy.impact_pose != null:
+					posed_enemy.impact_pose.apply_body(copy, signf(capture.determinant()), injury != null)
 			capture.origin += viewport_offset
 			if not optimize_capture_transform or copy.transform != capture:
 				copy.transform = capture
@@ -1668,6 +1727,8 @@ func _process_profiled(_delta:float)->void:
 				_player_prone.apply_to(copy, prone_heading)
 			if _grip_actor != null and source == _cached_weapon_root and _pixel_actions != null and _pixel_actions.wave_weight > 0.0:
 				_pose_armed_wave(copy, height)
+			if injury != null and source == _cached_weapon_root and _grip_actor == posed_enemy:
+				injury.apply_weapon(copy)
 			var target_vis := source_actor.visible and source.visible
 			if target_vis and source is PlayerWorldHealthBar:
 				target_vis = (source as PlayerWorldHealthBar).is_gameplay_hud_visible()
@@ -1756,6 +1817,8 @@ func _process_profiled(_delta:float)->void:
 		else:
 			_sync_character_planes(camera, height)
 			_sync_volume_shadow(camera, height)
+			if wound_hand != null and wound_spray_side != 0.0:
+				_emit_wound_spray(camera, wound_hand, wound_spray_side)
 	if shadow_proxy != null:
 		shadow_proxy.visible = actor_sprite.visible and shadow_proxy_enabled
 		if character_pixel_shadow_enabled and camera != null and character_projection:
@@ -1797,6 +1860,22 @@ func _process_profiled(_delta:float)->void:
 	else:
 		render_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_set_character_layer_activity(on_screen and source_actor.visible and room_presentation_active)
+
+
+func _emit_wound_spray(camera: Camera3D, hand: Sprite2D, side: float) -> void:
+	var employee := source_actor as EmployeeEnemy
+	var world := employee._get_world()
+	if not is_instance_valid(world) or not world.has_method(&"emit_employee_wound_spray"):
+		return
+	var palm := render_root.to_local(hand.to_global(hand.get_rect().get_center()))
+	palm -= Vector2(render_viewport.size) * 0.5
+	var colour_point := actor_sprite.to_global(Vector3(palm.x, -palm.y, 0.0) * actor_sprite.pixel_size)
+	# Stay just in front of the painted palm's depth plane without moving it
+	# in the camera image. Spray to the same side even when the body mirrors.
+	var origin := CHARACTER_PROJECTION.intersect_reference_plane(camera, colour_point,
+		body_reference_origin + body_reference_normal * 0.045, body_reference_normal)
+	var direction := camera.global_basis.x * side + body_reference_normal * 0.25
+	world.emit_employee_wound_spray(employee, origin, direction)
 
 
 func _character_shadow_layer() -> int:

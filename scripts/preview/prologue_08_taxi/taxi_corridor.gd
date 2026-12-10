@@ -1,11 +1,19 @@
 extends Node3D
 
+signal story_completed
+
+enum StoryArrival { FLIGHT, APPROACH, AT_BERTH, COMPLETE }
+
 const Harbor := preload("res://scripts/preview/prologue_harbor_city.gd")
 const Stops := preload("res://scripts/preview/prologue_08_taxi/taxi_harbor_stops.gd")
 const Route := Harbor.Route
 const PassengerBoarding := preload("res://scripts/preview/prologue_08_taxi/taxi_passengers.gd")
+const FrontCamera := preload("res://scripts/preview/prologue_08_taxi/taxi_cinematic_camera.gd")
+const StoryDirector := preload("res://scripts/preview/prologue_08_taxi/taxi_story_director.gd")
+const TaxiSoundscape := preload("res://scripts/preview/prologue_08_taxi/taxi_soundscape.gd")
 const TaxiDriver := preload("res://scripts/preview/prologue_08_taxi/taxi_driver.gd")
 const RescueTaxi := preload("res://scripts/levels/prologue/rescue_taxi.gd")
+const BoostExhaust := preload("res://scripts/levels/taxi_boost_exhaust.gd")
 const MAX_SPEED := 15.5
 const ACCELERATION := 7.4
 const BRAKE_FORCE := 17.0
@@ -13,8 +21,12 @@ const COAST_DRAG := 3.1
 const LATERAL_SPEED := 4.6
 const MAX_YAW := 0.13
 const BOARDING_RANGE := .56
+const TERMINAL_APPROACH_DISTANCE := 15.0
+const TERMINAL_HOLD_SECONDS := .55
 const RECENTER_DISTANCE := Route.LOOP_LENGTH*8.0
 const CONTROLS := "W 加速    S 刹车    A / D 并线"
+
+@export var story_mode := false
 
 @onready var city: Harbor = $City
 @onready var docks: Node3D = $Berths
@@ -37,6 +49,12 @@ var berths: Array[Stops.Berth] = []
 var loop_origin := 0.0
 var render_origin := 0.0
 var harbor_time := 0.0
+var _front_camera := FrontCamera.new()
+var _story_arrival := StoryArrival.FLIGHT
+var _terminal_hold := 0.0
+var _story_director: StoryDirector
+var _soundscape: TaxiSoundscape
+var _boost_exhaust: BoostExhaust
 
 func _ready() -> void:
 	get_window().title = "0-8 · 夜航出租"
@@ -44,6 +62,12 @@ func _ready() -> void:
 	global_transform = Transform3D(Basis(Vector3.UP,-PI*.5),Vector3.UP*Stops.FLIGHT_FLOOR)
 	city.global_transform = Transform3D.IDENTITY
 	camera.environment = city.build(false,Stops.boarding_frontages())
+	_soundscape = TaxiSoundscape.new()
+	_soundscape.name = "TaxiSoundscape"
+	add_child(_soundscape)
+	_soundscape.configure(taxi, art, city)
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	ATMO.apply_far_dof(camera, 52.0, 68.0, 0.048)
 	berths = Stops.build(docks)
 	for berth in berths:
 		boarding.stations.append(berth.station)
@@ -53,6 +77,7 @@ func _ready() -> void:
 		settings.set_root_scene_msaa(self,Viewport.MSAA_4X)
 	Stops.Set.OPTICS.install(self, true, false, camera)
 	var dimensions := art.hull_bounds.size
+	_boost_exhaust = BoostExhaust.mount(art, BoostExhaust.DEFAULT_REAR_OUTLET, BoostExhaust.FLIGHT_SPILL_RANGE)
 	body_width = dimensions.x
 	var hull := BoxShape3D.new()
 	# Keep the banking shell clear of both railings even at full steering angle.
@@ -60,16 +85,54 @@ func _ready() -> void:
 		dimensions.x*cos(MAX_YAW)+dimensions.z*sin(MAX_YAW)+0.12)
 	$Taxi/Hull.shape = hull
 	lane_clearance = Route.LANE_EDGE-hull.size.z*.5
+	if story_mode:
+		_story_director = StoryDirector.new()
+		_story_director.name = "TaxiStoryDirector"
+		add_child(_story_director)
+		_story_director.setup(self)
 	_restart()
 
 func _process(delta: float) -> void:
 	harbor_time += delta
-	city.present(loop_origin-taxi.position.x,harbor_time,render_origin)
+	var distance := loop_origin - taxi.position.x
+	city.present(distance,harbor_time,render_origin)
+	if _story_arrival != StoryArrival.COMPLETE:
+		var dialogue_active := _story_director != null and _story_director._dialogue.is_active()
+		_soundscape.present(delta, forward_speed, dialogue_active, render_origin - camera.global_position.z, render_origin)
+
+func get_story_director() -> Node:
+	return _story_director
+
 
 func _physics_process(delta: float) -> void:
 	var previous_speed := forward_speed
-	if not boarding.exchange:
-		_drive(delta)
+	var autonomous := story_mode and is_instance_valid(_story_director)
+	match _story_arrival:
+		StoryArrival.FLIGHT:
+			if autonomous:
+				_story_director.step_autonomous_flight(delta)
+			elif not boarding.exchange:
+				_drive(delta)
+				if story_mode and taxi.position.x <= berths.back().station.position.x + TERMINAL_APPROACH_DISTANCE:
+					_story_arrival = StoryArrival.APPROACH
+		StoryArrival.APPROACH:
+			_approach_terminal(delta)
+		StoryArrival.AT_BERTH:
+			if not boarding.exchange:
+				_terminal_hold -= delta
+				if _terminal_hold <= 0.0:
+					_story_arrival = StoryArrival.COMPLETE
+					_boost_exhaust.reset()
+					_soundscape.stop()
+					story_completed.emit()
+					return
+	var boost_power := 0.0
+	if _story_arrival == StoryArrival.FLIGHT and not boarding.exchange and forward_speed > previous_speed:
+		var braking := not autonomous and Input.get_action_strength(&"move_down") > 0.0
+		if not braking and taxi.get_real_velocity().dot(-global_basis.x) > 0.001:
+			var acceleration_ratio := (forward_speed - previous_speed) / (ACCELERATION * delta)
+			boost_power = sqrt(acceleration_ratio)
+	_boost_exhaust.set_power(boost_power)
 	_sync_berths()
 	stop_index = _closest_stop()
 	hover_time += delta
@@ -77,6 +140,11 @@ func _physics_process(delta: float) -> void:
 	_follow_taxi(delta)
 	_update_driver(delta, previous_speed)
 	_update_dashboard()
+	if _story_arrival == StoryArrival.FLIGHT and is_instance_valid(_story_director) and _story_director.is_sequence_finished():
+		_story_arrival = StoryArrival.COMPLETE
+		_boost_exhaust.reset()
+		_soundscape.stop()
+		story_completed.emit()
 
 func _drive(delta: float) -> void:
 	var throttle := Input.get_action_strength(&"move_up")
@@ -96,21 +164,65 @@ func _drive(delta: float) -> void:
 	var desired_lane := lateral+lateral_speed*delta
 	var lane := clampf(desired_lane,limits.x,limits.y)
 	var next_z := _axis(next_x)+lane
-	taxi.velocity = global_basis*Vector3(-forward_speed,0.0,(next_z-previous.z)/delta)
-	taxi.move_and_slide()
+	_move_taxi(next_x, next_z, delta)
 	if not is_equal_approx(lane,desired_lane):
 		lateral_speed = 0.0
-	if taxi.position.x < -Route.LOOP_LENGTH:
-		loop_origin += Route.LOOP_LENGTH
-		# Keep the visual circuit fixed at ordinary lap joins, as in 1-8.
-		render_origin = floorf(loop_origin/RECENTER_DISTANCE)*RECENTER_DISTANCE
-		global_position.z = render_origin-loop_origin
-		taxi.position.x += Route.LOOP_LENGTH
-		camera_rig.position.x += Route.LOOP_LENGTH
-		taxi.reset_physics_interpolation()
-		camera_rig.reset_physics_interpolation()
-		_sync_berths()
+	if _wrap_route_if_needed():
 		boarding.refresh_waiting()
+
+func _wrap_route_if_needed() -> bool:
+	if taxi.position.x >= -Route.LOOP_LENGTH:
+		return false
+	var shift := Route.LOOP_LENGTH * (ceili(-taxi.position.x / Route.LOOP_LENGTH) - 1)
+	loop_origin += shift
+	# Keep the visual circuit fixed at ordinary lap joins, as in 1-8.
+	var previous_origin := render_origin
+	render_origin = floorf(loop_origin / RECENTER_DISTANCE) * RECENTER_DISTANCE
+	global_position.z = render_origin - loop_origin
+	taxi.position.x += shift
+	camera_rig.position.x += shift
+	taxi.reset_physics_interpolation()
+	camera_rig.reset_physics_interpolation()
+	_sync_berths()
+	if render_origin != previous_origin:
+		# The skyline and traffic must use the new origin on the same frame as the cab.
+		city.present(loop_origin - taxi.position.x, harbor_time, render_origin)
+	return true
+
+func _approach_terminal(delta: float) -> void:
+	# The final station has no reverse approach on the route, so taking the berth
+	# as part of the arrival prevents overshooting it and needing a second lap.
+	var index := berths.size() - 1
+	var berth := berths[index]
+	var target_x := berth.station.position.x
+	var target_z := dock_z(index)
+	var previous := taxi.position
+	var remaining := absf(previous.x - target_x)
+	var approach_speed := clampf(sqrt(2.0 * BRAKE_FORCE * remaining) * .60, 1.4, MAX_SPEED)
+	forward_speed = move_toward(forward_speed, approach_speed, BRAKE_FORCE * delta)
+	var next_x := move_toward(previous.x, target_x, forward_speed * delta)
+	var next_z := move_toward(previous.z, target_z, LATERAL_SPEED * delta)
+	var limits := _lane_limits(next_x)
+	var route_z := _axis(next_x)
+	next_z = clampf(next_z, route_z + limits.x, route_z + limits.y)
+	_move_taxi(next_x, next_z, delta)
+	forward_speed = absf(taxi.position.x - previous.x) / delta
+	lateral_speed = (taxi.position.z - previous.z) / delta
+	if absf(taxi.position.x - target_x) > .035 or absf(taxi.position.z - target_z) > .045:
+		return
+	taxi.velocity = Vector3.ZERO
+	forward_speed = 0.0
+	lateral_speed = 0.0
+	_story_arrival = StoryArrival.AT_BERTH
+	_boost_exhaust.reset()
+	_terminal_hold = TERMINAL_HOLD_SECONDS
+	if boarding.rider != null:
+		boarding.start_exchange(index, taxi.position, body_width, berth.curb_z, berth.side)
+
+func _move_taxi(next_x: float, next_z: float, delta: float) -> void:
+	var displacement := Vector3(next_x - taxi.position.x, 0.0, next_z - taxi.position.z)
+	taxi.velocity = global_basis * displacement / delta
+	taxi.move_and_slide()
 
 func _sync_berths() -> void:
 	for berth in berths:
@@ -120,7 +232,7 @@ func _sync_berths() -> void:
 			berth.district_anchor.reset_physics_interpolation()
 
 static func _axis(x: float) -> float:
-	return -Route.axis(-x,true)
+	return -Route.axis(-x)
 
 func _lane_limits(x: float) -> Vector2:
 	var limit := Vector2(-lane_clearance,lane_clearance)
@@ -172,35 +284,36 @@ func _update_driver(delta: float, previous_speed: float) -> void:
 		clampf((forward_speed - previous_speed) / (delta * ACCELERATION), -1.0, 1.0))
 	var pedals := Vector2.ZERO
 	var steering := 0.0
-	if not boarding.exchange:
-		steering = Input.get_axis(&"move_right", &"move_left")
-		pedals.x = Input.get_action_strength(&"move_down")
-		pedals.y = Input.get_action_strength(&"move_up") * (1.0 - pedals.x)
+	if not boarding.exchange and _story_arrival == StoryArrival.FLIGHT:
+		if story_mode and is_instance_valid(_story_director):
+			steering = clampf(lateral_speed / LATERAL_SPEED, -1.0, 1.0)
+			pedals.y = clampf(forward_speed / MAX_SPEED, 0.0, 1.0)
+		else:
+			steering = Input.get_axis(&"move_right", &"move_left")
+			pedals.x = Input.get_action_strength(&"move_down")
+			pedals.y = Input.get_action_strength(&"move_up") * (1.0 - pedals.x)
+	elif _story_arrival == StoryArrival.APPROACH:
+		steering = clampf(lateral_speed / LATERAL_SPEED, -1.0, 1.0)
+		pedals.x = maxf(0.0, -motion.y)
 	driver.present(camera, delta, steering, motion, pedals)
 
 func _follow_taxi(delta: float) -> void:
-	var berth := berths[stop_index]
-	var x := taxi.position.x
-	var distance := absf(x-berth.route_x(x))
-	var side := taxi.position.z-_axis(x)
-	var near_station := (1.0-smoothstep(1.5,10.3,distance))*(1.0-smoothstep(1.9,9.4,forward_speed))
-	var lining_up := smoothstep(2.4,8.0,side*berth.side)
-	var dock_view := near_station*lining_up
-	var eye := Vector3(x+18.2,5.18,_axis(x+18.2)+6.0+clampf(side*.16,-1.8,1.36))
-	var look := Vector3(x-12.9,-3.75,_axis(x-12.9)-2.55+side*.47)
-	var dock_eye := Vector3(x+8.6,7.10,lerpf(_axis(x+8.6),dock_z(stop_index),.52))
-	var dock_look := Vector3(x-.64,1.00,lerpf(dock_z(stop_index),berth.wall_z,.53))
-	eye = eye.lerp(dock_eye,dock_view)
-	look = look.lerp(dock_look,dock_view)
-	var aim := Basis.looking_at(look-eye,Vector3.UP).get_rotation_quaternion()
-	var blend := 1.0-exp(-8.6*delta) if delta>0.0 else 1.0
-	camera_rig.position = camera_rig.position.lerp(eye,blend)
-	camera_rig.quaternion = camera_rig.quaternion.slerp(aim,blend)
+	if story_mode and is_instance_valid(_story_director):
+		_story_director.apply_story_camera(delta)
+	else:
+		var docking := boarding.exchange != null or _story_arrival != StoryArrival.FLIGHT
+		_front_camera.update(camera_rig, camera, art, delta, docking)
 
 func _update_dashboard() -> void:
 	var action := CONTROLS
+	if story_mode:
+		action += "    ·    前往" + Stops.TITLES[-1]
 	if boarding.exchange:
 		action = "乘客上下车中"
+	elif _story_arrival == StoryArrival.APPROACH:
+		action = "正在靠泊" + Stops.TITLES[-1]
+	elif _story_arrival == StoryArrival.AT_BERTH:
+		action = "已抵达" + Stops.TITLES[-1]
 	elif _can_board():
 		action = "E 先下后上"
 		if not boarding.rider:
@@ -216,40 +329,50 @@ func _update_dashboard() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
+	if _story_arrival == StoryArrival.COMPLETE:
+		return
 	if event.keycode==KEY_F5:
 		get_viewport().set_input_as_handled()
 		_restart()
-	elif event.keycode==KEY_T:
+	elif event.keycode==KEY_T and not story_mode:
 		get_viewport().set_input_as_handled()
 		camera.environment = city.switch_time()
 		underglow.visible = not city.daytime
-	elif event.is_action_pressed(&"pickup_weapon") and not boarding.exchange and _can_board():
+	elif not story_mode and event.is_action_pressed(&"pickup_weapon") and _story_arrival == StoryArrival.FLIGHT and _can_board():
 		get_viewport().set_input_as_handled()
 		forward_speed = 0.0
 		lateral_speed = 0.0
 		taxi.velocity = Vector3.ZERO
+		_boost_exhaust.reset()
 		var berth := berths[stop_index]
 		boarding.start_exchange(stop_index,taxi.position,body_width,berth.curb_z,berth.side)
 
 func _restart() -> void:
+	_boost_exhaust.reset()
+	_story_arrival = StoryArrival.FLIGHT
+	_terminal_hold = 0.0
 	stop_index = 0
 	loop_origin = 0.0
 	render_origin = 0.0
 	global_position.z = 0.0
 	taxi.position = Vector3(berths[0].station.position.x,Stops.HOVER_Y,dock_z(0))
-	_sync_berths()
-	docks.reset_physics_interpolation()
-	boarding.reset()
 	taxi.velocity = Vector3.ZERO
-	taxi.reset_physics_interpolation()
 	forward_speed = 0.0
 	lateral_speed = 0.0
 	hover_time = 0.0
 	harbor_time = 0.0
+	if is_instance_valid(_story_director):
+		_story_director.on_corridor_reset()
+	else:
+		boarding.reset()
+	_sync_berths()
+	docks.reset_physics_interpolation()
+	taxi.reset_physics_interpolation()
 	_pose_taxi()
 	_follow_taxi(0.0)
 	camera_rig.reset_physics_interpolation()
 	driver.reset_pose(camera)
 	city.present(-taxi.position.x,harbor_time)
+	_soundscape.reset(forward_speed)
 	_update_dashboard()
 

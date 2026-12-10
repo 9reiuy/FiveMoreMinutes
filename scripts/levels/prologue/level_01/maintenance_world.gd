@@ -51,8 +51,18 @@ func _ready() -> void:
 func regenerate(requested_seed: int = seed) -> bool:
 	var generated := super.regenerate(requested_seed)
 	if generated and is_instance_valid(level_ambience) and not should_start_in_tutorial() and not OS.get_cmdline_user_args().has("--train-only"):
-		level_ambience.play_level(&"0-1")
+		_play_maintenance_ambience()
 	return generated
+
+func _play_maintenance_ambience() -> void:
+	level_ambience.play_fixed_level(&"0-1", [
+		{"label": &"WestPumpManifold", "position": Vector3(3.5, .72, 1.48),
+			"radius": 15.0, "unit_size": 5.0, "gain_db": -1.0},
+		{"label": &"CorridorSteamDrain", "position": Vector3(18.6, .35, 3.85),
+			"radius": 16.0, "unit_size": 5.0, "gain_db": -1.5},
+		{"label": &"EastServiceConduit", "position": Vector3(36.7, .95, -.12),
+			"radius": 16.0, "unit_size": 6.0, "gain_db": -1.5},
+	])
 
 func _get_skeleton_source() -> Dictionary:
 	return MAINTENANCE_LAYOUT.build()
@@ -264,7 +274,7 @@ func _commit_employee_weapon_drop(request: Dictionary) -> void:
 			if String(pickup.weapon_id)=="basic": pickup.set_meta(&"whitebox_opening_gun",true)
 
 func _update_world_weapon_interaction() -> void:
-	if is_wounded_guard_dialogue_active():
+	if is_wounded_guard_dialogue_active() and player.combat_dialogue_active:
 		return
 	# During the opening, walking over the disarmed gun commits its real pickup.
 	# Afterward all weapon interactions retain the normal production E behavior.

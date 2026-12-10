@@ -173,8 +173,55 @@ func run(owner: Control) -> void:
 	check(not get_tree().paused, "Continue restores gameplay")
 	await defeat_all()
 	await pose(Vector2(41.36, 5.50))
-	check(world.garage_visible, "0-1 joins 0-2")
 	mark("0-2")
+	var boss: Node = world._garage_boss
+	var boss_at_entry: bool = is_instance_valid(boss) and world.garage_visible and not world.garage_exit_reached
+	check(boss_at_entry, "Crossing from 0-1 starts the Boss scene at 0-2 entry")
+	if not boss_at_entry:
+		finish()
+		return
+	var guard := world.enemy_root.get_node_or_null(^"MiddleLeftGuard") as EmployeeEnemy
+	check(not player.movement_enabled and not world._storage_backstop.disabled,
+		"The Boss scene holds Rei at the entrance and keeps the safety gate closed")
+	check(is_instance_valid(guard) and not guard.room_runtime_active and world.van_ambush.stage == world.VAN_AMBUSH.Stage.WAITING
+		and not world.van_ambush.is_physics_processing(),
+		"The garage fight and van are dormant during the Boss scene")
+	var camera_start: Vector3 = world.camera_3d.global_position
+	var saw_moving_camera := false
+	for frame in 540:
+		if not is_instance_valid(boss) or boss.beat == boss.Beat.SPEAK: break
+		var travelled: float = world.camera_3d.global_position.distance_to(camera_start)
+		if boss.beat == boss.Beat.PAN and not is_instance_valid(boss._bubble) and travelled > 0.5:
+			saw_moving_camera = true
+			break
+		await get_tree().physics_frame
+	check(saw_moving_camera, "The camera pans toward the safety exit before the speech")
+	if saw_moving_camera: await capture("02_garage_boss_pan", true)
+	for frame in 540:
+		if not is_instance_valid(boss) or boss.beat == boss.Beat.SPEAK: break
+		await get_tree().physics_frame
+	check(is_instance_valid(boss) and boss.beat == boss.Beat.SPEAK and is_instance_valid(boss._bubble), "The Boss speaks after the camera arrives")
+	await ticks(36)
+	await capture("02_garage_boss_speech")
+	var last_order := "别让她回到公司。"
+	var saw_last_order := false
+	for frame in 540:
+		if not is_instance_valid(boss): break
+		if (boss._line_index == 2 and boss._line_parsed.get("plain", "") == last_order
+			and is_instance_valid(boss._bubble) and boss._bubble.is_visible_in_tree()
+			and boss._bubble._visible_char_count >= last_order.length()):
+			saw_last_order = true
+			break
+		await get_tree().physics_frame
+	check(saw_last_order and world.find_child("BossOrderRedFlash", true, false) == null,
+		"The full final order is shown only in the Boss's speech bubble")
+	if saw_last_order: await capture("02_garage_boss_last_order", true)
+	for frame in 660:
+		if not is_instance_valid(world._garage_boss) and player.movement_enabled: break
+		await get_tree().physics_frame
+	check(not is_instance_valid(world._garage_boss) and player.movement_enabled
+		and is_instance_valid(guard) and guard.room_runtime_active and world.van_ambush.is_physics_processing(),
+		"The Boss returns control to Rei and starts the garage fight")
 	var garage := Vector2(world.GARAGE_OFFSET)
 	await pose(garage + Vector2(2.5, 16.5))
 	await pose(garage + Vector2(2.5, 14.5))
@@ -184,12 +231,32 @@ func run(owner: Control) -> void:
 	check(world.van_ambush.stage == world.VAN_AMBUSH.Stage.COMPLETE, "The garage van enters, crashes and completes disembarking")
 	await capture("02_garage")
 	await defeat_all()
-	await pose(Vector2(world.STORAGE_OFFSET) + Vector2(.92, .5))
-	check(world.garage_exit_reached, "0-2 joins 0-3")
+	await pose(garage + Vector2(12.65, 1.5))
+	check(not is_instance_valid(world._garage_boss) and world._storage_backstop.disabled,
+		"Clearing the garage opens the safety gate without a second Boss scene")
+	hold(Vector2.RIGHT)
+	for frame in 240:
+		if is_instance_valid(world._garage_exit_linger): break
+		await get_tree().physics_frame
+	release()
+	check(is_instance_valid(world._garage_exit_linger), "Crossing the garage exit still starts the phone linger")
+	var phone_buzzes := 0
+	for frame in 360:
+		if is_instance_valid(world._garage_exit_linger):
+			phone_buzzes = world._garage_exit_linger.buzz_count
+		if world.garage_exit_reached and not is_instance_valid(world._garage_exit_linger): break
+		await get_tree().physics_frame
+	check(phone_buzzes == 2, "The garage phone still vibrates twice")
+	check(world.garage_exit_reached, "The phone linger hands the player off to 0-3")
+	if not world.garage_exit_reached:
+		finish()
+		return
 	mark("0-3")
 	await ticks(15)
 	await pose(Vector2(world.STORAGE_OFFSET) + Vector2(8.2, 2.8))
-	check(world._storage_exit_wave_started and world._pending_guards.is_empty(), "Stockroom entry deploys its reinforcement wave")
+	check(player.movement_enabled and not is_instance_valid(world._garage_boss)
+		and world._get_alive_employee_count_in_room(world.STORAGE_ROOM_ID) == 8 and world._pending_guards.is_empty(),
+		"Rei enters the warehouse in control with all eight stockroom guards present")
 	await capture("03_stockroom")
 	await defeat_all()
 	await pose(Vector2(world.TRANSIT_OFFSET) + Vector2(6.93, 13.51))
@@ -204,15 +271,11 @@ func run(owner: Control) -> void:
 	check(world.transit_finished, "0-4 joins 0-5")
 	mark("0-5")
 	var service = world._metro
-	var photographed := false
 	for frame in 520:
-		if service.departure.beat == service.DEPARTURE.Beat.SPEAK and not photographed:
-			photographed = true
-			await ticks(18)
-			await capture("05_station_speech")
-		if service.departure.beat == service.DEPARTURE.Beat.DONE: break
+		if service._service == service.Service.WAITING_FOR_CLEAR: break
 		await get_tree().physics_frame
-	check(photographed and service.departure.beat == service.DEPARTURE.Beat.DONE, "The packaged station speech and passenger cinematic complete")
+	check(service._service == service.Service.WAITING_FOR_CLEAR, "Station passengers finish disembarking")
+	await capture("05_station_disembarked")
 	await defeat_all()
 	for frame in 3400:
 		if service._tail_threshold.is_finite(): break

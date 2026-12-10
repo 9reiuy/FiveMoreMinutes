@@ -2,8 +2,7 @@
 extends Control
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
-const SETTINGS := preload("res://scripts/app/settings_manager.gd")
-const SHADOW_QUALITIES := ["low", "standard", "high"]
+const CATALOG := preload("res://scripts/app/game_option_catalog.gd")
 const NIER_ACCENT := Color("396fe2")
 const NIER_KNOCKOUT := Color("f2efe6")  # cream on #396FE2 fill
 const DESC_COL_WIDTH := 128.0
@@ -24,6 +23,8 @@ const CONTROL_COL_WIDTH := 120.0
 @onready var shadow_quality_desc: Button = $Rows/ShadowQuality/Desc
 @onready var antialiasing_option: OptionButton = $Rows/Antialiasing/Option
 @onready var antialiasing_desc: Button = $Rows/Antialiasing/Desc
+@onready var ceiling_lights_check: CheckBox = $Rows/ShowCeilingLights/Check
+@onready var ceiling_lights_desc: Button = $Rows/ShowCeilingLights/Desc
 @onready var assistance_button: Button = $Rows/AssistanceButton
 @onready var assistance_options: VBoxContainer = $Rows/AssistanceOptions
 @onready var auto_vault_check: CheckBox = $Rows/AssistanceOptions/AutoVault/Check
@@ -37,32 +38,92 @@ var assistance_open := false
 var syncing := false
 
 
+var volume_sliders: Array[HSlider] = []
+var cycle_options: Array[OptionButton] = []
+var _checks: Array[CheckBox] = []
+var _controls: Dictionary[StringName, Control] = {}
+
+
 func _ready() -> void:
-	for slider in [master_slider, music_slider, sfx_slider]:
-		slider.focus_mode = Control.FOCUS_NONE
-		slider.mouse_entered.connect(_play_hover)
-		slider.drag_ended.connect(_on_slider_drag_ended)
-	master_slider.value_changed.connect(_on_volume_changed.bind(&"master_volume"))
-	music_slider.value_changed.connect(_on_volume_changed.bind(&"music_volume"))
-	sfx_slider.value_changed.connect(_on_volume_changed.bind(&"sfx_volume"))
-	_setup_cycle_option(shadow_quality_option, &"shadow_quality", SHADOW_QUALITIES, ["低", "默认", "高"])
-	_setup_cycle_option(antialiasing_option, &"antialiasing", SETTINGS.ANTIALIASING_MODES, SETTINGS.ANTIALIASING_LABELS)
+	preload("res://scripts/app/game_input_actions.gd").configure_menu_navigation()
+	_bind_option_rows()
 	assistance_button.pressed.connect(_toggle_assistance)
-	for check in [auto_vault_check, screen_shake_check, canned_laughter_check]:
-		check.focus_mode = Control.FOCUS_NONE
-		check.mouse_entered.connect(_play_hover)
-	auto_vault_check.toggled.connect(_on_assistance_toggled.bind(&"auto_vault_enabled"))
-	screen_shake_check.toggled.connect(_on_assistance_toggled.bind(&"screen_shake_enabled"))
-	canned_laughter_check.toggled.connect(_on_assistance_toggled.bind(&"canned_laughter_enabled"))
 	var sm := _get_sm()
 	if sm != null and sm.has_signal("setting_changed"):
 		sm.connect("setting_changed", _on_setting_changed)
 	_sync_all()
 	_apply_nier_control_styles()
 	_wire_row_selection()
-	_wire_desc_confirm_actions()
 	_apply_two_column_layout()
 	_ensure_rows_centered()
+
+
+func _bind_option_rows() -> void:
+	var authored := {}
+	for row: Node in rows.find_children("*", "HBoxContainer", true, false):
+		if row.has_meta(&"setting_key"):
+			var key: StringName = row.get_meta(&"setting_key")
+			authored[key] = row
+			row.visible = CATALOG.OPTIONS.has(key)
+	# Existing scene rows keep their node paths and tooltips. A new catalog entry
+	# uses the corresponding row template and participates in the same controls.
+	for key: StringName in CATALOG.OPTIONS:
+		var option: Dictionary = CATALOG.OPTIONS[key]
+		var row: HBoxContainer = authored.get(key)
+		var container := assistance_options if option.section == &"accessibility" else rows
+		if row == null:
+			var template: Control = shadow_quality_option
+			if option.default is int:
+				template = master_slider
+			elif option.default is bool:
+				template = ceiling_lights_check
+			row = template.get_parent().duplicate(0) as HBoxContainer
+			row.name = String(key).to_pascal_case()
+			row.tooltip_text = ""
+			row.set_meta(&"setting_key", key)
+			for child: Node in row.get_children():
+				if child is Control: child.tooltip_text = ""
+			container.add_child(row)
+			row.show()
+		elif row.get_parent() != container:
+			row.reparent(container, false)
+		authored[key] = row
+	var regular_index := 0
+	var assistance_index := 0
+	for key: StringName in CATALOG.OPTIONS:
+		var row: HBoxContainer = authored[key]
+		if row.get_parent() == rows:
+			rows.move_child(row, regular_index)
+			regular_index += 1
+		else:
+			assistance_options.move_child(row, assistance_index)
+			assistance_index += 1
+		var desc := row.get_node("Desc") as Button
+		desc.text = CATALOG.OPTIONS[key].label
+		var control := row.get_node_or_null("Slider") as Control
+		if control is HSlider:
+			volume_sliders.append(control)
+			control.drag_ended.connect(_on_slider_drag_ended)
+			control.value_changed.connect(_on_volume_changed.bind(key))
+		else:
+			control = row.get_node_or_null("Option") as OptionButton
+			if control is OptionButton:
+				cycle_options.append(control)
+				_setup_cycle_option(control, key)
+				desc.pressed.connect(_cycle_option.bind(control, 1))
+			else:
+				control = row.get_node("Check") as CheckBox
+				_checks.append(control)
+				control.toggled.connect(_on_checkbox_toggled.bind(key))
+				desc.pressed.connect(_toggle_check.bind(control))
+		control.focus_mode = Control.FOCUS_NONE
+		control.mouse_entered.connect(_play_hover)
+		_controls[key] = control
+		_bind_control_hover(control, desc)
+
+
+func _toggle_check(check: CheckBox) -> void:
+	check.button_pressed = not check.button_pressed
 
 
 func _wire_row_selection() -> void:
@@ -71,7 +132,6 @@ func _wire_row_selection() -> void:
 	row_select.enable_hover_scale = false
 	row_select.selected_text_color = NIER_KNOCKOUT
 	row_select.unselected_text_color = NIER_ACCENT
-	# Match ref progress-bar spring (empty→fill→overshoot→settle).
 	row_select.option_frame_spring_duration = 0.12
 	row_select.option_frame_spring_start_scale = 0.20
 	row_select.option_frame_spring_overshoot = 1.20
@@ -80,26 +140,14 @@ func _wire_row_selection() -> void:
 	_reregister_row_buttons()
 	if not row_select.selection_changed.is_connected(_on_row_selection_changed):
 		row_select.selection_changed.connect(_on_row_selection_changed)
-	# Hovering the right-hand control also highlights the left description.
-	_bind_control_hover(master_slider, master_desc)
-	_bind_control_hover(music_slider, music_desc)
-	_bind_control_hover(sfx_slider, sfx_desc)
-	_bind_control_hover(shadow_quality_option, shadow_quality_desc)
-	_bind_control_hover(antialiasing_option, antialiasing_desc)
-	_bind_control_hover(auto_vault_check, auto_vault_desc)
-	_bind_control_hover(screen_shake_check, screen_shake_desc)
-	_bind_control_hover(canned_laughter_check, canned_laughter_desc)
 
 
 func _reregister_row_buttons() -> void:
 	var buttons: Array[Button] = []
-	if assistance_open:
-		buttons = [auto_vault_desc, screen_shake_desc, canned_laughter_desc, assistance_button]
-	else:
-		buttons = [
-			master_desc, music_desc, sfx_desc,
-			shadow_quality_desc, antialiasing_desc, assistance_button,
-		]
+	for key: StringName in _controls:
+		if (CATALOG.OPTIONS[key].section == &"accessibility") == assistance_open:
+			buttons.append(_controls[key].get_parent().get_node("Desc") as Button)
+	buttons.append(assistance_button)
 	for button in buttons:
 		_style_desc_button(button)
 	row_select.register_options(buttons)
@@ -144,15 +192,16 @@ func _sync_all() -> void:
 	syncing = true
 	var sm := _get_sm()
 	if sm != null:
-		master_slider.value = sm.call("get_volume", &"master_volume")
-		music_slider.value = sm.call("get_volume", &"music_volume")
-		sfx_slider.value = sm.call("get_volume", &"sfx_volume")
-		var quality_index := SHADOW_QUALITIES.find(String(sm.call("get_setting", &"shadow_quality", "standard")))
-		shadow_quality_option.select(quality_index if quality_index >= 0 else 1)
-		antialiasing_option.select(SETTINGS.ANTIALIASING_MODES.find(sm.get_antialiasing()))
-		auto_vault_check.set_pressed_no_signal(bool(sm.get_setting(&"auto_vault_enabled", true)))
-		screen_shake_check.set_pressed_no_signal(bool(sm.get_setting(&"screen_shake_enabled", true)))
-		canned_laughter_check.set_pressed_no_signal(bool(sm.get_setting(&"canned_laughter_enabled", true)))
+		for key: StringName in _controls:
+			var control := _controls[key]
+			var option: Dictionary = CATALOG.OPTIONS[key]
+			var value: Variant = CATALOG.normalize(key, sm.get_setting(key, option.default))
+			if control is HSlider:
+				control.set_value_no_signal(value)
+			elif control is OptionButton:
+				control.select(option["values"].find(value))
+			elif control is CheckBox:
+				control.set_pressed_no_signal(value)
 	_refresh_value_labels()
 	syncing = false
 
@@ -166,13 +215,7 @@ func _on_volume_changed(value: float, setting_name: StringName) -> void:
 	_refresh_value_labels()
 	# Volume drag: early (pre-soften) watch_tick; option hover keeps soft watch_tick.
 	SFX.play_event(&"watch_tick_early")
-	var slider: HSlider = null
-	if setting_name == &"master_volume":
-		slider = master_slider
-	elif setting_name == &"music_volume":
-		slider = music_slider
-	elif setting_name == &"sfx_volume":
-		slider = sfx_slider
+	var slider := _controls[setting_name] as HSlider
 	if slider != null:
 		_bounce_slider_thumb(slider)
 
@@ -192,15 +235,16 @@ func _toggle_assistance() -> void:
 
 func _apply_assistance_page() -> void:
 	# Rows is centered under RowsCenter after ready; keep using its cached node.
-	for name in ["Master", "Music", "SFX", "ShadowQuality", "Antialiasing"]:
-		var section := rows.get_node(NodePath(name)) as Control
-		section.visible = not assistance_open
+	for control: Control in _controls.values():
+		var row := control.get_parent() as Control
+		if row.get_parent() == rows:
+			row.visible = not assistance_open
 	assistance_options.visible = assistance_open
 	row_select.clear_highlight()
 	_reregister_row_buttons()
 
 
-func _on_assistance_toggled(enabled: bool, key: StringName) -> void:
+func _on_checkbox_toggled(enabled: bool, key: StringName) -> void:
 	if syncing:
 		return
 	var manager := _get_sm()
@@ -209,12 +253,11 @@ func _on_assistance_toggled(enabled: bool, key: StringName) -> void:
 	SFX.play_event(&"confirm")
 
 
-func _setup_cycle_option(option: OptionButton, key: StringName, values: Array, labels: Array) -> void:
-	option.focus_mode = Control.FOCUS_NONE
-	option.mouse_entered.connect(_play_hover)
-	for label: String in labels:
+func _setup_cycle_option(option: OptionButton, key: StringName) -> void:
+	var entry: Dictionary = CATALOG.OPTIONS[key]
+	for label: String in entry.labels:
 		option.add_item(label)
-	option.item_selected.connect(_on_cycle_option_selected.bind(option, key, values))
+	option.item_selected.connect(_on_cycle_option_selected.bind(option, key, entry["values"]))
 
 
 func _on_cycle_option_selected(index: int, option: OptionButton, key: StringName, values: Array) -> void:
@@ -228,9 +271,8 @@ func _on_cycle_option_selected(index: int, option: OptionButton, key: StringName
 
 
 func _refresh_value_labels() -> void:
-	master_value.text = "%d%%" % roundi(master_slider.value)
-	music_value.text = "%d%%" % roundi(music_slider.value)
-	sfx_value.text = "%d%%" % roundi(sfx_slider.value)
+	for slider: HSlider in volume_sliders:
+		_value_label_for_slider(slider).text = "%d%%" % roundi(slider.value)
 	_refresh_cycle_captions()
 
 
@@ -248,11 +290,11 @@ func _apply_nier_control_styles() -> void:
 			if bool(node.get_meta(&"nier_cycle_bracket", false)):
 				continue
 			node.add_theme_color_override("font_color", NIER_ACCENT)
-	for slider in [master_slider, music_slider, sfx_slider]:
+	for slider in volume_sliders:
 		_style_nier_slider(slider)
-	for check in [auto_vault_check, screen_shake_check, canned_laughter_check]:
+	for check in _checks:
 		_style_nier_checkbox(check)
-	for option in [shadow_quality_option, antialiasing_option]:
+	for option in cycle_options:
 		_style_nier_cycle(option)
 	_style_nier_link_button(assistance_button)
 	_refresh_cycle_captions()
@@ -376,13 +418,7 @@ func _bind_slider_thumb_hover(slider: HSlider) -> void:
 
 
 func _value_label_for_slider(slider: HSlider) -> Label:
-	if slider == master_slider:
-		return master_value
-	if slider == music_slider:
-		return music_value
-	if slider == sfx_slider:
-		return sfx_value
-	return null
+	return slider.get_parent().get_node("Value") as Label
 
 
 func _style_nier_checkbox(check: CheckBox) -> void:
@@ -416,7 +452,7 @@ func _queue_nier_checkbox_hover_refresh() -> void:
 
 
 func _refresh_all_nier_checkbox_hovers() -> void:
-	for check in [auto_vault_check, screen_shake_check, canned_laughter_check]:
+	for check in _checks:
 		if check != null and is_instance_valid(check):
 			_refresh_nier_checkbox_hover_visual(check)
 
@@ -437,13 +473,7 @@ func _is_nier_checkbox_hovered(check: CheckBox) -> bool:
 
 
 func _desc_for_check(check: CheckBox) -> Button:
-	if check == auto_vault_check:
-		return auto_vault_desc
-	if check == screen_shake_check:
-		return screen_shake_desc
-	if check == canned_laughter_check:
-		return canned_laughter_desc
-	return null
+	return check.get_parent().get_node("Desc") as Button
 
 
 func _desc_is_row_active(desc: Button) -> bool:
@@ -606,7 +636,7 @@ func _apply_cycle_bracket_colors(option: OptionButton) -> void:
 func _refresh_cycle_captions() -> void:
 	if not is_node_ready():
 		return
-	for option in [shadow_quality_option, antialiasing_option]:
+	for option in cycle_options:
 		if option != null:
 			_refresh_one_cycle_caption(option)
 
@@ -649,39 +679,11 @@ func _on_nier_cycle_gui_input(event: InputEvent, option: OptionButton) -> void:
 		step = 1
 	if step == 0:
 		return
-	var next_index := posmod(option.selected + step, option.item_count)
-	option.select(next_index)
-	option.item_selected.emit(next_index)
-	_refresh_one_cycle_caption(option)
+	_cycle_option(option, step)
 	var popup := option.get_popup()
 	if popup != null:
 		popup.hide()
 	option.accept_event()
-
-
-func _wire_desc_confirm_actions() -> void:
-	# Accept / click on left description also drives the right-hand control.
-	if not bool(auto_vault_desc.get_meta(&"nier_desc_confirm", false)):
-		auto_vault_desc.pressed.connect(func() -> void:
-			auto_vault_check.button_pressed = not auto_vault_check.button_pressed
-		)
-		auto_vault_desc.set_meta(&"nier_desc_confirm", true)
-	if not bool(screen_shake_desc.get_meta(&"nier_desc_confirm", false)):
-		screen_shake_desc.pressed.connect(func() -> void:
-			screen_shake_check.button_pressed = not screen_shake_check.button_pressed
-		)
-		screen_shake_desc.set_meta(&"nier_desc_confirm", true)
-	if not bool(canned_laughter_desc.get_meta(&"nier_desc_confirm", false)):
-		canned_laughter_desc.pressed.connect(func() -> void:
-			canned_laughter_check.button_pressed = not canned_laughter_check.button_pressed
-		)
-		canned_laughter_desc.set_meta(&"nier_desc_confirm", true)
-	if not bool(shadow_quality_desc.get_meta(&"nier_desc_confirm", false)):
-		shadow_quality_desc.pressed.connect(_cycle_option.bind(shadow_quality_option, 1))
-		shadow_quality_desc.set_meta(&"nier_desc_confirm", true)
-	if not bool(antialiasing_desc.get_meta(&"nier_desc_confirm", false)):
-		antialiasing_desc.pressed.connect(_cycle_option.bind(antialiasing_option, 1))
-		antialiasing_desc.set_meta(&"nier_desc_confirm", true)
 
 
 func _cycle_option(option: OptionButton, step: int) -> void:
@@ -754,23 +756,20 @@ func _apply_two_column_layout() -> void:
 		box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		if box is HBoxContainer:
 			(box as HBoxContainer).alignment = BoxContainer.ALIGNMENT_BEGIN
-	var desc_nodes: Array[Button] = [
-		master_desc, music_desc, sfx_desc,
-		shadow_quality_desc, antialiasing_desc, auto_vault_desc, screen_shake_desc, canned_laughter_desc,
-	]
-	for desc in desc_nodes:
+	for control: Control in _controls.values():
+		var desc := control.get_parent().get_node("Desc") as Button
 		if desc == null:
 			continue
 		desc.custom_minimum_size = Vector2(DESC_COL_WIDTH, desc.custom_minimum_size.y)
 		desc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		desc.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for slider in [master_slider, music_slider, sfx_slider]:
+	for slider in volume_sliders:
 		if slider != null:
 			slider.custom_minimum_size = Vector2(CONTROL_COL_WIDTH, maxf(slider.custom_minimum_size.y, 16.0))
-	for check in [auto_vault_check, screen_shake_check, canned_laughter_check]:
+	for check in _checks:
 		if check != null:
 			check.custom_minimum_size = Vector2(CONTROL_COL_WIDTH, maxf(check.custom_minimum_size.y, 20.0))
-	for option in [shadow_quality_option, antialiasing_option]:
+	for option in cycle_options:
 		if option != null:
 			option.custom_minimum_size = Vector2(CONTROL_COL_WIDTH, maxf(option.custom_minimum_size.y, 20.0))
 	# Assistance link sits on the left rail only, but the row itself is centered with peers.
@@ -785,28 +784,6 @@ var _control_spring_tweens: Dictionary = {}
 func _on_row_selection_changed(_option: Button) -> void:
 	# Left description springs via PixelOptionGroup; checkbox outline mirrors row hover.
 	_refresh_all_nier_checkbox_hovers()
-
-
-func _control_for_desc(desc: Button) -> Control:
-	if desc == null:
-		return null
-	if desc == master_desc:
-		return master_slider
-	if desc == music_desc:
-		return music_slider
-	if desc == sfx_desc:
-		return sfx_slider
-	if desc == shadow_quality_desc:
-		return shadow_quality_option
-	if desc == antialiasing_desc:
-		return antialiasing_option
-	if desc == auto_vault_desc:
-		return auto_vault_check
-	if desc == screen_shake_desc:
-		return screen_shake_check
-	if desc == canned_laughter_desc:
-		return canned_laughter_check
-	return null
 
 
 func _spring_control(control: Control) -> void:

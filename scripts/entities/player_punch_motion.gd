@@ -28,16 +28,18 @@ class Pose:
 	var body: Vector2
 	# Leading shoe travel and trailing shoe lift, both in source pixels.
 	var feet: Vector2
+	var lean: float
 
-	func _init(at: int, hand_delta: Vector3, body_delta: Vector2, foot_delta: Vector2) -> void:
+	func _init(at: int, hand_delta: Vector3, body_delta: Vector2, foot_delta: Vector2, tilt := 0.0) -> void:
 		tick = at
 		fist = hand_delta
 		body = body_delta
 		feet = foot_delta
+		lean = deg_to_rad(tilt)
 
 
-static func key(t: int, fist := Vector3.ZERO, body := Vector2.ZERO, feet := Vector2.ZERO) -> Pose:
-	return Pose.new(t, fist, body, feet)
+static func key(t: int, fist := Vector3.ZERO, body := Vector2.ZERO, feet := Vector2.ZERO, tilt := 0.0) -> Pose:
+	return Pose.new(t, fist, body, feet, tilt)
 
 
 static func build() -> Array:
@@ -83,9 +85,39 @@ static func build() -> Array:
 
 static var tracks: Array = build()
 
+# Alternate choreography for the same four contact windows. All measurements
+# are source pixels. Hold the contact silhouette briefly, then release the feet last.
+static var staged_tracks := [
+	[
+		key(0), key(2, Vector3(-3, -8, 1), Vector2(-1, 1), Vector2(1, 0), -9),
+		key(4, Vector3(10, 4, 3), Vector2(3, 0), Vector2(4, 1), 17),
+		key(5, Vector3(10, 4, 3), Vector2(3, 0), Vector2(4, 1), 17),
+		key(8, Vector3(1, -3, 2), Vector2(1, 0), Vector2(3, 0), 5), key(12),
+	],
+	[
+		key(0), key(3, Vector3(-4, 26, 2), Vector2(-2, 2), Vector2(1, 0), -15),
+		key(6, Vector3(9, -35, 5), Vector2(4, 1), Vector2(4, 2), 23),
+		key(8, Vector3(8, -48, 5), Vector2(4, 1), Vector2(4, 2), 20),
+		key(11, Vector3(2, -21, 2), Vector2(1, 1), Vector2(3, 0), 8), key(16),
+	],
+	[
+		key(0), key(4, Vector3(-2, 46, 1), Vector2(-1, 3), Vector2(0, 0), -13),
+		key(7, Vector3(3, 24, 3), Vector2(1, 2), Vector2(1, 0), 2),
+		key(8, Vector3(7, -22, 5), Vector2(3, 1), Vector2(3, 1), 15),
+		key(10, Vector3(3, -76, 7), Vector2(2, 1), Vector2(3, 0), 18),
+		key(13, Vector3(-1, -28, 4), Vector2(0, 2), Vector2(2, 0), 4), key(17),
+	],
+	[
+		key(0), key(4, Vector3(-3, 14, -4), Vector2(-2, 5), Vector2(1, 0), -18),
+		key(7, Vector3(-1, 12, -2), Vector2(0, 4), Vector2(2, 1), -10),
+		key(9, Vector3(5, -7, 13), Vector2(2, -3), Vector2(3, 4), 12),
+		key(11, Vector3(5, -9, 13), Vector2(2, -3), Vector2(3, 3), 14),
+		key(14, Vector3(1, -4, 5), Vector2(1, 0), Vector2(2, 1), 4), key(18),
+	],
+]
 
-static func sample(move: int, frame: float, pose: Pose) -> void:
-	var keys: Array = tracks[move]
+static func sample(move: int, frame: float, pose: Pose, staged := false) -> void:
+	var keys: Array = staged_tracks[move] if staged else tracks[move]
 	frame = clampf(frame, 0.0, END[move])
 	for i in range(1, keys.size()):
 		var last: Pose = keys[i - 1]
@@ -95,6 +127,7 @@ static func sample(move: int, frame: float, pose: Pose) -> void:
 			pose.fist = last.fist.lerp(next.fist, t)
 			pose.body = last.body.lerp(next.body, t)
 			pose.feet = last.feet.lerp(next.feet, t)
+			pose.lean = lerpf(last.lean, next.lean, t)
 			return
 
 

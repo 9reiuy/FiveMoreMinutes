@@ -33,7 +33,7 @@ func _align_face() -> void:
 func _use_presentation_time() -> void:
 	if _fade!=null and _fade.is_valid():_fade.set_ignore_time_scale(true)
 
-func dismiss(fade_time: float=.18) -> void:
+func dismiss(fade_time: float=NAN) -> void:
 	hint_kind=&"hidden";hint_text=""
 	super.dismiss(fade_time);_use_presentation_time()
 

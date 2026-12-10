@@ -27,7 +27,7 @@ static func diner_placement() -> Transform3D:
 	return Transform3D(Basis(Vector3.UP,PI*.5),Vector3(lot.edge-4.25,deck,-lot.along()-5.04))
 
 func build(diner := false, boarding_frontages: Dictionary[Vector3i,Vector2] = {}) -> Environment:
-	night = _city.build(self,true,PackedInt32Array(DINER_DISTRICTS) if diner else PackedInt32Array(),
+	night = _city.build(self,PackedInt32Array(DINER_DISTRICTS) if diner else PackedInt32Array(),
 		DINER_SITE if diner else Vector3i(-1,0,-1),boarding_frontages)
 	var traffic := Node3D.new()
 	traffic.name = "HarborAirTraffic"
@@ -37,6 +37,7 @@ func build(diner := false, boarding_frontages: Dictionary[Vector3i,Vector2] = {}
 	if diner:
 		_city._market.patrons.set_shader(RooftopPatrons)
 	else:
+		_city.add_airway_rain()
 		_prepare_daylight()
 	return night
 

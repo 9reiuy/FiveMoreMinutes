@@ -1,0 +1,64 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/story/wake_prompt_placeholder.gd" id="1_cue"]
+[ext_resource type="Script" path="res://scripts/story/wake_prompt_ink.gd" id="2_ink"]
+[ext_resource type="Script" path="res://scripts/audio/dialogue_blips.gd" id="3_blips"]
+[ext_resource type="Shader" path="res://shaders/ui/wake_prompt_glass.gdshader" id="4_glass"]
+
+[sub_resource type="ShaderMaterial" id="Glass"]
+resource_local_to_scene = true
+shader = ExtResource("4_glass")
+
+[sub_resource type="ViewportTexture" id="WakeFeedTexture"]
+resource_local_to_scene = true
+viewport_path = NodePath("Feed")
+
+[node name="WakePromptPlaceholder" type="CanvasLayer"]
+process_mode = 1
+layer = 60
+visible = false
+script = ExtResource("1_cue")
+
+[node name="Feed" type="SubViewport" parent="."]
+disable_3d = true
+gui_disable_input = true
+canvas_item_default_texture_filter = 0
+size = Vector2i(640, 360)
+render_target_update_mode = 0
+
+[node name="Ink" type="ColorRect" parent="Feed"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+script = ExtResource("2_ink")
+glass = SubResource("Glass")
+
+[node name="Background" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="Picture" type="TextureRect" parent="Background"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture_filter = 2
+material = SubResource("Glass")
+texture = SubResource("WakeFeedTexture")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DialogueBlips" type="AudioStreamPlayer" parent="."]
+script = ExtResource("3_blips")

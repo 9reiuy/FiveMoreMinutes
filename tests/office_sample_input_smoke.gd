@@ -2,13 +2,13 @@ extends SceneTree
 
 # Drives the production Player input path from the fixed-seed elevator spawn.
 # This is input-level smoke coverage, not a substitute for a human playthrough.
-const WORLD = preload("res://scenes/dream/Dream3D_OfficeSample.tscn")
+const FIXTURE := preload("res://tests/support/office_render_fixture.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
-	var world = WORLD.instantiate()
+	var world = FIXTURE.create(false)
 	world.generate_on_ready = false
 	world.persist_profile = false
 	world.elevator_transition_animated = false

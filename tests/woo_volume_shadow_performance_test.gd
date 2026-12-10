@@ -6,7 +6,7 @@ func _fresh() -> void:
 		await lab.retire_drawing()
 		lab.free()
 		await frames(4)
-	lab = load("res://scenes/preview/visibility_light_sample.tscn").instantiate()
+	lab = WOO_FIXTURE.create()
 	lab.use_volume_visibility = true
 	lab.style_index = 3
 	root.add_child(lab)

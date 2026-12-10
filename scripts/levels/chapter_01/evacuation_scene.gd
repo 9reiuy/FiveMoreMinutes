@@ -7,9 +7,11 @@ const PERFORMER := preload("res://scripts/story/pixel_actor_performance.gd")
 const PERFORMANCE_SCENE := preload("res://scenes/story/pixel_actor.tscn")
 const ACTOR := preload("res://scripts/levels/chapter_01/hangar_crew_actor.gd")
 const ACTOR_SCENE := preload("res://scenes/entities/employee_enemy.tscn")
-const BUBBLE := preload("res://scripts/ui/dialogue/growing_dialogue_bubble.gd")
+const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const TORCH := preload("res://scripts/levels/chapter_01/evacuation_flashlight.gd")
 const GUIDE := 2
+const OPTIONAL_STAFF_SLOTS := [4, 5, 6]
+const OPTIONAL_LIFT_SLOTS := [3, 4, 5]
 const ENGINEER := preload("res://art/Dream/enemy/Engineer.png")
 const SCIENTIST_A := preload("res://art/Dream/enemy/Scientist.png")
 const SCIENTIST_B := preload("res://art/Dream/enemy/Scientist2.png")
@@ -36,8 +38,20 @@ const DECK_OFFSETS := [Vector2(-1.83,1.22),Vector2(1.73,.88),Vector2(.68,2.52),
 const FLOOR_OFFSETS := [Vector2(-2.82,1.83),Vector2(2.68,1.30),Vector2(.66,3.52),
 	Vector2(-2.13,-.50),Vector2(1.52,-1.32),Vector2(-2.63,-2.27)]
 const FALL_ANGLES := [-1.37,1.62,-1.49,-1.72,1.34,1.73]
-const STAFF_LINES := ["快去设施出口","快跑","走这里","别带东西了"]
-const LIFT_LINES := ["快启动！","来不及了。","安全了。"]
+const STAFF_LINES := [
+	"快去设施出口！[color=#7ed2f2]H06[/color] 不认工牌的！",
+	"我的 [color=#7ed2f2]OHI-MED[/color] 还在更衣室——",
+	"别带东西了！快跑！",
+	"这他妈算工伤还是[color=#ff6464]旷工[/color]啊？！",
+]
+const LIFT_LINES := [
+	"[shake]快启动！[/shake]",
+	"门合上了[pause=0.4/]……升起来了！",
+	"哈[pause=0.3/]……[color=#8ed0b1]安全了。[/color]",
+]
+const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
+const STAFF_IDS := [&"evac_1",&"evac_2",&"evac_3",&"evac_4"]
+const LIFT_IDS := [&"lift_1",&"lift_2",&"lift_3"]
 const RUN_SPEED := 5.75
 const RUN_PACE := [1.0,.94,1.04,.97,1.02,.91,1.08]
 const STRIDE_RATE := [3.42,3.98,3.62,3.31,3.76,3.53,4.05]
@@ -48,6 +62,9 @@ var sources: Node2D
 var actors: Array[ACTOR] = []
 var bridges: Array[Node3D] = []
 var performances: Array[PERFORMER] = []
+var active_slots: Array[bool] = []
+var active_headcount := 0
+var crowd_paused := false
 var fall_starts := PackedVector2Array()
 var aftermath_settled := false
 var paths: Array[Curve2D] = []
@@ -59,7 +76,7 @@ var fall_age := 0.
 var blood_index := 0
 var next_line := 0
 var speaker := -1
-var bubble: BUBBLE
+var bubble: SPEECH.BUBBLE
 var torch: TORCH
 var guide_turn_at := -1.0
 var guide_distance := 0.
@@ -85,8 +102,7 @@ func prepare(art, lift: bool) -> void:
 	layer.layer = 70
 	layer.custom_viewport = get_tree().root
 	add_child(layer)
-	bubble = BUBBLE.new()
-	layer.add_child(bubble)
+	bubble = SPEECH.mount(layer)
 	torch = TORCH.new()
 	add_child(torch)
 	torch.hide()
@@ -124,6 +140,8 @@ func prepare_actor(index: int) -> void:
 	actor.body.modulate = UNIFORM_COLOURS[index]
 	actor._sync_enemy_hands_visibility()
 	actors.append(actor)
+	active_slots.append(true)
+	active_headcount = actors.size()
 	var bridge: Node3D = world._spawn_depth_bridge(actor,[^"CharacterVisual"])
 	bridge.reparent(self,true)
 	bridge.ground_surface_height = .022
@@ -170,7 +188,49 @@ func _add_performance(actor: ACTOR, bridge: Node3D, index: int) -> void:
 		actor.safety_helmet.sprite.hide()
 	performances.append(performer)
 
+func apply_scientist_headcount(scientist_alive: bool) -> void:
+	var optional: Array = OPTIONAL_LIFT_SLOTS if on_lift else OPTIONAL_STAFF_SLOTS
+	active_slots.resize(actors.size())
+	active_headcount = 0
+	for i in actors.size():
+		var keep := scientist_alive or not (i in optional)
+		active_slots[i] = keep
+		if keep:
+			active_headcount += 1
+			if not on_lift:
+				if not actors[i].visible and elapsed <= 0.0:
+					actors[i].show()
+					bridges[i].show()
+					bridges[i].set_room_presentation_active(true)
+			else:
+				actors[i].show()
+				bridges[i].show()
+		else:
+			actors[i].hide()
+			bridges[i].hide()
+			bridges[i].set_room_presentation_active(false)
+			if i < performances.size() and is_instance_valid(performances[i]):
+				performances[i].hide()
+
+
+func _is_slot_active(index: int) -> bool:
+	return index >= 0 and index < active_slots.size() and active_slots[index]
+
+
+func get_active_headcount() -> int:
+	return active_headcount
+
+
+func set_crowd_paused(paused: bool) -> void:
+	crowd_paused = paused
+	if paused:
+		hide_speech()
+
+
 func activate() -> void:
+	var alive := not bool(world.staff_story.scientist_killed) if is_instance_valid(world) else true
+	YARN.set_var("scientist_alive", alive)
+	apply_scientist_headcount(alive)
 	set_process(true)
 	if on_lift and crushed:
 		sync_deck_art(world.camera_3d)
@@ -186,7 +246,7 @@ func sync_deck_art(camera: Camera3D) -> void:
 	for i in performances.size():
 		var performer := performances[i]
 		var bridge := bridges[i]
-		performer.visible = actors[i].visible and bridge.is_visible_in_tree()
+		performer.visible = _is_slot_active(i) and actors[i].visible and bridge.is_visible_in_tree()
 		if not performer.visible: continue
 		performer.global_position = bridge._character_ground()
 		performer.align_to_camera(camera)
@@ -195,14 +255,20 @@ func _process(delta: float) -> void:
 	if crushed:
 		_present_aftermath(delta)
 		return
+	if crowd_paused and not on_lift:
+		for i in actors.size():
+			if _is_slot_active(i) and is_instance_valid(actors[i]) and actors[i].visible:
+				actors[i]._update_enemy_blink(delta)
+		return
 	elapsed += delta
 	if not on_lift:
 		_run_to_exit(delta)
 	else:
 		for i in actors.size():
-			_pose_lift(actors[i],i,delta)
+			if _is_slot_active(i):
+				_pose_lift(actors[i],i,delta)
 		sync_deck_art(world.camera_3d)
-	if actors.size()>GUIDE and actors[GUIDE].visible:
+	if actors.size()>GUIDE and _is_slot_active(GUIDE) and actors[GUIDE].visible:
 		var guide := actors[GUIDE]
 		var feet: Vector2 = guide.position/world.CELL_PIXELS
 		var target := PLAN.LIFT_ENTRY if on_lift else EXIT_APPROACH[0]
@@ -218,11 +284,12 @@ func _process(delta: float) -> void:
 	if not on_lift or speech_age>0. or world._feet().y<=PLAN.LIFT_ENTRY.y+5.5:
 		speech_age += delta
 	_update_speech()
-	if not on_lift and escaped==actors.size():
+	if not on_lift and escaped >= active_headcount:
 		deactivate()
 
 func _run_to_exit(delta: float) -> void:
 	for i in actors.size():
+		if not _is_slot_active(i): continue
 		var actor := actors[i]
 		if not actor.visible: continue
 		var path := paths[i]
@@ -282,7 +349,7 @@ func _pose_lift(actor: ACTOR, index: int, delta: float) -> void:
 		if index == 5: state = &"rear"
 	elif beat < 4.08:
 		state = &"signal" if index == 1 else &"ride"
-	elif beat < 5.5+.045*index:
+	elif beat < 5.15+.045*index:
 		state = &"ride"
 	else:
 		state = &"relief"
@@ -290,29 +357,37 @@ func _pose_lift(actor: ACTOR, index: int, delta: float) -> void:
 		var mech = world.blockout.mech
 		if world.boarding.elapsed > world.boarding.DROP and is_instance_valid(mech) and mech.visible and mech.position.y < (2.0 if index == GUIDE else 4.4+index*.20):
 			state = &"flinch"
-	performer.eyes = PERFORMER.Eyes.HALF if state == &"relief" and index == GUIDE and beat < 6.03 else PERFORMER.Eyes.AUTO
+	performer.eyes = PERFORMER.Eyes.HALF if state == &"relief" and index == GUIDE and beat < 6.55 else PERFORMER.Eyes.AUTO
 	performer.face_right = look_right
 	actor.character_visual.scale.x = -absf(actor.base_visual_scale.x) if look_right else absf(actor.base_visual_scale.x)
 	performer.play(state)
 	performer.advance(delta)
 
 func _in_view(index: int) -> bool:
-	if not actors[index].visible or not bridges[index].is_visible_in_tree(): return false
+	if not _is_slot_active(index) or not actors[index].visible or not bridges[index].is_visible_in_tree(): return false
 	var camera: Camera3D = world.camera_3d
 	var head: Vector3 = performances[index].card.global_position if on_lift else bridges[index].get_status_mark_world_position()
 	return not camera.is_position_behind(head) and camera.get_viewport().get_visible_rect().grow(-6.).has_point(camera.unproject_position(head))
+
+func _live_staff_line(idx: int) -> String:
+	return YARN.get_line_text(YARN.CHAPTER_ONE,&"Chapter1_04_FreightWork",STAFF_IDS[idx],STAFF_LINES[idx])
+
+func _live_lift_line(idx: int) -> String:
+	return YARN.get_line_text(YARN.CHAPTER_ONE,&"Chapter1_05_ElevatorBoss",LIFT_IDS[idx],LIFT_LINES[idx])
 
 func _staff_bark() -> void:
 	next_bark_at = speech_age+.09
 	var feet: Vector2 = world._feet()
 	var regular_line := ""
 	for line_index: int in [0,1,3]:
-		if not heard_lines.has(STAFF_LINES[line_index]):
-			regular_line = STAFF_LINES[line_index]
+		var candidate := _live_staff_line(line_index)
+		if not heard_lines.has(candidate):
+			regular_line = candidate
 			break
 	var nearest := -1
 	var best := 10.5*10.5
 	for i in actors.size():
+		if not _is_slot_active(i): continue
 		if i!=GUIDE and regular_line.is_empty(): continue
 		if staff_speakers.has(i) or elapsed<RUN_DELAYS[i]+.13 or not _in_view(i): continue
 		var distance := feet.distance_squared_to(actors[i].position/world.CELL_PIXELS)
@@ -324,14 +399,14 @@ func _staff_bark() -> void:
 	if nearest<0: return
 	if nearest==GUIDE:
 		has_guided = true
-		_say(nearest,STAFF_LINES[2],.96)
+		_say(nearest,_live_staff_line(2),2.35)
 	else:
-		_say(nearest,regular_line,.84)
+		_say(nearest,regular_line,2.45)
 
 func say_lift_line(index: int, duration: float) -> void:
 	if not on_lift or crushed: return
 	if index == GUIDE: guide_turn_at = elapsed
-	_say(index,LIFT_LINES[index],duration)
+	_say(index,_live_lift_line(index),duration)
 
 func _say(index: int, line: String, duration: float) -> void:
 	caption = line
@@ -360,9 +435,7 @@ func _update_speech() -> void:
 	if on_lift: _keep_caption_clear(camera)
 
 func _to_caption_canvas(camera: Camera3D, point: Vector2) -> Vector2:
-	var mapper: Variant = world.get_meta(&"presentation_world_to_hud",null)
-	if mapper is Callable and mapper.is_valid(): return mapper.call(point)
-	return point*get_tree().root.get_visible_rect().size/camera.get_viewport().get_visible_rect().size
+	return SPEECH.to_canvas(point, camera.get_viewport().get_visible_rect().size, get_tree().root.get_visible_rect().size, world)
 
 func face_bounds(camera: Camera3D, index: int) -> Rect2:
 	var card := performances[index].card
@@ -374,8 +447,10 @@ func face_bounds(camera: Camera3D, index: int) -> Rect2:
 
 func _keep_caption_clear(camera: Camera3D) -> void:
 	var faces: Array[Rect2] = []
-	for i in actors.size(): faces.append(face_bounds(camera,i).grow(2.0))
-	var face := faces[speaker]
+	for i in actors.size():
+		if _is_slot_active(i):
+			faces.append(face_bounds(camera,i).grow(2.0))
+	var face := face_bounds(camera, speaker).grow(2.0)
 	var panel := bubble.size
 	var centre := face.get_center()
 	var offset := (face.size+panel)*.5+Vector2(4,5)
@@ -384,7 +459,7 @@ func _keep_caption_clear(camera: Camera3D) -> void:
 		Vector2(offset.x,-offset.y),Vector2(-offset.x,-offset.y),Vector2(offset.x,offset.y),Vector2(-offset.x,offset.y)]
 	var best_area := INF
 	var winner := Vector2.ZERO
-	var viewport_size := BUBBLE.SCREEN_SIZE
+	var viewport_size := DreamDialogueBubble.SCREEN_SIZE
 	for step in targets.size():
 		var index := posmod(maxi(caption_slot,0)+step,targets.size())
 		var corner: Vector2=(centre+targets[index]-panel*.5).clamp(Vector2.ONE*11.0,viewport_size-panel-Vector2.ONE*11.0).round()
@@ -397,7 +472,7 @@ func _keep_caption_clear(camera: Camera3D) -> void:
 			if covered==0.0:
 				caption_slot=index
 				break
-	bubble.present_hint(winner+Vector2(panel.x*.5,panel.y+14),caption)
+	bubble.present_hint(winner+Vector2(panel.x*.5,panel.y+bubble.speech_style.space_above),caption)
 
 func hide_speech() -> void:
 	speaker = -1
@@ -408,15 +483,20 @@ func hit_by_crawler() -> void:
 	crushed = true
 	hide_speech()
 	torch.release(Vector3(PLAN.BOSS_MARK.x+2.32,.10,PLAN.BOSS_MARK.y+3.99))
+	fall_starts.clear()
 	for i in actors.size():
 		var actor := actors[i]
 		var performer := performances[i]
+		fall_starts.append(actor.position)
+		if not _is_slot_active(i):
+			actor.hide()
+			performer.hide()
+			continue
 		var final_at: Vector2 = (PLAN.BOSS_MARK + FLOOR_OFFSETS[i]) * world.CELL_PIXELS
 		var travel: Vector2 = (final_at - actor.position) / world.CELL_PIXELS
 		var depth_parent := bridges[i].get_parent_node_3d()
 		performer.global_position = bridges[i]._character_ground()
 		performer.fall_to(performer.global_position + depth_parent.global_basis * Vector3(travel.x, 0, travel.y), FALL_ANGLES[i])
-		fall_starts.append(actor.position)
 		actor.dead = true
 		actor.current_health = 0
 		actor.death_landed = false
@@ -430,6 +510,9 @@ func _present_aftermath(delta: float) -> void:
 	if not aftermath_settled or camera.global_basis != last_rest_basis:
 		aftermath_settled = true
 		for i in performances.size():
+			if not _is_slot_active(i):
+				performances[i].hide()
+				continue
 			var performer := performances[i]
 			performer.advance(delta)
 			var end: Vector2 = (PLAN.BOSS_MARK + FLOOR_OFFSETS[i]) * world.CELL_PIXELS
@@ -438,6 +521,8 @@ func _present_aftermath(delta: float) -> void:
 			aftermath_settled = aftermath_settled and performer.settled
 		sync_deck_art(camera)
 		last_rest_basis = camera.global_basis
+	while blood_index < actors.size() and not _is_slot_active(blood_index):
+		blood_index += 1
 	if blood_index < actors.size() and fall_age >= 2.12+blood_index*.075:
 		var actor := actors[blood_index]
 		world.spawn_death_blood_pool(actor.global_position,0,.56,false,FLOOR_OFFSETS[blood_index].normalized())

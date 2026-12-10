@@ -67,13 +67,76 @@ func flight_probe(at: Vector2, direction: Vector2, faction: StringName) -> Node2
 	world.add_projectile(shot)
 	return shot
 
+func verify_private_mute() -> bool:
+	var settings := root.get_node_or_null("SettingsManager")
+	var persisted := ConfigFile.new()
+	var profile := OS.get_user_data_dir().replace("\\", "/").simplify_path()
+	return not output.is_empty() and profile.begins_with(output + "/") \
+		and persisted.load("user://game_settings.cfg") == OK \
+		and float(persisted.get_value("audio", "master_volume", -1)) == 0.0 \
+		and settings != null and settings.get_volume(&"master_volume") == 0.0 and AudioServer.is_bus_mute(0)
+
+func clear_last_guard(last_guard: EmployeeEnemy) -> bool:
+	var front := Vector2(TRAIN.CONSIST.center(TRAIN.FRONT), 0.0)
+	train.active_car = TRAIN.FRONT
+	world.set_current_room_id(TRAIN.FRONT)
+	await pose_contact(front - Vector2(1.25, 0.0))
+	train._activate_crew(last_guard, TRAIN.FRONT)
+	last_guard.global_position = train._pixels(front + Vector2(1.15, 0.0))
+	last_guard.set_physics_process(false)
+	world.player.dash_invulnerability_left = 1000.0
+	world._update_camera_and_actor_projection(0.0)
+	var clock: Node = world._get_dream_time_controller()
+	clock.begin_manual_bullet_time()
+	await ticks(3)
+	check(is_equal_approx(Engine.time_scale, clock.MANUAL_TIME_SCALE), "Manual slow time works before the last shot")
+	var target := train._local(last_guard.hurtbox_collision.global_position)
+	var passing := flight_probe(front - Vector2(2.2, .52), Vector2.RIGHT, &"player")
+	# Inject pending combat feedback on the real death signal, before arrival starts.
+	last_guard.defeated.connect(func(_at: Vector2, _legacy: int) -> void:
+		clock.begin_reaction_time()
+		clock.reset_hit_stop()
+		clock.request_hit_stop(.03, .3, 0.0), CONNECT_ONE_SHOT)
+	var shot := flight_probe(target - Vector2(.62, 0.0), Vector2.RIGHT, &"player")
+	for step in 100:
+		if last_guard.dead: break
+		await physics_frame
+	var killed: bool = last_guard.dead and (not is_instance_valid(shot) or shot.consumed)
+	check(killed, "The last regular guard dies to a real projectile")
+	if not killed: return false
+	var travel_before: float = passing.traveled if is_instance_valid(passing) else INF
+	var body_before := last_guard.global_position
+	var pose_before := last_guard.character_visual.transform
+	var head_before := last_guard.ragdoll_head_pos
+	var age_before := last_guard.corpse_elapsed_time
+	await ticks(7)
+	check(train.phase == TRAIN.Phase.COAST and not world.player.movement_enabled and not world.player.attacking_enabled,
+		"Completing the player train starts the original station approach with input held")
+	check(is_equal_approx(Engine.time_scale, 1.0) and clock.reaction_remaining_real == 0.0 and not clock.hitstop_active,
+		"Arrival releases last-hit slow time while the player's manual reserve is held")
+	check(is_instance_valid(passing) and passing.traveled > travel_before + 8.0,
+		"The in-flight projectile keeps traveling during the station approach")
+	var body_moved := not last_guard.global_position.is_equal_approx(body_before) \
+		or not last_guard.character_visual.transform.is_equal_approx(pose_before) \
+		or not last_guard.ragdoll_head_pos.is_equal_approx(head_before)
+	check(last_guard.corpse_elapsed_time > age_before and body_moved,
+		"The last guard's actual corpse keeps moving during the station approach")
+	await capture("05a_station_last_kill")
+	return true
+
 func run() -> void:
 	create_timer(100.0,true,false,true).timeout.connect(func() -> void:quit(2))
-	AudioServer.set_bus_mute(0,true)
 	Engine.max_fps=60
-	preload("res://tests/support/background_gpu.gd").start(self)
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--artifact-dir="):output=arg.trim_prefix("--artifact-dir=")
+		if arg.begins_with("--artifact-dir="):
+			output = arg.trim_prefix("--artifact-dir=").replace("\\", "/").simplify_path()
+	if not verify_private_mute():
+		AudioServer.set_bus_mute(0, true)
+		printerr("The train test requires a private profile beneath --artifact-dir with Master set to 0.")
+		quit(2)
+		return
+	print("BOSS_WINDOW pid=", OS.get_process_id(), " audio=", AudioServer.get_driver_name())
+	preload("res://tests/support/background_gpu.gd").start(self)
 	display=load("res://scenes/levels/prologue/Prologue.tscn").instantiate()
 	root.add_child(display)
 	current_scene=display
@@ -189,17 +252,25 @@ func run() -> void:
 	check(not train.art.rival_train.root.visible and train.boss==null and train._intro_frozen.is_empty(),"Departed boss and frozen-combat state clean up")
 	check(train.art.station==null,"Station does not bypass remaining live guards")
 	var alive_after:=0
+	var last_guard: EmployeeEnemy = train.crews[TRAIN.FRONT].back()
 	for crew: Array in train.crews:
 		for enemy in crew:
 			if is_instance_valid(enemy) and not enemy.dead:
 				alive_after+=1
-				enemy.take_damage(enemy.maximum_health+100.0,world.player.global_position,0.0,&"route_finish_test")
+				if enemy != last_guard:
+					enemy.take_damage(enemy.maximum_health+100.0,world.player.global_position,0.0,&"route_finish_test")
 	check(alive_after==alive_before,"Departure does not delete remaining player-train enemies")
-	train.active_car=TRAIN.FRONT
-	await pose_contact(Vector2(TRAIN.CONSIST.center(TRAIN.FRONT),0))
-	check(train.phase==TRAIN.Phase.COAST,"Completing the player train starts the original station approach")
+	if not await clear_last_guard(last_guard):
+		quit(1)
+		return
 	await wait_phase(TRAIN.Phase.PLATFORM,10.0)
 	check(train.phase==TRAIN.Phase.PLATFORM and world.player.movement_enabled,"Departure still leads to a usable station exit")
+	check(is_instance_valid(last_guard) and last_guard.death_landed, "The last guard's body has landed by the time the platform opens")
+	await ticks(3)
+	var clock: Node = world._get_dream_time_controller()
+	check(clock.is_manual_bullet_time_active() and is_equal_approx(Engine.time_scale, clock.MANUAL_TIME_SCALE),
+		"Manual slow time still works when controls return at the platform")
+	clock.end_manual_bullet_time()
 	await capture("05_station_after_departure")
 	var previous: WeakRef=weakref(train.art.root)
 	world.regenerate(world.seed)

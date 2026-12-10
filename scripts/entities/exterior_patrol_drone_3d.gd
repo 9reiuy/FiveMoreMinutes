@@ -13,6 +13,7 @@ const DRONE_BUILDER := preload("res://scripts/dream/units/drone_model_builder.gd
 const FIRE_RIG := preload("res://scripts/dream/units/drone_weapon_fire.gd")
 const PROXY_SCRIPT := preload("res://scripts/entities/exterior_drone_proxy.gd")
 const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
+const STAGGER := preload("res://scripts/entities/enemy_death_stagger.gd")
 const SIZE_RATIO := 2.0/3.0
 
 const CELL_PIXELS := 32.0
@@ -47,6 +48,8 @@ var body_recoil:=0.0
 var hit_flash: Node
 
 var hp := MAX_HP
+var death_stagger: STAGGER
+var _disabled_height := 0.0
 var _health_bar: Node3D
 var _travel := 0.0
 var _direction := 1.0
@@ -142,6 +145,9 @@ func _build_proxy() -> void:
 func _physics_process(delta: float) -> void:
 	if _dead or not is_instance_valid(world) or world.floor_transition_in_progress:
 		return
+	if death_stagger != null:
+		death_stagger.advance_machine(delta, _drift_disabled, _die)
+		return
 	_patrol(delta)
 	_sync_2d()
 	_update_detection(delta)
@@ -150,7 +156,7 @@ func _physics_process(delta: float) -> void:
 	_update_lock_sight(delta)
 
 func _process(delta: float) -> void:
-	if _dead: return
+	if _dead or death_stagger != null: return
 	_update_searchlight(delta)
 	body_recoil=maxf(0.0,body_recoil-delta*5.5)
 	if is_instance_valid(_body):
@@ -296,7 +302,7 @@ func _update_lock_sight(delta: float) -> void:
 
 func set_searchlight_powered(enabled: bool) -> void:
 	_searchlight_circuit_on = enabled
-	if not _dead:
+	if not _dead and death_stagger == null:
 		_update_searchlight(0.0)
 
 
@@ -372,6 +378,7 @@ func _update_beam_length() -> void:
 
 
 func _fire() -> void:
+	if _dead or death_stagger != null: return
 	if _smoke_blocks_player():return
 	if not is_instance_valid(_muzzle_2d) or not is_instance_valid(player) or not is_instance_valid(_proxy) or _reload_left>0.0:
 		return
@@ -427,16 +434,19 @@ func health_bar() -> Node3D:
 	return _health_bar
 
 func defeat_by_parry(origin: Vector2) -> void:
-	if not _dead:
-		hp=0.0
-		take_damage(1.0,origin,1.0,&"player_projectile_parry")
+	take_damage(maxf(hp, 1.0), origin, 1.0, &"player_projectile_parry")
 
 
 func take_damage(amount: float, hit_origin: Vector2 = Vector2.ZERO, _force: float = 1.0,
 		source: StringName = &"") -> void:
-	if _dead:
+	if _dead or amount <= 0.0:
 		return
 	var hit_player := KILL_CREDIT.player_for_damage(world, source, _proxy, hit_origin)
+	var local_pos := world.to_local(global_position)
+	var center := Vector2(local_pos.x, local_pos.z) * CELL_PIXELS
+	var forward := world.global_basis.inverse() * -global_basis.z
+	if STAGGER.intercept_machine_hit(self, hp, amount, Vector2(forward.x, forward.z), center - hit_origin, hit_player, source):
+		return
 	hp = maxf(0.0, hp - amount)
 	if hp>0.0 and hp<=MAX_HP*.30 and is_instance_valid(world):
 		preload("res://scripts/dream/burning_effects.gd").install(world).ignite(self, hit_player if amount > 0.0 else null)
@@ -445,32 +455,60 @@ func take_damage(amount: float, hit_origin: Vector2 = Vector2.ZERO, _force: floa
 		_health_bar.call("redraw", hp, MAX_HP)
 	# 被打会立刻进入预警-还击，而不是继续慢慢巡逻。
 	_cooldown = 0.0
-	if hp <= 0.0:
-		_dead = true
-		KILL_CREDIT.award(hit_player)
-		if is_instance_valid(hit_flash): hit_flash.apply(false)
-		_spot_elapsed=-1.0
-		if is_instance_valid(outline): outline.set_enabled(false)
-		if is_instance_valid(_proxy):
-			_proxy.dead=true
-			_proxy.remove_from_group(&"dream_enemies")
-		_switch_searchlight_off()
-		if is_instance_valid(_rig):
-			_rig.set_flash_time(9.0)
-			_rig.set_process(false)
-		var effect:=preload("res://scripts/dream/units/unit_death_effect.gd").new()
-		get_parent().add_child(effect)
-		effect.begin(_body,true,world)
-		if _health_bar != null:
-			_health_bar.visible = false
-		if is_instance_valid(_proxy):
-			_proxy.queue_free()
-		if is_instance_valid(_muzzle_2d):
-			_muzzle_2d.queue_free()
-		if is_inside_tree():
-			await get_tree().create_timer(0.45).timeout
-		queue_free()
+
+
+func _disarm_for_stagger(remaining: float) -> void:
+	hp = remaining
+	_disabled_height = world.to_local(global_position).y
+	_spot_elapsed = -1.0
+	_magazine_primed = false
+	_switch_searchlight_off()
+	if is_instance_valid(_health_bar):
+		_health_bar.redraw(hp, MAX_HP)
+
+
+func _drift_disabled(displacement: Vector2, _delta: float) -> void:
+	var at := world.to_local(global_position)
+	var next := Vector2(at.x, at.z) + displacement / CELL_PIXELS
+	if not world.floor_cells.has(Vector2i(next.round())):
+		at.x = next.x
+		at.z = next.y
+	at.y = _disabled_height - minf(0.85, maxf(0.0, _disabled_height - 0.25)) * death_stagger.sag()
+	global_position = world.to_global(at)
+	_body.rotation.z = 0.26 * death_stagger.sway()
+	_body.rotation.x = -0.23 * death_stagger.sag()
+	_sync_2d()
+
+
+func _die(killer: Node) -> void:
+	if _dead:
 		return
+	_dead = true
+	death_stagger = null
+	hp = 0.0
+	KILL_CREDIT.award(killer)
+	if is_instance_valid(hit_flash): hit_flash.apply(false)
+	_spot_elapsed = -1.0
+	if is_instance_valid(outline): outline.set_enabled(false)
+	if is_instance_valid(_proxy):
+		_proxy.dead = true
+		_proxy.remove_from_group(&"dream_enemies")
+	_switch_searchlight_off()
+	if is_instance_valid(_rig):
+		_rig.set_flash_time(9.0)
+		_rig.set_process(false)
+	var effect := preload("res://scripts/dream/units/unit_death_effect.gd").new()
+	get_parent().add_child(effect)
+	effect.begin(_body, true, world)
+	if is_instance_valid(_health_bar):
+		_health_bar.visible = false
+	if is_instance_valid(_proxy):
+		_proxy.queue_free()
+	if is_instance_valid(_muzzle_2d):
+		_muzzle_2d.queue_free()
+	if is_inside_tree():
+		await get_tree().create_timer(0.45).timeout
+	queue_free()
 
 
 func _notification(what: int) -> void:

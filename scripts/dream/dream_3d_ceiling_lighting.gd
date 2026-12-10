@@ -40,7 +40,6 @@ const WALL_PAIR_MIN_SPACING := 1.25
 @export var shadow_enabled := false
 ## Office opt-in: candidates are selected by the floor shadow manager.
 @export var managed_shadows := false
-@export var hide_ceiling_fixtures := true
 ## Kept as scene-compatible tuning fields for authored rooms.  Generated room
 ## light counts are deliberately determined by the formal size class below,
 ## rather than by a distance/spacing heuristic.
@@ -670,9 +669,7 @@ func _create_light_at(
 		holder.set_meta(&"dream_room_id", owner_id)
 	add_child(holder)
 
-	var fixture := _build_fixture_mesh(holder, archetype, coverage_rect)
-	if hide_ceiling_fixtures and not node_name.begins_with("Authored"):
-		fixture.visible = false
+	_build_fixture_mesh(holder, archetype, coverage_rect)
 
 	var light := SpotLight3D.new()
 	light.name = "RoomLight"
@@ -785,6 +782,7 @@ func _build_fixture_mesh(holder: Node3D, archetype: String, coverage_rect: Rect2
 		for z: float in [-0.12, 0.12]:
 			_fixture_part(fixture, "Tube", Vector3(1.15, 0.04, 0.065), Vector3(0, 0.025, z), true, false)
 	fixture.rotation.y = 0.0 if coverage_rect.size.x >= coverage_rect.size.y else PI * 0.5
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(fixture)
 	return fixture
 
 

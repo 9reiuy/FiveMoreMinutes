@@ -347,7 +347,7 @@ func run()->void:
 		previous[0]=now
 		RenderingServer.force_draw(false,delta))
 	root.size=Vector2i(1280,720)
-	lab=load("res://scenes/testing/InteractiveGasLab.tscn").instantiate()
+	lab=load("res://scripts/testing/interactive_gas_lab.gd").new()
 	root.add_child(lab)
 	while not lab.ready_world or lab._gas_rebuilding:await process_frame
 	gas=lab.gas

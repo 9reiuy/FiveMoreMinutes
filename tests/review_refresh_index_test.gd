@@ -38,7 +38,7 @@ func run() -> void:
 		.replace("window_ids.has(wall.get_instance_id())","windows.any(func(r: Dictionary) -> bool: return r.wall.get_ref()==wall)")\
 		.replace("door_ids.has(door.get_instance_id())","doors.any(func(r: Dictionary) -> bool: return r.door.get_ref()==door)")
 	check(script.reload()==OK,"Legacy diagnostic script parses")
-	var world: Node3D=load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	var world: Node3D=preload("res://tests/support/office_render_fixture.gd").create(true)
 	world.generate_on_ready=false
 	world.enable_game_start_cab_exit=false
 	var display: Control=load("res://scenes/dream/preview/SelectivePixelPreview.tscn").instantiate()

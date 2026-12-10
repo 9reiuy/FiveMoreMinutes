@@ -68,7 +68,7 @@ func mark(event: String, display: Node3D) -> void:
 func create_lab(saved: bool) -> void:
 	trace = []
 	requests = []
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	lab.presentation_scene_path = "res://scenes/preview/screen_wall_menu_candidate.tscn"
 	root.add_child(lab)
 	menu = lab.presentation

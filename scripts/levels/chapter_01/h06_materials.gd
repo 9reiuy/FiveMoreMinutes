@@ -344,18 +344,22 @@ func _make_weathered_surface_material(kind: String, base_col: Color, rough: floa
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color.WHITE
 	m.albedo_texture = tex
-	m.roughness = rough
-	m.metallic = met
-	m.metallic_specular = 0.26
+	m.roughness = clampf(rough * 0.88, 0.26, 0.92)
+	m.metallic = clampf(met if met > 0.25 else (0.42 if kind in ["weathered_metal", "door_metal"] else met), 0.0, 0.90)
+	m.metallic_specular = 0.46 if kind in ["weathered_metal", "door_metal"] else 0.32
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	m.uv1_scale = Vector3(0.55, 0.55, 0.55)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 	if kind not in ["white_tube", "yellow_emit"]:
 		var source: Texture2D = NORMALS.BRUSHED_STEEL if kind in ["weathered_metal", "door_metal"] else NORMALS.PAINTED_METAL
 		m.normal_enabled = true
 		m.normal_texture = NORMALS.pixels(source)
-		m.normal_scale = 0.28
+		m.normal_scale = 0.56
+		var rtex := NORMALS.roughness_pixels(source)
+		if rtex != null:
+			m.roughness_texture = rtex
+			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	if emit_energy > 0.0:
 		m.emission_enabled = true
 		m.emission = emit_col
@@ -693,10 +697,20 @@ func _calibrate_industrial_node(root: Node, register: bool) -> void:
 				if not _quat_mat_cache.has(mat):
 					var cloned := mat.duplicate() as StandardMaterial3D
 					cloned.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
-					cloned.albedo_color = Color(cloned.albedo_color.r * 0.68, cloned.albedo_color.g * 0.67, cloned.albedo_color.b * 0.64, cloned.albedo_color.a)
-					cloned.roughness = maxf(cloned.roughness, 0.78)
-					cloned.metallic = minf(cloned.metallic, 0.16)
-					cloned.metallic_specular = 0.20
+					cloned.albedo_color = Color(cloned.albedo_color.r * 0.72, cloned.albedo_color.g * 0.71, cloned.albedo_color.b * 0.68, cloned.albedo_color.a)
+					cloned.roughness = clampf(cloned.roughness, 0.34, 0.88)
+					cloned.metallic = clampf(cloned.metallic, 0.0, 0.84)
+					cloned.metallic_specular = 0.44 if cloned.metallic > 0.25 else 0.24
+					if not cloned.normal_enabled:
+						var src: Texture2D = NORMALS.BRUSHED_STEEL if cloned.metallic > 0.35 else NORMALS.PAINTED_METAL
+						cloned.normal_enabled = true
+						cloned.normal_texture = NORMALS.pixels(src)
+						cloned.normal_scale = 0.46
+						if cloned.roughness_texture == null:
+							var rtex := NORMALS.roughness_pixels(src)
+							if rtex != null:
+								cloned.roughness_texture = rtex
+								cloned.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 					_quat_mat_cache[mat] = cloned
 				m.set_surface_override_material(s, _quat_mat_cache[mat])
 		if register and cutout != null:

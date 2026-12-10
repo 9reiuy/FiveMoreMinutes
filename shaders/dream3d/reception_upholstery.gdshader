@@ -44,14 +44,14 @@ void fragment(){
 	base*=1.+nap*detail_amount+(rubbed*.45-seam*.24-lower*.18)*wear_amount;
 	ALBEDO=base;
 	float rough=textureGrad(fabric_roughness,sample_uv,dx,dy).r;
-	ROUGHNESS=clamp(mix(1.,clamp(rough,.82,.98),detail_amount)-rubbed*.065*wear_amount,.76,1.);
-	SPECULAR=.08*detail_amount;METALLIC=0.;
+	ROUGHNESS=clamp(mix(1.,clamp(rough,.78,.96),detail_amount)-rubbed*.10*wear_amount,.68,1.);
+	SPECULAR=.14*detail_amount;METALLIC=0.;
 	vec3 map_n=textureGrad(fabric_normal,sample_uv,dx,dy).rgb*2.-1.;
-	// A shallow change in fibre direction reads as a pressed cushion surface.
-	map_n.xy+=pressure_axis*pressure*.32*wear_amount;
+	// A shallow change in fibre direction reads as a pressed cushion surface + stitched seam bevel.
+	map_n.xy+=pressure_axis*pressure*.42*wear_amount;
 	vec3 dp1=dFdx(VERTEX);vec3 dp2=dFdy(VERTEX);
 	vec3 p2=cross(dp2,NORMAL);vec3 p1=cross(NORMAL,dp1);
 	vec3 t=p2*dx.x+p1*dy.x;vec3 b=p2*dx.y+p1*dy.y;
 	float scale=inversesqrt(max(max(dot(t,t),dot(b,b)),.000001));
-	NORMAL=normalize(NORMAL*max(map_n.z,.5)+(t*map_n.x+b*map_n.y)*scale*.20*detail_amount);
+	NORMAL=normalize(NORMAL*max(map_n.z,.45)+(t*map_n.x+b*map_n.y)*scale*.50*detail_amount);
 }

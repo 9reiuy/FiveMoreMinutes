@@ -4,6 +4,11 @@ var portrait_atlas: Texture2D
 var engineer := false
 var work_activity: RefCounted
 
+func get_idle_breath_lift() -> float:
+	if work_activity == null or work_activity.current_task == &"walk":
+		return 0.0
+	return BREATH.sample(work_activity.age + 0.66 * work_activity.role) * 0.95
+
 func start_work(role: int) -> void:
 	work_activity = preload("res://scripts/levels/chapter_01/hangar_crew_activity.gd").new()
 	work_activity.bind(self,role)

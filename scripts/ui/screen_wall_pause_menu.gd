@@ -158,7 +158,7 @@ func _style_striped_sliders() -> void:
 	var picture:=Image.create(5,16,false,Image.FORMAT_RGBA8)
 	picture.fill(Color.TRANSPARENT)
 	var invisible:=ImageTexture.create_from_image(picture)
-	for slider: HSlider in [settings_panel.master_slider,settings_panel.music_slider,settings_panel.sfx_slider]:
+	for slider: HSlider in settings_panel.volume_sliders:
 		for state in ["grabber","grabber_highlight","grabber_disabled"]:
 			slider.add_theme_icon_override(state,invisible)
 		var old:=slider.get_node_or_null("NierDashTrack") as Control
@@ -287,7 +287,7 @@ func option_screen_position(id: StringName) -> Vector2:
 	return content_screen_position(button.get_global_rect().get_center())
 
 func _refresh_cycle_hover(at: Vector2) -> void:
-	for option: OptionButton in [settings_panel.shadow_quality_option, settings_panel.antialiasing_option]:
+	for option: OptionButton in settings_panel.cycle_options:
 		if settings_open and option.is_visible_in_tree() and option.get_global_rect().has_point(at):
 			settings_panel._update_cycle_bracket_hover_side(option, option.get_global_transform().affine_inverse() * at)
 		else:

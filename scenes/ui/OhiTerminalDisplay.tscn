@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/ui/ohi_terminal_phosphor.gdshader" id="1_phosphor"]
+[ext_resource type="Shader" path="res://shaders/ui/ohi_loading_glass.gdshader" id="2_glass"]
+
+[sub_resource type="ShaderMaterial" id="Phosphor"]
+shader = ExtResource("1_phosphor")
+
+[sub_resource type="ShaderMaterial" id="Glass"]
+shader = ExtResource("2_glass")
+
+[sub_resource type="ViewportTexture" id="FeedTexture"]
+viewport_path = NodePath("Feed")
+
+[node name="OhiTerminalDisplay" type="CanvasLayer"]
+layer = 2048
+
+[node name="Feed" type="SubViewport" parent="."]
+disable_3d = true
+gui_disable_input = true
+handle_input_locally = false
+canvas_item_default_texture_filter = 0
+size = Vector2i(640, 360)
+render_target_update_mode = 1
+
+[node name="Phosphor" type="ColorRect" parent="Feed"]
+z_index = 1
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+material = SubResource("Phosphor")
+
+[node name="Root" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 1)
+
+[node name="Glass" type="TextureRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture_filter = 1
+material = SubResource("Glass")
+texture = SubResource("FeedTexture")
+expand_mode = 1
+stretch_mode = 5

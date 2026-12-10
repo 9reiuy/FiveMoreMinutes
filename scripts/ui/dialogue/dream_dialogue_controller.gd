@@ -27,6 +27,7 @@ const TYPING_NORMAL: State = State.NORMAL_OPTIONS
 
 const DEFAULT_TYPEWRITER_SPEED: float = 0.035
 const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
+const PLAYBACK := preload("res://resources/story/story_playback.tres")
 const DEFAULT_INTERRUPT_THRESHOLD: float = 0.20
 const DEFAULT_COUNTDOWN_EXTRA: float = 4.0
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
@@ -203,7 +204,7 @@ func start_dialogue(
 		if opt_pos is Vector2:
 			current_player_hud_pos = opt_pos
 
-	typewriter_speed = float(options.get("typewriter_speed", DEFAULT_TYPEWRITER_SPEED))
+	typewriter_speed = PLAYBACK.character_seconds(options, DEFAULT_TYPEWRITER_SPEED)
 	interrupt_threshold = float(options.get("interrupt_threshold", DEFAULT_INTERRUPT_THRESHOLD))
 	countdown_extra = float(options.get("countdown_extra", DEFAULT_COUNTDOWN_EXTRA))
 	blip_sound = StringName(options.get("blip_sound", &"text_blip"))

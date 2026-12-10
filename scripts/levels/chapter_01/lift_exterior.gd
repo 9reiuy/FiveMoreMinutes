@@ -12,9 +12,11 @@ const STEELWORK := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
 const FINISH := preload("res://scripts/levels/chapter_01/air_chase/chase_finishes.gd")
 const CAMERA_GLOW := preload("res://scripts/dream/explosion_camera_glow.gd")
 const CAMERA_FINISH := preload("res://scripts/dream/world_camera_finish.gd")
+const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
 const OPTICS := preload("res://scripts/dream/office_light_optics.gd")
 const NIGHT := preload("res://art/h06_lift_exterior/night.tres")
 const CITY_FOCUS := preload("res://art/h06_lift_exterior/city_focus.tres")
+const MONITOR_FEED := preload("res://art/h06_lift_exterior/city_monitor_feed.gdshader")
 const DIFFUSER_COLOR := preload("res://art/h06_lift_exterior/guide_lens_color.tres")
 const DIFFUSER_NORMAL := preload("res://art/h06_lift_exterior/guide_lens_normal.tres")
 # The deck and railheads share this datum with the city.
@@ -69,9 +71,14 @@ var _optics_was_processing := false
 var _lens_material: ShaderMaterial
 var _lens_base_enabled: Variant
 var _lens_vignette_before: Variant
+var _monitor_material := ShaderMaterial.new()
+var _finish_surface: ColorRect
+var _previous_surface_material: Material
+var _standalone_monitor_layer: CanvasLayer
 
 func prepare(lift: Node3D, deck: Rect2, camera: Camera3D) -> Array[Callable]:
 	name = "ExteriorRide"
+	_monitor_material.shader = MONITOR_FEED
 	set_meta(OPTICS.INDEPENDENT_SCENE_LIGHTS, true)
 	hide()
 	var deck_center := deck.get_center()
@@ -467,6 +474,7 @@ func _build_guideway_gantries(gauge: float, steel: Material, concrete: Material)
 	# Heavy industrial overhead steel truss portals straddling the inclined guideway.
 	# Overhead sodium work lamps sweep rhythmically over the carriage during the 32s climb.
 	var frame := STEELWORK.MeshBuilder.new()
+	var fixtures := STEELWORK.MeshBuilder.new()
 	var dark_steel := _brushed_steel(Color("343f48"), 0.28, 0.78)
 	dark_steel.uv1_world_triplanar = true
 	var sodium_lens := _diffuser(Color("f4ba6e"), 1.65)
@@ -507,8 +515,8 @@ func _build_guideway_gantries(gauge: float, steel: Material, concrete: Material)
 			frame.bar(steel, Vector3(x0, y_a, z + 0.88), Vector3(x1, y_b, z + 0.88), 0.22)
 		# Overhead sodium work lamp housings + central cyan clearance signal bar + hanging amber warning beacon
 		for lx_off: float in [-7.6, 7.6]:
-			frame.box(dark_steel, Vector3(middle + lx_off, top_y - 0.68, z), Vector3(2.8, 0.56, 1.4))
-			frame.box(sodium_lens, Vector3(middle + lx_off, top_y - 0.98, z), Vector3(2.2, 0.16, 0.92))
+			fixtures.box(dark_steel, Vector3(middle + lx_off, top_y - 0.68, z), Vector3(2.8, 0.56, 1.4))
+			fixtures.box(sodium_lens, Vector3(middle + lx_off, top_y - 0.98, z), Vector3(2.2, 0.16, 0.92))
 		frame.box(signal_cyan, Vector3(middle, top_y + 0.48, z + 1.12), Vector3(4.6, 0.34, 0.16))
 		if idx < 5:
 			frame.bar(dark_steel, Vector3(middle, top_y - 0.35, z + 0.72), Vector3(middle, top_y - 1.55, z + 0.72), 0.16)
@@ -581,6 +589,12 @@ func _build_guideway_gantries(gauge: float, steel: Material, concrete: Material)
 	gantries.mesh = frame.bake()
 	gantries.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	guideway.add_child(gantries)
+	var work_lamps := MeshInstance3D.new()
+	work_lamps.name = &"GantryWorkLamps"
+	work_lamps.mesh = fixtures.bake()
+	work_lamps.cast_shadow = gantries.cast_shadow
+	gantries.add_child(work_lamps)
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(work_lamps)
 	_build_guideway_chase_lights(middle)
 	_build_guideway_stencil_plates(east_outer_x)
 
@@ -782,7 +796,18 @@ func _prepare_first_frame() -> void:
 	lens.environment = NIGHT
 	lens.attributes = CITY_FOCUS
 	view.add_child(lens)
+	_add_monitor_surface(view)
 	RenderingServer.frame_post_draw.connect(_store_prepared_city.bind(view), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+
+func _add_monitor_surface(parent: Node) -> void:
+	var copy := BackBufferCopy.new()
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	parent.add_child(copy)
+	var screen := ColorRect.new()
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.material = _monitor_material
+	parent.add_child(screen)
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _store_prepared_city(view: SubViewport) -> void:
 	if city.get_parent() != view: return
@@ -905,48 +930,9 @@ func _build_running_gear(lift: Node3D, deck: Rect2) -> void:
 	_rail_arc_flare.visible = false
 	_rail_arc_flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	gear.add_child(_rail_arc_flare)
-	# Subtle localized diagonal rain streaks visible strictly inside the carriage's halogen headlight beam
-	var drizzle := GPUParticles3D.new()
-	drizzle.name = "CarHeadlightDrizzle"
-	drizzle.position = Vector3(deck_mid.x, 4.5, deck.position.y - 12.0)
-	drizzle.amount = 65
-	drizzle.lifetime = 1.25
-	drizzle.preprocess = 1.0
-	drizzle.visibility_aabb = AABB(Vector3(-12.0, -10.0, -18.0), Vector3(24.0, 22.0, 32.0))
-	var dproc := ParticleProcessMaterial.new()
-	dproc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	dproc.emission_box_extents = Vector3(8.5, 6.0, 12.0)
-	dproc.direction = Vector3(0.14, -1.0, 0.08).normalized()
-	dproc.spread = 3.0
-	dproc.initial_velocity_min = 16.0
-	dproc.initial_velocity_max = 24.0
-	dproc.gravity = Vector3.ZERO
-	var dgrad := Gradient.new()
-	dgrad.offsets = PackedFloat32Array([0.0, 0.25, 0.78, 1.0])
-	dgrad.colors = PackedColorArray([
-		Color(1.0, 0.91, 0.76, 0.0),
-		Color(1.0, 0.91, 0.76, 0.14),
-		Color(1.0, 0.91, 0.76, 0.12),
-		Color(1.0, 0.91, 0.76, 0.0),
-	])
-	var dramp := GradientTexture1D.new()
-	dramp.gradient = dgrad
-	dproc.color_ramp = dramp
-	drizzle.process_material = dproc
-	var dquad := QuadMesh.new()
-	dquad.size = Vector2(0.06, 1.55)
-	var dmat := StandardMaterial3D.new()
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	dmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	dmat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	dmat.vertex_color_use_as_albedo = true
-	dmat.albedo_color = Color.WHITE
-	dquad.material = dmat
-	drizzle.draw_pass_1 = dquad
-	drizzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	gear.add_child(drizzle)
+	# The headlamps travel through rain already falling over the fixed guideway.
+	var track_air := transform.affine_inverse() * Vector3(deck_mid.x, 8.0, deck.position.y - 18.0)
+	ATMO.add_world_rain(city, &"GuidewayRain", track_air, Vector3(29.0, 18.0, 43.0), 170, 0.92, 0.095, 2713)
 
 func _build_wall_shoes(gear: Node3D, frame: RefCounted, lift: Node3D, deck: Rect2, finishes: Dictionary) -> void:
 	for side: float in [-1.0, 1.0]:
@@ -1114,6 +1100,18 @@ func begin(world: Node3D, lift_distance: float) -> void:
 		_lens_vignette_before = _lens_material.get_shader_parameter(&"vignette_strength")
 		_lens_material.set_shader_parameter(&"base_enabled",false)
 		_lens_material.set_shader_parameter(&"vignette_strength", 0.18)
+		# Reuse the world's existing capture and draw, below the HUD and pillar.
+		_finish_surface = finish.surface
+		_previous_surface_material = _finish_surface.material
+		_finish_surface.material = _monitor_material
+	else:
+		# A directly played Chapter1World has no display wrapper or camera finish.
+		_standalone_monitor_layer = CanvasLayer.new()
+		_standalone_monitor_layer.name = "CityMonitorFeed"
+		_standalone_monitor_layer.layer = 21
+		_standalone_monitor_layer.set_meta(&"world_post_effect", true)
+		add_child(_standalone_monitor_layer)
+		_add_monitor_surface(_standalone_monitor_layer)
 	_camera.far = CITY_FAR
 	_camera.fov = LENS
 	_camera.attributes = CITY_FOCUS
@@ -1125,6 +1123,7 @@ func begin(world: Node3D, lift_distance: float) -> void:
 	lock_camera()
 
 func _update_dynamic_details(ride_seconds: float, travel: float) -> void:
+	_monitor_material.set_shader_parameter(&"ride_seconds", ride_seconds)
 	if is_instance_valid(_chase_mat):
 		_chase_mat.set_shader_parameter(&"ride_time", ride_seconds)
 		_chase_mat.set_shader_parameter(&"car_z", -travel * 1.15)
@@ -1210,14 +1209,26 @@ func lock_camera() -> void:
 
 func restore_image_filters() -> void:
 	if _previous_msaa != null:
-		_map.level_msaa_3d = _previous_msaa
+		if is_instance_valid(_map):
+			_map.level_msaa_3d = _previous_msaa
 		_previous_msaa = null
+	if is_instance_valid(_finish_surface) and _finish_surface.material == _monitor_material:
+		_finish_surface.material = _previous_surface_material
+	_finish_surface = null
+	_previous_surface_material = null
+	if is_instance_valid(_standalone_monitor_layer):
+		_standalone_monitor_layer.hide()
+		_standalone_monitor_layer.queue_free()
+		_standalone_monitor_layer = null
 	if _lens_material != null:
 		_lens_material.set_shader_parameter(&"base_enabled",_lens_base_enabled)
 		if _lens_vignette_before != null:
 			_lens_material.set_shader_parameter(&"vignette_strength", _lens_vignette_before)
 			_lens_vignette_before = null
 		_lens_material = null
+
+func _exit_tree() -> void:
+	restore_image_filters()
 
 func restore() -> void:
 	if not active: return

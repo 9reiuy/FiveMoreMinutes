@@ -6,7 +6,7 @@ func enter(save: int, _crew := true) -> void:
 	check(change_scene_to_file("res://scenes/levels/chapter_01/Chapter1.tscn")==OK,"normal chapter launcher opens")
 	await scene_changed
 	await frames(12)
-	display = current_scene.presentation
+	display = current_scene
 	world = display.world
 	for i in 360:
 		if world._session_initialized and world.player != null: break

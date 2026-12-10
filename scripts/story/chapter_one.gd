@@ -2,12 +2,14 @@ extends Node
 ## Main owns all scene changes; scene adapters report validated events here.
 const RULES=preload("res://scripts/story/chapter_one_state.gd")
 const UI=preload("res://scripts/story/chapter_panel.gd")
+const PLAYER := preload("res://scripts/entities/dream_player.gd")
 var main: Node
 var state: Dictionary:
 	get: return main.persistent_day_state.get("chapter_one",{})
 func enabled() -> bool: return RULES.enabled(main.persistent_day_state)
 func start_new() -> void:
 	main.persistent_day_state.chapter_one=RULES.create()
+	YarnScriptRuntime.set_var("ng_plus_early_awake", false)
 	state.seed=randi_range(1000,900000)
 	main.persistent_day_state.melatonin_inventory=1
 	main.persistent_day_state.melatonin_bottle_present=true
@@ -15,6 +17,8 @@ func commit(event: String,payload: Dictionary={}) -> bool:
 	var previous: Dictionary=main.persistent_day_state.duplicate(true)
 	if not enabled() or not RULES.submit(state,event,payload): return false
 	if event=="tutorial": main.persistent_day_state.tutorial_completed=true
+	if event == "ng_plus_early_awake":
+		main.persistent_day_state.ng_plus_early_awake = true
 	if event in ["wake","coast_exit"] and bool(state.get("complete",false)):
 		main.persistent_day_state.calendar_day_id+=1
 		main.persistent_day_state.weekday_index=int(main.persistent_day_state.calendar_day_id)%7
@@ -26,6 +30,9 @@ func commit(event: String,payload: Dictionary={}) -> bool:
 	main.day_start_snapshot.set_persistent_value(&"chapter_one",state.duplicate(true))
 	if event == "tutorial":
 		main.day_start_snapshot.set_persistent_value(&"tutorial_completed", true)
+	if event == "ng_plus_early_awake":
+		main.day_start_snapshot.set_persistent_value(&"ng_plus_early_awake", true)
+		YarnScriptRuntime.set_var("ng_plus_early_awake", true)
 	return true
 func sleep() -> void:
 	if not commit("sleep"):
@@ -35,19 +42,32 @@ func sleep() -> void:
 func show_evening() -> void:
 	main._show_walkable_bedroom()
 func resume() -> void:
+	YarnScriptRuntime.set_var("ng_plus_early_awake", bool(main.persistent_day_state.get("ng_plus_early_awake", false)))
 	var before: Dictionary=state.duplicate(true)
 	if RULES.migrate_flow(state):
 		if main._save_progress(): main.day_start_snapshot.set_persistent_value(&"chapter_one",state.duplicate(true))
 		else:
 			state.clear(); state.merge(before)
 	match str(state.get("stage","EVENING")):
+		"INTRO_OPERATING_ROOM": main._show_operating_room(false)
+		"OPERATING_ROOM_WAKE": main._show_operating_room(true)
+		"CHAPTER4_REVENGE": main._show_chapter4_revenge()
 		"EVENING": main._show_walkable_bedroom()
 		"COMPLETE":
 			if str(state.get("build",""))=="h06": _show_h06_completion()
 			else: main._show_walkable_bedroom("COMPLETE")
 		"TUTORIAL","PROLOGUE": main._show_prologue()
+		"PROLOGUE_DINER":
+			main._show_linked_story_scene("res://scenes/preview/rooftop_diner.tscn", &"story_completed", "prologue_diner_exit")
+		"PROLOGUE_TAXI":
+			main._show_linked_story_scene("res://scenes/preview/prologue_08_taxi.tscn", &"story_completed", "prologue_taxi_exit")
+		"PROLOGUE_RETURN":
+			_sync_story_flags_to_yarn()
+			main._show_linked_story_scene("res://scenes/levels/prologue/level_09/GarageReturn.tscn", &"story_completed", "prologue_exit")
 		"RECEPTION": main._show_reception(main._validated_story_weapon_id())
 		"ASCENT","RETURN": main._show_dream(main._validated_story_weapon_id())
+		"H06_CHASE":
+			main._show_linked_story_scene("res://scenes/levels/chapter_01/Chapter18District.tscn", &"chapter_completed", "h06_exit", true)
 		"BED": show_room(false)
 		"COAST","COAST_READ": show_coast()
 		"WAKE": show_room(true)
@@ -58,18 +78,22 @@ func prologue_checkpoint_reached(checkpoint: Dictionary) -> void:
 		commit("prologue_room", checkpoint)
 
 func finish_level(world: Node3D, event: String) -> void:
-	if main._supported_dream_world != world:
+	if main.current_screen != world and main._supported_dream_world != world:
 		return
 	var equipment := {}
-	if event == "prologue_exit":
+	if event == "prologue_train_exit":
 		if state.stage not in ["TUTORIAL", "PROLOGUE"]: return
 		# Recover the latest train checkpoint if a previous autosave failed.
 		prologue_checkpoint_reached(world.story_checkpoint)
 		equipment = world.story_equipment()
-	elif event != "h06_exit" or state.stage not in ["ASCENT", "RETURN"]:
-		return
+		var player := world.get(&"player") as PLAYER
+		if is_instance_valid(player) and not player.dead:
+			equipment["time_reserve_seconds"] = player.time_reserve.seconds
 	if commit(event, equipment):
-		resume()
+		if event == "prologue_exit":
+			main._show_dream(main._validated_story_weapon_id(), false, &"prologue_to_chapter_1")
+		else:
+			resume()
 	else:
 		var panel := UI.new()
 		panel.custom_viewport = main.get_viewport()
@@ -83,12 +107,28 @@ func remember_h06(checkpoint: Dictionary) -> bool:
 	if state.get("stage", "") not in ["ASCENT", "RETURN"] or state.get("h06_checkpoint", {}) == checkpoint:
 		return false
 	return commit("h06_checkpoint", checkpoint)
+
+
+func remember_story_flag(flag_name: String, value: Variant) -> void:
+	if not (state.get("story_flags") is Dictionary):
+		state["story_flags"] = {}
+	state["story_flags"][flag_name] = value
+	if main != null and main.has_method(&"_save_persistent_day_state"):
+		main._save_persistent_day_state()
+
+
+func _sync_story_flags_to_yarn() -> void:
+	var flags: Variant = state.get("story_flags", null)
+	if flags is Dictionary:
+		const YARN_RT := preload("res://scripts/story/yarn_script_runtime.gd")
+		for k in flags.keys():
+			YARN_RT.set_var(str(k), flags[k])
 func prepare_world(world: Node3D) -> void:
 	world.set_meta(&"chapter_one",true)
 	if not str(state.tarot_id).is_empty():
 		world.set_meta("has_tarot_card",true); world.set_meta("selected_tarot_card_id",StringName(state.tarot_id)); world.set_meta("selected_tarot_reversed",bool(state.tarot_reversed))
 	if world.has_signal(&"chapter_completed"):
-		var on_arrival := finish_level.bind(world, "h06_exit")
+		var on_arrival := finish_level.bind(world, "h06_dock_exit")
 		if not world.is_connected(&"chapter_completed", on_arrival):
 			world.connect(&"chapter_completed", on_arrival, CONNECT_ONE_SHOT)
 		return

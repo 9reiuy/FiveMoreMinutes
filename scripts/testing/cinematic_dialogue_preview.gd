@@ -3,6 +3,8 @@ extends Control
 const DIALOGUE := preload("res://scenes/ui/dialogue/cinematic_dialogue.tscn")
 const PRESENTER := preload("res://scripts/ui/dialogue/cinematic_dialogue.gd")
 const DISPLAY := preload("res://scenes/dream/preview/SelectivePixelPreview.tscn")
+const LAB := preload("res://scripts/testing/lab_world.gd")
+const PROLOGUE := preload("res://scenes/levels/prologue/PrologueWorld.tscn")
 @export var auto_start := true
 var world: Node3D
 var display: Control
@@ -38,7 +40,7 @@ func rebuild(mode: int = 0) -> void:
 		display.free()
 		world = null
 		await get_tree().process_frame
-	world = load("res://scenes/levels/prologue/PrologueWorld.tscn" if mode == 0 else "res://scenes/testing/LabWorld.tscn").instantiate()
+	world = PROLOGUE.instantiate() if mode == 0 else LAB.create()
 	world.generate_on_ready = false
 	world.spawn_content = false
 	world.persist_profile = false

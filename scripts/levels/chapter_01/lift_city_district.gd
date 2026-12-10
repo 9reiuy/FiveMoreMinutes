@@ -15,6 +15,8 @@ const STREET_SIGNS := preload("res://scripts/levels/chapter_01/air_chase/chase_s
 const DISPLAYS := preload("res://scripts/levels/chapter_01/air_chase/chase_district_study.gd")
 const LIGHTING := preload("res://scripts/preview/prologue_08_taxi/taxi_lighting.gd")
 const TRAFFIC := preload("res://scripts/levels/chapter_01/exterior_air_traffic.gd")
+const SERVICE_CROSSING_WEST := Vector3(-8.0, -49.0, -171.0)
+const SERVICE_CROSSING_EAST := Vector3(13.0, -49.0, -171.0)
 const SURFACES := preload("res://art/h06_lift_exterior/harbor_surfaces.tres")
 const CITY_SURFACE := preload("res://art/h06_lift_exterior/lift_city_surface.tres")
 const ART := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
@@ -151,7 +153,7 @@ static func _connections(g: SET) -> void:
 		for z: float in [-63.0,-103.0]:
 			g.box("tower_slate",Vector3(x,-140.0,z),Vector3(5.6,94.0,6.9))
 	# Links span matching podium faces. Their deck level is below the air lanes.
-	_crossing(g,Vector3(-8,-49,-171),Vector3(13,-49,-171),6.8,false)
+	_crossing(g,SERVICE_CROSSING_WEST,SERVICE_CROSSING_EAST,6.8,false)
 	_crossing(g,Vector3(18,-53,-194),Vector3(18,-53,-230),6.2,true)
 	_crossing(g,Vector3(44,-54,-180),Vector3(56,-54,-180),6.6,false)
 	_crossing(g,Vector3(90,-58,-191),Vector3(105,-58,-191),5.4,false)

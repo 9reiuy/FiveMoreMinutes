@@ -353,8 +353,8 @@ func run() -> void:
 	Engine.max_fps = 60
 	create_timer(180.0, true, false, true).timeout.connect(func(): push_error("Dialogue camera validation timed out"); quit(2))
 	await check_veil_profile()
-	var lab: Control = load("res://scenes/testing/GameTestLab.tscn").instantiate()
-	lab.presentation_scene_path = "res://scenes/testing/CinematicDialoguePreview.tscn"
+	var lab: Control = load("res://scripts/testing/game_test_lab.gd").create()
+	lab.presentation = load("res://scripts/testing/cinematic_dialogue_preview.gd").new()
 	root.add_child(lab)
 	preview = lab.presentation
 	preview.auto_start = false

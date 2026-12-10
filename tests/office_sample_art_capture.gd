@@ -1,12 +1,12 @@
 extends SceneTree
 
-const WORLD = preload("res://scenes/dream/Dream3D_OfficeSample.tscn")
+const FIXTURE := preload("res://tests/support/office_render_fixture.gd")
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
 	var output_prefix := "sample_layered" if "layered" in OS.get_cmdline_user_args() else "sample_pixel"
 	root.size = Vector2i(1152, 720)
-	var world = WORLD.instantiate()
+	var world = FIXTURE.create(false)
 	world.generate_on_ready = false
 	world.persist_profile = false
 	root.add_child(world)

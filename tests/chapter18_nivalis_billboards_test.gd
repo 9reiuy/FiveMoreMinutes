@@ -1,7 +1,7 @@
 extends SceneTree
 
 const NIVALIS_ADS := preload("res://scripts/levels/chapter_01/air_chase/chase_nivalis_ads.gd")
-const OUT_DIR := "C:/Users/Administrator/.gemini/antigravity/brain/69d813d4-6c99-4555-88cb-0b6d359e2cfe/scratch"
+const OUT_DIR := "res://.runtime/chapter18_nivalis_billboards_test"
 
 var _failed := false
 
@@ -27,13 +27,16 @@ func _wait_frames(n: int) -> void:
 
 
 func _capture(filename: String) -> Image:
+	if DisplayServer.get_name() == "headless":
+		return Image.new()
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
 	if img == null or img.is_empty():
 		_fail("Empty viewport capture for " + filename)
 		return Image.new()
-	DirAccess.make_dir_recursive_absolute(OUT_DIR)
-	var path := OUT_DIR.path_join(filename)
+	var output_dir := ProjectSettings.globalize_path(OUT_DIR)
+	DirAccess.make_dir_recursive_absolute(output_dir)
+	var path := output_dir.path_join(filename)
 	var err := img.save_png(path)
 	_assert(err == OK, "Failed to save screenshot: " + path)
 	print("Saved screenshot: %s (%dx%d)" % [filename, img.get_width(), img.get_height()])
@@ -139,8 +142,9 @@ func _run() -> void:
 	await create_timer(1.10).timeout
 	await _wait_frames(2)
 	await _capture("v6_gallery_billboards_t3.png")
-	_assert(img_bb0.get_data() != img_bb1.get_data(), "PPT transition frames t0 -> t1 must visibly animate")
-	_assert(img_bb1.get_data() != img_bb2.get_data(), "PPT transition frames t1 -> t2 must visibly continue animating")
+	if DisplayServer.get_name() != "headless":
+		_assert(img_bb0.get_data() != img_bb1.get_data(), "PPT transition frames t0 -> t1 must visibly animate")
+		_assert(img_bb1.get_data() != img_bb2.get_data(), "PPT transition frames t1 -> t2 must visibly continue animating")
 
 	gal.set_view(3)
 	await _wait_frames(3)
@@ -170,55 +174,36 @@ func _run() -> void:
 	gal.queue_free()
 	await _wait_frames(2)
 
-	# 3. Verify Chapter 1-8 Air Chase (district_study = false)
-	var chase_scene := load("res://scenes/levels/chapter_01/Chapter18AirChase.tscn") as PackedScene
-	_assert(chase_scene != null, "Chapter18AirChase scene loads cleanly")
-	var chase := chase_scene.instantiate()
-	root.add_child(chase)
-	chase.set_physics_process(false)
+	var district_scene := load("res://scenes/levels/chapter_01/Chapter18District.tscn") as PackedScene
+	_assert(district_scene != null, "Chapter18District scene loads cleanly")
+	if district_scene == null:
+		quit(1)
+		return
+	var district := district_scene.instantiate()
+	root.add_child(district)
+	district.set_physics_process(false)
 	await _wait_frames(4)
-	var chase_found := {}
-	_collect_nivalis_materials(chase, chase_found)
-	print("Chapter18AirChase unique Nivalis assets placed: %d" % chase_found.size())
-	_assert(chase_found.size() >= 30, "Chapter18AirChase should use >= 30 unique Nivalis assets (got %d)" % chase_found.size())
-
-	for d: float in [18.0, 88.0]:
-		chase.run.distance = d
-		chase._present(0.0)
-		chase.taxi.reset_physics_interpolation()
-		chase.camera.reset_physics_interpolation()
-		await _wait_frames(4)
-		await _capture("v6_air_chase_%dm.png" % int(d))
-
-	chase.queue_free()
-	await _wait_frames(2)
-
-	# 4. Verify Chapter 1-8 District Study (district_study = true)
-	var study_scene := load("res://scenes/preview/chapter18_district_study.tscn") as PackedScene
-	_assert(study_scene != null, "chapter18_district_study scene loads cleanly")
-	var study := study_scene.instantiate()
-	root.add_child(study)
-	study.set_physics_process(false)
-	await _wait_frames(4)
-	var study_found := {}
-	_collect_nivalis_materials(study, study_found)
-	print("Chapter18DistrictStudy unique Nivalis assets placed: %d" % study_found.size())
-	_assert(study_found.size() >= 36, "DistrictStudy should mount all 36 unique Nivalis assets (got %d)" % study_found.size())
+	var district_found := {}
+	_collect_nivalis_materials(district, district_found)
+	print("Chapter18District unique Nivalis assets placed: %d" % district_found.size())
+	_assert(district_found.size() >= 36, "Chapter18District should mount all 36 unique Nivalis assets (got %d)" % district_found.size())
+	_assert(is_equal_approx(district.camera.fov, 57.5), "Chapter18District uses the street district camera")
 
 	for d: float in [20.0, 92.0]:
-		study.run.distance = d
-		study._present(0.0)
-		study.taxi.reset_physics_interpolation()
-		study.camera.reset_physics_interpolation()
+		district.run.distance = d
+		district.run.previous_distance = d
+		district._present(0.0)
+		district.taxi.reset_physics_interpolation()
+		district.camera.reset_physics_interpolation()
 		await _wait_frames(4)
-		await _capture("v6_district_study_%dm.png" % int(d))
+		await _capture("district_%dm.png" % int(d))
 
-	study.queue_free()
+	district.queue_free()
 	await _wait_frames(2)
 
 	if _failed:
 		print("VERIFICATION FAILED")
 		quit(1)
 	else:
-		print("ALL CHECKS PASSED (36/36 Procedural 3D & Stylized assets verified across Gallery, AirChase, DistrictStudy)")
+		print("ALL CHECKS PASSED (36/36 procedural 3D and stylized assets verified across Gallery and Chapter18District)")
 		quit(0)

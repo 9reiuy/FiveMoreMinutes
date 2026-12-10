@@ -1,8 +1,7 @@
 extends Control
-## Standalone 3D preview scene showcasing 4 same-source stylized explosion variants
-## across 4 real game floor surfaces on LabWorld lighting, plus an impact-heated dummy.
+## Exercise stylized explosion variants on four floor surfaces and a heated dummy.
 
-const LAB := preload("res://scenes/testing/LabWorld.tscn")
+const LAB := preload("res://scripts/testing/lab_world.gd")
 const DISPLAY := preload("res://scenes/dream/preview/SelectivePixelPreview.tscn")
 const EXPLOSION := preload("res://scripts/preview/magma_crater_explosion_3d.gd")
 const AIRWAVE := preload("res://scripts/dream/explosion_airwave.gd")
@@ -87,6 +86,7 @@ var _ui_overlay: CanvasLayer
 
 
 func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var settings := get_node_or_null("/root/SettingsManager")
 	if settings != null:
 		settings.suppress_music(self)
@@ -108,7 +108,7 @@ func _exit_tree() -> void:
 
 
 func _prepare() -> void:
-	world = LAB.instantiate()
+	world = LAB.create()
 	world.lab_enemy_count = 0
 	world.lab_ai = false
 	world.lab_whitebox = false

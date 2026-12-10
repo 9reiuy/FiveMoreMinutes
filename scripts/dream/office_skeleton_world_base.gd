@@ -21,10 +21,28 @@ func _ready() -> void:
 	if not use_authored_office_sample and scene_file_path == "res://scenes/dream/Dream3D_RandomDungeon.tscn":
 		# Optics and floor reflections derive their camera environments during setup.
 		# Several other levels inherit this scene's packed Environment resource.
+		const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
 		var owner_node: WorldEnvironment = $Lighting/WorldEnvironment
 		var office_environment := owner_node.environment.duplicate() as Environment
 		office_environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-		office_environment.tonemap_exposure = 1.30
+		office_environment.tonemap_exposure = 1.28
+		office_environment.ssao_enabled = true
+		office_environment.ssao_radius = 0.65
+		office_environment.ssao_intensity = 1.12
+		office_environment.ssao_detail = 0.50
+		office_environment.glow_enabled = true
+		office_environment.glow_intensity = 0.28
+		office_environment.glow_bloom = 0.08
+		office_environment.glow_hdr_threshold = 0.96
+		office_environment.fog_enabled = true
+		office_environment.fog_mode = Environment.FOG_MODE_DEPTH
+		office_environment.fog_light_color = Color("2a3b54")
+		office_environment.fog_light_energy = 0.36
+		office_environment.fog_depth_begin = 26.0
+		office_environment.fog_depth_end = 96.0
+		office_environment.fog_depth_curve = 1.35
+		preload("res://scripts/dream/surface_reflection_env.gd").apply(office_environment, "office")
+		ATMO.enable_ssil(office_environment, 1.9, 0.62, 0.88)
 		owner_node.environment = office_environment
 		level_msaa_3d = Viewport.MSAA_2X
 	super._ready()

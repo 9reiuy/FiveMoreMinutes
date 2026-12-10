@@ -39,6 +39,7 @@ if($Validation){$configuration+='--validation'}
 if($LASTEXITCODE -ne 0){throw 'Could not configure the standalone export.'}
 $name=if($Validation){'export_validation'}else{'export_release'}
 Invoke-ExportStep $name @('--headless','--path',$projectRoot,'--audio-driver','Dummy','--export-release','PrologueWindows',(Join-Path $OutputDirectory 'FiveMinuteMore_Prologue.exe'))
-& python (Join-Path $projectRoot 'tools\verify_prologue_pack.py') (Join-Path $OutputDirectory 'FiveMinuteMore_Prologue.pck')
+if (-not (Test-Path -LiteralPath (Join-Path $OutputDirectory 'FiveMinuteMore_Prologue.engine.exe') -PathType Leaf)) {throw 'The Windows diagnostic launcher did not package the game executable.'}
+& python (Join-Path $projectRoot 'tools\verify_prologue_pack.py') (Join-Path $OutputDirectory 'FiveMinuteMore_Prologue.engine.pck')
 if($LASTEXITCODE -ne 0){throw 'The exported resource archive did not pass its integrity check.'}
 Get-ChildItem -LiteralPath $OutputDirectory | Select-Object Name,Length

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/dialogue/speech_bubble_style.gd" id="1"]
+
+[resource]
+resource_name = "Speaker bubble"
+script = ExtResource("1")
+font_size = 14
+text_color = Color(1, 1, 1, 1)
+outline_color = Color(0, 0, 0, 0.9)
+outline_size = 1
+panel_color = Color(0.012, 0.015, 0.02, 0.84)
+halftone_color = Color(0.72, 0.76, 0.8, 0.34)
+minimum_size = Vector2(72, 32)
+maximum_width = 220.0
+horizontal_padding = 16.0
+top_padding = 7.0
+bottom_padding = 8.0
+timer_color = Color(0.72, 0.77, 0.82, 0.34)
+space_above = 14.0
+space_below = 24.0
+fade_in_seconds = 0.18
+fade_out_seconds = 0.18

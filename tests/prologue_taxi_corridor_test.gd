@@ -68,7 +68,8 @@ func _run() -> void:
 		var rider: PixelActorPerformance = stage.boarding.waiting[index]
 		_check(rider.action==&"wait" and rider.global_position.is_equal_approx(stations[index].waiting_spot()),
 			"rider starts behind the doorway in station %d" % (index+1))
-	_check(_room_is_framed(stations[0]),"the dock camera fits the taxi and the diner")
+	_check(_front_cab_is_framed(),"the starting camera looks through the windshield from the front")
+	var flight_fov: float = stage.camera.fov
 	await _capture("departure")
 	process_frame.connect(_sample_frame)
 	sampling = true
@@ -86,6 +87,8 @@ func _run() -> void:
 	var first: PixelActorPerformance = stage.boarding.waiting[0]
 	_check(stations[0].door_open>.99 and stage.boarding.ramp.visible and first.action==&"walk"
 		and is_equal_approx(player.position.x,departure),"the diner door opens and the passenger approaches while the taxi waits")
+	_check(_front_cab_is_framed() and stage.camera.fov>flight_fov+3.0,
+		"the camera widens for boarding while staying on the front centerline")
 	sampling = false
 	await _capture("boarding")
 	sampling = true
@@ -122,7 +125,7 @@ func _run() -> void:
 	_check(await _wait_until(func(): return stage._can_board(),65),"parking on the other bank enables transfer")
 	_check(player.position.z>safe_z-.22 and player.position.z<safe_z+.025,
 		"the taxi stops beside the boarding lip")
-	_check(_room_is_framed(stations[1]),"the dock camera keeps the market counter room and the taxi in frame")
+	_check(_front_cab_is_framed(),"the opposite curb uses the same front camera")
 	sampling = false
 	await _capture("roof_stop")
 	_key(KEY_E,true)
@@ -140,7 +143,7 @@ func _run() -> void:
 	await _wait_until(func(): return player.position.z<far_lane+.065,620)
 	_key(KEY_D,false)
 	_check(player.position.z<far_lane+.22 and player.position.z>far_lane-.025,"D takes the taxi to the opposite side of the flight lane")
-	_check(stage.camera.is_position_in_frustum(player.global_position),"the follow camera keeps the taxi visible while steering")
+	_check(_front_cab_is_framed(),"the follow camera holds the front angle through steering")
 	sampling = false
 	_key(KEY_F5,true)
 	await _frames(3)
@@ -164,11 +167,13 @@ func _hold_through_two_joins(player: CharacterBody3D, rider: PixelActorPerforman
 	var wrapped := 0
 	var passed := [0,0]
 	var cruising := true
+	var facing_front := true
 	for tick in ceili(Route.LOOP_LENGTH*120.0/Driver.MAX_SPEED)+180:
 		var previous_x := player.position.x
 		var previous_camera: Vector3 = stage.camera.global_position
 		var previous_diner: Vector3 = stage.berths[0].station.global_position
 		await physics_frame
+		facing_front = facing_front and _front_cab_is_framed()
 		var progress := previous_x-player.position.x
 		if progress<-Route.LOOP_LENGTH*.5:
 			progress += Route.LOOP_LENGTH
@@ -193,6 +198,7 @@ func _hold_through_two_joins(player: CharacterBody3D, rider: PixelActorPerforman
 			cruising = cruising and progress>.24 and progress<.28 and stage.forward_speed>15.49
 	_check(wrapped==2 and cruising and passed==[14,15] and Input.is_action_pressed(&"move_up"),
 		"one held W passes every station and crosses two joins at cruising speed")
+	_check(facing_front,"the windshield stays framed on the front centerline throughout both circuits")
 
 func _key(code: Key, pressed: bool) -> void:
 	var event := InputEventKey.new()
@@ -218,13 +224,13 @@ func _all_doors_closed(stations: Array[Station]) -> bool:
 			return false
 	return true
 
-func _room_is_framed(station: Station) -> bool:
+func _front_cab_is_framed() -> bool:
 	var camera: Camera3D = stage.camera
-	for side: float in [-1.0,1.0]:
-		var corner := station.to_global(Vector3(Station.HALF_WIDTH*side,Station.EAVE_HEIGHT,Station.DOOR_DEPTH))
-		if not camera.is_position_in_frustum(corner):
-			return false
-	return camera.is_position_in_frustum(stage.taxi.global_position)
+	var art: Node3D = stage.art
+	var eye := art.to_local(camera.global_position)
+	return absf(eye.x)<.004 and eye.z>3.0 \
+		and camera.is_position_in_frustum(art.to_global(Vector3(-.46,.42,.20))) \
+		and camera.is_position_in_frustum(art.to_global(Vector3(.46,.42,.20)))
 
 func _capture(label: String) -> void:
 	if output.is_empty() or DisplayServer.get_name()=="headless":

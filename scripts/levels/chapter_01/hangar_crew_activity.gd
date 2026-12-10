@@ -48,7 +48,6 @@ func reset_pose() -> void:
 func present() -> void:
 	reset_pose()
 	actor.position = anchor
-	actor.body_pivot.position.y += sin(age*1.7+role)*0.22
 	var t := fmod(age,[14.4,16.8,17.1][role])
 	if role==0:
 		if t<3.5: task(&"inspect")
@@ -77,6 +76,8 @@ func present() -> void:
 		elif t<12.0: walk(Vector2(0.35,-1.20),Vector2.ZERO,(t-9.7)/2.3)
 		elif t<14.6: task(&"inspect")
 		else: task(&"check_tool")
+	if actor.breath_presenter == null or actor.breath_presenter.get_ref() == null:
+		actor.body_pivot.position.y -= actor.get_idle_breath_lift()
 
 func walk(start: Vector2, finish: Vector2, progress: float) -> void:
 	current_task = &"walk"

@@ -4,6 +4,17 @@ extends RefCounted
 const FIREARM = preload("res://scripts/dream/firearm_render_preparation.gd")
 const EXIT = preload("res://scripts/dream/floor_exit_render_preparation.gd")
 
+static func failure_detail(report: Dictionary) -> String:
+	var details := PackedStringArray()
+	for key in ["reason", "skipped", "ready", "cancelled", "render_verified"]:
+		if report.has(key):
+			details.append("%s=%s" % [key, report[key]])
+	for key in ["chapter_streaming", "capture_pools", "destruction"]:
+		var step: Dictionary = report.get(key, {})
+		if step.get("cancelled", false):
+			details.append("%s=%s" % [key, step.get("reason", "cancelled")])
+	return "渲染准备 · " + " / ".join(details) if not details.is_empty() else "渲染准备未返回完成记录"
+
 static func matches(world: Variant, report: Dictionary) -> bool:
 	return is_instance_valid(world) and world.is_inside_tree() and not world.is_queued_for_deletion() \
 		and int(report.get("world_id",0))==world.get_instance_id() \

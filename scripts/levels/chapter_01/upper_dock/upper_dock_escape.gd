@@ -4,23 +4,28 @@ const ART := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock_art.
 const BREACH_FX := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock_breach.gd")
 const TAXI := preload("res://art/h06_upper_dock/rescue_taxi.res")
 const TAXI_CARGO := preload("res://scripts/levels/chapter_01/rescue_taxi_cargo.gd")
-const CAB_DRIVER := preload("res://scenes/story/pixel_actor.tscn")
-const FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
-const CALL_4092 := preload("res://sfx/h06/dock_4092.res")
-const CALL_OPTIMIZE := preload("res://sfx/h06/dock_optimize.res")
-const CALL_BOARD := preload("res://sfx/h06/dock_board.res")
+const TAXI_DRIVER := preload("res://scripts/preview/prologue_08_taxi/taxi_driver.gd")
+const FONT := preload("res://scripts/ui/pixel_font.gd")
+const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
+const RICH_MARKUP := preload("res://scripts/ui/dialogue/dialogue_rich_markup.gd")
+const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
 const BANG := preload("res://sfx/combat_machinery/explosion.res")
 const METAL := preload("res://sfx/h06/freight_gate_breach.res")
 const MOTOR := preload("res://sfx/parking/van_engine.wav")
+const BRAKE_SCREECH := preload("res://sfx/parking/van_brake.wav")
+const SKID_SCREECH := preload("res://sfx/forklift/skid.res")
+const LASER_LOCK := preload("res://sfx/h06/laser_sweep.res")
 const DOOR_OPEN := preload("res://sfx/metro/door_air_open.wav")
 const DOOR_CLOSE := preload("res://sfx/metro/door_air_close.wav")
 
 const IDENTIFY := .20
-const OPTIMIZE := 2.48
-const BREACH := 4.14
+const OPTIMIZE := 2.38
+const OPTIMIZE_END := 3.92
+# Explicit 0.60s muzzle-locked suffocating tension hold after "准备执行优化。" before breach!
+const BREACH := OPTIMIZE_END + 0.62
 const APPROACH := BREACH+.12
 const PARK := APPROACH+1.46
-const INVITE := PARK+.52
+const INVITE := PARK+.48
 const WALK := INVITE+.19
 const CLIMB := WALK+.53
 const SEATED := CLIMB+.57
@@ -32,6 +37,11 @@ const START := Vector3(0,.48,-39.0)
 const DOOR_OPEN_POSE := 1.6
 const BRAKE_REBOUND := PARK - .12
 const TAKEOFF_REBOUND := SEATED + .28
+const CAPTION_CUES := [
+	{"start": IDENTIFY, "end": OPTIMIZE - 0.08, "line": &"dock_1", "fallback": "发现编号 [color=#7ed2f2]4092[/color]。", "speaker": &"guard"},
+	{"start": OPTIMIZE, "end": OPTIMIZE_END, "line": &"dock_2", "fallback": "准备执行[color=#ff6464][b]优化[/b][/color]。", "speaker": &"guard"},
+	{"start": INVITE, "end": INVITE + 1.24, "line": &"dock_rescue", "fallback": "[size=18][shake]快上车！[/shake][/size]", "speaker": &"p2"},
+]
 
 var taxi: Node3D
 var boarding := false
@@ -42,14 +52,24 @@ var _breach: BREACH_FX
 var _door_animation: AnimationPlayer
 var _tailgate: TAXI_CARGO.Tailgate
 var _passenger_foot: Node3D
-var _driver: PixelActorPerformance
+var _driver_mount: Node3D
+var _driver: TAXI_DRIVER
+var _driver_fierce_active := false
 var _headlights: SpotLight3D
+var _headlight_glare: OmniLight3D
 var _exhaust: OmniLight3D
-var _voice: AudioStreamPlayer
+var _voice: BLIPS
 var _impact: AudioStreamPlayer
 var _door_sound: AudioStreamPlayer3D
 var _engine: AudioStreamPlayer3D
-var _caption: Label
+var _skid_sound: AudioStreamPlayer3D
+var _laser_sound: AudioStreamPlayer
+var _caption: RichTextLabel
+var _caption_bold_font: FontVariation
+var _caption_index := -1
+var _caption_plain := ""
+var _caption_raw := ""
+var _caption_base_size := 14
 
 func build(hall: ART) -> void:
 	_breach = BREACH_FX.new()
@@ -61,37 +81,82 @@ func build(hall: ART) -> void:
 	add_child(taxi)
 	_passenger_foot = taxi.find_child("Passenger_Foot_Anchor", true, false) as Node3D
 	_door_animation = taxi.find_children("*","AnimationPlayer",true,false).front() as AnimationPlayer
+	var hull_center := _measure_taxi_hull_center()
 	_tailgate = TAXI_CARGO.load_trunk(taxi, _door_animation)
 	_hold_animation(&"Gullwing")
 	_hold_animation(&"PassengerDoor")
-	_build_driver()
-	_headlights = ART._spot(taxi,"TaxiHeadlights",Vector3(0,.48,1.51),Vector3(0,.12,10.0),Color("dedbba"),23.0,17.5)
-	_headlights.light_volumetric_fog_energy = 1.44
+	_build_driver(hull_center)
+	_headlights = ART._spot(taxi,"TaxiHeadlights",Vector3(0,.48,1.51),Vector3(0,.12,10.0),Color("eef4d6"),34.0,22.0)
+	_headlights.light_volumetric_fog_energy = 2.6
+	_headlight_glare = ART._omni(taxi,"TaxiHeadlightBurst",Vector3(0,.58,1.62),Color("fff7dc"),0.0,14.5)
+	_headlight_glare.light_volumetric_fog_energy = 2.2
 	_exhaust = ART._omni(taxi,"TaxiExhaust",Vector3(0,.02,-1.46),Color("ff8d4b"),1.0,3.45)
 	_build_audio()
 	_build_captions()
 	reset()
 
+
+func _measure_taxi_hull_center() -> Vector3:
+	var model_inverse := taxi.global_transform.affine_inverse()
+	var hull_bounds := AABB()
+	var first := true
+	for part: MeshInstance3D in taxi.find_children("*", "MeshInstance3D", true, false):
+		var piece := (model_inverse * part.global_transform) * part.get_aabb()
+		hull_bounds = piece if first else hull_bounds.merge(piece)
+		first = false
+	return hull_bounds.get_center() if not first else Vector3.ZERO
+
+
 func reset() -> void:
-	_voice.stop()
+	_voice.clear_line()
 	_impact.stop()
 	_door_sound.stop()
 	_engine.stop()
+	if is_instance_valid(_skid_sound):
+		_skid_sound.stop()
+	if is_instance_valid(_laser_sound):
+		_laser_sound.stop()
+	_driver_fierce_active = false
 	present(-1.0)
 	_door_animation.seek(0.0,true)
 	taxi.reset_physics_interpolation()
 
+
 func present_driver(camera: Camera3D, delta: float, age: float) -> void:
-	if not taxi.visible:
+	if not taxi.visible or not is_instance_valid(_driver) or not is_instance_valid(_driver_mount):
 		return
-	var turn_to_passenger := age >= PARK and age < SEATED
-	var direction := -taxi.global_basis.x if turn_to_passenger else taxi.global_basis.z
-	_driver.face_right = camera.global_basis.x.dot(direction) > 0.0
-	_driver.face_away = camera.global_basis.z.dot(direction) < -.45
-	_driver.advance(delta)
-	_driver.align_to_camera(camera)
-	# The cab frame and glazing supply the seating occlusion.
-	_driver.material.set_shader_parameter(&"reference_depth_enabled",false)
+	var leaning_shout := age >= INVITE - 0.10 and age < SEATED + 0.15
+	var fierce_mode := age >= APPROACH and age < CLEAR
+	if fierce_mode and not _driver_fierce_active:
+		_driver_fierce_active = true
+		_driver.apply_story_expression(&"fierce", &"fierce", true)
+	elif not fierce_mode and _driver_fierce_active:
+		_driver_fierce_active = false
+		_driver.apply_story_expression(&"neutral", -1, false)
+	# Lean toward open passenger gullwing as P2 shouts "快上车！"
+	var lean_t := smoothstep(INVITE - 0.14, INVITE + 0.12, age) * (1.0 - smoothstep(WALK + 0.35, SEATED, age))
+	var base_hip := Vector3(0.24, -0.195, -0.075)
+	var lean_hip := Vector3(0.03, -0.168, 0.035)
+	_driver.configure_story_seat(base_hip.lerp(lean_hip, lean_t))
+	_driver.set_dialogue_speech_time((age - INVITE) if (age >= INVITE and age < INVITE + 1.15) else -1.0)
+	var approach := clampf((age - APPROACH) / maxf(0.01, PARK - APPROACH), 0.0, 1.0)
+	var steering := 0.0
+	var motion := Vector2.ZERO
+	var pedals := Vector2.ZERO
+	if age < PARK:
+		var drift_wave := sin(PI * smoothstep(0.42, 0.98, approach))
+		steering = -0.82 * drift_wave
+		motion = Vector2(drift_wave * 0.78, -smoothstep(0.55, 0.96, approach) * 0.85)
+		pedals = Vector2(smoothstep(0.55, 0.95, approach), 0.2)
+	elif age >= SEATED:
+		var dep := clampf((age - SEATED) / maxf(0.01, CLEAR - SEATED), 0.0, 1.0)
+		steering = 0.92 * sin(PI * smoothstep(0.0, 0.45, dep))
+		motion = Vector2(-steering * 0.72, smoothstep(0.0, 0.35, dep) * 0.85)
+		pedals = Vector2(0.0, smoothstep(0.0, 0.35, dep))
+	elif leaning_shout:
+		motion = Vector2(-0.32 * lean_t, 0.12 * lean_t)
+	_driver.constrain_to_cabin(_driver_mount.global_transform.affine_inverse())
+	_driver.present(camera, delta, steering, motion, pedals)
 
 func present(age: float) -> void:
 	_breach.present(age-BREACH)
@@ -118,15 +183,23 @@ func present(age: float) -> void:
 func _place_taxi(age: float) -> void:
 	if age < SEATED:
 		var approach := clampf((age-APPROACH)/(PARK-APPROACH),0.0,1.0)
-		var advance := 1.0-pow(1.0-approach,2.23)
-		taxi.position = START.lerp(PICKUP,advance)
-		taxi.position.y += .17*sin(PI*approach)
-		taxi.rotation = Vector3(-.045*sin(PI*approach),0,.043*sin(TAU*approach))
+		var advance := 1.0-pow(1.0-approach,2.35)
+		# High-speed breach swooping into a hard drift-brake stop beside Rei
+		var drift_phase := smoothstep(0.46, 0.96, approach)
+		var drift_arc := sin(PI * drift_phase)
+		var drift_yaw := 0.34 * drift_arc - 0.10 * smoothstep(0.82, 1.0, approach)
+		var lateral_whip := 0.72 * drift_arc
+		taxi.position = START.lerp(PICKUP,advance) + Vector3(lateral_whip, .17*sin(PI*approach), 0.0)
+		taxi.rotation = Vector3(-.058*sin(PI*approach), drift_yaw, .095*drift_arc + .035*sin(TAU*approach))
 		_tailgate.set_case_shift(0.0)
-		_engine.pitch_scale = lerpf(1.22,.76,smoothstep(.45,1.0,approach))
-		_engine.volume_db = lerpf(-4.5,-16.0,smoothstep(.44,1.0,approach))
-		_headlights.light_energy = lerpf(15.5,7.4,smoothstep(.70,1.0,approach))
-		_exhaust.light_energy = lerpf(4.6,1.4,smoothstep(.47,1.0,approach))
+		_engine.pitch_scale = lerpf(1.26,.76,smoothstep(.45,1.0,approach))
+		_engine.volume_db = lerpf(-4.0,-16.0,smoothstep(.44,1.0,approach))
+		# Blinding headlights pierce the breached darkness on entry, then settle to strong pickup beam
+		var glare_fade := 1.0 - smoothstep(0.0, 0.62, approach)
+		_headlights.light_energy = lerpf(36.0, 10.2, smoothstep(0.15, 0.95, approach))
+		if is_instance_valid(_headlight_glare):
+			_headlight_glare.light_energy = 11.5 * glare_fade
+		_exhaust.light_energy = lerpf(5.4,1.6,smoothstep(.47,1.0,approach))
 		return
 	var departure_age := age-SEATED
 	var departure := clampf(departure_age/(CLEAR-SEATED),0.0,1.0)
@@ -143,8 +216,10 @@ func _place_taxi(age: float) -> void:
 	_engine.pitch_scale = lerpf(.76,1.39,throttle)
 	_engine.volume_db = lerpf(-16.0,-3.5,throttle)-28.0*smoothstep(.75,1.0,departure)
 	var tunnel_dark := 1.0-smoothstep(.80,.99,departure)
-	_headlights.light_energy = lerpf(7.4,13.3,throttle)*tunnel_dark
-	_exhaust.light_energy = lerpf(1.4,8.7,smoothstep(0.0,.25,departure_age))*tunnel_dark
+	_headlights.light_energy = lerpf(10.2,15.5,throttle)*tunnel_dark
+	if is_instance_valid(_headlight_glare):
+		_headlight_glare.light_energy = 0.0
+	_exhaust.light_energy = lerpf(1.6,8.7,smoothstep(0.0,.25,departure_age))*tunnel_dark
 
 func _player_at_pickup(age: float) -> void:
 	var sill := taxi.to_global(Vector3(-1.00,.45,.30))
@@ -172,66 +247,91 @@ func _hold_animation(clip: StringName) -> void:
 	_door_animation.seek(0.0,true)
 	_door_animation.pause()
 
-func _build_driver() -> void:
-	var foot := taxi.find_child("Driver_Foot_Anchor",true,false) as Node3D
-	_driver = CAB_DRIVER.instantiate() as PixelActorPerformance
-	_driver.name = "CabDriver"
-	_driver.skin = PixelActorPerformance.Costume.SCIENTIST_B
-	_driver.style = PixelActorPerformance.Style.MEASURED
-	_driver.externally_driven = true
-	# Cab and glass already supply the vehicle's exterior shadow.
-	_driver.pixel_shadow_enabled = false
-	_driver.position = Vector3(0,-.09,-.24)
-	foot.add_child(_driver)
-	_driver.material.set_shader_parameter(&"character_light_scale",.66)
-	_driver.play(&"sit")
+func _build_driver(hull_center: Vector3) -> void:
+	_driver_mount = Node3D.new()
+	_driver_mount.name = "DriverMount"
+	_driver_mount.position = hull_center
+	taxi.add_child(_driver_mount)
+	_driver = TAXI_DRIVER.new()
+	_driver.name = "Protagonist2Driver"
+	_driver_mount.add_child(_driver)
+	_driver.configure_story_seat(Vector3(0.24, -0.195, -0.075))
 
 func play_crossed(previous: float, age: float) -> void:
-	if previous < IDENTIFY and age >= IDENTIFY:
-		_say(CALL_4092,-8.1)
-	if previous < OPTIMIZE and age >= OPTIMIZE:
-		_say(CALL_OPTIMIZE,-8.1)
+	# Only the live timeline plays the caption. Warmup also calls present().
+	if _caption_index < 0:
+		if _voice.has_line():
+			_voice.clear_line()
+	elif previous < float(CAPTION_CUES[_caption_index].start):
+		var speaker_id: StringName = CAPTION_CUES[_caption_index].get("speaker", &"guard")
+		var bank := BLIPS.PROTAGONIST_2 if speaker_id == &"p2" else BLIPS.EMPLOYEE
+		_voice.begin_line(bank, _caption_plain, true)
+	# Subtle laser lock audio cue when targeting beams tighten before the 0.6s hold
+	if previous < OPTIMIZE_END and age >= OPTIMIZE_END and is_instance_valid(_laser_sound):
+		_laser_sound.play()
 	if previous < BREACH and age >= BREACH:
+		if is_instance_valid(_laser_sound):
+			_laser_sound.stop()
 		_impact.play()
 		var mix := _impact.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		mix.play_stream(BANG,0.0,-5.5,.88)
-		mix.play_stream(METAL,0.0,-8.0,.96)
+		mix.play_stream(BANG,0.0,-5.0,.88)
+		mix.play_stream(METAL,0.0,-7.5,.96)
 	if previous < APPROACH and age >= APPROACH:
 		_engine.play()
+	var drift_skid_at := APPROACH + (PARK - APPROACH) * 0.48
+	if previous < drift_skid_at and age >= drift_skid_at and is_instance_valid(_skid_sound):
+		_skid_sound.stream = BRAKE_SCREECH
+		_skid_sound.pitch_scale = 1.12
+		_skid_sound.volume_db = -3.5
+		_skid_sound.play()
 	if previous < PARK and age >= PARK:
 		_door_sound.stream = DOOR_OPEN
 		_door_sound.play()
-	if previous < INVITE and age >= INVITE:
-		_say(CALL_BOARD,-5.3)
 	if previous < SEATED and age >= SEATED:
 		_door_sound.stream = DOOR_CLOSE
 		_door_sound.play()
+		if is_instance_valid(_skid_sound):
+			_skid_sound.stream = SKID_SCREECH
+			_skid_sound.pitch_scale = 1.05
+			_skid_sound.volume_db = -6.0
+			_skid_sound.play()
 	if previous < CLEAR and age >= CLEAR:
 		_engine.stop()
 		_impact.stop()
-
-func _say(stream: AudioStream, db: float) -> void:
-	_voice.stream = stream
-	_voice.volume_db = db
-	_voice.play()
+		if is_instance_valid(_skid_sound):
+			_skid_sound.stop()
 
 func _present_caption(age: float) -> void:
-	if age >= IDENTIFY and age < OPTIMIZE-.065:
-		_caption.text = "发现编号4092"
-	elif age >= OPTIMIZE and age < BREACH-.03:
-		_caption.text = "准备执行优化"
-	elif age >= INVITE and age < INVITE+1.18:
-		_caption.text = "快上车"
-	else:
-		_caption.hide()
+	var index := -1
+	for i in CAPTION_CUES.size():
+		if age >= CAPTION_CUES[i].start and age < CAPTION_CUES[i].end:
+			index = i
+			break
+	if index == _caption_index:
 		return
-	_caption.show()
+	_caption_index = index
+	_caption.visible = index >= 0
+	if index >= 0:
+		var cue: Dictionary = CAPTION_CUES[index]
+		_caption_raw = YARN.get_line_text(YARN.CHAPTER_ONE, &"Chapter1_07_UpperDock", cue.line, cue.fallback)
+		_refresh_caption_bbcode()
+
+
+func _refresh_caption_bbcode() -> void:
+	if _caption == null or _caption_raw.is_empty():
+		return
+	var parsed := RICH_MARKUP.parse(_caption_raw, 14, false)
+	_caption_plain = str(parsed.get("plain", _caption_raw))
+	var scale_factor := float(_caption_base_size) / 14.0
+	for run in parsed.get("runs", []):
+		var rsize := int(run.get("size", 14))
+		run["size"] = _caption_base_size if rsize == 14 else maxi(10, roundi(float(rsize) * scale_factor))
+	_caption.text = "[center]%s[/center]" % RICH_MARKUP.build_bbcode_prefix(parsed, _caption_plain.length(), _caption_base_size)
 
 func _build_audio() -> void:
-	_voice = AudioStreamPlayer.new()
-	_voice.name = "DockDialogue"
-	_voice.bus = &"SFX"
+	_voice = BLIPS.new()
 	add_child(_voice)
+	_voice.name = "DockDialogue"
 	_impact = AudioStreamPlayer.new()
 	_impact.name = "BreachImpact"
 	_impact.bus = &"SFX"
@@ -239,6 +339,13 @@ func _build_audio() -> void:
 	mix.polyphony = 2
 	_impact.stream = mix
 	add_child(_impact)
+	_laser_sound = AudioStreamPlayer.new()
+	_laser_sound.name = "LaserLockHum"
+	_laser_sound.bus = &"SFX"
+	_laser_sound.stream = LASER_LOCK
+	_laser_sound.volume_db = -18.5
+	_laser_sound.pitch_scale = 1.48
+	add_child(_laser_sound)
 	_engine = AudioStreamPlayer3D.new()
 	_engine.name = "TaxiEngine"
 	_engine.bus = &"SFX"
@@ -250,6 +357,12 @@ func _build_audio() -> void:
 	loop.loop_end = roundi(loop.get_length()*loop.mix_rate)
 	_engine.stream = loop
 	taxi.add_child(_engine)
+	_skid_sound = AudioStreamPlayer3D.new()
+	_skid_sound.name = "TaxiDriftScreech"
+	_skid_sound.bus = &"SFX"
+	_skid_sound.unit_size = 12.0
+	_skid_sound.max_distance = 62.0
+	taxi.add_child(_skid_sound)
 	_door_sound = AudioStreamPlayer3D.new()
 	_door_sound.name = "GullwingHydraulics"
 	_door_sound.position = Vector3(-.86,.87,.12)
@@ -264,13 +377,23 @@ func _build_captions() -> void:
 	layer.layer = 80
 	layer.set_meta(&"world_post_effect",true)
 	add_child(layer)
-	_caption = Label.new()
+	_caption = RichTextLabel.new()
 	_caption.name = "Dialogue"
-	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption.hide()
+	_caption.bbcode_enabled = true
+	_caption.fit_content = true
+	_caption.scroll_active = false
 	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_caption.add_theme_font_override(&"font",FONT.get_font())
-	_caption.add_theme_color_override(&"font_color",Color("fff5dd"))
-	_caption.add_theme_color_override(&"font_outline_color",Color("0b0b10"))
+	var base_font := FONT.get_font()
+	_caption_bold_font = FontVariation.new()
+	_caption_bold_font.base_font = base_font
+	_caption_bold_font.variation_embolden = 0.50
+	_caption_bold_font.spacing_glyph = 1
+	_caption.add_theme_font_override(&"normal_font", base_font)
+	_caption.add_theme_font_override(&"bold_font", _caption_bold_font)
+	_caption.add_theme_color_override(&"default_color", Color("fff5dd"))
+	_caption.add_theme_color_override(&"font_outline_color", Color("0b0b10"))
+	_caption.install_effect(RICH_MARKUP.BlinkEffect.new())
 	layer.add_child(_caption)
 	_caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	get_viewport().size_changed.connect(_resize_captions)
@@ -278,7 +401,11 @@ func _build_captions() -> void:
 
 func _resize_captions() -> void:
 	var scale := maxf(get_viewport().get_visible_rect().size.y/360.0,1.0)
-	_caption.add_theme_font_size_override(&"font_size",12*maxi(roundi(scale),1))
-	_caption.add_theme_constant_override(&"outline_size",roundi(3.0*scale))
-	_caption.offset_top = -47.0*scale
-	_caption.offset_bottom = -24.0*scale
+	_caption_base_size = 13 * maxi(roundi(scale), 1)
+	_caption.add_theme_font_size_override(&"normal_font_size", _caption_base_size)
+	_caption.add_theme_font_size_override(&"bold_font_size", _caption_base_size)
+	_caption.add_theme_constant_override(&"outline_size", roundi(3.0 * scale))
+	_caption.offset_top = -54.0 * scale
+	_caption.offset_bottom = -18.0 * scale
+	if _caption_index >= 0:
+		_refresh_caption_bbcode()

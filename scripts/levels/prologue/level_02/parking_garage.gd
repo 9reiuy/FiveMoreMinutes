@@ -130,7 +130,7 @@ func _spawn_special_units() -> void:
 func regenerate(requested_seed: int = seed) -> bool:
 	var generated := super.regenerate(requested_seed)
 	if generated and is_instance_valid(level_ambience):
-		level_ambience.play_level(&"0-2")
+		level_ambience.play_fixed_level(&"0-2", GARAGE_AREA.AMBIENCE_SOURCES)
 	return generated
 
 

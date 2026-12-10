@@ -21,6 +21,7 @@ func _run() -> void:
 	if failures.is_empty():
 		print("TEXT CONTENT TEST PASSED")
 		quit(0)
+		return
 	for failure in failures:
 		push_error(failure)
 	quit(1)

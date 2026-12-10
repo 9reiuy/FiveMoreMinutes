@@ -1,7 +1,7 @@
 extends Node
 
 const MAIN := preload("res://scenes/app/main.tscn")
-const TUTORIAL := preload("res://scenes/levels/tutorial/TutorialWorld.tscn")
+const TUTORIAL := preload("res://scenes/levels/prologue/PrologueWorld.tscn")
 const DUNGEON := preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
 const RECEPTION := preload("res://scenes/dream/Dream3D_ReceptionRoom.tscn")
 const BEDROOM := preload("res://scenes/bedroom/bedroom.tscn")

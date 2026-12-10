@@ -1,0 +1,95 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="SystemFont" id="DetailsFont"]
+font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI")
+
+[sub_resource type="SystemFont" id="LogFont"]
+fallbacks = Array[Font]([SubResource("DetailsFont")])
+font_names = PackedStringArray("Consolas", "DejaVu Sans Mono")
+
+[sub_resource type="StyleBoxFlat" id="DialogPaper"]
+bg_color = Color(0.063, 0.078, 0.10, 1)
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+border_width_top = 2
+border_color = Color(0.96, 0.65, 0.37, 1)
+
+[sub_resource type="StyleBoxFlat" id="LogPaper"]
+bg_color = Color(0.033, 0.043, 0.059, 1)
+content_margin_left = 8.0
+content_margin_top = 6.0
+content_margin_right = 8.0
+content_margin_bottom = 6.0
+
+[node name="LocalErrorDialog" type="AcceptDialog"]
+title = "5MinMore · 错误详情"
+initial_position = 1
+visible = false
+wrap_controls = false
+unresizable = true
+transient = true
+exclusive = true
+ok_button_text = "关闭"
+theme_override_styles/panel = SubResource("DialogPaper")
+
+[node name="Content" type="Control" parent="."]
+clip_contents = true
+
+[node name="Layout" type="VBoxContainer" parent="Content"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 5
+
+[node name="Summary" type="Label" parent="Content/Layout"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(1, 0.81, 0.62, 1)
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+
+[node name="Detail" type="Label" parent="Content/Layout"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.96, 0.96, 0.98, 1)
+theme_override_fonts/font = SubResource("DetailsFont")
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+max_lines_visible = 3
+text_overrun_behavior = 3
+
+[node name="Context" type="Label" parent="Content/Layout"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.70, 0.81, 0.87, 1)
+theme_override_fonts/font = SubResource("DetailsFont")
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+max_lines_visible = 2
+text_overrun_behavior = 3
+
+[node name="LogHeading" type="Label" parent="Content/Layout"]
+theme_override_colors/font_color = Color(0.96, 0.96, 0.98, 1)
+theme_override_fonts/font = SubResource("DetailsFont")
+theme_override_font_sizes/font_size = 12
+text = "最近日志"
+
+[node name="LogBackground" type="PanelContainer" parent="Content/Layout"]
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("LogPaper")
+
+[node name="Log" type="RichTextLabel" parent="Content/Layout/LogBackground"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+theme_override_colors/default_color = Color(0.84, 0.87, 0.89, 1)
+theme_override_fonts/normal_font = SubResource("LogFont")
+theme_override_font_sizes/normal_font_size = 12
+theme_override_constants/line_separation = 2
+selection_enabled = true
+
+[node name="Hint" type="Label" parent="Content/Layout"]
+theme_override_colors/font_color = Color(0.70, 0.81, 0.87, 1)
+theme_override_fonts/font = SubResource("DetailsFont")
+theme_override_font_sizes/font_size = 12
+text = "可以截图保留这条信息。"

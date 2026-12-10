@@ -1,0 +1,89 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/prologue/level_09/garage_return.gd" id="1_ride"]
+[ext_resource type="Script" path="res://scripts/levels/prologue/level_09/garage_return_set.gd" id="2_garage"]
+[ext_resource type="Script" path="res://scripts/levels/prologue/level_09/garage_return_cab.gd" id="3_cab"]
+[ext_resource type="Script" path="res://scripts/dream/dream_3d_pause_bridge.gd" id="4_pause"]
+[ext_resource type="AudioStream" path="res://sfx/parking/roller_shutter.wav" id="5_shutter"]
+[ext_resource type="AudioStream" path="res://sfx/chapter18/hover_lift.res" id="6_hover"]
+
+[node name="Prologue09GarageReturn" type="Node3D"]
+script = ExtResource("1_ride")
+metadata/level_id = "0-9"
+
+[node name="Pickup" type="Node3D" parent="."]
+
+[node name="City" type="Node3D" parent="Pickup"]
+
+[node name="Berths" type="Node3D" parent="Pickup"]
+
+[node name="Garage" type="Node3D" parent="."]
+visible = false
+script = ExtResource("2_garage")
+
+[node name="ShutterVoice" type="AudioStreamPlayer3D" parent="Garage"]
+position = Vector3(7, 1.85, -0.5)
+stream = ExtResource("5_shutter")
+volume_db = -15.0
+unit_size = 4.0
+max_distance = 21.0
+max_db = -23.5
+bus = &"SFX"
+
+[node name="Cab" type="Node3D" parent="."]
+script = ExtResource("3_cab")
+
+[node name="DoorVoice" type="AudioStreamPlayer3D" parent="Cab"]
+position = Vector3(-0.82, 0.82, 0.22)
+volume_db = -15.0
+unit_size = 2.4
+max_distance = 18.0
+max_db = -24.0
+bus = &"SFX"
+
+[node name="HoverVoice" type="AudioStreamPlayer3D" parent="Cab"]
+position = Vector3(0, 0.3, 0)
+stream = ExtResource("6_hover")
+volume_db = -31.0
+unit_size = 3.0
+max_distance = 24.0
+max_db = -24.0
+bus = &"SFX"
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+near = 0.09
+far = 144.0
+
+[node name="GarageListener" type="AudioListener3D" parent="."]
+
+[node name="PauseBridge" type="Node" parent="."]
+script = ExtResource("4_pause")
+
+[node name="Screen" type="CanvasLayer" parent="."]
+layer = 12
+
+[node name="Fade" type="ColorRect" parent="Screen"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 0)
+
+[node name="Replay" type="Label" parent="Screen"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 17.0
+offset_top = -29.0
+offset_right = 170.0
+offset_bottom = -9.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94, 0.92, 0.85, 1)
+theme_override_colors/font_shadow_color = Color(0.025, 0.029, 0.033, 1)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 13
+text = "F5 重播"

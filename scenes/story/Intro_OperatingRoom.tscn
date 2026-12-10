@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/story/intro_operating_room.gd" id="1_story"]
+[ext_resource type="PackedScene" path="res://scenes/levels/operating_room/OperatingRoom.tscn" id="2_room"]
+[ext_resource type="Shader" path="res://shaders/ui/circle_focus_mask.gdshader" id="3_iris"]
+[ext_resource type="Script" path="res://scripts/story/operating_room_dialogue.gd" id="4_dialogue"]
+[ext_resource type="Script" path="res://scripts/story/operating_room_patient.gd" id="5_patient"]
+
+[sub_resource type="ShaderMaterial" id="Mat_Iris"]
+resource_local_to_scene = true
+shader = ExtResource("3_iris")
+
+[node name="Intro_OperatingRoom" type="Node3D"]
+script = ExtResource("1_story")
+
+[node name="Room" parent="." instance=ExtResource("2_room")]
+show_controls = false
+
+[node name="Rei" type="Node3D" parent="."]
+script = ExtResource("5_patient")
+
+[node name="DarkLeft" type="Marker3D" parent="."]
+
+[node name="DarkRight" type="Marker3D" parent="."]
+
+[node name="Induction" type="CanvasLayer" parent="."]
+layer = 56
+
+[node name="Iris" type="ColorRect" parent="Induction"]
+material = SubResource("Mat_Iris")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="DarkVoices" type="CanvasLayer" parent="."]
+layer = 57
+script = ExtResource("4_dialogue")

@@ -40,8 +40,14 @@ func configure(chassis: Node3D) -> void:
 
 	var socket := StandardMaterial3D.new()
 	socket.albedo_color = Color("172429")
+	socket.metallic = 0.68
+	socket.metallic_specular = 0.54
+	socket.roughness = 0.44
+	preload("res://scripts/dream/surface_normals.gd").apply_plain(socket, preload("res://scripts/dream/surface_normals.gd").BRUSHED_STEEL, 0.52, true)
 	var emitter := StandardMaterial3D.new()
 	emitter.albedo_color = Color("57e5d9")
+	emitter.metallic = 0.25
+	emitter.roughness = 0.22
 	emitter.emission_enabled = true
 	emitter.emission = Color("33bdb1")
 	emitter.emission_energy_multiplier = 1.15

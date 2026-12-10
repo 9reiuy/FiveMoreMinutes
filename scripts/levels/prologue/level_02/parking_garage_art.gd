@@ -133,6 +133,48 @@ static func build_lighting(parent: Node3D, hall: Rect2i, entry: Rect2i, exit: Re
 		light.light_energy = 1.65 if index == anchors.size() - 1 else 2.3
 		light.omni_range = 3.7 if index == anchors.size() - 1 else 6.15
 		light.omni_attenuation = 1.4
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var atmo := Node3D.new()
+	atmo.name = "GarageAtmosphere"
+	atmo.set_meta(&"independent_scene_lights", true)
+	parent.add_child(atmo)
+	var hall_cx := float(hall.get_center().x)
+	# Low-lying underground concrete mist along driving aisle & entry bay.
+	for z_mid: float in [6.5, 15.5, 24.5]:
+		ATMO.add_fog_volume(atmo, StringName("GarageFloorMist_%d" % int(z_mid)),
+			Vector3(hall_cx, 1.05, z_mid), Vector3(float(hall.size.x) - 1.5, 2.1, 10.5),
+			0.032, Color(0.80, 0.87, 0.82), 1, -0.52, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.08)
+	# Subtle volumetric scatter under main fluorescent rows & entry.
+	for z_row: float in [entry.position.y + 0.45, column_z[0] + 2.5, column_z[2] + 2.5]:
+		ATMO.add_accent_light(atmo, StringName("GarageMistScatter_%d" % int(z_row)),
+			Vector3(hall_cx, 2.10, z_row), Color("c4d8c4"), 0.16, 7.5, 1.35, 11.0)
+	# 10% warm sodium-amber & crimson practical accents for underground depth & wayfinding.
+	var b2_amber := ATMO.add_accent_light(atmo, &"B2EntryAmberAccent",
+		Vector3(entry.position.x + 1.50, 1.92, entry.position.y - 0.52),
+		Color("ff9e46"), 0.85, 3.8, 1.60, 2.6)
+	ATMO.add_accent_light(atmo, &"GaragePillarRedBeacon",
+		Vector3(float(column_x[0]) + 0.65, 1.75, float(column_z[1])),
+		Color("e64e3e"), 0.56, 3.3, 1.65, 2.0)
+	ATMO.add_accent_light(atmo, &"GarageRearAmberAccent",
+		Vector3(float(column_x[1]) - 0.65, 1.85, float(column_z.back())),
+		Color("ffa854"), 0.62, 3.6, 1.65, 2.2)
+	ATMO.add_lit_dust_volume(atmo, &"GarageAirDust",
+		Vector3(hall_cx, 1.25, float(hall.get_center().y)),
+		Vector3(float(hall.size.x) - 2.0, 2.0, float(hall.size.y) - 2.0),
+		64, Color(0.86, 0.91, 0.86), 919, 0.90, 0.16)
+	# Slow rising drain/exhaust steam wisps & subtle fluorescent ballast breathing.
+	ATMO.add_steam_plume(atmo, &"EntryDrainSteam",
+		Vector3(float(column_x[0]) + 1.85, 0.08, float(column_z.back()) + 0.45),
+		Vector2(1.3, 1.3), 1.65, 14, Color(0.86, 0.92, 0.88, 0.19), 0.21, 0.62, 0.22, 3319)
+	ATMO.add_steam_plume(atmo, &"GarageDrainSteam",
+		Vector3(float(column_x[1]) + 0.35, 0.12, float(column_z[1]) + 1.5),
+		Vector2(1.4, 1.4), 1.85, 12, Color(0.86, 0.92, 0.88, 0.15), 0.20, 0.64, 0.22, 3307)
+	var garage_breath: Array = [{"light": b2_amber, "amp": 0.045, "freq": 0.48, "phase": 0.7}]
+	for g_idx in [2, 5]:
+		var tube_light := parent.get_node_or_null("GarageFluorescent_%02d/ColdPool" % g_idx) as Light3D
+		if tube_light != null:
+			garage_breath.append({"light": tube_light, "amp": 0.055, "freq": 0.72 + float(g_idx) * 0.05, "phase": float(g_idx) * 1.4})
+	ATMO.add_light_breather(atmo, garage_breath)
 
 
 static func build_portals(parent: Node3D, entry: Rect2i, exit: Rect2i) -> void:
@@ -168,6 +210,7 @@ static func build_portals(parent: Node3D, entry: Rect2i, exit: Rect2i) -> void:
 			green.light_cull_mask = 15
 			green.omni_range = 2.15
 			green.omni_attenuation = 1.6
+			green.light_volumetric_fog_energy = 2.6
 			parent.add_child(green)
 
 

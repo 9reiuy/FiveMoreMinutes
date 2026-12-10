@@ -12,6 +12,9 @@ const OFFICE := preload("res://scripts/dream/office_furniture_catalog.gd")
 const DETAILS := preload("res://scripts/dream/office_detail_art.gd")
 const CAMERA_FEEDS := preload("res://art/Dream/office_lowpoly/h06_camera_feeds.res")
 const CASE_BOARD_TEX := preload("res://art/Dream/office_lowpoly/h06_case_board.res")
+const REACTOR_OUTLET := Vector3(40.6, 0.22, 27.5)
+const ARMORY_OUTLET := Vector3(43.0, 0.22, 16.6)
+const COMMAND_PIT_OUTLET := Vector3(33.2, 0.22, 25.4)
 
 # Floor PBR Textures
 const CONCRETE_DIFF := "res://art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_Diffuse.res"
@@ -1109,21 +1112,49 @@ static func _build_ceiling_cove_strips(host, parent: Node3D) -> void:
 		var pool: OmniLight3D = host._omni(grp, "CoveFixturePool", xf * Vector3(0,-.32,.53),
 			standby_lens.emission, .42, 5.0, 1.55, false)
 		host.OPTICS.mark_fixture(grp, pool, [lens])
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(grp)
 
 
 static func build_hub_lights(host, root: Node3D) -> void:
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
 	var omnis := [
-		["ArmoryCounterBounce", Vector3(43.5, 2.15, 15.25), Color("ffd8a8"), 1.35, 5.4, 1.20],
-		["ReactorCoreGlow", Vector3(42.2, 2.10, 26.8), Color("ff3824"), 1.15, 7.2, 1.18],
-		["CommandPitScreenGlow", Vector3(33.2, 2.10, 25.5), Color("68b888"), 0.75, 7.5, 1.20],
-		["MedBayIndicator", Vector3(28.0, 2.50, 35.2), Color("68a8d8"), 0.70, 6.8, 1.20],
-		["SouthForkliftRim", Vector3(36.5, 2.80, 34.5), Color("788c98"), 0.55, 7.5, 1.22],
-		["MezzanineCatwalkRim", Vector3(28.5, 3.40, 19.5), Color("8c7e68"), 0.52, 7.5, 1.22],
+		["ArmoryCounterBounce", Vector3(43.5, 2.15, 15.25), Color("ffd8a8"), 1.35, 5.4, 1.20, 2.6],
+		["ReactorCoreGlow", Vector3(42.2, 2.10, 26.8), Color("ff3824"), 1.15, 7.2, 1.18, 3.8],
+		["CommandPitScreenGlow", Vector3(33.2, 2.10, 25.5), Color("68b888"), 0.75, 7.5, 1.20, 2.8],
+		["MedBayIndicator", Vector3(28.0, 2.50, 35.2), Color("68a8d8"), 0.70, 6.8, 1.20, 2.2],
+		["SouthForkliftRim", Vector3(36.5, 2.80, 34.5), Color("788c98"), 0.55, 7.5, 1.22, 1.2],
+		["MezzanineCatwalkRim", Vector3(28.5, 3.40, 19.5), Color("8c7e68"), 0.52, 7.5, 1.22, 1.2],
 	]
+	var hub_atmo := Node3D.new()
+	hub_atmo.name = "LogisticsAtmosphere"
+	hub_atmo.set_meta(host.OPTICS.INDEPENDENT_SCENE_LIGHTS, true)
+	root.add_child(hub_atmo)
+	var breath_specs: Array = []
 	for spec: Array in omnis:
 		var lamp: OmniLight3D = host._omni(
-			root, String(spec[0]), spec[1], spec[2],
+			hub_atmo, String(spec[0]), spec[1], spec[2],
 			float(spec[3]), float(spec[4]), float(spec[5]), false
 		)
 		if is_instance_valid(lamp):
 			lamp.light_specular = 0.25 if String(spec[0]) == "ArmoryCounterBounce" else 0.14
+			lamp.light_volumetric_fog_energy = float(spec[6])
+			match String(spec[0]):
+				"ReactorCoreGlow":
+					breath_specs.append({"light": lamp, "amp": 0.085, "freq": 0.56, "phase": 0.4})
+				"CommandPitScreenGlow":
+					breath_specs.append({"light": lamp, "amp": 0.050, "freq": 0.72, "phase": 1.9})
+				"ArmoryCounterBounce":
+					breath_specs.append({"light": lamp, "amp": 0.045, "freq": 0.48, "phase": 3.1})
+	ATMO.add_fog_volume(hub_atmo, &"LogisticsHubHaze", Vector3(36.5, 1.35, 25.0),
+		Vector3(22.0, 2.6, 24.0), 0.032, Color(0.82, 0.88, 0.92), 1, -0.42, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.08)
+	# Purely lit cooling steam venting around the red reactor perimeter, command pit, and warm armory.
+	ATMO.add_steam_plume(hub_atmo, &"ReactorVentSteam", REACTOR_OUTLET,
+		Vector2(2.6, 2.2), 1.95, 16, Color(0.95, 0.84, 0.80, 0.24), 0.22, 0.88, 0.24, 3701)
+	ATMO.add_steam_plume(hub_atmo, &"ArmoryVentSteam", ARMORY_OUTLET,
+		Vector2(2.0, 1.4), 1.80, 12, Color(0.94, 0.90, 0.84, 0.19), 0.20, 0.72, 0.20, 3719)
+	ATMO.add_steam_plume(hub_atmo, &"CommandPitVentSteam", COMMAND_PIT_OUTLET,
+		Vector2(2.4, 2.0), 1.85, 12, Color(0.82, 0.94, 0.88, 0.18), 0.19, 0.78, 0.22, 3727)
+	ATMO.add_lit_dust_volume(hub_atmo, &"LogisticsAirDust", Vector3(36.5, 1.5, 24.5),
+		Vector3(20.0, 2.4, 22.0), 68, Color(0.88, 0.92, 0.95), 3733, 0.92, 0.16)
+	if not breath_specs.is_empty():
+		ATMO.add_light_breather(hub_atmo, breath_specs)

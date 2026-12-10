@@ -1,0 +1,93 @@
+title: Chapter3_01_CoastHighway
+chapter: 第三章
+chapter_order: 4
+order: 30
+level: 3-1
+display: 3-1 离城海岸公路 · 公路片开场
+lane: both
+kind: driving
+pacing: 公路驾驶+站桩
+status: planned
+runtime: planned
+summary: 逃出大岛钢铁市区，双女主沿海岸公路开启呼吸感公路片；车内闲聊消化店长掩护与彼此羁绊。
+foreshadow: red_sea:echo
+source: story/04_chapter3_red_sea_roadtrip.yarn
+next_nodes: Chapter3_02_ExilesStop
+---
+<<beat coast_highway_sunrise_drive>>
+p2: 哇……离开下港原来真的能看见整片海啊！ #expr:sparkle #fx:sparkle
+rei: 前面有旧中继站，先靠边查油量和电台信号。 #expr:neutral
+-> 聊小时候两人的约定
+    p2: 你以前说存够退休金就去海边开小店，结果公司给你算了一万多天！ #expr:teary #fx:sigh
+-> 聊店长留下的暗号与逃生路线
+    rei: 他给的这条海边旧路没装大岛卡口，他早就在防今天。 #expr:neutral
+===
+
+title: Chapter3_02_ExilesStop
+chapter: 第三章
+chapter_order: 4
+order: 31
+level: 3-2
+display: 3-2 边城驿站 · 流亡旧员工群像
+lane: both
+kind: choice
+pacing: 驿站站桩+遭遇战
+status: planned
+runtime: planned
+summary: 在海边废弃加油站与大岛早期流亡员工／停药幸存者交流拼凑拼图，击退沿路追至的清扫巡逻队。
+source: story/04_chapter3_red_sea_roadtrip.yarn
+next_nodes: Chapter3_03_RedSeaBeacon
+---
+<<beat roadside_station_exiles_banter>>
+exile: 你们也在听海天线上的短闪？那是顶层医疗翼里还没被清理掉的人发的。
+-> 拿手术室证据交换中继台频段
+    <<set $exiles_allied = true>>
+    exile: 这帮畜生真把人当耗材……拿去，这是红海塔台的解锁频段。
+-> 独自强行突破追兵封锁线
+    <<set $exiles_allied = false>>
+    <<beat highway_pursuit_skirmish>>
+===
+
+title: Chapter3_03_RedSeaBeacon
+chapter: 第三章
+chapter_order: 4
+order: 32
+level: 3-3
+display: 3-3 红海源头 · 完整解密
+lane: secret
+kind: mystery
+pacing: 悬疑高潮+解密
+status: planned
+runtime: planned
+summary: 顺着海岸短闪找到真正的红海信号中继站，补齐第三段密钥彻底解开 anonymous.7z，拿到完整罪证与老塔顶层入口。
+foreshadow: red_sea:payoff, blue_tower:echo
+source: story/04_chapter3_red_sea_roadtrip.yarn
+next_nodes: Chapter3_04_TurnAround
+---
+<<beat red_sea_beacon_final_morse>>
+system: 密钥校验通过 —— anonymous.7z 已完整解密。
+whistleblower: [顶层医疗翼吹哨人录音] 如果你解开了它，说明你撑过了优化。蓝灯老塔顶层见。
+===
+
+title: Chapter3_04_TurnAround
+chapter: 第三章
+chapter_order: 4
+order: 33
+level: 3-4
+display: 3-4 海岸折返 · 决定杀回大岛
+lane: both
+kind: choice
+pacing: 情感站桩转折
+status: planned
+runtime: planned
+summary: 面对完整罪证与吹哨人坐标，双女主站在海岸边做出决定：不再逃亡，调转车头重返下港大岛老塔。
+source: story/04_chapter3_red_sea_roadtrip.yarn
+next_nodes: Chapter4_01_ReturnCity
+---
+<<beat sunset_pier_decision>>
+p2: 往前开就能彻底消失。调头回去，可就是往枪口上撞了。 #expr:serious
+-> 「回去，把账算清。」
+    p2: 嘿，就知道你会这么说——系好安全带，回城！ #expr:fierce #fx:sparkle
+-> 「这次换我掩护你。」
+    p2: 少装酷啦，老塔外围的广播线还得靠我飞车去接！ #expr:happy #fx:happy
+===

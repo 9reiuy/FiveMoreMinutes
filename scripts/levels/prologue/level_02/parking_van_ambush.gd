@@ -4,6 +4,7 @@ extends Node3D
 const VAN := preload("res://scenes/dream/props/vehicles/VehicleCargoVan.tscn")
 const SMOKE_SHADER := preload("res://shaders/dream3d/firearm_smoke_fx.gdshader")
 const GARAGE_ART := preload("res://scripts/levels/prologue/level_02/parking_garage_art.gd")
+const PHONE_BUILDER := preload("res://scripts/story/rei_dropped_phone.gd")
 const ENGINE_STREAM := preload("res://sfx/parking/van_engine.wav")
 const SHUTTER_STREAM := preload("res://sfx/parking/roller_shutter.wav")
 const CRASH_STREAM := preload("res://sfx/parking/van_crash.wav")
@@ -32,6 +33,7 @@ var doors: Node3D
 var smoke: MultiMeshInstance3D
 var troops: Array[EmployeeEnemy] = []
 var impact_point := Vector3.ZERO
+var dropped_phone: Node3D
 
 var _world: Node3D
 var _gate: Node3D
@@ -186,8 +188,17 @@ func _update_focus() -> void:
 	_focus.position = (local_focus + _origin) * _world.CELL_PIXELS
 
 
+func ensure_dropped_phone() -> Node3D:
+	if is_instance_valid(dropped_phone):
+		return dropped_phone
+	# Silently drop Rei's ice-blue flip phone + cow charm in pillar shadow at exact 0-9 coordinate.
+	dropped_phone = PHONE_BUILDER.create_at(self, false, 1.85, PHONE_BUILDER.LOCAL_POS)
+	return dropped_phone
+
+
 func _start_drive() -> void:
 	stage = Stage.DRIVING
+	ensure_dropped_phone()
 	_update_focus()
 	_previous_zoom = _world.dialogue_camera.dialogue_zoom_factor
 	_world.dialogue_camera.dialogue_zoom_factor = 1.0

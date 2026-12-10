@@ -3,7 +3,7 @@ extends SceneTree
 
 const VEHICLE := preload("res://scripts/dream/props/drivable_forklift.gd")
 const MODEL := preload("res://scripts/dream/props/mini_forklift_3d.gd")
-const LAB := "res://scenes/testing/GameTestLab.tscn"
+const LAB := "res://scripts/testing/game_test_lab.gd"
 var checks: Array[String] = []
 var failures: Array[String] = []
 var metrics: Array[Dictionary] = []
@@ -273,7 +273,7 @@ func driving_checks(label: String, at: Vector2) -> void:
 
 
 func run_lab() -> void:
-	lab = load(LAB).instantiate()
+	lab = load(LAB).create()
 	root.add_child(lab)
 	current_scene = lab
 	for i in 1200:

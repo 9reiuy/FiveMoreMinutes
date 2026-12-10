@@ -35,7 +35,7 @@ func run() -> void:
 	root.content_scale_size = Vector2i(640, 360)
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	var lab: Control = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	var lab: Control = load("res://scripts/testing/game_test_lab.gd").create()
 	lab.presentation_scene_path = "res://scenes/preview/screen_wall_avatar_candidate.tscn"
 	root.add_child(lab)
 	menu = lab.presentation

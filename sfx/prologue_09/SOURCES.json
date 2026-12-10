@@ -1,0 +1,16 @@
+[
+  {
+    "resource": "phone_pickup_open.tres",
+    "title": "Flip Phone Open Close.wav",
+    "author": "SpliceSound",
+    "source": "https://freesound.org/people/SpliceSound/sounds/148900/",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_sha256": "8fa3e4d79969e93838f09aaf308ad344a300a3df85fd28af3c9752f67845f5ba",
+    "source_slice_seconds": [
+      0.168,
+      0.271
+    ],
+    "edits": "First opening movement with preceding grip noise; 120 Hz high-pass, 6.9 kHz low-pass, fades and level matching."
+  }
+]

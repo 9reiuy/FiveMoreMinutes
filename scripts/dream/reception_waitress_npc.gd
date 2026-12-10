@@ -9,7 +9,7 @@ enum ConversationMode { ACTIVE, PASSIVE }
 ## Complies with AGENTS.md aesthetic and behavioral standards:
 ## - Authentic 32x32 character visual atlas using res://art/Dream/enemy/waitress.png
 ## - Nearest pixel filtering on all visual canvas items
-## - Subtle idle breathing motion via sine wave (sin(time * 3.0) * 0.5px)
+## - Foot-anchored idle breathing shared with the playable actors
 ## - Multi-frame blinking timer (open -> blink -> closed -> open)
 ## - Forward-facing South orientation towards approaching player
 ## - Full interaction integration for DreamInteractionResolver & dialogue systems
@@ -62,6 +62,8 @@ var blink_phase_left: float = 0.0
 
 # Breathing timer
 var breath_time: float = 0.0
+var breath_presenter: WeakRef
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 
 var interaction_targeted: bool = false
 
@@ -225,13 +227,16 @@ func _process(delta: float) -> void:
 
 
 func _update_breathing(delta: float) -> void:
-	breath_time += delta
-	# Subtle vertical bounce on body and head: sin(time * 3.0) * 0.5px
-	var breath_offset: float = sin(breath_time * 3.0) * 0.5
+	breath_time = fmod(breath_time + delta, BREATH.PERIOD)
+	var breath_offset := -get_idle_breath_lift() if breath_presenter == null or breath_presenter.get_ref() == null else 0.0
 	if head != null:
 		head.position.y = head_base_pos.y + breath_offset
 	if body != null:
 		body.position.y = body_base_pos.y + breath_offset * 0.5
+
+
+func get_idle_breath_lift() -> float:
+	return BREATH.sample(breath_time) * 1.05
 
 
 func _update_blinking(delta: float) -> void:

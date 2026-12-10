@@ -1,6 +1,6 @@
 extends SceneTree
 const SAMPLE = preload("res://scripts/dream/office_sample_floor.gd")
-const WORLD = preload("res://scenes/dream/Dream3D_OfficeSample.tscn")
+const FIXTURE := preload("res://tests/support/office_render_fixture.gd")
 var failures := 0
 func check(ok: bool, label: String) -> void:
 	if not ok:
@@ -20,7 +20,7 @@ func run() -> void:
 	for room in data.rooms:
 		if room.sample_key == "restroom":
 			check(room.connections.size() == 1, "restroom only one entrance")
-	var world = WORLD.instantiate()
+	var world = FIXTURE.create(false)
 	world.generate_on_ready = false
 	world.persist_profile = false
 	root.add_child(world)

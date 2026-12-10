@@ -94,10 +94,12 @@ func click(button: Button) -> void:
 	await frames(2)
 
 func save_still(name: String) -> void:
+	if DisplayServer.get_name() == "headless" or output.is_empty():
+		return
 	RenderingServer.force_draw(false)
 	check(root.get_texture().get_image().save_png(output.path_join(name + ".png")) == OK, name + " rendered")
 
-func stage(weapon: String, rounds: int, gap: float) -> bool:
+func stage(weapon: String, rounds: int, gap: float, feet_y := FEET_Y) -> bool:
 	display = PROLOGUE.instantiate()
 	root.add_child(display)
 	world = display.world
@@ -119,7 +121,7 @@ func stage(weapon: String, rounds: int, gap: float) -> bool:
 			# Clear the existing encounter before recording the exit exchange.
 			enemy.global_position = Vector2(19.0 + 2.0 * room, 5.5) * 32.0
 			enemy.take_damage(enemy.current_health + 10.0, enemy.global_position - Vector2(10, 0), 1.0)
-	player.global_position = Vector2(guard.global_position.x - gap, FEET_Y)
+	player.global_position = Vector2(guard.global_position.x - gap, feet_y)
 	player.reset_physics_interpolation()
 	player.equip_weapon(weapon, world.config, {}, 0, rounds)
 	player.set_attacking_enabled(true)
@@ -157,20 +159,44 @@ func injure(reflected := false) -> void:
 func is_line(index: int) -> bool:
 	return event.beat == EVENT.Beat.TALK and event.line == index and event.choices.interactive
 
-func dialogue(reflected := false, linger_frames := 0) -> bool:
+func shows_authored_line(label: RichTextLabel, index: int) -> bool:
+	if not is_instance_valid(label) or not label.visible:
+		return false
+	var raw := EVENT.YARN.get_line_text(EVENT.YARN_PATH, EVENT.YARN_NODE, EVENT.YARN_IDS[index])
+	var font_size := event.bubble.speech_style.font_size
+	var parsed := EVENT.RICH_MARKUP.parse(raw, font_size)
+	var plain := str(parsed.plain)
+	return not plain.is_empty() and label.get_parsed_text() == plain and label.text == EVENT.RICH_MARKUP.build_bbcode_prefix(parsed, plain.length(), font_size)
+
+func dialogue(reflected := false, linger_frames := 0, expect_walk_in := false) -> bool:
 	var before := guard.global_position
+	var player_before := player.global_position
 	injure(reflected)
 	check(guard.is_wounded_crawling() and event.is_active() and not guard.dead
 		and guard.held_weapon_id.is_empty() and defeats == 0, "Lethal hit starts the registered fall, disarms, and defers defeat")
 	check(not player.movement_enabled and not player.attacking_enabled and player.combat_dialogue_active
 		and not guard.is_damage_runtime_active(), "Dialogue owns input and protects the branch from follow-up shots")
+	if expect_walk_in:
+		check(await wait_for(func(): return event.beat == EVENT.Beat.WALK_IN and player.scripted_locomotion_active),
+			"A distant lethal hit starts a real walk into the scene")
+		check(not event.choices.interactive and not event.bubble.visible and not world.dialogue_camera.is_dialogue_active(),
+			"The player camera follows the walk before showing dialogue")
+		if not film:
+			await frames(15)
+			await save_still("walk-in")
 	if not await wait_for(is_line.bind(0)):
 		check(false, "Plea never offered its choice")
 		return false
+	check(not player.scripted_locomotion_active and world.dialogue_camera.focus_mode == Dream3DDialogueCamera.FocusMode.CONVERSATION
+		and player.global_position.distance_to(guard.hurtbox_collision.global_position) <= EVENT.CONVERSATION_RANGE + 10.0,
+		"Rei settles beside the guard before the first choice")
+	if expect_walk_in:
+		check(player_before.distance_to(player.global_position) > 100.0, "Rei covers the distance without manual input")
+	elif player_before.distance_to(before) < EVENT.CONVERSATION_RANGE - 10.0:
+		check(player_before.is_equal_approx(player.global_position), "An already close player keeps their position")
 	var styled := event.bubble.get_node_or_null(^"ShakingText") as RichTextLabel
-	check(styled != null and styled.visible and "[shake " in styled.text
-		and styled.get_parsed_text() == "别...别杀我，我只是想要药"
-		and event.buttons[0].text == "什么药" and not event.buttons[1].visible, "Plea shakes and offers 什么药")
+	check(shows_authored_line(styled, 0) and event.buttons[0].text == "什么药" and not event.buttons[1].visible,
+		"The plea renders its authored emphasis and offers 什么药")
 	if not film:
 		await save_still("plea")
 		guard.take_damage(99.0, player.global_position, 1.0)
@@ -185,8 +211,8 @@ func dialogue(reflected := false, linger_frames := 0) -> bool:
 	if not await wait_for(is_line.bind(1)):
 		check(false, "First choice did not advance via real mouse input")
 		return false
-	check(styled.get_parsed_text() == "就是公司统一发的 OHI-MED" and "[color=#9edcff]OHI-MED[/color]" in styled.text
-		and event.buttons[0].text == "我为什么在这里", "Only OHI-MED is light blue")
+	check(shows_authored_line(styled, 1) and event.buttons[0].text == "我为什么在这里",
+		"The medicine answer renders its authored highlight and unlocks the next question")
 	if not film:
 		await save_still("medicine")
 	await frames(35)
@@ -217,6 +243,7 @@ func clear_scene() -> void:
 func run() -> void:
 	if not quiet():
 		return
+	print("MAINTENANCE GUARD DIALOGUE pid=", OS.get_process_id(), " audio=", AudioServer.get_driver_name())
 	root.get_node("SettingsManager").settings_loaded.connect(quiet)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--artifact-dir="):
@@ -228,11 +255,11 @@ func run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	create_timer(160.0, true, false, true).timeout.connect(func(): quit(7))
 
-	if not await stage("basic", 4, 96.0):
+	if not await stage("basic", 4, 344.0):
 		quit(2); return
 	recording = film
 	await frames(15)
-	if not await dialogue(not film, 350 if not film else 0):
+	if not await dialogue(not film, 350 if not film else 0, true):
 		quit(2); return
 	await click(event.buttons[0])
 	check(await wait_for(func(): return not event.is_active()), "Lethal choice ends after the equipped pistol acts")
@@ -245,7 +272,7 @@ func run() -> void:
 	var kill_frames := frame_number
 	await clear_scene()
 
-	if not await stage("basic", 4, 87.0):
+	if not await stage("basic", 4, 46.0):
 		quit(2); return
 	recording = film
 	await frames(15)
@@ -265,7 +292,11 @@ func run() -> void:
 		check(await wait_for(func(): return guard.dead, 600), "Existing crawl timeout resumes after the spared branch")
 		check(shots == 0 and defeats == 1, "Natural expiration awards only one defeat")
 		await clear_scene()
-		if not await stage("lucille", -1, 127.0) or not await dialogue():
+		if not await stage("lucille", -1, 114.0, 29.0):
+			quit(2); return
+		check(player.test_move(player.global_transform, guard.hurtbox_collision.global_position - player.global_position),
+			"The north-side pump blocks a direct walk to the guard")
+		if not await dialogue(false, 0, true):
 			quit(2); return
 		# Up + Enter select the lethal row with no simulated combat click.
 		await key(KEY_UP)
@@ -274,14 +305,31 @@ func run() -> void:
 		check(guard.dead and swings == 1 and shots == 0 and defeats == 1 and player.movement_enabled,
 			"One real melee contact resolves a guard initially outside melee reach")
 		await clear_scene()
-		if not await stage("", -1, 62.0):
+		if not await stage("", -1, 164.0):
 			quit(2); return
+		var obstruction := StaticBody2D.new()
+		obstruction.position = player.global_position + Vector2(75.0, 0.0)
+		obstruction.collision_layer = world.WORLD_WALL_LAYER
+		var collider := CollisionShape2D.new()
+		var shape := RectangleShape2D.new()
+		shape.size = Vector2(12.0, 420.0)
+		collider.shape = shape
+		obstruction.add_child(collider)
+		world.collision_root.add_child(obstruction)
+		await frames(5)
 		injure()
-		check(await wait_for(is_line.bind(0)), "A fresh run can start the scene again")
+		check(await wait_for(func(): return event.beat == EVENT.Beat.WAIT_FOR_ROUTE), "A completely blocked corridor gives control back")
+		check(player.movement_enabled and player.attacking_enabled and not player.combat_dialogue_active
+			and guard.wounded_crawl_damage_locked and guard.wounded_crawl.hold_at_end and not guard.dead,
+			"Rei can clear the route while the dialogue remains pending and the guard stays protected")
+		obstruction.queue_free()
+		check(await wait_for(func(): return event.beat == EVENT.Beat.WALK_IN and player.scripted_locomotion_active),
+			"Clearing the obstruction resumes the original walk without a second hit")
 		event.cancel()
 		await frames(4)
-		check(not event.is_active() and not player.combat_dialogue_active and not event.choices.visible,
-			"Reset releases camera, controls and UI cleanly")
+		check(not event.is_active() and not player.combat_dialogue_active and not player.scripted_locomotion_active
+			and player.movement_enabled and not event.choices.visible and not world.dialogue_camera.is_dialogue_active(),
+			"Reset releases the walking actor, camera, controls and UI cleanly")
 		await clear_scene()
 	print("MAINTENANCE GUARD DIALOGUE checks=", checks, " failures=", failures)
 	await frames(3)

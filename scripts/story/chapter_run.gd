@@ -4,6 +4,7 @@ const RULES=preload("res://scripts/story/chapter_one_state.gd")
 const UI=preload("res://scripts/story/chapter_panel.gd")
 const STAGING=preload("res://scripts/story/chapter_room_staging.gd")
 const FX=preload("res://scripts/story/chapter_stage_fx.gd")
+const BUILDS := preload("res://scripts/story/maintenance_build_catalog.gd")
 const TERMINAL_INTERACTION_RANGE := 75.0
 var maintenance_site: Dictionary={}
 var boss_room_started:=false
@@ -163,13 +164,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled(); modal=true
 		get_node("/root/PauseManager").request_pause(&"UPGRADE")
 		world.player.movement_enabled=false; world.player.set_attacking_enabled(false)
-		var damage: float=world.player.acquired_damage_multiplier
-		var tempo: float=world.player.acquired_attack_speed_multiplier
-		var reach: float=world.player.acquired_range_pixels
-		panel.offer("MAINT / 模块维护","设备自检：就绪   /   链路：同步\n选择一项改装；本章生效，重试保留。",[
-			["damage","握持稳定器    伤害 %.2f → %.2f 倍"%[damage,damage*1.15]],
-			["tempo","循环供能器    攻速 %.2f → %.2f 倍"%[tempo,tempo*1.15]],
-			["range","光学校准镜    射程加成 +%d → +%d"%[roundi(reach),roundi(reach+64.)]]])
+		panel.offer(BUILDS.TITLE, BUILDS.PROMPT, BUILDS.choices_for(world.player), UI.OfferStyle.MAINTENANCE)
 
 func _choose_build(id: String) -> void:
 	if not modal or not coordinator.commit("build",{"id":id}): return
@@ -185,11 +180,9 @@ func _apply_build() -> void:
 		tarot_applied=true
 	var id: String=str(coordinator.state.build)
 	if id=="" or applied_build==id: return
-	match id:
-		"damage": world.player.apply_damage_upgrade(1.15)
-		"tempo": world.player.apply_attack_speed_upgrade(1.15)
-		"range": world.player.apply_range_upgrade(64.)
-	applied_build=id
+	if BUILDS.apply(world.player, id):
+		applied_build = id
+
 func return_via_cab() -> void:
 	if returning: return
 	returning=true

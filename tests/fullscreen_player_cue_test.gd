@@ -19,7 +19,7 @@ func run() -> void:
 		if not quiet(): quit(8))
 	# Load after autoload initialization: the real presentation wrapper reads
 	# SettingsManager while compiling its scene dependencies.
-	var sample: Control = load("res://scenes/testing/FullscreenCueSample.tscn").instantiate()
+	var sample: Control = load("res://scripts/testing/fullscreen_cue_sample.gd").new()
 	sample.whitebox = true
 	sample.autoplay = false
 	root.add_child(sample)

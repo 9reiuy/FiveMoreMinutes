@@ -5,6 +5,7 @@ signal beat_completed(beat_index: int)
 signal beat2_subliminal_flash_started
 signal beat2_subliminal_flash_ended
 signal hard_cut_completed
+signal monitor_destroyed
 signal punchline_started
 signal punchline_cut_off
 signal target_board_raised_signal
@@ -34,6 +35,7 @@ enum RunwayState {
 
 const FACILITY := preload("res://scripts/levels/tutorial/tutorial_horizontal_facility.gd")
 const MONITOR_FEED := preload("res://scripts/levels/tutorial/tutorial_monitor_feed.gd")
+const MONITOR_TARGET := preload("res://scripts/levels/tutorial/tutorial_monitor_target.gd")
 const CRT_INTRO := preload("res://scripts/levels/tutorial/tutorial_crt_intro.gd")
 const TV_SPEECH_AUDIO := preload("res://scripts/levels/tutorial/tutorial_tv_speech_audio.gd")
 const INTERACTION_RESOLVER := preload("res://scripts/dream/dream_interaction_resolver.gd")
@@ -41,7 +43,7 @@ const WEAPON_PICKUP_SCENE := preload("res://scenes/dream/world_weapon_pickup.tsc
 const MANNEQUIN_SCENE := preload("res://scenes/story/TrainingMannequin.tscn")
 const CONTROL_HINT_SCENE := preload("res://scenes/ui/tutorial_control_hint.tscn")
 const INTERACTION_KEY_HINT := preload("res://scripts/ui/interaction_key_hint.gd")
-const BUBBLE_SCENE := preload("res://scenes/ui/dialogue/growing_dialogue_bubble.tscn")
+const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const CRISP_FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 
@@ -111,6 +113,10 @@ var _shot_push_step := 0
 var _beat2_flashing := false
 var _hard_cut_done := false
 var _suppress_player_projectile_frame := -1
+var _monitor_absorbed_muzzle := false
+var _third_shot_on_board := false
+var _range_blackout_active := false
+var range_monitor: MONITOR_TARGET
 
 var crt_intro: Node
 var monitor_feed: Node
@@ -156,6 +162,10 @@ func setup(owner_world: Node3D) -> void:
 
 	_setup_ui()
 	_setup_audio()
+	range_monitor = MONITOR_TARGET.new()
+	range_monitor.configure(world, facility.tv_stations[2])
+	range_monitor.shattered.connect(_black_out_range)
+	range_monitor.shatter_presented.connect(func(): monitor_destroyed.emit())
 	_setup_dialogue()
 	_setup_interaction()
 	_spawn_pickup()
@@ -194,15 +204,8 @@ func _setup_ui() -> void:
 	ui_layer.layer = 62
 	add_child(ui_layer)
 
-	talk_prompt = BUBBLE_SCENE.instantiate() as DreamDialogueBubble
-	talk_prompt.name = "TalkPrompt"
-	talk_prompt.visible = false
-	ui_layer.add_child(talk_prompt)
-
-	dialogue_bubble = BUBBLE_SCENE.instantiate() as DreamDialogueBubble
-	dialogue_bubble.name = "DreamDialogueBubble"
-	dialogue_bubble.visible = false
-	ui_layer.add_child(dialogue_bubble)
+	talk_prompt = SPEECH.mount(ui_layer, &"TalkPrompt")
+	dialogue_bubble = SPEECH.mount(ui_layer)
 
 	control_hint = CONTROL_HINT_SCENE.instantiate()
 	control_hint.name = "ControlHint"
@@ -474,7 +477,7 @@ func _sync_monitor_handoff() -> void:
 		destination = 0
 	elif stage <= Stage.JUMP_DONE:
 		destination = 1
-	elif not picked:
+	else:
 		destination = 2
 
 	if _monitor_room != destination:
@@ -721,6 +724,7 @@ func pickup_range_weapon() -> bool:
 		if picked:
 			return true
 		picked = true
+		refresh_monitor_playthrough()
 		stage = Stage.RANGE_BEAT_1
 		_active_beat = 1
 		_board_hits_taken = 0
@@ -816,7 +820,6 @@ func _sync_progression(force := false) -> void:
 
 	facility.gates["Exit"].set_indicator_power_enabled(true)
 	facility.gates["Exit"].set_open(false)
-	_set_pickup_visible(not picked)
 
 
 func _update_prompts() -> void:
@@ -868,6 +871,11 @@ func should_suppress_player_projectile(_projectile: Node2D, source_actor: Node2D
 	return _hard_cut_done and _suppress_player_projectile_frame == Engine.get_process_frames() and source_actor == world.player
 
 
+func refresh_monitor_playthrough() -> void:
+	if picked and not _hard_cut_done and is_instance_valid(range_monitor):
+		range_monitor.arm(world.game_cleared_once or world.debug_force_ng_plus)
+
+
 func _trigger_shot_camera_push() -> void:
 	_shot_push_step = mini(_shot_push_step + 1, SHOT_CAMERA_FOV_STEPS.size() - 1)
 	var target_fov: float = SHOT_CAMERA_FOV_STEPS[_shot_push_step]
@@ -877,23 +885,68 @@ func _trigger_shot_camera_push() -> void:
 	camera_pushed_in.emit(_shot_push_step, target_fov)
 
 
-func on_weapon_muzzle(at_position: Vector2, direction: Vector2, _effect_kind: StringName, source_actor: Node2D) -> void:
+func inspect_range_projectile(projectile: Node2D, source_actor: Node2D) -> void:
+	if _hard_cut_done or not picked or source_actor != world.player or projectile.get("source_weapon_id") != &"basic":
+		return
+	_third_shot_on_board = false
+	_monitor_absorbed_muzzle = range_monitor.try_hit(projectile)
+	if _monitor_absorbed_muzzle:
+		projectile.consumed = true
+		projectile.hide()
+		projectile.set_physics_process(false)
+		projectile.queue_free()
+		return
+	if stage != Stage.RANGE_BEAT_3 or not is_instance_valid(training_target):
+		return
+	# Match on the muzzle flash only when the live bullet's first ballistic hit is the board.
+	var origin := projectile.global_position
+	var end: Vector2 = origin + projectile.direction * projectile.max_distance
+	var hit: Dictionary = projectile._cast_movement_segment(origin, end)
+	var collider: Node = hit.get("collider")
+	_third_shot_on_board = collider == training_target or (is_instance_valid(collider)
+			and collider.has_method("get_damage_owner") and collider.get_damage_owner() == training_target)
+
+
+func on_weapon_muzzle(_at_position: Vector2, _direction: Vector2, _effect_kind: StringName, source_actor: Node2D) -> void:
 	if _hard_cut_done or source_actor != world.player:
+		return
+	if _monitor_absorbed_muzzle:
+		_monitor_absorbed_muzzle = false
 		return
 	if stage in [Stage.RANGE_BEAT_1, Stage.RANGE_BEAT_2, Stage.RANGE_BEAT_3]:
 		_trigger_shot_camera_push()
-	if stage != Stage.RANGE_BEAT_3:
-		return
-	if not is_instance_valid(training_target) or training_target.dead:
-		return
-	var to_target := FACILITY.TARGET_POSITION - at_position
-	var shot_dir := direction.normalized()
-	if shot_dir.length_squared() <= 0.001 or to_target.length_squared() <= 0.001:
-		return
-	var along := to_target.dot(shot_dir)
-	var perp_dist := absf(to_target.cross(shot_dir))
-	if along > 0.0 and (shot_dir.dot(to_target.normalized()) >= 0.72 or perp_dist <= 44.0):
+	if _third_shot_on_board and stage == Stage.RANGE_BEAT_3:
+		_third_shot_on_board = false
 		_execute_beat3_hard_cut()
+
+
+func _black_out_range() -> void:
+	_hard_cut_done = true
+	_range_blackout_active = true
+	world.player.set_attacking_enabled(false)
+	world.player.movement_enabled = false
+	world.player.set_dash_enabled(false)
+	talk_prompt.dismiss(true)
+	control_hint.dismiss(true)
+	pickup_key_hint.hide()
+	tv_speech_audio.stop_speaking()
+	world._clear_muzzle_and_burning_vfx()
+	world.run_interface.crosshair.hide()
+	for zone in facility.tv_stations.size():
+		facility.tv_stations[zone].set_power_available(false)
+		facility.set_zone_enabled(zone, false)
+	for gate: Node in facility.gates.values():
+		gate.set_indicator_power_enabled(false)
+	for light: Light3D in world.find_children("*", "Light3D", true, false):
+		light.hide()
+	for label: Label3D in facility.root.find_children("*", "Label3D", true, false):
+		label.hide()
+	facility.target_led.hide()
+	if is_instance_valid(world._tutorial_environment):
+		world._tutorial_environment.ambient_light_energy = 0.0
+	for voice: AudioStreamPlayer in find_children("*", "AudioStreamPlayer", true, false):
+		voice.stop()
+	SFX.set_dead_silence(self, true)
 
 
 func handle_player_hit(enemy: Node, base_damage: float, hit_origin: Vector2, _damage_source: StringName) -> bool:
@@ -990,6 +1043,7 @@ func _execute_beat3_hard_cut() -> void:
 	if _hard_cut_done:
 		return
 	_hard_cut_done = true
+	range_monitor.disarm()
 	_beat2_flashing = false
 	stage = Stage.MAINTENANCE_ORDERS
 	_suppress_player_projectile_frame = Engine.get_process_frames()
@@ -1068,6 +1122,7 @@ func force_skip_to_range_beat(beat: int = 1) -> void:
 	talked = true
 	dashed = true
 	picked = true
+	refresh_monitor_playthrough()
 	if is_instance_valid(pickup):
 		pickup.queue_free()
 		pickup = null
@@ -1097,6 +1152,8 @@ func _exit_tree() -> void:
 		if ancestor.has_meta(&"display_reparenting"):
 			return
 		ancestor = ancestor.get_parent()
+	if _range_blackout_active:
+		SFX.set_dead_silence(self, false)
 	if is_instance_valid(crt_intro):
 		crt_intro.call("cleanup")
 	if is_instance_valid(facility):

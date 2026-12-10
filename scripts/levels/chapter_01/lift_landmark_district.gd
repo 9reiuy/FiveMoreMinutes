@@ -1,6 +1,8 @@
 extends RefCounted
 ## Landmarks on the two sides of the harbour. All dimensions are in city metres.
 const ART := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
+const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+const RAINWATER := preload("res://art/h06_lift_exterior/roof_rainwater.gdshader")
 const ARCOLOGY := preload("res://scripts/levels/chapter_01/lift_arcology_scenery.gd")
 const LIGHT := preload("res://scripts/preview/prologue_08_taxi/taxi_lighting.gd")
 const CLADDING := preload("res://art/h06_lift_exterior/exchange_cladding.gdshader")
@@ -1894,14 +1896,9 @@ static func _puddle_glint(parent: Node3D, at: Vector3, size: Vector2, yaw_deg: f
 	var mesh := PlaneMesh.new()
 	mesh.size = size
 	decal.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("040609")
-	mat.roughness = 0.08
-	mat.metallic = 0.18
-	mat.metallic_specular = 0.85
-	mat.emission_enabled = true
-	mat.emission = tint
-	mat.emission_energy_multiplier = 0.055
+	var mat := ShaderMaterial.new()
+	mat.shader = RAINWATER
+	mat.set_shader_parameter(&"roof_tint", tint)
 	decal.material_override = mat
 	decal.position = at
 	decal.rotation_degrees.y = yaw_deg
@@ -1977,49 +1974,6 @@ static func _canyon_monorail(parent: Node3D, steel: Material, amber: Material, r
 	shuttle.add_child(head)
 	parent.add_child(shuttle)
 	return shuttle
-
-static func _canyon_drizzle(parent: Node3D, at: Vector3, extents: Vector3, tint: Color, amount := 90) -> void:
-	var rain := GPUParticles3D.new()
-	rain.name = &"LitZoneNightDrizzle"
-	rain.position = at
-	rain.amount = amount
-	rain.lifetime = 1.65
-	rain.preprocess = 1.5
-	rain.visibility_aabb = AABB(-extents * 1.5, extents * 3.0)
-	var proc := ParticleProcessMaterial.new()
-	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	proc.emission_box_extents = extents
-	proc.direction = Vector3(0.14, -1.0, 0.04).normalized()
-	proc.spread = 3.0
-	proc.initial_velocity_min = 18.0
-	proc.initial_velocity_max = 26.0
-	proc.gravity = Vector3.ZERO
-	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
-	grad.colors = PackedColorArray([
-		Color(tint.r, tint.g, tint.b, 0.0),
-		Color(tint.r, tint.g, tint.b, 0.16),
-		Color(tint.r, tint.g, tint.b, 0.14),
-		Color(tint.r, tint.g, tint.b, 0.0),
-	])
-	var ramp := GradientTexture1D.new()
-	ramp.gradient = grad
-	proc.color_ramp = ramp
-	rain.process_material = proc
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.09, 2.25)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color.WHITE
-	quad.material = mat
-	rain.draw_pass_1 = quad
-	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(rain, true)
 
 static func _industrial_rooftops_and_lighting(city: Node3D) -> void:
 	# Furnish foreground & midground roofs with authentic dark-silhouette industrial details,
@@ -2191,11 +2145,13 @@ static func _industrial_rooftops_and_lighting(city: Node3D) -> void:
 	var freight_barge := _harbour_freight_barge(rig, steel, amber_lens, cyan_lens, red_beacon)
 	_industrial_flare_stacks(city, rig, steel)
 	var shuttle := _canyon_monorail(rig, steel, amber_lens, red_beacon)
-	# Localized backlit night rain curtains strictly inside bright neon & canyon light zones
-	_canyon_drizzle(rig, Vector3(25.0, 2.0, -114.0), Vector3(22.0, 18.0, 14.0), Color("f2cfa0"), 72)
-	_canyon_drizzle(rig, Vector3(-12.0, -4.0, -94.0), Vector3(16.0, 18.0, 10.0), Color("8ae6f4"), 44)
-	_canyon_drizzle(rig, Vector3(102.0, 2.0, -84.0), Vector3(18.0, 18.0, 10.0), Color("c8b2de"), 44)
-	_canyon_drizzle(rig, Vector3(222.0, 18.0, -142.0), Vector3(24.0, 22.0, 14.0), Color("8cd2e6"), 48)
+	# Bottoms meet the actual roof decks. Between the banks the eye can still see clear air.
+	ATMO.add_world_rain(rig, &"CableStoresRain", Vector3(10, 2.0, 72), Vector3(32, 35, 30), 220, 0.46, 0.049, 2719)
+	ATMO.add_world_rain(rig, &"PumpHouseRain", Vector3(-2, -2.8, 47), Vector3(44, 30, 25), 220, 0.59, 0.067, 2729)
+	ATMO.add_world_rain(rig, &"TurbineRoofRain", Vector3(55, 4.0, 51), Vector3(47, 38, 29), 260, 0.69, 0.077, 2731)
+	ATMO.add_world_rain(rig, &"NarrowsAlleyRain", Vector3(36, -7, -17), Vector3(32, 45, 35), 245, 0.82, 0.096, 2741)
+	ATMO.add_world_rain(rig, &"WestSkybridgeRain", Vector3(-6, 4, -102), Vector3(55, 44, 33), 165, 1.0, 0.105, 2749)
+	ATMO.add_world_rain(rig, &"ExchangeRain", Vector3(104, 5, -87), Vector3(45, 42, 32), 155, 0.93, 0.105, 2753)
 	city.set_meta(&"exterior_anim", {
 		"rotors": rotors,
 		"monorail": shuttle,

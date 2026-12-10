@@ -58,9 +58,9 @@ func present(camera_distance: float, elapsed: float, origin_at: float) -> void:
 
 static func route_transform(along: float, origin_at := 0.0, lane := 0) -> Transform3D:
 	var channel: Vector2 = LANES[lane]
-	var direction := ROUTE.heading(along,true)*signf(channel.y)
+	var direction := ROUTE.heading(along)*signf(channel.y)
 	direction.y = 0.0
-	var center := Vector3(ROUTE.axis(along,true)+channel.x,HEIGHT,origin_at-along)
+	var center := Vector3(ROUTE.axis(along)+channel.x,HEIGHT,origin_at-along)
 	var basis := Basis.looking_at(direction,Vector3.UP,true).scaled_local(Vector3.ONE*HULL_SCALE)
 	return Transform3D(basis,center)
 
@@ -191,7 +191,11 @@ static func _metal(color: Color, weight: float, gloss: float) -> StandardMateria
 	var material := _solid(color,gloss)
 	material.albedo_texture = METAL
 	material.roughness_texture = ABRASION
-	material.metallic = weight
+	material.normal_enabled = true
+	material.normal_texture = preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Normal.png")
+	material.normal_scale = .54
+	material.metallic = maxf(weight, .42)
+	material.metallic_specular = .54
 	material.uv1_triplanar = true
 	material.uv1_scale = Vector3(.42,.85,.67)
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
@@ -201,6 +205,7 @@ static func _solid(color: Color, roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = roughness
+	material.metallic_specular = .18
 	return material
 
 static func _lamp(color: Color, energy: float) -> StandardMaterial3D:

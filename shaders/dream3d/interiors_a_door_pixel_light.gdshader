@@ -124,6 +124,17 @@ void fragment() {
 		// Only panels with a real observation aperture receive the matching trim.
 		if (observation_window) { ALBEDO=mix(ALBEDO,surface_tint.rgb*.42,window_trim); }
 		ALBEDO = mix(ALBEDO,vec3(.46,.51,.53),kick_plate*.65);
-		if (metal_glass) { ALBEDO=vec3(.42,.62,.67); ALPHA*=.32; }
+		ROUGHNESS = mix(0.46, 0.30, kick_plate);
+		METALLIC = mix(0.42, 0.80, kick_plate);
+		SPECULAR = mix(0.48, 0.64, kick_plate);
+		if (metal_glass) {
+			ALBEDO = vec3(.42,.62,.67);
+			ALPHA *= .36;
+			ROUGHNESS = 0.10;
+			METALLIC = 0.14;
+			SPECULAR = 0.72;
+			CLEARCOAT = 0.80;
+			CLEARCOAT_ROUGHNESS = 0.08;
+		}
 	}
 }

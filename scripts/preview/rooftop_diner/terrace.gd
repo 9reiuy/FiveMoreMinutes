@@ -16,6 +16,9 @@ const DINER_NAME := "星轨餐吧"
 enum Table { COFFEE, MENU, SUPPER }
 
 static func build(room: Node3D, palette: Dictionary) -> Node3D:
+	# The drains and threshold travel with this roof when it is placed in the harbour.
+	var deck := palette.roof as ShaderMaterial
+	deck.set_shader_parameter(&"world_to_patio", room.global_transform.affine_inverse())
 	var g := Set.new(room, palette)
 	var roof_node := Node3D.new()
 	roof_node.name = "DinerRoof"
@@ -31,6 +34,7 @@ static func build(room: Node3D, palette: Dictionary) -> Node3D:
 	_service_yard(g)
 	_deck_wear(g)
 	_string_lamps(g)
+	_terrace_atmosphere(room)
 	Block.build(g,roof,-7.2)
 	g.flush()
 	roof.flush()
@@ -66,10 +70,10 @@ static func _roof(g: Set) -> void:
 		g.rod("iron",base,Vector3(x,-.34,5.22),.201)
 		g.box("painted_rail",base+Vector3.BACK*.15,Vector3(.30,.46,.33))
 	for z in [-4.04,5.10]:
-		g.box("brass",Vector3(-1.79,0.028,z),Vector3(14.48,0.045,0.095))
-	g.box("brass",Vector3(-8.92,0.028,0.37),Vector3(0.095,0.045,9.5))
+		g.box("caution_paint",Vector3(-1.79,0.028,z),Vector3(14.48,0.045,0.095))
+	g.box("caution_paint",Vector3(-8.92,0.028,0.37),Vector3(0.095,0.045,9.5))
 	for span: Vector2 in [Vector2(-4.38,Parking.ACCESS.x),Vector2(Parking.ACCESS.y,5.12)]:
-		g.box("brass",Vector3(5.35,.028,(span.x+span.y)*.5),Vector3(.095,.045,span.y-span.x))
+		g.box("caution_paint",Vector3(5.35,.028,(span.x+span.y)*.5),Vector3(.095,.045,span.y-span.x))
 	for x: float in [-1.05,0.85]:
 		g.box("black",Vector3(x,0.001,3.73),Vector3(1.59,0.014,2.10))
 		for side: float in [-1.0,1.0]:
@@ -159,7 +163,8 @@ static func _storefront(g: Set, roof: Set) -> void:
 	var sign_face := Vector3(title_x,sign_y,front+0.18)
 	roof.box("marquee_housing",sign_face-Vector3.BACK*0.10,Vector3(sign_width,0.81,0.23))
 	roof.box("teal",sign_face+Vector3.BACK*0.022,Vector3(sign_width-0.14,0.67,0.075))
-	var marquee := g.lamp(sign_face+Vector3(-0.63,0.31,0.43),Color("ead6bd"),1.38,3.4)
+	var marquee := g.lamp(sign_face+Vector3(-0.63,0.31,0.43),Color("ead6bd"),1.42,3.6)
+	marquee.light_volumetric_fog_energy = 1.85
 	marquee.name = "StorefrontMarqueeLight"
 	for side: float in [-1.0,1.0]:
 		var rail := sign_face+Vector3(0,side*0.348,0.065)
@@ -172,8 +177,12 @@ static func _storefront(g: Set, roof: Set) -> void:
 	Signs.diner_title(roof,sign_face+Vector3(0.025,0,0.084))
 	var open_face := sign_face+Vector3(sign_width*0.5+0.97,0,0.078)
 	Signs.diner_open(roof,open_face)
-	g.lamp(open_face+Vector3(0.57,0,0.29),Color("e6a2ac"),1.13,2.55).name = "StorefrontOpenLight"
-	g.lamp(Vector3(dx,Saloon.OPENING_HEIGHT-0.02,front+0.69),Color("f4c58e"),2.65,5.80,true).name = "StorefrontDoorLight"
+	var open_lamp := g.lamp(open_face+Vector3(0.57,0,0.29),Color("e6a2ac"),1.18,2.75)
+	open_lamp.light_volumetric_fog_energy = 1.95
+	open_lamp.name = "StorefrontOpenLight"
+	var door_lamp := g.lamp(Vector3(dx,Saloon.OPENING_HEIGHT-0.02,front+0.69),Color("f4c58e"),2.65,5.80,true)
+	door_lamp.light_volumetric_fog_energy = 1.55
+	door_lamp.name = "StorefrontDoorLight"
 	_takeaway(g,Vector3(HATCH_X,0,z))
 	g.box("darkwood",Vector3(dx+1.40,1.23,front+0.035),Vector3(0.61,0.91,0.12))
 	g.box("slate",Vector3(dx+1.40,1.23,front+0.108),Vector3(0.52,0.81,0.033))
@@ -309,7 +318,9 @@ static func _string_lamps(g: Set) -> void:
 	g.rod("iron",Vector3(end.x,0,end.z),end+Vector3.UP*0.14,0.075)
 	var start := Vector3(-0.37,3.78,-4.12)
 	var last := start
-	var lamp := g.lamp(Vector3(2.68,2.36,-2.4),Color("ffc88b"),2.0,5.2)
+	var lamp := g.lamp(Vector3(2.68,2.36,-2.4),Color("ffc88b"),2.05,5.4)
+	lamp.name = "TerraceStringLampLight"
+	lamp.light_volumetric_fog_energy = 1.65
 	for i in range(1,13):
 		var t := i/12.0
 		var p := start.lerp(end,t) - Vector3.UP*(sin(PI*t)*0.48)
@@ -334,7 +345,7 @@ static func _service_yard(g: Set) -> void:
 			g.box("paper",Vector3(x-side*0.16,0.014,z),Vector3(0.35,0.011,0.036))
 	for r in 3:
 		for j in 4:
-			g.box("brass",Vector3(5.03,0.018,-3.43+r*3.25+j*0.19),Vector3(0.30,0.014,0.076),-0.41)
+			g.box("caution_paint",Vector3(5.03,0.018,-3.43+r*3.25+j*0.19),Vector3(0.30,0.014,0.076),-0.41)
 	for i in 2:
 		var p := Vector3(-8.86+i*0.22,0,-3.92)
 		g.rod("iron",p+Vector3.UP*0.24,p+Vector3.UP*(3.23+i*0.22),0.12)
@@ -356,10 +367,62 @@ static func _service_yard(g: Set) -> void:
 	g.rod("iron",post+Vector3.UP*2.70,post+Vector3(0.71,2.74,0),0.082)
 	g.piece(g.shade_mesh,"brass",post+Vector3(0.72,2.62,0),Vector3(0.47,0.20,0.47))
 	g.globe("table_light",post+Vector3(0.72,2.51,0),Vector3(0.39,0.13,0.39))
-	g.lamp(post+Vector3(0.72,2.37,0),Color("ffb27b"),3.4,6.6,true)
+	var work_lamp := g.lamp(post+Vector3(0.72,2.37,0),Color("ffb27b"),3.4,6.6,true)
+	work_lamp.light_volumetric_fog_energy = 1.45
 	for z: float in [-2.83,1.33,4.51]:
 		g.box("tar",Vector3(5.31,0.28,z),Vector3(0.20,0.39,0.32))
 		g.box("tube_gold",Vector3(5.19,0.30,z),Vector3(0.022,0.075,0.22))
+
+static func _terrace_atmosphere(room: Node3D) -> void:
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var atmo := Node3D.new()
+	atmo.name = "TerraceAtmosphere"
+	room.add_child(atmo)
+	# Subtle neon & kitchen warm air haze hugging the storefront marquee & hatch.
+	ATMO.add_fog_volume(atmo, &"StorefrontNeonHaze", Vector3(-2.6, 2.15, -3.35),
+		Vector3(8.6, 3.4, 3.2), 0.032, Color(1.0, 0.88, 0.80), 1, 0.12, Vector3.ZERO,
+		Vector3(0.28, 0.25, 0.30), 0.12)
+	# Soft exhaust mist rising above the twin terrace vent grilles.
+	ATMO.add_fog_volume(atmo, &"TerraceVentMist", Vector3(-0.1, 0.90, 3.80),
+		Vector3(4.2, 1.85, 2.8), 0.038, Color(0.78, 0.94, 0.96), 1, -0.38, Vector3.ZERO,
+		Vector3(0.30, 0.24, 0.30), 0.16)
+	# Cool cyan street-canyon upglow grazing the south terrace lip & vent grilles.
+	ATMO.add_accent_light(atmo, &"SouthCanyonCyanRim", Vector3(-0.1, -0.25, 5.55),
+		Color("52d2c8"), 1.35, 5.8, 1.45, 2.4)
+	# Subtle warm air motes around string lamps & storefront.
+	ATMO.add_lit_dust_volume(atmo, &"TerraceNightAirMotes", Vector3(-1.2, 1.55, 0.2),
+		Vector3(12.5, 2.6, 8.2), 46, Color(0.96, 0.90, 0.84), 1103, 0.85, 0.22)
+	# Slow rising wispy steam from the twin south exhaust grilles & takeaway kitchen hatch.
+	ATMO.add_steam_plume(atmo, &"TerraceVentSteam", Vector3(-0.1, 0.06, 3.73),
+		Vector2(3.1, 1.5), 2.15, 18, Color(0.84, 0.96, 0.98, 0.16), 0.22, 0.74, 0.24, 3101)
+	ATMO.add_steam_plume(atmo, &"KitchenHatchSteam", Vector3(HATCH_X, 1.68, Block.FRONT_Z + 0.58),
+		Vector2(1.75, 0.42), 1.60, 12, Color(1.0, 0.93, 0.84, 0.14), 0.26, 0.50, 0.18, 3119)
+	# The takeaway canopy ends 1.16 m forward of the façade. Rain can fall past its lip.
+	ATMO.add_world_rain(atmo, &"TakeawayEavesRain", Vector3(HATCH_X, 2.44, Block.FRONT_Z + 1.89),
+		Vector3(3.4, 4.68, 1.22), 40, 0.23, 0.015, 2111)
+	ATMO.add_world_rain(atmo, &"TerraceLampRain", Vector3(-7.87, 2.49, 2.73),
+		Vector3(2.12, 4.82, 3.28), 48, 0.22, 0.016, 2131)
+	ATMO.add_world_rain(atmo, &"StringLightRain", Vector3(2.32, 3.06, -1.84),
+		Vector3(5.6, 5.94, 2.65), 65, 0.24, 0.015, 2153)
+	# The median separates the two parked cars. Its pool of rain sits behind their silhouettes.
+	ATMO.add_world_rain(atmo, &"ParkingLightRain", Vector3(8.05, 2.06, 0.11),
+		Vector3(2.6, 3.94, 0.93), 29, 0.20, 0.015, 2161)
+	# Beyond the south railing, drops pass the lit lip and continue down the side of the block.
+	ATMO.add_world_rain(atmo, &"SouthRailRain", Vector3(0.15, -0.68, 7.15),
+		Vector3(7.6, 8.2, 3.32), 80, 0.28, 0.017, 2179)
+	# Gentle low-frequency warm breathing on storefront neon & terrace string lamps.
+	var breath_specs: Array = []
+	for spec in [
+		["StorefrontMarqueeLight", 0.055, 0.58, 0.2],
+		["StorefrontOpenLight", 0.070, 0.76, 1.7],
+		["TerraceStringLampLight", 0.050, 0.44, 3.1],
+	]:
+		var node := room.get_node_or_null(NodePath(spec[0])) as Light3D
+		if node != null:
+			breath_specs.append({"light": node, "amp": spec[1], "freq": spec[2], "phase": spec[3]})
+	if not breath_specs.is_empty():
+		ATMO.add_light_breather(atmo, breath_specs)
+
 
 static func _deck_mark(g: Set, finish: String, x: float, z: float, width: float, length: float, yaw: float) -> void:
 	var level := Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,-PI*0.5)

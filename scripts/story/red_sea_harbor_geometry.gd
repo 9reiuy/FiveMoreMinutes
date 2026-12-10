@@ -38,11 +38,27 @@ func build() -> void:
 	limestone.set_shader_parameter("tint",Color("#3b4b52"))
 	limestone.set_shader_parameter("meters_per_tile",23.)
 	finishes["shadow_masonry"]=limestone
+	var normals := preload("res://scripts/dream/surface_normals.gd")
 	for finish:String in ["old_casting","tower_glass","tower_steel"]:
 		var surface:=StandardMaterial3D.new()
 		surface.albedo_color={"old_casting":Color("#263338"),"tower_glass":Color("#182833"),"tower_steel":Color("#29363e")}[finish]
-		surface.metallic=.15
-		surface.roughness=.73
+		if finish == "tower_glass":
+			surface.metallic = .16
+			surface.metallic_specular = .72
+			surface.roughness = .12
+			surface.clearcoat_enabled = true
+			surface.clearcoat = .82
+			surface.clearcoat_roughness = .08
+		elif finish == "tower_steel":
+			surface.metallic = .72
+			surface.metallic_specular = .56
+			surface.roughness = .42
+			normals.apply_plain(surface, normals.BRUSHED_STEEL, .52, true)
+		else:
+			surface.metallic = .32
+			surface.metallic_specular = .34
+			surface.roughness = .66
+			normals.apply_plain(surface, normals.STONE, .54, true)
 		finishes[finish]=surface
 	finishes.merge(preload("res://scripts/story/red_sea_building_facades.gd").create())
 	finishes["rolling_mill_glass"] = CIVIC.glass("Annealing hall clerestory",Vector3.ZERO,1.,2)

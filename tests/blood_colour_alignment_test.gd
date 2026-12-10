@@ -10,7 +10,7 @@ func frames(count: int) -> void:
 func run() -> void:
 	create_timer(90.0,true,false,true).timeout.connect(func(): quit(3))
 	DirAccess.make_dir_recursive_absolute(OUT)
-	sample = load("res://scenes/testing/BloodSurfacePreview.tscn").instantiate(); root.add_child(sample)
+	sample = load("res://scripts/testing/blood_surface_sample.gd").new(); root.add_child(sample)
 	while not sample.ready_world: await process_frame
 	var clock: Node = root.get_node("DreamTimeController")
 	clock.set_lifecycle_enabled(false); clock.set_process(false); Engine.time_scale = 1.0

@@ -71,7 +71,7 @@ func run() -> void:
 	if native: preload("res://tests/support/background_gpu.gd").start(self)
 	DirAccess.make_dir_recursive_absolute(output)
 	create_timer(210.0, true, false, true).timeout.connect(func(): push_error("Liquid health validation timed out"); quit(2))
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	root.add_child(lab)
 	lab.checks.uncapped.button_pressed = false
 	lab.checks.invincible.button_pressed = false

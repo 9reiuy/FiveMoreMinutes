@@ -6,21 +6,13 @@ signal settings_loaded
 const SETTINGS_PATH := "user://game_settings.cfg"
 const LEGACY_SETTINGS_PATH := "user://game_settings.json"
 const CONFIG := preload("res://resources/demo_config.tres")
-const AUDIO_KEYS := [&"master_volume", &"music_volume", &"sfx_volume"]
-const ACCESSIBILITY_KEYS := ["auto_vault_enabled", "screen_shake_enabled", "canned_laughter_enabled"]
-const SHADOW_QUALITIES := ["low", "standard", "high"]
-const ANTIALIASING_MODES := ["scene", "off", "smaa", "msaa_2x", "msaa_4x"]
-const ANTIALIASING_LABELS := ["随场景", "关闭", "SMAA", "2× MSAA", "4× MSAA"]
-var defaults := {
-	"master_volume": 100,
-	"music_volume": 70,
-	"sfx_volume": 80,
-	"shadow_quality": "standard",
-	"antialiasing": "scene",
-	"auto_vault_enabled": true,
-	"screen_shake_enabled": true,
-	"canned_laughter_enabled": true
-}
+const CEILING_FIXTURES := preload("res://scripts/dream/ceiling_fixture_visibility.gd")
+const SHOW_CEILING_LIGHTS := CEILING_FIXTURES.SETTING
+const CATALOG := preload("res://scripts/app/game_option_catalog.gd")
+const SHADOW_QUALITIES := CATALOG.SHADOW_QUALITIES
+const ANTIALIASING_MODES := CATALOG.ANTIALIASING_MODES
+const ANTIALIASING_LABELS := CATALOG.ANTIALIASING_LABELS
+var defaults := CATALOG.defaults()
 
 var values: Dictionary
 var _music_suppression_owners:Dictionary={}
@@ -64,19 +56,11 @@ func get_volume(setting_name: StringName) -> int:
 
 
 func get_shadow_quality() -> String:
-	return _normalize_shadow_quality(get_setting(&"shadow_quality", "standard"))
-
-
-func _normalize_shadow_quality(value: Variant) -> String:
-	return String(value) if value is String and value in SHADOW_QUALITIES else "standard"
+	return CATALOG.normalize(&"shadow_quality", get_setting(&"shadow_quality"))
 
 
 func get_antialiasing() -> String:
-	return _normalize_antialiasing(get_setting(&"antialiasing"))
-
-
-func _normalize_antialiasing(value: Variant) -> String:
-	return value if value is String and value in ANTIALIASING_MODES else ANTIALIASING_MODES[0]
+	return CATALOG.normalize(&"antialiasing", get_setting(&"antialiasing"))
 
 
 ## Register the displayed 3D image. Auxiliary targets retain their own sampling.
@@ -135,7 +119,7 @@ func _apply_viewport_antialiasing(viewport: Viewport) -> void:
 
 
 func set_volume(setting_name: StringName, value: float) -> void:
-	if not setting_name in AUDIO_KEYS:
+	if not CATALOG.OPTIONS.has(setting_name) or CATALOG.OPTIONS[setting_name].section != &"audio":
 		return
 	_set_setting(setting_name, clampi(roundi(value), 0, 100))
 
@@ -147,18 +131,8 @@ func set_setting(setting_name: StringName, value: Variant) -> void:
 	if not defaults.has(String(setting_name)):
 		push_warning("SettingsManager: unknown setting '%s'" % String(setting_name))
 		return
-	var normalized: Variant = _normalize_setting(setting_name, value)
+	var normalized: Variant = CATALOG.normalize(setting_name, value)
 	_set_setting(setting_name, normalized)
-
-
-func _normalize_setting(setting_name: StringName, value: Variant) -> Variant:
-	if String(setting_name) in ACCESSIBILITY_KEYS:
-		return bool(value)
-	var normalized: Variant = value
-	match setting_name:
-		&"shadow_quality": normalized = _normalize_shadow_quality(value)
-		&"antialiasing": normalized = _normalize_antialiasing(value)
-	return normalized
 
 
 func _set_setting(setting_name: StringName, value: Variant) -> void:
@@ -166,11 +140,13 @@ func _set_setting(setting_name: StringName, value: Variant) -> void:
 	if values.get(key) == value:
 		return
 	values[key] = value
-	if setting_name in AUDIO_KEYS:
+	if CATALOG.OPTIONS[setting_name].section == &"audio":
 		_apply_audio_setting(setting_name)
 	elif setting_name == &"antialiasing":
 		for viewport: Viewport in _gameplay_aa_defaults:
 			_apply_viewport_antialiasing(viewport)
+	elif setting_name == SHOW_CEILING_LIGHTS and is_inside_tree():
+		CEILING_FIXTURES.apply_to_scene(get_tree(), bool(value))
 	# User changes and explicit settings migrations share one persistence path.
 	_save_settings()
 	setting_changed.emit(setting_name, value)
@@ -180,19 +156,16 @@ func _load_settings(path: String = SETTINGS_PATH) -> void:
 	values = defaults.duplicate(true)
 	var file := ConfigFile.new()
 	if file.load(path) == OK:
-		for key in AUDIO_KEYS:
-			values[String(key)] = clampi(int(file.get_value("audio", String(key), defaults[String(key)])), 0, 100)
-		values["shadow_quality"] = _normalize_shadow_quality(
-			file.get_value("graphics", "shadow_quality", "standard")
-		)
-		values["antialiasing"] = _normalize_antialiasing(file.get_value("graphics", "antialiasing", "scene"))
-		for key in ACCESSIBILITY_KEYS:
-			values[key] = bool(file.get_value("accessibility", key, defaults[key]))
+		for key: StringName in CATALOG.OPTIONS:
+			var option: Dictionary = CATALOG.OPTIONS[key]
+			values[String(key)] = CATALOG.normalize(key, file.get_value(option.section, String(key), option.default))
 		if file.has_section_key("graphics","pixelation_enabled") or file.has_section_key("graphics","native_resolution_default_applied"):
 			_save_settings(path)
-		return
-	_migrate_legacy_settings()
-	_save_settings(path)
+	else:
+		_migrate_legacy_settings()
+		_save_settings(path)
+	if is_inside_tree():
+		CEILING_FIXTURES.apply_to_scene(get_tree(), bool(get_setting(SHOW_CEILING_LIGHTS, false)))
 
 
 func _migrate_legacy_settings() -> void:
@@ -204,19 +177,16 @@ func _migrate_legacy_settings() -> void:
 	var legacy: Variant = parsed.get("settings", {})
 	# 已废弃的旧设置不再迁移；这里只迁移仍然有效的音量数据。
 	if legacy is Dictionary:
-		for key in AUDIO_KEYS:
-			if legacy.has(String(key)):
+		for key: StringName in CATALOG.OPTIONS:
+			if CATALOG.OPTIONS[key].section == &"audio" and legacy.has(String(key)):
 				values[String(key)] = clampi(int(legacy[String(key)]), 0, 100)
 
 
 func _save_settings(path: String = SETTINGS_PATH) -> void:
 	var file := ConfigFile.new()
-	for key in AUDIO_KEYS:
-		file.set_value("audio", String(key), get_volume(key))
-	file.set_value("graphics", "shadow_quality", get_shadow_quality())
-	file.set_value("graphics", "antialiasing", get_antialiasing())
-	for key in ACCESSIBILITY_KEYS:
-		file.set_value("accessibility", key, bool(get_setting(StringName(key), defaults[key])))
+	for key: StringName in CATALOG.OPTIONS:
+		var option: Dictionary = CATALOG.OPTIONS[key]
+		file.set_value(option.section, String(key), CATALOG.normalize(key, get_setting(key, option.default)))
 	file.save(path)
 
 

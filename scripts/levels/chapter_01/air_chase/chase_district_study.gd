@@ -602,7 +602,7 @@ static func _pipe_carrier(g: SET, deck: Transform3D, length: float, left: Vector
 		if t==.63:
 			var source := frame*Vector3(-.091,-.221,0)
 			var aim := -source.z+(13.8 if use==PipeCarrier.TRUSS else 9.5)
-			var target := Vector3(ROUTE.market_axis(aim,true),source.y-15.1,-aim)
+			var target := Vector3(ROUTE.market_axis(aim),source.y-15.1,-aim)
 			var warm := use==PipeCarrier.VALVES
 			var light := LIGHTING._wash(g.root,"PipeChamberBacklight",source,target,
 				Color("d1ae92") if warm else Color("9bc6ec"),34.0,33.4,33.0,1.87)
@@ -635,7 +635,7 @@ static func _pump_station(g: SET, west: HIGHRISES.Parcel, east: HIGHRISES.Parcel
 	var address := sector*ROUTE.SECTOR_LENGTH+26.5+float(sector%4)*1.17
 	var bank := -1.0 if sector%2==0 else 1.0
 	var cap_y := -39.9+float(sector%3)*.74
-	var crown := Vector3(ROUTE.market_axis(address,true)+bank*1.66,cap_y,-address)
+	var crown := Vector3(ROUTE.market_axis(address)+bank*1.66,cap_y,-address)
 	var height := crown.y-HIGHRISES.DEEP_FOUNDATION
 	g.box("tower_slate",crown-Vector3.UP*height*.50,Vector3(4.33,height,6.54))
 	g.box("plant_oxide",crown-Vector3.UP*2.86,Vector3(4.91,5.68,5.30))
@@ -676,7 +676,7 @@ static func _lower_pipe_returns(g: SET, west: HIGHRISES.Parcel, east: HIGHRISES.
 		var outlet := approach + (4.8 if sector%2==0 else 7.1)
 		var inlet := lot.bridge_end(approach,-32.2+side*1.3,2.6,.56)
 		var return_port := lot.bridge_end(outlet,drop_level-side*1.6,2.6,.56)
-		var stand_x := ROUTE.market_axis(-inlet.z,true)+side*3.16
+		var stand_x := ROUTE.market_axis(-inlet.z)+side*3.16
 		var top := Vector3(stand_x,inlet.y,inlet.z)
 		var bottom := Vector3(stand_x,return_port.y,return_port.z)
 		var lower_bend := Vector3(stand_x,bottom.y,top.z)

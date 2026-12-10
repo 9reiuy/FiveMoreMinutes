@@ -186,7 +186,7 @@ static func _steps(g: Set, foot: Vector3, head: Vector3, count: int) -> void:
 		var at := foot.lerp(head,(i+0.5)/count)
 		g.box("iron",at-Vector3.UP*rise*0.5,Vector3(HALF_STAIR*2.0,rise,run+0.015),yaw)
 		var lip := at-forward*(run*0.5-0.02)
-		g.box("brass",lip+Vector3.UP*0.008,Vector3(HALF_STAIR*2.0-0.08,0.021,0.038),yaw)
+		g.box("caution_paint" if g.surfaces.has("caution_paint") else "brass",lip+Vector3.UP*0.008,Vector3(HALF_STAIR*2.0-0.08,0.021,0.038),yaw)
 	for side: float in [-1.0,1.0]:
 		var a := foot+across*HALF_STAIR*side
 		var b := head+across*HALF_STAIR*side

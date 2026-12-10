@@ -59,7 +59,10 @@ func _place_npc_on_pixel_grid(camera: Camera3D) -> void:
 	var corner_px := camera.unproject_position(origin + fitted * local_corner)
 	var snap := corner_px.round() - corner_px
 	origin += (facing.x * snap.x - facing.y * snap.y) * (texel_world / pixels_per_texel)
-	actor_sprite.global_transform = Transform3D(fitted, origin)
+	var pose := Transform3D(fitted, origin)
+	if _idle_breath.is_valid():
+		pose = BREATH.at_contact(pose, local_foot.y, _idle_breath.call())
+	actor_sprite.global_transform = pose
 
 
 func _sync_contact_shadow() -> void:

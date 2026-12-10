@@ -1,6 +1,6 @@
 extends SceneTree
 
-const PREVIEW_SCENE := preload("res://scenes/preview/magma_crater_explosion_preview.tscn")
+const PREVIEW := preload("res://scripts/preview/magma_crater_explosion_preview.gd")
 
 var output := "res://.runtime/v4_multifloor_run/renders"
 var checks: Array[Dictionary] = []
@@ -50,7 +50,7 @@ func run() -> void:
 		quit(2)
 	)
 
-	var preview: Control = PREVIEW_SCENE.instantiate()
+	var preview: Control = PREVIEW.new()
 	root.add_child(preview)
 	var deadline := Time.get_ticks_msec() + 60000
 	while not preview.ready_to_burst and Time.get_ticks_msec() < deadline:

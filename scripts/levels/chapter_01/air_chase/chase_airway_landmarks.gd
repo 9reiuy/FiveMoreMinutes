@@ -26,11 +26,11 @@ static func build(g: SET, bridge: Transform3D, span: float, depth: float, sector
 	var plan: Vector4 = PLANS[sector]
 	var address := -bridge.origin.z-plan.z
 	var kind := int(plan.w)
-	var heading := ROUTE.heading(address,true)
+	var heading := ROUTE.heading(address)
 	var face := Basis.looking_at(Vector3(-heading.x,0,-heading.z),Vector3.UP,true)
 	var rig := Node3D.new()
 	rig.name = "AirwayLandmark"
-	rig.transform = Transform3D(face,Vector3(ROUTE.axis(address,true)+plan.x,plan.y,-address))
+	rig.transform = Transform3D(face,Vector3(ROUTE.axis(address)+plan.x,plan.y,-address))
 	g.root.add_child(rig)
 	var parts := SET.new(rig,g.surfaces)
 	var insert := INSERTS[kind] as String

@@ -20,9 +20,14 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	preload("res://scripts/app/game_input_actions.gd").configure()
 	display = DISPLAY.instantiate()
-	display.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(display)
-	world = display.world
+	if display != null:
+		display.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(display)
+		world = display.get(&"world") as Node3D
+	if world == null or not world.has_signal(&"train_chapter_completed"):
+		set_process(false)
+		_show_start_error("序章未能开始", "%s · %s" % [DISPLAY.resource_path, "未创建序章世界" if world == null else "缺少 train_chapter_completed 信号"])
+		return
 	world.train_chapter_completed.connect(_on_completed)
 	pause_menu = PAUSE_MENU.instantiate() as GlobalPauseMenu
 	add_child(pause_menu)
@@ -62,7 +67,7 @@ func _input(event: InputEvent) -> void:
 		_restart.call_deferred()
 	elif event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		if _complete:
+		if _complete or pause_menu == null:
 			return
 		if pause_menu.is_open():
 			pause_menu.handle_escape()
@@ -79,6 +84,9 @@ func _update_stage_title() -> void:
 		_stage = next
 		get_window().title = "Five More Minutes · 序章试玩 | 每日核验" if _stage == 0 else (
 			"Five More Minutes · 序章试玩 | 0-%d %s" % [_stage, STAGE_NAMES[_stage - 1]])
+		var diagnostics := get_node_or_null("/root/LocalRunDiagnostics")
+		if diagnostics != null:
+			diagnostics.call(&"set_stage", get_window().title.get_slice(" | ", 1))
 
 
 func _resume() -> void:
@@ -91,7 +99,16 @@ func _restart() -> void:
 		return
 	_restarting = true
 	PauseManager.clear_all()
-	get_tree().reload_current_scene()
+	var code := get_tree().reload_current_scene()
+	if code != OK:
+		_restarting = false
+		_show_start_error("序章重新开始失败", "%s · %s（%d）" % [scene_file_path, error_string(code), code])
+
+
+func _show_start_error(summary: String, detail: String) -> void:
+	var feedback := get_node_or_null("/root/LocalErrorFeedback")
+	if feedback != null:
+		feedback.call(&"show_problem", summary, detail)
 
 
 func _quit() -> void:

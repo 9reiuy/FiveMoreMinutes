@@ -1,6 +1,6 @@
 extends Control
 ## GameTestLab presentation: production actors/Camera and a controlled real lamp.
-const LAB := preload("res://scenes/testing/LabWorld.tscn")
+const LAB := preload("res://scripts/testing/lab_world.gd")
 const EFFECT := preload("res://scripts/testing/character_rim_effect.gd")
 const FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 var world: Node3D
@@ -41,7 +41,7 @@ func rebuild() -> void:
 	busy = true; ready_world = false
 	effect.clear(); role_bridges.clear(); _disabled_lights.clear()
 	if is_instance_valid(display): display.free(); world = null; await get_tree().process_frame
-	world = LAB.instantiate()
+	world = LAB.create()
 	world.generate_on_ready = false; world.spawn_content = false; world.persist_profile = false
 	world.lab_enemy_count = 0; world.lab_furniture = true; world.lab_whitebox = whitebox
 	world.approved_sample_art_enabled = not whitebox

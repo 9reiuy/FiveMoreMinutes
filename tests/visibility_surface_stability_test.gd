@@ -207,7 +207,7 @@ func run() -> void:
 		finish_surface()
 		return
 	await synthetic_test()
-	lab = load("res://scenes/preview/hellkind_purple_sample.tscn").instantiate()
+	lab = WOO_FIXTURE.create()
 	lab.automation = true
 	root.add_child(lab)
 	while not lab.sample_ready or lab.busy or lab._loading_layer.visible: await process_frame

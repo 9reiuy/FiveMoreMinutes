@@ -3,6 +3,7 @@ extends Control
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
+const PLAYBACK := preload("res://resources/story/story_playback.tres")
 # 纯文字选项配色：默认淡蓝灰，悬停变亮，禁用变暗（不用降 Alpha 假装变细）。
 const CHOICE_COLOR := Color("8ebcd8")
 const CHOICE_HOVER_COLOR := Color("d8f1ff")
@@ -125,6 +126,8 @@ func _process(delta: float) -> void:
 		return
 	if pre_delay_remaining > 0.0:
 		pre_delay_remaining = maxf(0.0, pre_delay_remaining - delta)
+		if pre_delay_remaining == 0.0 and not typewriter_active and not line_ready:
+			_complete_typewriter()
 		return
 	if not typewriter_active:
 		if post_delay_remaining > 0.0:
@@ -132,7 +135,7 @@ func _process(delta: float) -> void:
 			if post_delay_remaining <= 0.0:
 				_on_line_ready()
 		return
-	var seconds_per_character := maxf(0.001, float(current_line.get("typewriter_speed", 1.0 / maxf(config.opening_characters_per_second, 1.0))))
+	var seconds_per_character := maxf(0.001, _line_character_seconds())
 	typewriter_accumulator += delta / seconds_per_character
 	var count := floori(typewriter_accumulator)
 	if count > 0:
@@ -354,7 +357,7 @@ func _begin_typewriter(prompt: String, line_data: Dictionary = {}) -> void:
 	pre_delay_remaining = maxf(0.0, float(current_line.get("pre_delay", 0.0)))
 	post_delay_remaining = 0.0
 	line_ready = false
-	var seconds_per_character := float(current_line.get("typewriter_speed", 1.0 / maxf(config.opening_characters_per_second, 1.0)))
+	var seconds_per_character := _line_character_seconds()
 	typewriter_active = not full_prompt_text.is_empty() and seconds_per_character > 0.0
 	var bank := BLIPS.protagonist_bank(StringName(line_data.get("speaker", "")), line_data.get("speaker_actor") as Node)
 	if typewriter_active and bank != null and bool(line_data.get("blip", true)):
@@ -364,12 +367,16 @@ func _begin_typewriter(prompt: String, line_data: Dictionary = {}) -> void:
 		_player_voice.begin_line(bank, prompt)
 	elif _player_voice != null:
 		_player_voice.clear_line()
-	if not typewriter_active:
+	if not typewriter_active and pre_delay_remaining <= 0.0:
 		prompt_label.visible_characters = -1
 	# Select the line's expression once; revealing letters never changes it.
 	_apply_line_presentation()
 	if not typewriter_active and pre_delay_remaining <= 0.0:
 		_complete_typewriter()
+
+
+func _line_character_seconds() -> float:
+	return PLAYBACK.character_seconds(current_line, 1.0 / maxf(config.opening_characters_per_second, 1.0))
 
 
 func _complete_typewriter() -> void:

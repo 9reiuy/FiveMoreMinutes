@@ -145,6 +145,7 @@ func set_terminal_feed(texture: Texture2D) -> void:
 	custom_terminal_mode = texture != null
 	if screen_material != null:
 		screen_material.set_shader_parameter("use_terminal_feed", custom_terminal_mode)
+		screen_material.set_shader_parameter("checkin_terminal", custom_terminal_mode)
 		screen_material.set_shader_parameter("terminal_feed", texture)
 		screen_material.set_shader_parameter("glass_reflection", 0.0 if custom_terminal_mode else 0.55)
 	if is_instance_valid(screen_light):

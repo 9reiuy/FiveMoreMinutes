@@ -18,7 +18,7 @@ func run() -> void:
 		return
 	root.get_node("SettingsManager").settings_loaded.connect(func():
 		if not quiet(): finish(8))
-	var lab: Control = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	var lab: Control = load("res://scripts/testing/game_test_lab.gd").create()
 	root.add_child(lab)
 	while not lab.ready_world:
 		await process_frame

@@ -250,7 +250,7 @@ func run() -> void:
 	AudioServer.set_bus_mute(0, true)
 	root.size = Vector2i(1280, 720)
 	var start := Time.get_ticks_usec()
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	root.add_child(lab)
 	await frames(2)
 	while lab.busy: await process_frame

@@ -6,6 +6,7 @@ const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 const HANDS := preload("res://scripts/story/pixel_actor_hands.gd")
 const EMOTIONS := preload("res://scripts/story/pixel_actor_emotions.gd")
 const STAGE := preload("res://scripts/story/pixel_actor_stage_motion.gd")
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 const REST_AXES := Vector4(1, 0, 0, 1)
 const BLEND_SECONDS := 0.14
 
@@ -17,6 +18,8 @@ var unarmed_heading := Vector2.ZERO
 var root_delta := Vector2.ZERO
 var chest_delta := Vector2.ZERO
 var chest_at_rest_offset := Vector2.ZERO
+var idle_breath_lift := 0.0
+var _from_breath := 0.0
 # The completed texture rotates as one card. Its local coordinates are source
 # pixels (right/down), before the capture viewport adds its centering offset.
 var card_pose := Transform2D.IDENTITY
@@ -76,6 +79,7 @@ func advance(next: StringName, velocity: Vector2, speed_ratio: float, delta: flo
 	_boot_lift = Vector2.ZERO
 	if next.is_empty():
 		action = &""
+		idle_breath_lift = 0.0
 		_left = REST_AXES
 		_right = REST_AXES
 		_body = Vector2.ZERO
@@ -92,6 +96,7 @@ func advance(next: StringName, velocity: Vector2, speed_ratio: float, delta: flo
 		_from_right = _right
 		_from_hands = _hands
 		_from_body = _body
+		_from_breath = idle_breath_lift
 		_blend_age = 0.0
 		_clip = LIBRARY.get_animation(next)
 		_phase_track = _clip.find_track(^":cycle_phase", Animation.TYPE_VALUE)
@@ -107,6 +112,7 @@ func advance(next: StringName, velocity: Vector2, speed_ratio: float, delta: flo
 	var left := REST_AXES
 	var right := REST_AXES
 	var body := Vector2.ZERO
+	var breath := 0.0
 	var lean := Vector2.ZERO
 	var hands := _hand_base
 	if moving:
@@ -120,16 +126,19 @@ func advance(next: StringName, velocity: Vector2, speed_ratio: float, delta: flo
 		hands += HANDS.gait(phase, running, _style)
 	elif action in [&"gun_breathe", &"gun_ready_up"]:
 		_stage.sample(action, _age, _clock, _style, false, delta)
-		body.x = _stage.posture.x
+		breath = -_stage.posture.x
 	elif action == &"shiver":
 		var twitch := EMOTIONS.fearful_shake(_age, _style)
 		hands += EMOTIONS.fearful_hands(_age, twitch)
 		body.x = smoothstep(0.02, 0.26, _age) + twitch
-	elif action == &"idle":
-		hands += HANDS.idle(_clock, _style)
+	elif action in [&"idle", &"stand"]:
+		breath = 1.15 * BREATH.sample(_clock + 0.19 * _style)
+		if action == &"idle":
+			hands += HANDS.idle(_clock, _style)
 	_left = _from_left.lerp(left, blend)
 	_right = _from_right.lerp(right, blend)
 	_body = _from_body.lerp(body, blend)
+	idle_breath_lift = lerpf(_from_breath, breath, blend)
 	travel_lean = travel_lean.lerp(lean, 1.0 - exp(-delta * GAIT.FOLLOW_RATE))
 	_hands = _from_hands.lerp(hands, blend)
 

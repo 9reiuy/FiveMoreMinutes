@@ -5,9 +5,13 @@ signal playback_finished
 
 const CHARACTER_ATLAS := preload("res://scripts/data/player_character_atlas.gd")
 const DEFAULT_EFFECTS := preload("res://art/Dream/效果.png")
-const NAMES: Array[String] = ["开心", "无语", "惊吓", "表情 4", "生气", "伤心", "表情 7"]
+const MAIN_ATLAS := preload("res://art/Dream/dream_chr_32x32.png")
+const TWINTAIL_ATLAS := preload("res://art/Dream/dream_chr2_32x32.png")
+const NAMES: Array[String] = ["开心", "无语", "惊吓", "生气", "闪亮", "激动", "委屈"]
 const MAIN_NAMES: Array[String] = ["无语", "惊吓", "闭眼", "生气"]
 enum MainExpression { SPEECHLESS, STARTLED, EYES_CLOSED, ANGRY }
+enum TwintailExpression { HAPPY, SPEECHLESS, SHOCKED, ANGRY, SPARKLE, FIERCE, TEARY }
+enum FxRow { HAPPY = 0, GLOOM = 1, NONE = -1, ANGRY = 3, SPARKLE = 4, FIERCE = 5, SIGH = 6 }
 const MAIN_EFFECT_ROWS: Array[int] = [1, -1, 6, 3]
 const TWINTAIL_EFFECT_ROWS: Array[int] = [0, 1, -1, 3, 4, 5, 6]
 const MAIN_FACE_X := 256
@@ -35,6 +39,64 @@ static func names_for(twintails: bool) -> Array[String]:
 	return NAMES if twintails else MAIN_NAMES
 
 
+static func resolve_row(key: Variant, twintails: bool) -> int:
+	if key is int:
+		var count := TWINTAIL_EFFECT_ROWS.size() if twintails else MAIN_EFFECT_ROWS.size()
+		var idx := int(key)
+		return idx if idx >= 0 and idx < count else -1
+	var normalized := str(key).strip_edges().to_lower()
+	if normalized.is_empty() or normalized in ["neutral", "normal", "none", "clear", "reset", "-1"]:
+		return -1
+	if normalized.is_valid_int():
+		return resolve_row(normalized.to_int(), twintails)
+	if twintails:
+		match normalized:
+			"happy", "smile", "grin", "cheer": return TwintailExpression.HAPPY
+			"speechless", "gloom", "awkward", "sweat": return TwintailExpression.SPEECHLESS
+			"shocked", "startled", "surprised", "panic": return TwintailExpression.SHOCKED
+			"angry", "annoyed", "glare": return TwintailExpression.ANGRY
+			"sparkle", "excited", "shine", "star": return TwintailExpression.SPARKLE
+			"fierce", "smirk", "intense", "bold", "fired_up": return TwintailExpression.FIERCE
+			"teary", "sad", "sigh", "plea", "worried": return TwintailExpression.TEARY
+			"eyes_closed", "closed": return TwintailExpression.HAPPY
+	else:
+		match normalized:
+			"speechless", "gloom", "awkward", "sweat": return MainExpression.SPEECHLESS
+			"shocked", "startled", "surprised", "panic": return MainExpression.STARTLED
+			"eyes_closed", "closed", "sigh", "tired", "sad", "teary": return MainExpression.EYES_CLOSED
+			"angry", "annoyed", "glare", "fierce": return MainExpression.ANGRY
+			"happy", "sparkle", "excited": return MainExpression.EYES_CLOSED
+	return -1
+
+
+static func resolve_fx_row(key: Variant) -> int:
+	if key is int:
+		var idx := int(key)
+		return idx if idx >= 0 and idx < EFFECT_ANCHORS.size() and idx != 2 else -1
+	var normalized := str(key).strip_edges().to_lower()
+	if normalized.is_empty() or normalized in ["neutral", "normal", "none", "clear", "reset", "-1"]:
+		return -1
+	if normalized.is_valid_int():
+		return resolve_fx_row(normalized.to_int())
+	match normalized:
+		"happy", "smile", "grin", "cheer": return FxRow.HAPPY
+		"gloom", "speechless", "awkward", "lines": return FxRow.GLOOM
+		"angry", "annoyed", "vein", "snap": return FxRow.ANGRY
+		"sparkle", "excited", "shine", "star": return FxRow.SPARKLE
+		"fierce", "alert", "panic", "bolt", "startled", "shocked": return FxRow.FIERCE
+		"sigh", "teary", "sleepy", "sweat", "tired", "sad", "plea": return FxRow.SIGH
+	return -1
+
+
+static func face_texture_for(row: int, twintails := true, character_sheet: Texture2D = null) -> Texture2D:
+	var count := TWINTAIL_EFFECT_ROWS.size() if twintails else MAIN_EFFECT_ROWS.size()
+	if row < 0 or row >= count:
+		return null
+	var sheet := character_sheet if character_sheet != null else (TWINTAIL_ATLAS if twintails else MAIN_ATLAS)
+	var face_x := TWINTAIL_FACE_X if twintails else MAIN_FACE_X
+	return CHARACTER_ATLAS.texture(Rect2(face_x, row * CELL, CELL, CELL), sheet)
+
+
 func configure(character_sheet: Texture2D, effects_sheet: Texture2D, twintails := true) -> void:
 	var face_x := TWINTAIL_FACE_X if twintails else MAIN_FACE_X
 	_effect_rows = TWINTAIL_EFFECT_ROWS if twintails else MAIN_EFFECT_ROWS
@@ -50,9 +112,12 @@ func configure(character_sheet: Texture2D, effects_sheet: Texture2D, twintails :
 	set_process(false)
 
 
-func select(row: int, loop := true) -> void:
+func select(row: int, loop := true, fx_override: int = -2) -> void:
 	expression_row = row if row >= 0 and row < _faces.size() else -1
-	_effect_row = _effect_rows[expression_row] if expression_row >= 0 else -1
+	if fx_override >= -1:
+		_effect_row = fx_override if fx_override >= 0 and fx_override < EFFECT_ANCHORS.size() and fx_override != 2 else -1
+	else:
+		_effect_row = _effect_rows[expression_row] if expression_row >= 0 else -1
 	_loops = loop
 	visible = _effect_row >= 0
 	set_process(visible or (expression_row >= 0 and not _loops))

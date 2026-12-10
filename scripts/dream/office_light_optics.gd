@@ -7,6 +7,7 @@ const SURFACE := preload("res://shaders/dream3d/office_fixture_optics.gdshader")
 const AIR := preload("res://shaders/dream3d/office_fixture_fog.gdshader")
 const DIRT := preload("res://scripts/dream/office_lens_dirt_mask.gd")
 const EXPLOSION_GLOW := preload("res://scripts/dream/explosion_camera_glow.gd")
+const CEILING_FIXTURES := preload("res://scripts/dream/ceiling_fixture_visibility.gd")
 const BASE_ENVIRONMENT := &"office_optics_base_environment"
 const FIXTURE_LIMIT := 2
 const FADE_SECONDS := 0.14
@@ -114,6 +115,12 @@ static func mark_fixture(housing: Node3D, light: Light3D, meshes: Array, floor_h
 			sources.append({"mesh": weakref(mesh), "bounds": mesh.get_aabb(), "material": material,
 				"follow_override": true, "exposed_face": exposed_face})
 	mark_sources(housing, light, sources, floor_height)
+
+
+static func mark_ceiling_fixture(housing: Node3D, light: Light3D, meshes: Array, floor_height := -INF,
+		exposed_face := Vector3.ZERO) -> void:
+	CEILING_FIXTURES.register_visuals(housing)
+	mark_fixture(housing, light, meshes, floor_height, exposed_face)
 
 
 static func mark_sources(housing: Node3D, light: Light3D, sources: Array[Dictionary], floor_height := -INF) -> void:
@@ -388,12 +395,11 @@ func _sync_pose(slot: Slot) -> void:
 		slot.root.global_transform = fixture.housing.global_transform
 	for index in slot.tubes.size():
 		var mesh := slot.tubes[index]
-		mesh.visible = index < fixture.sources.size()
-		if not mesh.visible:
+		if index >= fixture.sources.size():
 			continue
 		var emitter := fixture.sources[index]
-		mesh.visible = is_instance_valid(emitter.mesh) and emitter.mesh.is_visible_in_tree()
-		if not mesh.visible: continue
+		if not is_instance_valid(emitter.mesh) or not emitter.mesh.is_visible_in_tree():
+			continue
 		if _authored:
 			var transform := emitter.frame()
 			if not mesh.global_transform.is_equal_approx(transform): mesh.global_transform = transform
@@ -440,6 +446,9 @@ func _sync_slot(slot: Slot) -> void:
 	if slot.fixture == null:
 		return
 	if _authored: _sync_pose(slot)
+	for index in slot.tubes.size():
+		var source := slot.fixture.sources[index].mesh if index < slot.fixture.sources.size() else null
+		slot.tubes[index].visible = is_instance_valid(source) and source.is_visible_in_tree() and not CEILING_FIXTURES.is_hidden(source)
 	var strength := slot.fixture.gain * slot.weight
 	if is_equal_approx(strength, slot.strength):
 		return

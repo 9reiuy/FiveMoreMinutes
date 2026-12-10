@@ -5,10 +5,12 @@ signal defeated
 const SHOT := preload("res://scenes/entities/basic_projectile.tscn")
 const RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
 const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
+const STAGGER := preload("res://scripts/entities/enemy_death_stagger.gd")
 const MAX_HEALTH := 160.0
 const ATTACKS := preload("res://scripts/levels/chapter_01/crawler_attacks.gd")
 var current_health := MAX_HEALTH
 var dead := false
+var death_stagger: STAGGER
 var world: Node3D
 var model: Node3D
 var warning: MeshInstance3D
@@ -85,7 +87,11 @@ func _fade_red_lamps(level: float, seconds: float) -> void:
 	_lamp_fade.tween_property(red_lamp_material,"albedo_color",_lamp_colour.darkened(1.0-level),seconds)
 
 func _physics_process(delta: float) -> void:
-	if dead or not is_instance_valid(world) or world.player.dead: return
+	if dead or not is_instance_valid(world): return
+	if death_stagger != null:
+		death_stagger.advance_machine(delta, _move_disabled, _die)
+		return
+	if world.player.dead: return
 	if attacks!=null:
 		attacks.advance(delta)
 		return
@@ -136,14 +142,17 @@ func _physics_process(delta: float) -> void:
 		wait = 1.5
 
 func present_projectile_shield_impact(at: Vector2, direction: Vector2, height: float) -> bool:
-	return not dead and attacks != null and attacks.present_projectile_shield_impact(at, direction, height)
+	return not dead and death_stagger == null and attacks != null and attacks.present_projectile_shield_impact(at, direction, height)
 
 func take_damage(amount: float,hit_at: Vector2=Vector2.ZERO,_force: float=1.0,source: StringName=&"") -> void:
 	if dead or amount <= 0: return
 	var hit_target: Node = motion if source == &"" and not has_meta(&"last_damage_source") else self
 	var hit_player := KILL_CREDIT.player_for_damage(world, source, hit_target, hit_at)
-	if attacks != null:
+	if attacks != null and death_stagger == null:
 		amount *= attacks.damage_factor(hit_at, source)
+	var facing := Vector2(sin(model.rotation.y), cos(model.rotation.y))
+	if STAGGER.intercept_machine_hit(self, current_health, amount, facing, global_position - hit_at, hit_player, source):
+		return
 	var previous_health := current_health
 	current_health = maxf(0,current_health-amount)
 	var ratio := current_health/MAX_HEALTH
@@ -151,12 +160,46 @@ func take_damage(amount: float,hit_at: Vector2=Vector2.ZERO,_force: float=1.0,so
 		var player_hit := String(source).begins_with("player_") or source in [&"lucille", &"books"]
 		attacks.health_changed(ratio, previous_health-current_health if player_hit else 0.0)
 	health_changed.emit(ratio)
-	if current_health > 0: return
+
+func _disarm_for_stagger(remaining: float) -> void:
+	current_health = remaining
+	winding = false
+	warning.hide()
+	if attacks != null: attacks.stop()
+	_fade_red_lamps(.18, .15)
+	health_changed.emit(remaining / MAX_HEALTH)
+
+func _move_disabled(step: Vector2, delta: float) -> void:
+	var at := Vector2(model.position.x, model.position.z)
+	var next: Vector2 = at + step / float(world.CELL_PIXELS)
+	var slump := death_stagger.sag()
+	var lean := Vector3(.13 * slump, .28 * slump, .11 * death_stagger.sway() + .12 * slump)
+	if is_instance_valid(motion):
+		if motion.jump == motion.Jump.FLIGHT:
+			motion.advance_jump(delta)
+		else:
+			if motion.jump != motion.Jump.NONE: motion.settle_defeat_jump()
+			motion.move_toward_point(Vector3(next.x, 0.0, next.y), delta, at, lean)
+		position = motion.position
+	else:
+		model.position = Vector3(next.x, -lean.y, next.y)
+		model.rotation.x = lean.x
+		model.rotation.z = lean.z
+		position = next * world.CELL_PIXELS
+
+func _die(killer: Node) -> void:
+	if dead: return
 	dead = true
-	KILL_CREDIT.award(hit_player)
+	death_stagger = null
+	current_health = 0.0
+	KILL_CREDIT.award(killer)
+	health_changed.emit(0.0)
 	_fade_red_lamps(.035,.32)
 	if attacks!=null:attacks.stop()
-	if is_instance_valid(motion): motion.disable()
+	if is_instance_valid(motion):
+		if motion.jump != motion.Jump.NONE: motion.settle_defeat_jump()
+		motion.pose_stun(.28, .13, .12)
+		motion.disable()
 	collision_layer = 0
 	warning.hide()
 	remove_from_group(&"dream_enemies")

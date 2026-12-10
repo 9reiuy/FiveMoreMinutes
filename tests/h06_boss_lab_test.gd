@@ -1,4 +1,6 @@
 extends SceneTree
+const LAB := preload("res://scripts/testing/game_test_lab.gd")
+const BOSS_DISPLAY := preload("res://scripts/testing/h06_boss/boss_lab_display.gd")
 const PATTERNS := preload("res://scripts/levels/chapter_01/crawler_attacks.gd")
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 var checks: Array[Dictionary]=[]
@@ -24,9 +26,24 @@ func press(key: Key) -> void:
 	Input.parse_input_event(event)
 	await frames(2)
 
+func install_lab() -> void:
+	if is_instance_valid(current_scene):
+		var previous := current_scene
+		current_scene=null
+		root.remove_child(previous)
+		previous.queue_free()
+	var entry := LAB.create()
+	entry.name=&"H06BossAttackLab"
+	var practice := BOSS_DISPLAY.new()
+	practice.name=&"H06BossAttackDisplay"
+	practice.restart_requested.connect(install_lab,CONNECT_DEFERRED)
+	entry.presentation=practice
+	root.add_child(entry)
+	current_scene=entry
+
 func open_lab() -> void:
-	check(change_scene_to_file("res://scenes/testing/H06BossAttackLab.tscn")==OK,"the dedicated playable scene opens")
-	await scene_changed
+	install_lab()
+	check(is_instance_valid(current_scene.presentation),"the H06 practice fixture opens")
 	for i in 2500:
 		await process_frame
 		if current_scene.presentation!=null and current_scene.presentation.ready_lab and current_scene.presentation.entry_loading==null:break
@@ -170,6 +187,7 @@ func run() -> void:
 		last[0]=now
 	process_frame.connect(sample)
 	world.boss.take_damage(10000.)
+	world.crawler_motion.take_damage(.1)
 	check(world.stage==world.Stage.EXIT and platform.travel==platform.Travel.ARRIVING
 		and not world.blockout.gates.has("lift"),"defeating H06 continues the active ride into the upper stop")
 	var ride_limit := ceili((platform.ARRIVAL_TIME+platform.EXTERIOR_CRUISE+platform.EXTERIOR_BRAKE+1.0)*Engine.physics_ticks_per_second)

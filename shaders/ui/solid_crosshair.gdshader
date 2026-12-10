@@ -10,6 +10,7 @@ uniform vec4 reticle_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 pip_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform float outline_width = 0.60;
 uniform vec4 outline_color : source_color = vec4(0.035, 0.047, 0.075, 0.88);
+uniform vec4 target_edge_tint : source_color = vec4(0.0);
 
 uniform float reloading = 0.0;
 uniform float reload_progress = 0.0;
@@ -184,6 +185,10 @@ void fragment() {
 		float d_backing = min(min(d_outer, d_pip), min(d_throw, d_reload_fill)) - outline_width;
 		float backing_cov = coverage(d_backing);
 		out_col = blend_over(out_col, vec4(outline_color.rgb, outline_color.a * backing_cov));
+	}
+	if (target_edge_tint.a > 0.0) {
+		float rim = coverage(d_outer - 1.15);
+		out_col = blend_over(out_col, vec4(target_edge_tint.rgb, rim * target_edge_tint.a));
 	}
 
 	// 2. Reload subtle track ring.

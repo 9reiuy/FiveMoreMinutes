@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 signal dream_jump_requested(weapon_id: String)
+signal level_jump_requested(chapter: int, level: int)
 
 const STATE_RULES := preload("res://scripts/app/game_state_rules.gd")
 
@@ -24,6 +25,8 @@ func _ready() -> void:
 	panel.custom_minimum_size = config.console_panel_size
 	output_label.add_theme_font_size_override("font_size", config.console_font_size)
 	command_line.add_theme_font_size_override("font_size", config.console_font_size)
+	command_line.placeholder_text = "COMMAND OR LEVEL (0-6)"
+	command_line.keep_editing_on_text_submit = true
 	command_line.text_submitted.connect(_execute_command)
 
 
@@ -71,6 +74,12 @@ func _input(event: InputEvent) -> void:
 
 func _execute_command(raw_command: String) -> void:
 	var trimmed := raw_command.strip_edges()
+	var level_code := trimmed.split("-", true, 2)
+	if level_code.size() == 2 and level_code[0].is_valid_int() and level_code[1].is_valid_int() \
+			and not level_code[0].begins_with("+") and not level_code[1].begins_with("+"):
+		command_line.clear()
+		level_jump_requested.emit(level_code[0].to_int(), level_code[1].to_int())
+		return
 	var command := trimmed.to_upper()
 	var clean_cmd := command.replace("_", " ")
 	if command == "RAMMAX":

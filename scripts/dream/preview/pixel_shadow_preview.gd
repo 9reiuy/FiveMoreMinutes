@@ -1,5 +1,5 @@
 extends Node
-## Independent stepped-light / ordered-dither experiment. Cached assets untouched.
+## Stepped lighting and ordered dithering fixture for automated checks.
 const WORLD = preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
 const SURFACE = preload("res://shaders/dream3d/office_pixel_surface.gdshader")
 var world: Node3D

@@ -37,6 +37,9 @@ func _ready() -> void:
 	physics_material_override=friction
 	for node in find_children("*","AnimatableBody3D",true,false):
 		if node.has_meta("slide"):
+			# The train root synchronizes travel. Sliding leaves are driven in
+			# carriage space so a physics sync cannot replay an older world pose.
+			node.sync_to_physics = false
 			door_nodes.append({"node":node,"closed":node.position,"slide":float(node.get_meta("slide")),"side":float(node.get_meta("side")),"car":node.get_parent()})
 	for node in find_children("*","Node3D",true,false):
 		if node.has_meta("bridge"):bridges.append(node)

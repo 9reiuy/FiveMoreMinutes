@@ -417,30 +417,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if is_instance_valid(announcement_window) and announcement_window.visible:
 		return
-	if overlay.visible and overlay_mode == "settings" and settings_panel is UnifiedSettingsPanel:
-		var settings := settings_panel as UnifiedSettingsPanel
-		if event.is_action_pressed("ui_down") or event.is_action_pressed("move_down"):
-			settings.activate_row_delta(1)
-			get_viewport().set_input_as_handled()
-			return
-		if event.is_action_pressed("ui_up") or event.is_action_pressed("move_up"):
-			settings.activate_row_delta(-1)
-			get_viewport().set_input_as_handled()
-			return
-		if event.is_action_pressed("ui_accept") or (InputMap.has_action("confirm") and event.is_action_pressed("confirm")):
-			if settings.trigger_active_row() or overlay_option_group.trigger_active():
-				get_viewport().set_input_as_handled()
-			return
 	var group: PixelOptionGroup = overlay_option_group if overlay.visible else menu_option_group
-	if event.is_action_pressed("ui_down") or event.is_action_pressed("move_down"):
-		group.activate_delta(1)
+	var footer: PixelOptionGroup = null
+	if overlay.visible and overlay_mode == "settings" and settings_panel is UnifiedSettingsPanel:
+		footer = group
+		group = (settings_panel as UnifiedSettingsPanel).row_select
+	if group.handle_vertical_input(event, footer):
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_up") or event.is_action_pressed("move_up"):
-		group.activate_delta(-1)
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_accept") or (InputMap.has_action("confirm") and event.is_action_pressed("confirm")):
-		if group.trigger_active():
-			get_viewport().set_input_as_handled()
 
 
 func _setup_footer_label(label: Label, text: String, on_click: Callable) -> void:

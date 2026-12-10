@@ -260,20 +260,21 @@ func _tint_mesh(visual: MeshInstance3D, door: bool) -> void:
 func _finish(source: StandardMaterial3D, door: bool) -> Material:
 	var name: String = source.resource_name
 	var color: Color
-	var metal := .10
-	var rough := .91
+	var metal := .78
+	var rough := .38
+	var spec := .58
 	match name:
-		"PBR_StainlessMetroBody": color = Color("59616e")
-		"PBR_BrushedStainlessRoof": color = Color("58616c"); metal = .14
-		"PBR_LowerStainlessCarriage": color = Color("444b57"); metal = .18
-		"PBR_InteriorCoatedPanels": color = Color("626d7c") if door else Color("787f8b")
-		"PBR_PaintedStructuralSteel": color = Color("353d48")
+		"PBR_StainlessMetroBody": color = Color("7b8594"); metal = .82; rough = .34; spec = .64
+		"PBR_BrushedStainlessRoof": color = Color("747f8d"); metal = .80; rough = .38; spec = .60
+		"PBR_LowerStainlessCarriage": color = Color("5c6573"); metal = .74; rough = .46; spec = .54
+		"PBR_InteriorCoatedPanels": color = Color("6e7989") if door else Color("828a96"); metal = .26; rough = .52; spec = .42
+		"PBR_PaintedStructuralSteel": color = Color("434d5b"); metal = .46; rough = .50; spec = .46
 		"SmokedMetroGlass":
 			color = Color("353b47"); color.a = source.albedo_color.a
-			metal = source.metallic; rough = source.roughness
+			metal = maxf(source.metallic, .14); rough = minf(source.roughness, .12); spec = .70
 		"PBR_BrushedRailSteel":
 			if not door: return source
-			color = Color("7b828d"); metal = .18; rough = .84
+			color = Color("8c94a0"); metal = .84; rough = .32; spec = .64
 		_: return source
 	var key := "%d_%s" % [source.get_instance_id(), door]
 	if _finishes.has(key): return _finishes[key]
@@ -282,8 +283,10 @@ func _finish(source: StandardMaterial3D, door: bool) -> Material:
 	material.resource_name = name
 	material.albedo_color = color
 	material.metallic = metal
-	material.metallic_specular = .24
+	material.metallic_specular = spec
 	material.roughness = rough
+	if material.normal_enabled:
+		material.normal_scale = maxf(material.normal_scale, .48)
 	_finishes[key] = material
 	return material
 

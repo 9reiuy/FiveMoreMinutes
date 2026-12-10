@@ -26,6 +26,14 @@ const SPAWN := Vector2i(-1, 25)
 const COLUMN_X := [4, 10]
 const COLUMN_Z := [4.0, 10.5, 17.0, 23.5]
 const CEILING_HEIGHT := 2.65
+const AMBIENCE_SOURCES := [
+	{"label": &"EntryDrain", "position": Vector3(5.85, .08, 23.95),
+		"radius": 16.0, "unit_size": 6.0, "gain_db": -1.0},
+	{"label": &"GarageDrain", "position": Vector3(10.35, .12, 12.0),
+		"radius": 16.0, "unit_size": 5.5, "gain_db": -2.0},
+	{"label": &"NorthPipeRun", "position": Vector3(4.0, 2.53, 3.0),
+		"radius": 13.0, "unit_size": 5.0, "gain_db": -2.0},
+]
 const PARKED_CARS := [
 	{"name": "NorthLeftFUV", "scene": FUV, "at": Vector2(2, 2.25), "yaw": -PI * .5, "paint": Color("b9bcc5")},
 	{"name": "UpperLeftSUV", "scene": SUV, "at": Vector2(2, 7.82), "yaw": PI * .5, "paint": Color("69784a")},

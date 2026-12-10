@@ -21,7 +21,7 @@ func draw() -> Image:
 func run() -> void:
 	AudioServer.set_bus_mute(0,true)
 	var settings := root.get_node("SettingsManager"); var saved: Dictionary = settings.values.duplicate(true)
-	world = load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	world = preload("res://tests/support/office_render_fixture.gd").create(true)
 	world.generate_on_ready=false; world.persist_profile=false; world.enable_game_start_cab_exit=false
 	display = load("res://scenes/dream/preview/SelectivePixelPreview.tscn").instantiate()
 	display.world=world; display.preview_mode=false; root.add_child(display)

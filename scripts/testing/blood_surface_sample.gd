@@ -1,6 +1,7 @@
 extends Control
 ## Production Camera/actors/art, isolated visual-only blood candidate.
-const LAB := preload("res://scenes/testing/BloodSurfaceWorld.tscn")
+const LAB := preload("res://scripts/testing/lab_world.gd")
+const BLOOD_WORLD := preload("res://scripts/testing/blood_surface_lab_world.gd")
 const SYSTEM := preload("res://scripts/testing/surface_blood_system.gd")
 const FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 var world: Node3D
@@ -32,6 +33,7 @@ const PRESETS := [
 	["地面",Vector2(7,7),Vector2(.894427,.447214),.85]]
 
 func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	RenderingServer.frame_pre_draw.connect(_enforce_dark)
 	var hud := CanvasLayer.new(); hud.layer = 245; add_child(hud)
 	label = Label.new(); label.position = Vector2(10,8)
@@ -45,7 +47,7 @@ func rebuild() -> void:
 	if busy: return
 	busy = true; ready_world = false; light_records.clear(); props.clear()
 	if is_instance_valid(display): display.free(); world = null; await get_tree().process_frame
-	world = LAB.instantiate()
+	world = LAB.create(BLOOD_WORLD, &"BloodSurfaceWorld")
 	world.pixel_drag_enabled = pixel_drag
 	world.surface_blood_enabled = false
 	world.generate_on_ready = false; world.spawn_content = false; world.persist_profile = false

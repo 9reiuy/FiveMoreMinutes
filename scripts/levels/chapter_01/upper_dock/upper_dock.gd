@@ -68,6 +68,24 @@ func _ready() -> void:
 	escape.build(hall)
 	environment = _room_environment()
 	camera.environment = environment
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	ATMO.apply_far_dof(camera, 44.0, 56.0, 0.045)
+	# Hydraulic exhaust steam rising directly from the moving carriage's side grate banks.
+	var vent_x := deck.size.x * 0.5 - 0.90
+	ATMO.add_steam_plume(carriage, &"CarriageVentSteamWest", Vector3(-vent_x, 0.08, deck.size.y * 0.25),
+		Vector2(0.85, 3.2), 2.35, 16, Color(0.92, 0.90, 0.85, 0.24), 0.24, 0.72, 0.24, 3401)
+	ATMO.add_steam_plume(carriage, &"CarriageVentSteamEast", Vector3(vent_x, 0.08, deck.size.y * 0.75),
+		Vector2(0.85, 3.2), 2.35, 16, Color(0.92, 0.90, 0.85, 0.24), 0.22, 0.72, 0.24, 3413)
+	var motion_fx := Node3D.new()
+	motion_fx.name = "UpperDockMotionFX"
+	add_child(motion_fx)
+	# Upper transfer hall louvered vent steam & purely lit industrial air dust.
+	ATMO.add_steam_plume(motion_fx, &"DockVentSteamWest", Vector3(-17.4, 0.85, -4.2),
+		Vector2(1.2, 2.2), 2.6, 14, Color(0.90, 0.92, 0.94, 0.18), 0.22, 0.78, 0.26, 3407)
+	ATMO.add_steam_plume(motion_fx, &"DockVentSteamEast", Vector3(17.4, 0.85, -4.2),
+		Vector2(1.2, 2.2), 2.6, 14, Color(0.90, 0.92, 0.94, 0.18), 0.20, 0.78, 0.26, 3421)
+	ATMO.add_lit_dust_volume(motion_fx, &"UpperDockAirDust", Vector3(0.0, 2.5, 12.0),
+		Vector3(30.0, 14.0, 58.0), 80, Color(0.90, 0.92, 0.94), 3433, 1.05, 0.18)
 	_optics = ART.OPTICS.install(self, true, false, camera)
 	actor.set_attacking_enabled(false)
 	actor.set_dash_enabled(false)
@@ -170,7 +188,7 @@ func _apply_cue(delta: float) -> void:
 	crowd.visible = elapsed>=FLOOD_START+.13
 	if crowd.visible:
 		var threat := escape.taxi.position if escape.taxi.visible else player_position
-		crowd.present(delta,camera,threat,elapsed-AIM_START,escape_age-ESCAPE.BREACH)
+		crowd.present(delta,camera,threat,elapsed-AIM_START,escape_age-ESCAPE.BREACH,player_position)
 
 func _update_camera(ride: Vector3, shudder: float) -> void:
 	var dock := smoothstep(DOCK_START-.96,DOCK_START+.99,elapsed)
@@ -258,7 +276,10 @@ static func _room_environment() -> Environment:
 	env.background_color = Color("080c11")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("a1afb9")
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	preload("res://scripts/dream/surface_reflection_env.gd").apply(env, "industrial")
+	preload("res://scripts/dream/scene_atmosphere_fx.gd").enable_ssil(env, 2.0, 0.60, 0.88)
+	env.ssr_enabled = true
+	env.ssr_max_steps = 40
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
 	env.glow_intensity = .75

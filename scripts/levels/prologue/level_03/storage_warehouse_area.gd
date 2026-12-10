@@ -39,8 +39,6 @@ const GUARDS := [
 	{"name": "SouthCabinetGuard", "at": Vector2(12, 6), "facing": Vector2.UP, "weapon": "basic"},
 	{"name": "NorthGapGuard", "at": Vector2(14, -3), "facing": Vector2.DOWN, "weapon": "basic"},
 	{"name": "CentralAisleGuard", "at": Vector2(16, 2), "facing": Vector2.LEFT, "weapon": "lucille"},
-]
-const EXIT_WAVE := [
 	{"name": "ExitFrontGuard", "at": Vector2(21, 3), "facing": Vector2.LEFT, "weapon": "lucille"},
 	{"name": "ExitMiddleGuard", "at": Vector2(23, 2), "facing": Vector2.LEFT, "weapon": "basic"},
 	{"name": "ExitRearGuard", "at": Vector2(24, 3), "facing": Vector2.LEFT, "weapon": "lucille"},
@@ -153,16 +151,8 @@ static func blocks_return_edge(first: Vector2i, second: Vector2i) -> bool:
 		and mini(first.x, second.x) == HALL.position.x - 1 and maxi(first.x, second.x) == HALL.position.x)
 
 
-static func is_in_stockroom(position: Vector2) -> bool:
-	# Match the floor-cell boundaries, including the inner side of the service
-	# door. Arrival by a roll through another wall is the same room entry.
-	var cell := Vector2i((position + Vector2(.5, .5)).floor())
-	return HALL.has_point(cell) or RETURN_LEG.has_point(cell)
-
-
 static func sound_is_on_stockroom_side(position: Vector2) -> bool:
 	# The exit passage is connected to the hall, not to the entrance corridor.
-	# Keep the gameplay room / reinforcement trigger independent of acoustics.
 	var cell := Vector2i((position+Vector2(.5,.5)).floor())
 	return HALL.has_point(cell) or RETURN_LEG.has_point(cell) or EXIT.has_point(cell)
 
@@ -360,4 +350,36 @@ func _build_lighting() -> void:
 		light.spot_attenuation = 1.28
 		light.spot_angle_attenuation = .89
 		fixture.add_child(light)
-		preload("res://scripts/dream/office_light_optics.gd").mark_fixture(fixture, light, emitters)
+		preload("res://scripts/dream/office_light_optics.gd").mark_ceiling_fixture(fixture, light, emitters)
+		if index in [4, 5, 9]:
+			lights.set_meta(StringName("breath_light_%d" % index), light)
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var atmo := _group("StorageAtmosphere")
+	atmo.set_meta(&"independent_scene_lights", true)
+	# Low-lying cool industrial haze across the B3 stockroom shelves.
+	ATMO.add_fog_volume(atmo, &"StorageFloorMist", Vector3(13.5, 1.15, 2.5),
+		Vector3(14.8, 2.3, 12.4), 0.025, Color(0.80, 0.88, 0.84), 1, -0.48, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.08)
+	for x_sc: float in [8.6, 14.2, 19.2]:
+		ATMO.add_accent_light(atmo, StringName("StorageAisleScatter_%d" % int(x_sc)),
+			Vector3(x_sc, 2.12, 1.5), Color("d0e4d6"), 0.14, 6.8, 1.35, 9.0)
+	# 10% warm amber & emerald-exit practical accents for stockroom depth & wayfinding.
+	ATMO.add_accent_light(atmo, &"StorageAmberNorth", Vector3(10.2, 1.85, -1.6),
+		Color("ffa852"), 0.56, 4.2, 1.55, 2.4)
+	ATMO.add_accent_light(atmo, &"StorageAmberSouth", Vector3(17.5, 1.85, 6.2),
+		Color("ffa852"), 0.52, 4.2, 1.55, 2.2)
+	ATMO.add_accent_light(atmo, &"StorageExitEmerald", Vector3(21.4, 1.88, 2.15),
+		Color("56ee8a"), 0.65, 3.2, 1.55, 2.6)
+	# Purely lit extract duct wisps & drifting stockroom dust.
+	ATMO.add_steam_plume(atmo, &"StorageVentSteamMid", Vector3(13.8, 0.22, -0.75),
+		Vector2(1.4, 1.1), 1.75, 14, Color(0.86, 0.93, 0.89, 0.19), 0.20, 0.60, 0.20, 3803)
+	ATMO.add_steam_plume(atmo, &"StorageVentSteamEast", Vector3(19.6, 0.55, 0.35),
+		Vector2(1.1, 1.4), 1.70, 12, Color(0.86, 0.93, 0.89, 0.18), 0.21, 0.58, 0.20, 3821)
+	ATMO.add_lit_dust_volume(atmo, &"StorageAirDust", Vector3(13.5, 1.30, 2.5),
+		Vector3(14.0, 2.1, 11.5), 68, Color(0.86, 0.92, 0.88), 3833, 0.90, 0.15)
+	var breath_specs: Array = []
+	for b_idx in [4, 5, 9]:
+		var bl := lights.get_meta(StringName("breath_light_%d" % b_idx), null) as Light3D
+		if bl != null:
+			breath_specs.append({"light": bl, "amp": 0.055, "freq": 0.54 + float(b_idx) * 0.03, "phase": float(b_idx) * 1.4})
+	if not breath_specs.is_empty():
+		ATMO.add_light_breather(atmo, breath_specs)

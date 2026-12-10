@@ -184,11 +184,13 @@ func build_lighting(target: Node3D) -> void:
 	for hardware in room.lighting_root.get_node("AtriumBeamSoffit").find_children("*","MeshInstance3D",true,false):hardware.hide()
 	for fixture in fixtures:fixture.get_node("Pool").omni_range=9.0
 	_reference_ceiling_grid()
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
 	for entry in [["LobbyCeilingWest",Vector3(6,5.7,17.0)],["LobbyCeilingEast",Vector3(18,5.7,17.0)],["RearCeilingWest",Vector3(7.5,5.7,7.0)],["RearCeilingEast",Vector3(17,5.7,7.0)]]:
 		_ceiling_fixture(entry[0],entry[1])
 		var light: SpotLight3D=room.lighting_root.get_node(String(entry[0])+"/SoftCeilingWash")
-		light.light_energy=2.8 if entry[0]=="LobbyCeilingWest" else 2.1;light.spot_range=16.0;light.light_specular=.28
-		light.light_color=Color("ead9be") if entry[0]=="LobbyCeilingWest" else Color("ccd5d7")
+		light.light_energy=3.0 if entry[0]=="LobbyCeilingWest" else 2.2;light.spot_range=16.0;light.light_specular=.28
+		light.light_color=Color("f4dbb4") if entry[0]=="LobbyCeilingWest" else Color("c4d4dc")
+		light.light_volumetric_fog_energy=1.85
 		# A 156-degree shadow frustum caused horizontal self-shadow bands on the
 		# tall stone piers. Four narrower lights retain real cast shadows.
 		light.spot_angle=55.0
@@ -196,21 +198,30 @@ func build_lighting(target: Node3D) -> void:
 		# incorrectly self-occluded the low stone cap, producing a large disc.
 		light.shadow_reverse_cull_face=true
 		light.shadow_bias=.5;light.shadow_normal_bias=1.2
+		var at: Vector3 = entry[1]
+		var shaft_tint := Color(1.0, 0.93, 0.82) if entry[0] == "LobbyCeilingWest" else Color(0.84, 0.91, 0.96)
+		ATMO.add_fog_volume(room.lighting_root, StringName(String(entry[0]) + "Shaft"),
+			Vector3(at.x, 2.85, at.z), Vector3(7.0, 5.4, 7.0), 0.036, shaft_tint, 0, 0.22,
+			Vector3.ZERO, Vector3(0.28, 0.22, 0.28), 0.07)
 	var fill:=OmniLight3D.new();fill.name="LobbyCeilingBounce";fill.position=Vector3(12,6.3,16)
-	fill.light_color=Color("e3e2da");fill.light_energy=.95;fill.omni_range=29;fill.omni_attenuation=1.4;fill.light_specular=.22;fill.light_cull_mask=15
+	fill.light_color=Color("e3e2da");fill.light_energy=.90;fill.omni_range=29;fill.omni_attenuation=1.4;fill.light_specular=.22;fill.light_volumetric_fog_energy=0.0;fill.light_cull_mask=15
 	room.lighting_root.add_child(fill)
 	var task:=OmniLight3D.new();task.name="ReceptionDeskTaskLight";task.position=room.RECEPTION_DESK_POS_3D+Vector3(-1.15,1.39-COUNTER_DROP,.66)
-	task.light_color=Color("dfcfb1");task.light_energy=1.05;task.omni_range=3.6;task.light_cull_mask=15
+	task.light_color=Color("f6ce8e");task.light_energy=1.35;task.omni_range=4.0;task.light_volumetric_fog_energy=1.05;task.light_cull_mask=15
 	room.lighting_root.add_child(task)
 	for x in [2.4,21.0]:_lounge_wall_wash(x)
+	ATMO.add_lit_dust_volume(room.lighting_root, &"LobbyAtriumDust", Vector3(12.0, 2.4, 15.5),
+		Vector3(17.5, 3.8, 9.5), 48, Color(0.96, 0.92, 0.86), 509, 0.90, 0.16)
+	ATMO.add_lit_dust_volume(room.lighting_root, &"LiftHallDust", Vector3(12.2, 2.4, 6.2),
+		Vector3(12.5, 3.6, 8.5), 32, Color(0.86, 0.91, 0.96), 613, 0.85, 0.15)
 
 func _lounge_wall_wash(x:float) -> void:
 	var fixture:=Node3D.new();fixture.name="LoungeWallWash";fixture.position=Vector3(x,1.75,10.73);room.lighting_root.add_child(fixture)
 	box(fixture,"BronzeHousing",Vector3(.84,.11,.11),Vector3.ZERO,trim,false)
-	var glass:=textile(Color("d5bd91"));glass.emission_enabled=true;glass.emission=Color("e5d0a4");glass.emission_energy_multiplier=.6
+	var glass:=textile(Color("d5bd91"));glass.emission_enabled=true;glass.emission=Color("e5d0a4");glass.emission_energy_multiplier=.75
 	box(fixture,"RecessedGlass",Vector3(.72,.035,.02),Vector3(0,-.03,.065),glass,false)
 	var light:=OmniLight3D.new();light.name="WallAndSeatWash";light.position=Vector3(0,.10,.36)
-	light.light_color=Color("e5d4b9");light.light_energy=1.8;light.omni_range=4.8;light.omni_attenuation=1.15;light.light_specular=.15;light.light_cull_mask=15
+	light.light_color=Color("f2cfa0");light.light_energy=2.0;light.omni_range=5.2;light.omni_attenuation=1.15;light.light_specular=.15;light.light_volumetric_fog_energy=0.65;light.light_cull_mask=15
 	fixture.add_child(light)
 
 func _reference_ceiling_grid() -> void:
@@ -224,3 +235,4 @@ func _reference_ceiling_grid() -> void:
 			_carpet_triangle(builder,[Vector3(x-.44,5.846,z-.22),Vector3(x+.44,5.846,z-.22),Vector3(x-.44,5.846,z+.22)],[1.,1.,1.])
 			_carpet_triangle(builder,[Vector3(x+.44,5.846,z+.22),Vector3(x+.44,5.846,z-.12),Vector3(x-.28,5.846,z+.22)],[1.,1.,1.])
 	var panels:=MeshInstance3D.new();panels.name="TriangularOpalPanels";panels.mesh=builder.commit();panels.material_override=opal;panels.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;root.add_child(panels)
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(root)

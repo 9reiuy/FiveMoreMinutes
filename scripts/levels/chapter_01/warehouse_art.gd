@@ -13,6 +13,9 @@ const IRON_ROUGH := "res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron0
 const WOOD_DIFF := "res://art/Dream/ReceptionLobby/walnut_veneer/albedo.jpg"
 const WOOD_NOR := "res://art/Dream/ReceptionLobby/walnut_veneer/normal.jpg"
 const WOOD_ROUGH := "res://art/Dream/ReceptionLobby/walnut_veneer/roughness.jpg"
+const EXHAUST_TURBINES: Array[Vector3] = [
+	Vector3(-44.2, 3.25, -36.78), Vector3(-28.6, 3.25, -36.78), Vector3(2.8, 3.25, -36.78),
+]
 
 static var _rack_mesh_cache: Dictionary = {}
 static var _stack_mesh_cache: Dictionary = {}
@@ -152,11 +155,12 @@ static func materials() -> Dictionary:
 	var steel_dark := StandardMaterial3D.new()
 	steel_dark.albedo_color = Color("2b3137")
 	steel_dark.albedo_texture = iron_diff
-	steel_dark.metallic = 0.46
-	steel_dark.roughness = 0.56
+	steel_dark.metallic = 0.56
+	steel_dark.metallic_specular = 0.48
+	steel_dark.roughness = 0.50
 	steel_dark.normal_enabled = true
 	steel_dark.normal_texture = iron_nor
-	steel_dark.normal_scale = 0.42
+	steel_dark.normal_scale = 0.58
 	steel_dark.roughness_texture = met_rough
 	steel_dark.uv1_triplanar = true
 	steel_dark.uv1_scale = Vector3(0.55, 0.55, 0.55)
@@ -164,11 +168,12 @@ static func materials() -> Dictionary:
 	var steel_mid := StandardMaterial3D.new()
 	steel_mid.albedo_color = Color("5d6770")
 	steel_mid.albedo_texture = iron_diff
-	steel_mid.metallic = 0.65
-	steel_mid.roughness = 0.46
+	steel_mid.metallic = 0.72
+	steel_mid.metallic_specular = 0.56
+	steel_mid.roughness = 0.42
 	steel_mid.normal_enabled = true
 	steel_mid.normal_texture = iron_nor
-	steel_mid.normal_scale = 0.42
+	steel_mid.normal_scale = 0.56
 	steel_mid.roughness_texture = iron_rough
 	steel_mid.uv1_triplanar = true
 	steel_mid.uv1_scale = Vector3(0.75, 0.75, 0.75)
@@ -176,11 +181,12 @@ static func materials() -> Dictionary:
 	var steel_bright := StandardMaterial3D.new()
 	steel_bright.albedo_color = Color("99a3ab")
 	steel_bright.albedo_texture = iron_diff
-	steel_bright.metallic = 0.80
-	steel_bright.roughness = 0.36
+	steel_bright.metallic = 0.86
+	steel_bright.metallic_specular = 0.64
+	steel_bright.roughness = 0.30
 	steel_bright.normal_enabled = true
 	steel_bright.normal_texture = iron_nor
-	steel_bright.normal_scale = 0.35
+	steel_bright.normal_scale = 0.48
 	steel_bright.roughness_texture = iron_rough
 	steel_bright.uv1_triplanar = true
 	steel_bright.uv1_scale = Vector3(0.95, 0.95, 0.95)
@@ -188,11 +194,12 @@ static func materials() -> Dictionary:
 	var safety_yellow := StandardMaterial3D.new()
 	safety_yellow.albedo_texture = _scuffed_paint_tex("paint_yellow", Color("c99626"), Color("6c5218"), 4301)
 	safety_yellow.albedo_color = Color.WHITE
-	safety_yellow.metallic = 0.14
-	safety_yellow.roughness = 0.64
+	safety_yellow.metallic = 0.22
+	safety_yellow.metallic_specular = 0.36
+	safety_yellow.roughness = 0.58
 	safety_yellow.normal_enabled = true
 	safety_yellow.normal_texture = met_nor
-	safety_yellow.normal_scale = 0.32
+	safety_yellow.normal_scale = 0.48
 	safety_yellow.roughness_texture = met_rough
 	safety_yellow.uv1_triplanar = true
 	safety_yellow.uv1_scale = Vector3(0.85, 0.85, 0.85)
@@ -201,11 +208,15 @@ static func materials() -> Dictionary:
 	var rack_orange := StandardMaterial3D.new()
 	rack_orange.albedo_texture = _scuffed_paint_tex("paint_orange", Color("af5820"), Color("5a2e16"), 4307)
 	rack_orange.albedo_color = Color.WHITE
-	rack_orange.metallic = 0.18
-	rack_orange.roughness = 0.62
+	rack_orange.metallic = 0.28
+	rack_orange.metallic_specular = 0.40
+	rack_orange.roughness = 0.54
+	rack_orange.clearcoat_enabled = true
+	rack_orange.clearcoat = 0.18
+	rack_orange.clearcoat_roughness = 0.38
 	rack_orange.normal_enabled = true
 	rack_orange.normal_texture = met_nor
-	rack_orange.normal_scale = 0.32
+	rack_orange.normal_scale = 0.48
 	rack_orange.roughness_texture = met_rough
 	rack_orange.uv1_triplanar = true
 	rack_orange.uv1_scale = Vector3(0.75, 0.75, 0.75)
@@ -214,22 +225,24 @@ static func materials() -> Dictionary:
 	var dark_crate := StandardMaterial3D.new()
 	dark_crate.albedo_texture = _crate_panel_tex("dark_crate", Color("262c33"), Color("171b20"), Color("4a5460"), true)
 	dark_crate.albedo_color = Color.WHITE
-	dark_crate.metallic = 0.12
-	dark_crate.roughness = 0.70
+	dark_crate.metallic = 0.18
+	dark_crate.metallic_specular = 0.26
+	dark_crate.roughness = 0.66
 	dark_crate.normal_enabled = true
 	dark_crate.normal_texture = met_nor
-	dark_crate.normal_scale = 0.38
+	dark_crate.normal_scale = 0.52
 	dark_crate.roughness_texture = met_rough
 	dark_crate.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	var olive_crate := StandardMaterial3D.new()
 	olive_crate.albedo_texture = _crate_panel_tex("olive_crate", Color("45563e"), Color("283324"), Color("9ca06a"), false)
 	olive_crate.albedo_color = Color.WHITE
-	olive_crate.metallic = 0.08
-	olive_crate.roughness = 0.74
+	olive_crate.metallic = 0.14
+	olive_crate.metallic_specular = 0.22
+	olive_crate.roughness = 0.72
 	olive_crate.normal_enabled = true
 	olive_crate.normal_texture = met_nor
-	olive_crate.normal_scale = 0.34
+	olive_crate.normal_scale = 0.48
 	olive_crate.roughness_texture = met_rough
 	olive_crate.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
@@ -237,21 +250,23 @@ static func materials() -> Dictionary:
 	tan_carton.albedo_texture = _carton_tex()
 	tan_carton.albedo_color = Color.WHITE
 	tan_carton.metallic = 0.0
-	tan_carton.roughness = 0.90
+	tan_carton.metallic_specular = 0.08
+	tan_carton.roughness = 0.92
 	tan_carton.normal_enabled = true
-	tan_carton.normal_texture = iron_nor
-	tan_carton.normal_scale = 0.18
-	tan_carton.roughness_texture = iron_rough
+	tan_carton.normal_texture = wood_nor
+	tan_carton.normal_scale = 0.28
+	tan_carton.roughness_texture = wood_rough
 	tan_carton.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	var timber := StandardMaterial3D.new()
 	timber.albedo_color = Color("9c7d58")
 	timber.albedo_texture = wood_diff
 	timber.metallic = 0.0
-	timber.roughness = 0.88
+	timber.metallic_specular = 0.14
+	timber.roughness = 0.86
 	timber.normal_enabled = true
 	timber.normal_texture = wood_nor
-	timber.normal_scale = 0.28
+	timber.normal_scale = 0.52
 	timber.roughness_texture = wood_rough
 	timber.uv1_triplanar = true
 	timber.uv1_scale = Vector3(1.5, 1.5, 1.5)
@@ -259,30 +274,36 @@ static func materials() -> Dictionary:
 	var tote_white := StandardMaterial3D.new()
 	tote_white.albedo_texture = _tote_tex()
 	tote_white.albedo_color = Color.WHITE
-	tote_white.metallic = 0.04
-	tote_white.roughness = 0.48
+	tote_white.metallic = 0.0
+	tote_white.metallic_specular = 0.30
+	tote_white.roughness = 0.44
 	tote_white.roughness_texture = met_rough
 	tote_white.normal_enabled = true
 	tote_white.normal_texture = met_nor
-	tote_white.normal_scale = 0.16
+	tote_white.normal_scale = 0.28
 	tote_white.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	var hazard := StandardMaterial3D.new()
 	hazard.albedo_texture = _hazard_tex()
-	hazard.roughness = 0.76
+	hazard.roughness = 0.72
 	hazard.roughness_texture = met_rough
+	hazard.normal_enabled = true
+	hazard.normal_texture = met_nor
+	hazard.normal_scale = 0.34
 	hazard.metallic = 0.06
+	hazard.metallic_specular = 0.22
 	hazard.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	var stripe_white := StandardMaterial3D.new()
 	stripe_white.albedo_texture = _chipped_paint_tex()
 	stripe_white.albedo_color = Color("a6afb4")
-	stripe_white.roughness = 0.92
+	stripe_white.roughness = 0.90
 	stripe_white.roughness_texture = iron_rough
 	stripe_white.normal_enabled = true
 	stripe_white.normal_texture = met_nor
-	stripe_white.normal_scale = 0.24
-	stripe_white.metallic = 0.02
+	stripe_white.normal_scale = 0.36
+	stripe_white.metallic = 0.0
+	stripe_white.metallic_specular = 0.12
 	stripe_white.uv1_triplanar = true
 	stripe_white.uv1_scale = Vector3(0.70, 0.70, 0.70)
 	stripe_white.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -290,24 +311,30 @@ static func materials() -> Dictionary:
 	var corrugated := StandardMaterial3D.new()
 	corrugated.albedo_texture = _corrugated_tex()
 	corrugated.albedo_color = Color("7b858d")
-	corrugated.metallic = 0.56
-	corrugated.roughness = 0.58
+	corrugated.metallic = 0.66
+	corrugated.metallic_specular = 0.54
+	corrugated.roughness = 0.48
 	corrugated.roughness_texture = iron_rough
 	corrugated.normal_enabled = true
-	corrugated.normal_texture = met_nor
-	corrugated.normal_scale = 0.34
+	corrugated.normal_texture = iron_nor
+	corrugated.normal_scale = 0.62
 	corrugated.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	var oil_scuff := StandardMaterial3D.new()
 	oil_scuff.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	oil_scuff.albedo_color = Color(0.05, 0.06, 0.07, 0.34)
-	oil_scuff.roughness = 0.94
-	oil_scuff.metallic = 0.04
+	oil_scuff.roughness = 0.22
+	oil_scuff.metallic = 0.0
+	oil_scuff.metallic_specular = 0.56
 
 	var glass_dark := StandardMaterial3D.new()
 	glass_dark.albedo_color = Color("111519")
-	glass_dark.metallic = 0.15
-	glass_dark.roughness = 0.85
+	glass_dark.metallic = 0.16
+	glass_dark.roughness = 0.14
+	glass_dark.metallic_specular = 0.68
+	glass_dark.clearcoat_enabled = true
+	glass_dark.clearcoat = 0.76
+	glass_dark.clearcoat_roughness = 0.10
 
 	var beacon_red := StandardMaterial3D.new()
 	beacon_red.albedo_color = Color("c72c28")
@@ -782,9 +809,10 @@ static func dress_warehouse_shell(floor_root: Node3D, wall_root: Node3D, fitting
 		m_arch.box(mats.safety_yellow, Vector3(bay_x, upper_y + 3.56, -36.74), Vector3(3.65, 0.12, 0.22))
 
 	# Recessed circular industrial ventilation exhaust turbines mounted high along north wall
-	for fan_x: float in [-44.2, -28.6, 2.8]:
-		var fy := upper_y + 3.25
-		var fz := -36.78
+	for outlet in EXHAUST_TURBINES:
+		var fan_x := outlet.x
+		var fy := upper_y + outlet.y
+		var fz := outlet.z
 		m_arch.box(mats.steel_mid, Vector3(fan_x, fy, fz), Vector3(1.55, 1.55, 0.16))
 		m_arch.box(mats.dark_cavity, Vector3(fan_x, fy, fz + 0.04), Vector3(1.24, 1.24, 0.12))
 		for k in 6:

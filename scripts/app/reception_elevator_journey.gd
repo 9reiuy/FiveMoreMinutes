@@ -2,6 +2,7 @@ extends RefCounted
 ## Keep the real lobby/cab live while a frozen target world renders offscreen.
 ## The existing display wrapper stays intact on commit: no actor reparent/copy.
 const COVER := preload("res://scripts/dream/elevator_loading_cover.gd")
+const RENDER_READINESS := preload("res://scripts/dream/elevator_render_readiness.gd")
 
 static func run(main: Node, dream: Node3D) -> void:
 	var tree := main.get_tree()
@@ -37,11 +38,15 @@ static func run(main: Node, dream: Node3D) -> void:
 	var failed: bool = bool(main.get_meta(&"test_fail_reception_generation", false))
 	var loading_started:=Time.get_ticks_usec()
 	var ok := false
+	var target_path := dream.scene_file_path
+	var failure_detail := "楼层生成未完成（_regenerate_staged）"
 	if not failed:
 		ok = await dream._regenerate_staged(dream.seed, 0, dream.transition_generation_token)
 	if ok and is_instance_valid(dream):
-		var report: Dictionary = await preload("res://scripts/dream/elevator_render_readiness.gd").run(tree, dream)
-		ok = preload("res://scripts/dream/elevator_render_readiness.gd").is_ready(dream,report)
+		var report: Dictionary = await RENDER_READINESS.run(tree, dream)
+		ok = RENDER_READINESS.is_ready(dream, report)
+		if not ok:
+			failure_detail = RENDER_READINESS.failure_detail(report)
 	if not is_instance_valid(source) or main.current_screen != previous:
 		screen.queue_free()
 		return
@@ -51,6 +56,7 @@ static func run(main: Node, dream: Node3D) -> void:
 		await tree.process_frame
 		if is_instance_valid(source): source.rollback_elevator_entry()
 		main.set_meta(&"last_reception_journey", {"success":false,"retryable":true})
+		main._show_problem("电梯未能进入目标楼层，可重新乘梯", "%s · %s" % [target_path, failure_detail])
 		return
 	# No mandatory ride timer. If a player paused during loading, preserve that
 	# pause; otherwise the completed rendering receipt permits immediate arrival.
@@ -63,6 +69,7 @@ static func run(main: Node, dream: Node3D) -> void:
 		screen.queue_free()
 		await tree.process_frame
 		if is_instance_valid(source): source.rollback_elevator_entry()
+		main._show_problem("电梯目标楼层未就绪，可重新乘梯", "%s · 进站前楼层就绪检查失败" % target_path)
 		return
 	if is_instance_valid(source.entry_cab):
 		await source.entry_cab.brake_reference_ride()
@@ -90,6 +97,7 @@ static func run(main: Node, dream: Node3D) -> void:
 	for item in previous.find_children("*", "CanvasLayer", true, false): item.hide()
 	main.current_screen = screen
 	main._supported_dream_world = dream
+	main._record_stage(dream)
 	main._carry_time_reserve(source, dream)
 	main.pause_allowed = true
 	screen.commit_staging()

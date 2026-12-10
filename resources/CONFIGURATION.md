@@ -1,6 +1,6 @@
 # Demo 集中配置说明
 
-运行时参数统一保存在 `res://resources/demo_config.tres`，字段、类型与 Inspector 分组定义在 `res://scripts/data/demo_config.gd`。下表是本阶段新增或直接相关的参数；范围是建议调节范围，不是强制钳制范围。
+通用玩法参数保存在 `res://resources/demo_config.tres`，字段和 Inspector 分组定义在 `res://scripts/data/demo_config.gd`。剧情、气泡和玩家设置的批量修改入口见[演出与界面模块](../docs/story-presentation.md)。
 
 ## 导入音效与总线
 

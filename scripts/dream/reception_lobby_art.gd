@@ -299,6 +299,7 @@ func _linear_fixture(title: String, point: Vector3, yaw: float, width: float, en
 	# The broad ceiling wash softens contrast without noisy shadow penumbras.
 	light.shadow_enabled=true;light.shadow_bias=.03;light.shadow_normal_bias=.32;light.shadow_blur=0.0
 	fixture.add_child(light)
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(fixture)
 
 func _ceiling_grid() -> void:
 	var grid:=Node3D.new();grid.name="ReferenceCeilingGrid";room.lighting_root.add_child(grid)
@@ -313,6 +314,7 @@ func _ceiling_grid() -> void:
 			_carpet_triangle(builder,[Vector3(x+.24,3.296,z+.18),Vector3(x+.24,3.296,z-.11),Vector3(x-.17,3.296,z+.18)],[1.,1.,1.])
 	var panels:=MeshInstance3D.new();panels.name="TriangularOpalPanels";panels.mesh=builder.commit();panels.material_override=opal
 	panels.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;grid.add_child(panels)
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(grid)
 
 func _ceiling_fixture(title: String, point: Vector3) -> void:
 	var fixture:=Node3D.new();fixture.name=title;fixture.position=point

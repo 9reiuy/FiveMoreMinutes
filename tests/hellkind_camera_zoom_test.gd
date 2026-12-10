@@ -2,7 +2,7 @@ extends SceneTree
 ## Independent native-Camera evidence for the sample's whole-world 640x360 mode.
 ## Run with isolated APPDATA; this test never installs an actor/composite viewport.
 const OUT := "res://.runtime/hellkind_purple_sample_20261103/native640_validation"
-const SCENE := "res://scenes/preview/hellkind_purple_sample.tscn"
+const WOO_FIXTURE = preload("res://tests/support/woo_visibility_fixture.gd")
 const TARGET_HEIGHT := 32.0
 var lab
 var checks := 0
@@ -204,7 +204,7 @@ func run() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	DisplayServer.window_set_position(Vector2i(-30000, -30000))
 	AudioServer.set_bus_mute(0, true)
-	lab = load(SCENE).instantiate()
+	lab = WOO_FIXTURE.create()
 	root.add_child(lab)
 	while not lab.sample_ready or lab.busy:
 		await process_frame

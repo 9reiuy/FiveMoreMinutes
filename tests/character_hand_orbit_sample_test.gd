@@ -1,5 +1,5 @@
 extends SceneTree
-const SAMPLE = preload("res://scenes/dream/preview/CharacterHandOrbitSample.tscn")
+const SAMPLE = preload("res://scripts/dream/preview/character_hand_orbit_sample.gd")
 const RIG = preload("res://scripts/dream/preview/elliptical_hand_rig.gd")
 var checks := 0
 var failures: Array[String] = []
@@ -20,12 +20,12 @@ func run() -> void:
 	AudioServer.set_bus_mute(0, true)
 	root.size = Vector2i(1280, 720)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
-	var sample = SAMPLE.instantiate()
+	var sample = SAMPLE.new()
 	sample.manual_step = true
 	root.add_child(sample)
 	await process_frame
 	check(sample.actors.size() == 2, "A/B actors exist")
-	check(current_scene == null, "Standalone lab does not enter Main or a random floor")
+	check(current_scene == null, "Hand-orbit fixture does not enter Main or a random floor")
 	check(RIG.orbit(0).is_equal_approx(Vector2(12, 0)), "Orbit horizontal radius 12")
 	check(RIG.orbit(PI * 0.5).is_equal_approx(Vector2(0, 6)), "Orbit vertical radius 6")
 	var actor = sample.actors[1]

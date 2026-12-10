@@ -175,7 +175,7 @@ func run() -> void:
 	native = DisplayServer.get_name() != "headless"
 	if native: preload("res://tests/support/background_gpu.gd").start(self)
 	root.size = Vector2i(1280, 720)
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	root.add_child(lab)
 	await frames(2)
 	while lab.busy: await process_frame

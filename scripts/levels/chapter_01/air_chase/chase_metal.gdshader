@@ -61,19 +61,23 @@ void fragment() {
 		film = pooling * dampness * shedding * (1.0 - panel_seam * .62);
 		finish *= mix(vec3(1.0), vec3(.68, .77, .83), film * .91);
 	}
-	ALBEDO = finish * mix(1.0, .49, panel_seam);
-	EMISSION = ALBEDO * street_bounce(surface_position, n) * mix(1.0, .56, film);
-	SPECULAR = mix(mix(.24, .11, wear * oxidation), .43, film);
-	ROUGHNESS = mix(.58 + wear * .24 + panel_seam * .07, .24, film);
-	METALLIC = film * .18;
-	CLEARCOAT = film * .15;
-	CLEARCOAT_ROUGHNESS = .35;
-	vec2 normal_map = (texture(grain_normal, texel).rg - .5) * .46;
-	vec3 slope = across * (normal_map.x + relief) + down * normal_map.y;
 	// Roll the sheet down toward the joint without flattening the brushed face.
 	vec2 bevel = max(vec2(0.0), 1.0 - joint - smoothstep(.056 - aa, .070 + aa, edge));
 	bevel *= (1.0 - joint.yx) * (1.0 - smoothstep(vec2(.025), vec2(.078), aa));
-	vec2 seam_slope = sign(local - .5) * bevel * .30;
+	float bevel_mask = clamp(max(bevel.x, bevel.y), 0.0, 1.0);
+	float bare_edge = bevel_mask * smoothstep(0.28, 0.72, dirt * 0.55 + grain * 0.45);
+	finish = mix(finish, max(finish * 1.42, vec3(0.32, 0.36, 0.40)), bare_edge * 0.52);
+
+	ALBEDO = finish * mix(1.0, .49, panel_seam);
+	EMISSION = ALBEDO * street_bounce(surface_position, n) * mix(1.0, .56, film);
+	SPECULAR = mix(mix(.44, .18, wear * oxidation) + bare_edge * .22, .62, film);
+	ROUGHNESS = mix(clamp(.42 + wear * .30 + panel_seam * .10 - bare_edge * .18, .20, .92), .18, film);
+	METALLIC = clamp(mix(mix(.38, .12, wear * oxidation), .84, bare_edge) + film * .16, .08, .90);
+	CLEARCOAT = clamp(film * .48 + (1.0 - wear * oxidation) * .12, 0.0, .55);
+	CLEARCOAT_ROUGHNESS = mix(.34, .16, film);
+	vec2 normal_map = (texture(grain_normal, texel).rg - .5) * .62;
+	vec3 slope = across * (normal_map.x + relief) + down * normal_map.y;
+	vec2 seam_slope = sign(local - .5) * bevel * .44;
 	vec3 seam_normal = across * seam_slope.x + down * seam_slope.y;
 	slope += seam_normal - n * dot(seam_normal, n);
 	NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * slope);

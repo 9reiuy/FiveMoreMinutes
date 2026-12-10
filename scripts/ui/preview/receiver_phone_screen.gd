@@ -282,17 +282,13 @@ func _draw_controls() -> void:
 		draw_rect(Rect2(rect.position, Vector2(2, rect.size.y)), palette.marker if selected else palette.rule)
 		_text(rect.position + Vector2(7, 15), str(item[1]), palette.paper if selected else palette.muted)
 		if _page == &"sounds" or (_page == &"music" and index == 1):
-			var value := clampi(int(_get_setting(id, 100)), 0, 100)
+			var value := clampi(int(_get_setting(id)), 0, 100)
 			_text(rect.position + Vector2(92, 16), "%d%%" % value, palette.accent, 37, HORIZONTAL_ALIGNMENT_RIGHT)
 			var slider := _slider_rect(index)
 			draw_rect(slider, palette.rule)
 			draw_rect(Rect2(slider.position, Vector2(roundf(slider.size.x * value / 100.0), slider.size.y)), palette.accent)
 		elif _page in [&"graphics", &"assistance"]:
-			var value: String
-			match id:
-				&"shadow_quality": value = QUALITY_LABELS[maxi(0, QUALITIES.find(_get_setting(id, "standard")))]
-				&"antialiasing": value = SETTINGS.ANTIALIASING_LABELS[maxi(0, SETTINGS.ANTIALIASING_MODES.find(_get_setting(id, SETTINGS.ANTIALIASING_MODES[0])))]
-				_: value = "开" if _get_setting(id, true) else "关"
+			var value := CATALOG.display_value(id, _get_setting(id))
 			_text(rect.position + Vector2(8, 31), value, palette.accent, 121, HORIZONTAL_ALIGNMENT_RIGHT)
 		elif _page == &"music" and index == 0:
 			var music := apps_model.get_music_info(get_tree())

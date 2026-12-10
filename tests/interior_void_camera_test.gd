@@ -93,7 +93,7 @@ func run() -> void:
 		backing.show()
 		await shot("depth_fixture_%d" % index)
 	fixture.free(); main.free(); await frames()
-	var sample: Node=load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	var sample: Node=preload("res://tests/support/office_render_fixture.gd").create(true)
 	sample.generate_on_ready=false; sample.spawn_content=false; sample.persist_profile=false
 	var display: Node=load("res://scenes/dream/preview/SelectivePixelPreview.tscn").instantiate()
 	display.world=sample; display.preview_mode=false; root.add_child(display)

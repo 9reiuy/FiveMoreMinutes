@@ -3,7 +3,7 @@ extends SceneTree
 ## --route-perf records real locomotion / live AI combat for 60 seconds each.
 ## --route-baseline must satisfy the same shooter check; a lighter AI outcome
 ## is deliberately rejected as an invalid paired comparison.
-const WORLD = preload("res://scenes/dream/preview/FurnitureTextureReview.tscn")
+const FIXTURE := preload("res://tests/support/office_render_fixture.gd")
 const DISPLAY_PATH = "res://scenes/dream/preview/SelectivePixelPreview.tscn"
 var checks := 0
 var failures := 0
@@ -328,7 +328,7 @@ func run() -> void:
 	var settings := root.get_node("SettingsManager")
 	var saved: Dictionary=settings.values.duplicate(true)
 	settings.values["pixelation_enabled"]=false
-	world=WORLD.instantiate(); world.generate_on_ready=false
+	world=FIXTURE.create(true); world.generate_on_ready=false
 	if phase_probe!=null:
 		phase_probe.watched_root=world
 		phase_probe.context_provider=_slow_frame_context

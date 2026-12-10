@@ -100,15 +100,14 @@ static func build(gameplay_matte := false) -> Node3D:
 
 	apply_outline(root)
 	if gameplay_matte:
-		# Keep the authored swatches/panels. Near-perfect metals require a bright
-		# reflection environment and lost almost all diffuse color in night rooms.
-		# Formal gameplay uses the same matte material rule as the office assets.
+		# Retain brushed gunmetal readability and edge reflections under dark-room IBL
+		# without blowing out into chrome mirror reflections.
 		for part in root.find_children("*","MeshInstance3D",true,false):
 			var material: ShaderMaterial = part.material_override
-			material.set_shader_parameter("metallic_amount",0.04)
-			material.set_shader_parameter("roughness_amount",0.86)
-			material.set_shader_parameter("specular_amount",0.08)
-			material.set_shader_parameter("face_hierarchy",false)
+			material.set_shader_parameter("metallic_amount",0.58)
+			material.set_shader_parameter("roughness_amount",0.40)
+			material.set_shader_parameter("specular_amount",0.52)
+			material.set_shader_parameter("face_hierarchy",true)
 	return root
 
 

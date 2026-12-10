@@ -8,6 +8,7 @@ const BAR_SIZE := Vector2(324.0, 22.0)
 var _fill: ShaderMaterial
 var _ratio := 1.0
 var hud_player: Node
+var vertical_anchor := 0.25
 var _phone_hud_hidden := false
 var _layer_was_visible := true
 
@@ -16,11 +17,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	anchor_left = .5
 	anchor_right = .5
-	anchor_top = .25
-	anchor_bottom = .25
+	anchor_top = vertical_anchor
+	anchor_bottom = vertical_anchor
 	offset_left = -BAR_SIZE.x * .5
 	offset_right = BAR_SIZE.x * .5
-	# Centre the fill at one quarter of the viewport height, with its name above.
+	# Centre the fill on the anchor, with the Boss name above it.
 	offset_top = -23.0
 	offset_bottom = 14.0
 

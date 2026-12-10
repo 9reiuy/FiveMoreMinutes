@@ -16,10 +16,9 @@ func run()->void:
 		DisplayServer.window_set_size(Vector2i(1280,720))
 		DisplayServer.window_set_position(Vector2i(-30000,-30000))
 	AudioServer.set_bus_mute(0,true)
-	var scene=load("res://scenes/testing/GameTestLab.tscn")
-	check(scene!=null,"Lab scene loads")
-	if scene==null: quit(1); return
-	var lab=scene.instantiate()
+	var lab=load("res://scripts/testing/game_test_lab.gd").create()
+	check(is_instance_valid(lab),"Lab fixture initializes")
+	if not is_instance_valid(lab): quit(1); return
 	lab.output_root=OUT+"exports"
 	root.add_child(lab)
 	while lab.busy or not lab.ready_world:

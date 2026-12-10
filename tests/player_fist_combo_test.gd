@@ -35,7 +35,7 @@ func run() -> void:
 		AudioServer.set_bus_mute(0, true)
 		quit(2)
 		return
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	root.add_child(lab)
 	while not lab.ready_world: await process_frame
 	lab.enemies.value = 0

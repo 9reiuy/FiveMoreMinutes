@@ -10,6 +10,7 @@ var seat_contact:=Marker2D.new()
 var seated := true
 var turned := false
 var story_active := false
+var breath_time := 0.0
 var story_bridge:Node3D
 var floor_height := 3.04
 var story_collision_states:Array[Dictionary]=[]
@@ -107,8 +108,12 @@ func _process(delta:float)->void:
 		_update_enemy_blink(delta)
 
 func advance_seated_pose(delta:float)->void:
+	breath_time = fmod(breath_time + delta, BREATH.PERIOD)
 	seating.advance(delta)
 	_present_seat()
+
+func get_idle_breath_lift() -> float:
+	return BREATH.sample(breath_time) * 0.8 if seated and not dead else 0.0
 
 func _physics_process(delta:float)->void:
 	if dead:super._physics_process(delta)

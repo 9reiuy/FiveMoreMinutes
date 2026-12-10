@@ -102,7 +102,7 @@ func run() -> void:
 	display.free()
 	await frames(3)
 	checks["exit_cleans_prompt_and_time"] = not is_instance_id_valid(cue_id) and not time.is_fullscreen_cue_time_active() and is_equal_approx(Engine.time_scale,1.0)
-	var lab: Control = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	var lab: Control = load("res://scripts/testing/game_test_lab.gd").create()
 	root.add_child(lab)
 	while not lab.ready_world:await process_frame
 	lab.panel.hide()

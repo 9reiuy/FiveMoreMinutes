@@ -66,14 +66,67 @@ static func finishes() -> Dictionary:
 			mat.normal_enabled = true
 			mat.normal_texture = {"wood":WALNUT_NORMAL, "darkwood":WALNUT_NORMAL, "plaster":PLASTER_NORMAL,
 				"iron":IRON_NORMAL, "ceiling":PLASTER_NORMAL, "laminate":WALNUT_NORMAL}[key]
-			mat.normal_scale = 0.28
+			mat.normal_scale = 0.48
 			mat.uv1_triplanar = true
 			mat.uv1_world_triplanar = true
 			mat.uv1_scale = Vector3.ONE * (0.25 if key=="plaster" else 0.55)
 			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
-		if key in ["vinyl", "coral", "chrome", "brass", "glass", "bottle", "amber"]:
-			mat.roughness = 0.46
-			mat.metallic = 0.12 if key in ["chrome", "brass"] else 0.0
+			if key == "iron":
+				mat.metallic = 0.62
+				mat.roughness = 0.44
+				mat.roughness_texture = preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png")
+				mat.metallic_specular = 0.54
+			elif key in ["wood", "darkwood", "laminate"]:
+				mat.roughness = 0.58
+				mat.roughness_texture = preload("res://art/Dream/ReceptionLobby/walnut_veneer/roughness.jpg")
+				mat.metallic_specular = 0.30
+		elif key in ["chrome", "brass"]:
+			mat.normal_enabled = true
+			mat.normal_texture = IRON_NORMAL
+			mat.normal_scale = 0.34
+			mat.roughness_texture = preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png")
+			mat.roughness = 0.24 if key == "chrome" else 0.44
+			mat.metallic = 0.78 if key == "chrome" else 0.36
+			mat.metallic_specular = 0.66 if key == "chrome" else 0.56
+			mat.uv1_triplanar = true
+			mat.uv1_world_triplanar = true
+			mat.uv1_scale = Vector3.ONE * 0.72
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+		elif key in ["glass", "bottle", "amber"]:
+			mat.roughness = 0.10 if key == "glass" else 0.14
+			mat.metallic = 0.10 if key == "glass" else 0.0
+			mat.metallic_specular = 0.68
+			mat.clearcoat_enabled = true
+			mat.clearcoat = 0.76
+			mat.clearcoat_roughness = 0.08
+		elif key in ["vinyl", "coral"]:
+			mat.roughness = 0.44
+			mat.metallic = 0.0
+			mat.metallic_specular = 0.36
+			mat.clearcoat_enabled = true
+			mat.clearcoat = 0.22
+			mat.clearcoat_roughness = 0.38
+			mat.normal_enabled = true
+			mat.normal_texture = preload("res://art/Dream/ReceptionLobby/caban/nor_gl.jpg")
+			mat.normal_scale = 0.24
+			mat.uv1_triplanar = true
+			mat.uv1_world_triplanar = true
+			mat.uv1_scale = Vector3.ONE * 1.8
+		elif key in ["oxblood", "teal", "cream", "ivory", "slate", "indigo", "black", "tar"]:
+			mat.normal_enabled = true
+			mat.normal_texture = preload("res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_NormalGL.png") if key in ["oxblood", "teal", "slate", "indigo", "black"] else CONCRETE_NORMAL
+			mat.normal_scale = 0.36
+			mat.roughness_texture = preload("res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_Roughness.png") if key in ["oxblood", "teal", "slate", "indigo", "black"] else CONCRETE_ROUGH
+			mat.roughness = 0.56 if key in ["oxblood", "teal", "indigo"] else 0.76
+			mat.metallic = 0.26 if key in ["oxblood", "teal", "slate", "indigo", "black"] else 0.0
+			mat.metallic_specular = 0.34 if key in ["oxblood", "teal", "slate", "indigo", "black"] else 0.18
+			mat.uv1_triplanar = true
+			mat.uv1_world_triplanar = true
+			mat.uv1_scale = Vector3.ONE * 0.60
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+		elif key == "paper":
+			mat.roughness = 0.94
+			mat.metallic_specular = 0.06
 		if key.begins_with("tube_") or key in ["window", "table_light"]:
 			mat.emission_enabled = true
 			mat.emission = Color(colors[key])
@@ -88,13 +141,30 @@ static func finishes() -> Dictionary:
 	palette["checker"] = checker
 	var glazing := StandardMaterial3D.new()
 	glazing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glazing.albedo_color = Color(0.51,0.48,0.42,0.10)
-	glazing.roughness = 0.32
-	glazing.metallic_specular = 0.16
+	glazing.albedo_color = Color(0.51,0.48,0.42,0.12)
+	glazing.roughness = 0.10
+	glazing.metallic = 0.12
+	glazing.metallic_specular = 0.68
+	glazing.clearcoat_enabled = true
+	glazing.clearcoat = 0.78
+	glazing.clearcoat_roughness = 0.08
 	palette["showcase_glass"] = glazing
 	var enamel := StandardMaterial3D.new()
 	enamel.albedo_color = Color("92a79a")
-	enamel.roughness = 0.37
+	enamel.roughness = 0.34
+	enamel.metallic = 0.28
+	enamel.metallic_specular = 0.44
+	enamel.clearcoat_enabled = true
+	enamel.clearcoat = 0.42
+	enamel.clearcoat_roughness = 0.22
+	enamel.normal_enabled = true
+	enamel.normal_texture = preload("res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_NormalGL.png")
+	enamel.normal_scale = 0.34
+	enamel.roughness_texture = preload("res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_Roughness.png")
+	enamel.uv1_triplanar = true
+	enamel.uv1_world_triplanar = true
+	enamel.uv1_scale = Vector3.ONE * 0.65
+	enamel.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 	palette.enamel = enamel
 	var stone := StandardMaterial3D.new()
 	stone.albedo_texture = PLASTER
@@ -115,14 +185,32 @@ static func exterior_finishes(palette: Dictionary) -> Dictionary:
 	steel.roughness_texture = preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png")
 	steel.normal_enabled = true
 	steel.normal_texture = IRON_NORMAL
-	steel.normal_scale = 0.34
-	steel.metallic = 0.15
+	steel.normal_scale = 0.56
+	steel.metallic = 0.68
+	steel.roughness = 0.46
+	steel.metallic_specular = 0.54
 	exterior.iron = steel
 	var zinc := steel.duplicate() as StandardMaterial3D
 	zinc.albedo_color = Color("94958a")
-	zinc.metallic = 0.37
+	zinc.metallic = 0.72
+	zinc.roughness = 0.42
 	zinc.uv1_scale = Vector3.ONE * 0.82
 	exterior.zinc = zinc
+	var caution_paint := StandardMaterial3D.new()
+	caution_paint.resource_name = "caution_paint"
+	caution_paint.albedo_color = Color("be915c")
+	caution_paint.roughness = 0.78
+	caution_paint.metallic = 0.0
+	caution_paint.metallic_specular = 0.16
+	caution_paint.normal_enabled = true
+	caution_paint.normal_texture = CONCRETE_NORMAL
+	caution_paint.normal_scale = 0.34
+	caution_paint.roughness_texture = CONCRETE_ROUGH
+	caution_paint.uv1_triplanar = true
+	caution_paint.uv1_world_triplanar = true
+	caution_paint.uv1_scale = Vector3.ONE * 0.45
+	caution_paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+	exterior.caution_paint = caution_paint
 	var deck := ShaderMaterial.new()
 	deck.shader = DECK
 	deck.set_shader_parameter("concrete",CONCRETE)

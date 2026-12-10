@@ -113,6 +113,8 @@ func build() -> void:
 		_surface(Color("8898a4"), Color("515d6c"), Vector2(.83, .83), .51, .18),
 		_surface(Color("486569"), Color("3a5457"), Vector2(2.45, 2.45), .48, .13, false, .43),
 	]
+	floors[1].set_shader_parameter("drip_strength", 0.36)
+	floors[2].set_shader_parameter("drip_strength", 0.44)
 
 	var sides := [
 		_surface(Color("ccc1aa"), Color("7f7562"), Vector2(.36, .36), .44, .28, true),
@@ -124,6 +126,7 @@ func build() -> void:
 		var connector := finishes[0].duplicate() as ShaderMaterial
 		connector.set_shader_parameter("west_fade", entry_fade)
 		finishes.append(connector)
+	floors[3].set_shader_parameter("drip_strength", 0.34)
 	var slabs := _group("RoomFloors")
 	var cells := {}
 	for index in SECTIONS.size():
@@ -428,16 +431,51 @@ func _build_lights(parent: Node3D) -> void:
 		[Vector2(13.74, 5.45), PI * .5], [Vector2(11.29, 10.32), PI * .5], [Vector2(8.65, 13.67), 0.0],
 		[Vector2(17.62, 1.02), 0.0], [Vector2(23.38, .58), 0.0], [Vector2(21.06, -2.33), 0.0],
 	]
-	for entry in locations:
-		_light(parent, entry[0], entry[1], Color("f3ddc3"), 3.65, false, housing)
+	var breath_specs: Array = []
+	for idx in locations.size():
+		var entry: Array = locations[idx]
+		var lamp := _light(parent, entry[0], entry[1], Color("f3ddc3"), 3.65, false, housing)
+		if idx in [5, 7]:
+			breath_specs.append({"light": lamp, "amp": 0.055, "freq": 0.52 + float(idx) * 0.04, "phase": float(idx) * 1.3})
 	for at: Vector2 in [Vector2(4.24, 6.16), Vector2(8.34, 8.39)]:
 		_light(parent, at, 0.0, Color("d5e0e7"), 4.10, true, housing)
 	for at: Vector2 in [Vector2(17.50, 6.45), Vector2(22.73, 5.29), Vector2(24.78, 7.12)]:
 		_light(parent, at, 0.0, Color("c5eeea"), 4.23, true, housing)
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var atmo := _group("TransitAtmosphere")
+	atmo.set_meta(&"independent_scene_lights", true)
+	# Humid laundry / washroom vapor & warm concourse corridor haze.
+	ATMO.add_fog_volume(atmo, &"LaundryVaporHaze", Vector3(6.0, 1.15, 7.0),
+		Vector3(7.0, 2.2, 7.0), 0.028, Color(0.84, 0.90, 0.96), 1, -0.45, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.08)
+	ATMO.add_fog_volume(atmo, &"WashroomMistHaze", Vector3(21.0, 1.15, 7.0),
+		Vector3(10.6, 2.2, 7.0), 0.024, Color(0.80, 0.94, 0.92), 1, -0.45, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.08)
+	ATMO.add_fog_volume(atmo, &"ConcourseSpineHaze", Vector3(12.5, 1.15, 3.0),
+		Vector3(4.4, 2.2, 22.0), 0.018, Color(0.92, 0.87, 0.78), 1, -0.45, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.07)
+	ATMO.add_accent_light(atmo, &"LaundryScatter", Vector3(6.2, 2.12, 6.8),
+		Color("d2e4f0"), 0.14, 6.5, 1.35, 8.5)
+	ATMO.add_accent_light(atmo, &"WashroomScatter", Vector3(19.5, 2.12, 6.4),
+		Color("bceee6"), 0.14, 6.8, 1.35, 8.5)
+	ATMO.add_accent_light(atmo, &"ConcourseSpineScatter", Vector3(12.5, 2.12, 7.5),
+		Color("f0d8b6"), 0.12, 7.0, 1.35, 7.5)
+	ATMO.add_accent_light(atmo, &"NorthStationDraftGlow", Vector3(12.5, 1.95, -8.5),
+		Color("7eb6d4"), 0.55, 5.2, 1.50, 2.8)
+	ATMO.add_accent_light(atmo, &"ServiceDrainAmber", Vector3(7.5, 1.85, 13.6),
+		Color("ffa652"), 0.50, 3.8, 1.55, 2.2)
+	# Purely lit steam curling above washing machines, washroom sinks, and the service floor drain.
+	ATMO.add_steam_plume(atmo, &"LaundryWasherSteam", Vector3(6.2, 0.82, 5.15),
+		Vector2(4.2, 1.2), 1.45, 16, Color(0.90, 0.94, 0.98, 0.24), 0.22, 0.62, 0.20, 3907)
+	ATMO.add_steam_plume(atmo, &"WashroomSinkSteam", Vector3(19.0, 0.85, 4.95),
+		Vector2(3.8, 1.1), 1.35, 14, Color(0.84, 0.96, 0.95, 0.21), 0.20, 0.58, 0.19, 3923)
+	ATMO.add_steam_plume(atmo, &"ServiceDrainSteam", Vector3(SERVICE_DRAIN_CENTER.x, 0.10, SERVICE_DRAIN_CENTER.y),
+		Vector2(0.9, 0.8), 1.45, 12, Color(0.88, 0.90, 0.86, 0.20), 0.20, 0.54, 0.18, 3931)
+	ATMO.add_lit_dust_volume(atmo, &"TransitAirDust", Vector3(13.0, 1.30, 5.5),
+		Vector3(22.0, 2.1, 18.0), 72, Color(0.90, 0.91, 0.88), 3947, 0.88, 0.15)
+	if not breath_specs.is_empty():
+		ATMO.add_light_breather(atmo, breath_specs)
 
 
 func _light(parent: Node3D, at: Vector2, yaw: float, colour: Color, energy: float,
-		panel: bool, housing: Material) -> void:
+		panel: bool, housing: Material) -> SpotLight3D:
 	var fixture := Node3D.new()
 	fixture.name = "CeilingPanel" if panel else "ConcourseFluorescent"
 	fixture.position = Vector3(at.x, CEILING, at.y)
@@ -477,4 +515,5 @@ func _light(parent: Node3D, at: Vector2, yaw: float, colour: Color, energy: floa
 	light.spot_attenuation = 1.25
 	light.spot_angle_attenuation = .88
 	fixture.add_child(light)
-	preload("res://scripts/dream/office_light_optics.gd").mark_fixture(fixture, light, [diffuser])
+	preload("res://scripts/dream/office_light_optics.gd").mark_ceiling_fixture(fixture, light, [diffuser])
+	return light

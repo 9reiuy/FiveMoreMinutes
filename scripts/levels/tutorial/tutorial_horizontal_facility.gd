@@ -354,6 +354,7 @@ func _build_stations_and_fixtures() -> void:
 	# Observation noticeboards & control desk in Gallery
 	_board(Vector3(-10.5, 1.52, 8.85), false)
 	_board(Vector3(-0.5, 1.52, 8.85), true)
+	_build_corridor_rotation_notice(Vector3(5.85, 1.50, 0.59))
 	_console(Vector3(-10.5, 0.0, 10.95))
 
 
@@ -697,6 +698,71 @@ func _board(at: Vector3, safety: bool) -> void:
 		_box("SafetyNotice", Vector3(0.17, 0.25, 0.022), at + Vector3(-0.50, -0.12, 0.10), _yellow_wall, false)
 
 
+func _build_corridor_rotation_notice(at: Vector3) -> void:
+	# Static institutional wall notice on the Bay 2 Range north corridor wall:
+	# 《本季部门轮换排期：档案部进行中》
+	var mount := Node3D.new()
+	mount.name = "DepartmentRotationNotice"
+	mount.position = at
+	root.add_child(mount)
+
+	var frame_mat := FACILITY_ART.surface(2, Color("20262a"))
+	var paper_mat := StandardMaterial3D.new()
+	paper_mat.albedo_color = Color("d8dad0")
+	paper_mat.roughness = 1.0
+	paper_mat.metallic = 0.0
+	paper_mat.metallic_specular = 0.0
+	var header_mat := StandardMaterial3D.new()
+	header_mat.albedo_color = Color("193a45")
+	header_mat.roughness = 1.0
+	header_mat.metallic_specular = 0.0
+	var alert_mat := StandardMaterial3D.new()
+	alert_mat.albedo_color = Color("b02c22")
+	alert_mat.roughness = 0.95
+	alert_mat.metallic_specular = 0.0
+
+	ART.box(mount, "NoticeFrame", Vector3(1.88, 0.98, 0.05), Vector3.ZERO, frame_mat)
+	ART.box(mount, "NoticeSheet", Vector3(1.76, 0.86, 0.02), Vector3(0.0, 0.0, 0.028), paper_mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ART.box(mount, "NoticeHeaderBand", Vector3(1.76, 0.18, 0.012), Vector3(0.0, 0.34, 0.042), header_mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ART.box(mount, "NoticeStatusTag", Vector3(0.32, 0.07, 0.014), Vector3(0.64, -0.28, 0.042), alert_mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var font: Font = preload("res://scripts/ui/pixel_font.gd").get_font()
+	var header := Label3D.new()
+	header.name = "NoticeHeader"
+	header.text = "大岛重工 // OHI 人事通告"
+	header.font = font
+	header.font_size = 24
+	header.pixel_size = 0.0034
+	header.modulate = Color("e2f4fa")
+	header.outline_size = 2
+	header.outline_modulate = Color("0c161b")
+	header.position = Vector3(0.0, 0.34, 0.056)
+	mount.add_child(header)
+
+	var body := Label3D.new()
+	body.name = "NoticeTitle"
+	body.text = "《本季部门轮换排期：档案部进行中》"
+	body.font = font
+	body.font_size = 30
+	body.pixel_size = 0.0033
+	body.modulate = Color("101518")
+	body.outline_size = 1
+	body.outline_modulate = Color("d8ddd4")
+	body.position = Vector3(0.0, 0.04, 0.056)
+	mount.add_child(body)
+
+	var sub := Label3D.new()
+	sub.name = "NoticeSub"
+	sub.text = "执行部门：档案部 · 合规考核免谈 · OHI-HQ"
+	sub.font = font
+	sub.font_size = 18
+	sub.pixel_size = 0.0030
+	sub.modulate = Color("364046")
+	sub.outline_size = 0
+	sub.position = Vector3(-0.12, -0.22, 0.056)
+	mount.add_child(sub)
+
+
 func _console(at: Vector3) -> void:
 	_spawn_collision_box(Vector2(at.x, at.z), Vector2(1.25, 0.68), "ObservationControlDeskCol")
 	var furniture := FACILITY_ART.BoxBatch.new()
@@ -739,17 +805,24 @@ func _build_lights() -> void:
 			0.0, 2.0, 1.25, 5.2, 60.0, false, true)
 		gal_holder.set_meta(&"training_zone", zone)
 
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var task_host := Node3D.new()
+	task_host.name = "TutorialTaskAtmosphere"
+	task_host.set_meta(&"independent_scene_lights", true)
+	root.add_child(task_host)
+
 	# Focused task spotlights acting as dramatic accents against the dim basement
 	var prep_task := SpotLight3D.new()
 	prep_task.name = "RegistrationTask"
 	prep_task.position = Vector3(-13.5, 2.7, 2.6)
-	prep_task.light_color = Color("d8eae6")
-	prep_task.light_energy = 2.0
-	prep_task.spot_range = 5.2
+	prep_task.light_color = Color("e6eadc")
+	prep_task.light_energy = 2.15
+	prep_task.spot_range = 5.4
 	prep_task.spot_angle = 40.0
-	prep_task.spot_attenuation = 1.32
+	prep_task.spot_attenuation = 1.30
+	prep_task.light_volumetric_fog_energy = 2.6
 	prep_task.light_cull_mask = 15
-	root.add_child(prep_task)
+	task_host.add_child(prep_task)
 	prep_task.look_at(Vector3(-13.5, 0.9, 2.2), Vector3.BACK)
 	task_lights[0] = [prep_task]
 
@@ -757,26 +830,41 @@ func _build_lights() -> void:
 	weapon_task.name = "WeaponTask"
 	weapon_task.position = Vector3(3.55, 2.75, 2.2)
 	weapon_task.light_color = Color("d8eae6")
-	weapon_task.light_energy = 2.8
-	weapon_task.spot_range = 5.2
+	weapon_task.light_energy = 2.95
+	weapon_task.spot_range = 5.4
 	weapon_task.spot_angle = 38.0
-	weapon_task.spot_attenuation = 1.32
+	weapon_task.spot_attenuation = 1.30
+	weapon_task.light_volumetric_fog_energy = 2.8
 	weapon_task.light_cull_mask = 15
-	root.add_child(weapon_task)
+	task_host.add_child(weapon_task)
 	weapon_task.look_at(Vector3(3.55, 1.0, 1.35), Vector3.BACK)
 
 	var target_task := SpotLight3D.new()
 	target_task.name = "TargetTask"
 	target_task.position = Vector3(5.3, 2.85, 5.8)
-	target_task.light_color = Color("e2efeb")
-	target_task.light_energy = 3.2
-	target_task.spot_range = 6.2
+	target_task.light_color = Color("f4e8ce")
+	target_task.light_energy = 3.35
+	target_task.spot_range = 6.4
 	target_task.spot_angle = 40.0
-	target_task.spot_attenuation = 1.25
+	target_task.spot_attenuation = 1.24
+	target_task.light_volumetric_fog_energy = 3.0
 	target_task.light_cull_mask = 15
-	root.add_child(target_task)
+	task_host.add_child(target_task)
 	target_task.look_at(Vector3(6.0, 0.75, 5.5), Vector3.UP)
 	task_lights[2] = [weapon_task, target_task]
+
+	# Local zero-emission volumetric air shafts under task spotlights & firing range.
+	ATMO.add_fog_volume(task_host, &"PrepTaskShaft", Vector3(-13.5, 1.40, 2.45),
+		Vector3(3.6, 2.6, 3.6), 0.044, Color(0.92, 0.95, 0.90), 0, 0.15, Vector3.ZERO,
+		Vector3(0.28, 0.22, 0.28), 0.09)
+	ATMO.add_fog_volume(task_host, &"WeaponTaskShaft", Vector3(3.55, 1.40, 1.80),
+		Vector3(3.6, 2.6, 3.4), 0.046, Color(0.86, 0.94, 0.92), 0, 0.18, Vector3.ZERO,
+		Vector3(0.28, 0.22, 0.28), 0.09)
+	ATMO.add_fog_volume(task_host, &"TargetTaskShaft", Vector3(5.65, 1.42, 5.65),
+		Vector3(3.8, 2.6, 3.8), 0.048, Color(0.98, 0.93, 0.82), 0, 0.16, Vector3.ZERO,
+		Vector3(0.28, 0.22, 0.28), 0.09)
+	ATMO.add_lit_dust_volume(task_host, &"TutorialAirDust", Vector3(-4.0, 1.30, 5.0),
+		Vector3(23.0, 2.0, 7.6), 60, Color(0.90, 0.94, 0.92), 809, 0.86, 0.18)
 
 
 func _fluorescent_fixture(parent: Node3D, title: String, at: Vector3, yaw: float, length: float,
@@ -795,6 +883,7 @@ func _fluorescent_fixture(parent: Node3D, title: String, at: Vector3, yaw: float
 	var tube := ART.box(holder, "ColdTube", Vector3(length, 0.045, 0.13), Vector3(0.0, -0.085, 0.02), phosphor)
 	housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(holder)
 	if shadows_only_mesh:
 		housing.visible = false
 		tube.visible = false

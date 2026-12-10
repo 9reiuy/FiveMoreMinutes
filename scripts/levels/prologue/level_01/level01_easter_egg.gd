@@ -64,7 +64,8 @@ func build() -> void:
 	display.add_child(spotlight)
 	spotlight.look_at(Vector3(CAR_AT.x,.25,CAR_AT.y),Vector3.UP)
 	var fixture := M.metal(Color("141a1e"),.65)
-	M.cylinder(display,"OverheadSpotHousing",.22,.34,spotlight.position,fixture)
+	var housing := M.cylinder(display,"OverheadSpotHousing",.22,.34,spotlight.position,fixture)
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(housing)
 	var probe := ReflectionProbe.new()
 	probe.name = "StainlessReflection"
 	probe.position = Vector3(CAR_AT.x,1.45,CAR_AT.y)

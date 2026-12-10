@@ -10,31 +10,34 @@ uniform vec2 tile_metres = vec2(2.0);
 uniform float wear_amount=.7;
 instance uniform float surface_floor_y=0.;
 #include "res://shaders/dream3d/reception_wear.gdshaderinc"
+#include "res://shaders/dream3d/surface_bevel_wear.gdshaderinc"
 varying vec3 surface_world;
 varying vec3 normal_world;
+
 void vertex(){
 	surface_world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	normal_world=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
+
 void fragment(){
-	vec3 n=abs(normal_world);vec2 point=surface_world.xz;
-	if(n.y<.65){point=n.x>n.z?surface_world.zy:surface_world.xy;}
+	vec3 n=abs(normal_world);
+	bool is_top=n.y>=.65;
+	vec2 point=surface_world.xz;
+	if(!is_top){point=n.x>n.z?surface_world.zy:surface_world.xy;}
 	vec2 raw_uv=point/tile_metres;
 	vec2 uv=(floor(point*32.0)+.5)/(32.0*tile_metres);
 	vec2 dx=dFdx(raw_uv);vec2 dy=dFdy(raw_uv);
 	vec3 photo=textureGrad(surface_albedo,uv,dx,dy).rgb;
-	// Cladding keeps the source stone's fine detail under a calm honed finish.
-	if(surface_kind==1){photo=mix(vec3(.65),photo,.22+.16*wear_amount);}
+	// Restore genuine natural stone cladding veining & grain instead of flat beige wash.
+	if(surface_kind==1){photo=mix(vec3(.62),photo,.54+.22*wear_amount);}
 	float edge=0.;float traffic=.4;
 	float local_y=max(surface_world.y-surface_floor_y,0.);
-	if(surface_kind==0 && n.y>.65){
+	if(surface_kind==0 && is_top){
 		vec2 floor_p=surface_world.xz;
 		float boundary=min(min(floor_p.x+.5,23.5-floor_p.x),20.5-floor_p.y);
 		if(floor_p.y<=10.5){boundary=min(min(floor_p.x-5.5,18.5-floor_p.x),floor_p.y+.5);}
 		else if(floor_p.x<5.5||floor_p.x>18.5){boundary=min(boundary,floor_p.y-10.5);}
 		edge=exp(-max(boundary,0.)*5.);
-		// Dust also settles around the original counter footprint, not in a
-		// uniform film across every tile in the lobby.
 		vec2 counter_delta=abs(floor_p-vec2(7.2,16.35))-vec2(3.6,1.8);
 		float counter_distance=length(max(counter_delta,vec2(0.)))+min(max(counter_delta.x,counter_delta.y),0.);
 		edge=max(edge,exp(-abs(counter_distance)*6.)*.85);
@@ -51,32 +54,53 @@ void fragment(){
 		wear.r+=walked*.16;
 		rubber=reception_scuff((floor(point*32.)+.5)/32.*.74+vec2(9.7,3.2))*traffic*wear_amount;
 	}
-	// Existing stone/wood maps remain the base. Dirt gathers at floor contact;
-	// occasional scuffs mostly change the finish rather than drawing bright lines.
-	photo*=1.-wear.r*(surface_kind==1?.62:.52)+wear.b*.065;
-	photo=mix(photo,photo*1.22,wear.g);
+	photo*=1.-wear.r*(surface_kind==1?.58:.50)+wear.b*.075;
+	photo=mix(photo,photo*1.20,wear.g);
 	photo*=1.-rubber*.38;
+
+	// Analytical ashlar block seam bevels for stone wall cladding & walnut panelling
+	// (floor stone kind==0 uses its own baked GreyMatteTiles01 tile-groove normal map).
+	vec2 block_span = surface_kind == 1 ? vec2(1.4, 0.72) : vec2(0.60, 2.2);
+	vec3 bv = surface_kind == 0 ? vec3(0.0) : sbw_grid_bevel(point, block_span, 0.007, 0.022, 0.26);
+	vec2 seam_d = abs(fract(point / block_span + 0.5) - 0.5) * block_span;
+	float slab_joint = surface_kind == 0 ? 0.0 : (1.0 - smoothstep(0.005, 0.013, min(seam_d.x, seam_d.y)));
+
 	if(surface_kind==0){
-		// Dirt follows the joints already present in the original stone map.
 		float source_value=dot(textureGrad(surface_albedo,uv,dx,dy).rgb,vec3(.333333));
 		float joint=smoothstep(.215,.29,source_value);
 		photo*=1.-joint*wear.r*.26;
 	}
 	if(surface_kind==1){
-		float streak=smoothstep(.66,.88,reception_noise(vec2(point.x*6.5,point.y*.65)+19.));
+		float streak=smoothstep(.62,.86,reception_noise(vec2(point.x*6.5,point.y*.65)+19.));
 		float lower_wall=1.-smoothstep(.25,1.6,local_y);
-		photo*=1.-streak*lower_wall*.14*wear_amount-wear.g*lower_wall*.27;
+		photo*=1.-streak*lower_wall*.16*wear_amount-wear.g*lower_wall*.27-slab_joint*.22;
 	}
 	ALBEDO=photo*surface_colour.rgb;
+
+	// Use the real roughness texture on ALL 3 surface kinds (including NaturalStone01 walls!).
 	float rough=textureGrad(surface_roughness,uv,dx,dy).r;
-	float original_roughness=surface_kind==0?clamp(rough,.23,.38):surface_kind==1?.74:clamp(rough,.55,.78);
-	ROUGHNESS=clamp(original_roughness+wear.r*.16-wear.g*.11+rubber*.17-traffic*.025*wear_amount,.20,.95);
-	SPECULAR=surface_kind==0?.35:.18;METALLIC=0.0;
-	// Cotangent frame also supports the batched floor's tangent-free mesh.
+	float original_roughness = surface_kind == 0
+		? clamp(mix(0.28, 0.46, rough), 0.26, 0.48)
+		: (surface_kind == 1
+			? clamp(mix(0.48, 0.84, rough) + slab_joint * 0.16, 0.44, 0.90)
+			: clamp(mix(0.42, 0.68, rough), 0.38, 0.74));
+	ROUGHNESS=clamp(original_roughness+wear.r*.18-wear.g*.11+rubber*.17-traffic*.035*wear_amount-bv.z*.04,.22,.95);
+	SPECULAR=surface_kind==0?.38:(surface_kind==1?.28:.36);
+	METALLIC=0.0;
+	CLEARCOAT=surface_kind==0?clamp(0.15-wear.r*0.12-rubber*0.14,0.02,0.16):(surface_kind==2?0.18:0.05);
+	CLEARCOAT_ROUGHNESS=surface_kind==0?0.28:0.34;
+
+	// Restore real stone/wood normal depth (was crushed to * 0.10!) + analytical block bevels.
 	vec3 map_n=textureGrad(surface_normal,uv,dx,dy).rgb*2.0-1.0;
 	vec3 dp1=dFdx(VERTEX);vec3 dp2=dFdy(VERTEX);
 	vec3 p2=cross(dp2,NORMAL);vec3 p1=cross(NORMAL,dp1);
 	vec3 t=p2*dx.x+p1*dy.x;vec3 b=p2*dx.y+p1*dy.y;
 	float scale=inversesqrt(max(max(dot(t,t),dot(b,b)),.000001));
-	NORMAL=normalize(NORMAL*max(map_n.z,.5)+(t*map_n.x+b*map_n.y)*scale*.10);
+	float n_depth = surface_kind == 0 ? 0.42 : (surface_kind == 1 ? 0.56 : 0.48);
+	NORMAL=normalize(NORMAL*max(map_n.z,.45)+(t*map_n.x+b*map_n.y)*scale*n_depth);
+	vec3 world_bv = is_top
+		? vec3(bv.x, 0.0, bv.y)
+		: (n.x > n.z ? vec3(0.0, bv.y, bv.x) : vec3(bv.x, bv.y, 0.0));
+	NORMAL=sbw_apply_world_slope(NORMAL, world_bv, mat3(VIEW_MATRIX));
+	ROUGHNESS=sbw_aa_roughness(NORMAL, ROUGHNESS);
 }

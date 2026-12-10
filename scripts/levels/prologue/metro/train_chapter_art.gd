@@ -56,11 +56,11 @@ var _exterior_blur_material: ShaderMaterial
 func _init(owner: Node3D, whitebox: bool) -> void:
 	world = owner
 	_whitebox = whitebox
-	_steel = M.metal(Color("687773"), .43)
-	_steel.metallic = .48
-	_trim = M.metal(Color("343f3e"), .52)
-	_rubber = M.metal(Color("182326"), .86)
-	_stripe = M.metal(Color("657466"), .63)
+	_steel = M.metal(Color("687773"), .38)
+	_steel.metallic = .72
+	_trim = M.metal(Color("343f3e"), .46)
+	_rubber = M.rubber(Color("182326"), .88)
+	_stripe = M.metal(Color("657466"), .56)
 	_tube = M.metal(Color("b7e8da"), .43, false)
 	_tube.emission_enabled = true
 	_tube.emission = Color("9de7d9")
@@ -420,8 +420,11 @@ func _sign(words: String, at: Vector3, width: float, height: float) -> void:
 
 
 func _lamp(parent: Node3D, at: Vector3, color: Color, energy: float, radius: float, shadows: bool, length: float) -> void:
-	_box(parent, "LampCase", Vector3(length + .12, .10, .23), at, _trim)
+	var housing := _box(parent, "LampCase", Vector3(length + .12, .10, .23), at, _trim)
 	var diffuser := _box(parent, "FluorescentTube", Vector3(length, .047, .13), at - Vector3(0, .065, 0), _tube)
+	const CEILING_FIXTURES := preload("res://scripts/dream/ceiling_fixture_visibility.gd")
+	CEILING_FIXTURES.register_visuals(housing)
+	CEILING_FIXTURES.register_visuals(diffuser)
 	var light := OmniLight3D.new()
 	light.name = "FluorescentPool"
 	light.position = at - Vector3(0, .36, 0)

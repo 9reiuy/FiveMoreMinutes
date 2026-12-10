@@ -1,6 +1,6 @@
 extends SceneTree
 ## Exercise real spawns, defeat accounting, collision and floor-owned stains.
-const LAB := preload("res://scenes/testing/GameTestLab.tscn")
+const LAB := preload("res://scripts/testing/game_test_lab.gd")
 const DT := 1.0 / 60.0
 var lab: Control
 var world: Node3D
@@ -13,7 +13,7 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func muted() -> void:
-	if AudioServer.is_bus_mute(0) and AudioServer.get_driver_name() == "Dummy":
+	if root.get_node("SettingsManager").get_volume(&"master_volume") == 0 and AudioServer.is_bus_mute(0) and AudioServer.get_driver_name() == "Dummy":
 		return
 	AudioServer.set_bus_mute(0, true)
 	push_error("Private test audio settings were not loaded")
@@ -41,6 +41,90 @@ func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
 
+func staggered(kind: StringName, at: Vector2, facing: Vector2) -> EmployeeEnemy:
+	var enemy := spawn(kind, at)
+	enemy.weapon_root.global_rotation = facing.angle()
+	enemy.take_damage(enemy.maximum_health * 0.77, at - Vector2(18, 0), 90.0)
+	hit(enemy, enemy.current_health + 1.0)
+	return enemy
+
+func check_standing_bleedout(centre: Vector2) -> void:
+	var backward := staggered(&"employee", centre + Vector2(-40, 32), Vector2.LEFT)
+	var forward := staggered(&"waitress", centre + Vector2(-35, -62), Vector2.RIGHT)
+	check(backward.death_stagger != null and forward.death_stagger != null, "Both wounded humanoids start a live standing stagger")
+	if backward.death_stagger == null or forward.death_stagger == null:
+		return
+	check(backward.death_stagger.heading.dot(backward.last_facing_direction) < -0.9 and forward.death_stagger.heading.dot(forward.last_facing_direction) > 0.9,
+		"A frontal hit sends the actor backwards and a hit from behind pitches them forwards")
+	var start := backward.global_position
+	var clock := backward.death_stagger
+	world.wake_room_enemies(1, start)
+	backward.equip_weapon("basic")
+	check(backward.state == EmployeeEnemy.State.DYING_STAGGER and not backward.prioritize_weapon_search() and backward.held_weapon_id.is_empty(),
+		"Room alert and pickup cannot rearm the disarmed enemy")
+	check(drops.get(backward, 0) == 1 and deaths.get(backward, 0) == 0 and backward.is_standing_for_punch(),
+		"Disarm drops the weapon once and leaves a valid standing melee target")
+	backward.set_room_runtime_active(false)
+	await frames(3)
+	check(backward.is_damage_runtime_active() and backward.is_physics_processing() and not backward.hurtbox_collision.disabled and backward.hurtbox.monitorable,
+		"The standing hurtbox and the bleedout timer survive room deactivation")
+	var step_runs := 0
+	var moving := false
+	for i in 240:
+		var previous := backward.global_position
+		await physics_frame
+		if clock.age > 0.57 and not forward.dead:
+			forward.take_damage(0.0, forward.global_position)
+			check(forward.is_bleeding_out(), "Zero damage does not interrupt the steps")
+			world.resolve_player_hit(forward, 0.1, forward.global_position - Vector2.RIGHT, &"player_punch")
+			check(forward.dead and forward.death_landed and not forward.is_damage_runtime_active(), "A positive melee follow-up lands the corpse in the hit frame")
+			hit(forward, 8)
+			check(deaths.get(forward, 0) == 1 and drops.get(forward, 0) == 1, "Subsequent hits cannot duplicate the kill or drop")
+		if backward.dead:
+			break
+		var moved := backward.global_position.distance_to(previous) > 0.001
+		if moved and not moving:
+			step_runs += 1
+		moving = moved
+	var travelled := backward.global_position.distance_to(start)
+	check(step_runs == 3 and absf(travelled - 30.0) < 1.0, "Three separated physical steps cross open floor (runs %d, travel %.2f)" % [step_runs, travelled])
+	check(backward.dead and is_equal_approx(clock.age, EmployeeEnemy.DEATH_STAGGER.DURATION) and deaths.get(backward, 0) == 1,
+		"Uninterrupted bleeding commits defeat once on the final step")
+	await frames(30)
+	check(backward.death_landed and drops.get(backward, 0) == 1, "Natural collapse reaches the floor without dropping a second weapon")
+	print("STAGGER steps=", step_runs, " travel_px=", travelled, " seconds=", clock.age)
+	backward.queue_free()
+	forward.queue_free()
+	await frames(2)
+	var blocked := staggered(&"employee", start, Vector2.LEFT)
+	if not blocked.death_stagger:
+		check(false,"Wall case enters the standing stagger")
+		return
+	var wall := StaticBody2D.new()
+	wall.collision_layer = 4
+	wall.collision_mask = 0
+	var slab := RectangleShape2D.new()
+	slab.size = Vector2(4,48)
+	var collider := CollisionShape2D.new()
+	collider.shape = slab
+	wall.add_child(collider)
+	world.collision_root.add_child(wall)
+	wall.global_position = blocked.body_collision.global_position + Vector2(18,0)
+	var standing_shape := blocked.hurtbox_collision.shape
+	for i in 180:
+		if blocked.death_stagger == null or blocked.death_stagger.age >= 0.93:
+			break
+		await physics_frame
+	var wall_travel := blocked.global_position.distance_to(start)
+	check(blocked.is_bleeding_out() and blocked.hurtbox_collision.shape == standing_shape and wall_travel > 0.1 and wall_travel < 16.0,
+		"A solid wall stops the steps with the standing hurtbox active (%.2f px)" % wall_travel)
+	hit(blocked, 0.1)
+	check(blocked.dead and blocked.death_landed and drops.get(blocked,0) == 1 and deaths.get(blocked,0) == 1,
+		"A bullet finishes the wall-blocked actor immediately, with one kill and drop")
+	wall.queue_free()
+	blocked.queue_free()
+	await frames(2)
+
 func run() -> void:
 	muted()
 	if not AudioServer.is_bus_mute(0) or AudioServer.get_driver_name() != "Dummy":
@@ -48,7 +132,7 @@ func run() -> void:
 	root.get_node("SettingsManager").settings_loaded.connect(muted)
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
-	lab = LAB.instantiate()
+	lab = LAB.create()
 	root.add_child(lab)
 	while lab.busy or not lab.ready_world:
 		await process_frame
@@ -63,10 +147,22 @@ func run() -> void:
 	world.set_physics_process(false)
 	await frames(3)
 	var centre: Vector2 = world.player.global_position - Vector2(0, 18)
+	world.enemy_death_stagger_chance = 0.0
+	var immediate := spawn(&"employee", centre)
+	hit(immediate, immediate.current_health + 1.0)
+	check(immediate.dead and not immediate.is_bleeding_out() and deaths.get(immediate, 0) == 1, "A missed stagger roll commits the ordinary defeat in the hit frame")
+	world.enemy_death_stagger_chance = 1.0
 	var old := spawn(&"employee", centre + Vector2(-80, -35))
 	check(world.enemy_wounded_crawl_chance == 0.0, "Campaign base world has no opt-in chance")
-	hit(old, old.current_health + 2.0)
-	check(old.dead and old.wounded_crawl == null and deaths.get(old, 0) == 1, "Default lethal hit uses normal death")
+	var horizontal: Vector2 = old.hand_presentation.project_direction(Vector2.RIGHT)
+	var vertical: Vector2 = old.hand_presentation.project_direction(Vector2.DOWN)
+	var lateral := Vector2.RIGHT if absf(horizontal.x) >= absf(vertical.x) else Vector2.DOWN
+	world.resolve_player_hit(old, old.current_health + 2.0, old.global_position - lateral * 18.0, &"player_projectile_basic")
+	check(old.wounded_crawl == null and old.death_stagger != null and old.injury_pose != null, "One lateral lethal bullet can start the standing stagger from full health")
+	hit(old, 1.0)
+	check(old.dead and old.death_landed, "Gun follow-up ends an upright stagger immediately")
+	check(old.dead and deaths.get(old, 0) == 1, "Finishing a stagger awards exactly one defeat")
+	await check_standing_bleedout(centre)
 
 	var ignored := spawn(&"employee", centre + Vector2(-40, 32))
 	var finished := spawn(&"waitress", centre + Vector2(-35, -62))
@@ -107,7 +203,7 @@ func run() -> void:
 	hit(ignored, ignored.current_health + 2.0)
 	hit(finished, finished.current_health + 2.0)
 	hit(blocked, blocked.current_health + 2.0)
-	check(ignored.is_wounded_crawling() and ignored.current_health > 0.0 and ignored.is_damage_runtime_active(), "Lethal hit starts a live, damageable crawl")
+	check(ignored.is_wounded_crawling() and ignored.death_stagger == null and ignored.current_health > 0.0 and ignored.is_damage_runtime_active(), "An awarded crawl takes precedence over even a guaranteed stagger")
 	check(deaths.get(ignored, 0) == 0 and drops.get(ignored, 0) == 1 and ignored.held_weapon_id.is_empty(), "Crawl disarms once without awarding the kill")
 	world.wake_room_enemies(1, ignored.global_position)
 	check(ignored.state == EmployeeEnemy.State.WOUNDED_CRAWL and not ignored.prioritize_weapon_search(), "Room alert cannot restart a crawler's attacks or pickups")

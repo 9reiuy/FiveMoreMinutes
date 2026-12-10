@@ -76,14 +76,14 @@ var work_origin: Vector3
 var service_origin: Vector3
 var is_docked: bool:
 	get: return travel == Travel.DOCKED
-var rim_material := M.metal(Color("30383f"), .81)
-var guide_material := M.metal(Color("a7aca9"), .56)
-var frame_material := M.metal(Color("21252b"), .89)
-var handrail_material := M.metal(Color("cd693e"), .77)
-var carriage_paint := M.metal(Color("b29845"),.81)
-var service_pipe := M.metal(Color("63888d"),.78)
-var cable_rubber := M.metal(Color("373c3e"),.86)
-var cable_jacket := M.metal(Color("ac673d"),.83)
+var rim_material := M.metal(Color("30383f"), .52)
+var guide_material := M.metal(Color("a7aca9"), .38)
+var frame_material := M.metal(Color("21252b"), .62)
+var handrail_material := M.metal(Color("cd693e"), .54)
+var carriage_paint := M.metal(Color("b29845"), .56)
+var service_pipe := M.metal(Color("63888d"), .46)
+var cable_rubber := M.rubber(Color("373c3e"), .88)
+var cable_jacket := M.rubber(Color("ac673d"), .82)
 var signal_material := M.metal(Color("ff8553"), .78)
 var dock_light := M.metal(Color("eff4e4"), .78, false)
 var deck_light := M.metal(Color("ffbd65"), .78, false)
@@ -92,6 +92,11 @@ var panel_transform: Transform3D
 var panel_bounds: AABB
 var travel_audio: AudioStreamPlayer3D
 var _sfx_manager: Node
+var _tinnitus_audio: AudioStreamPlayer
+var _tinnitus_layer: CanvasLayer
+var _tinnitus_rect: ColorRect
+var _tinnitus_mat: ShaderMaterial
+var _exhaust_weight := 0.0
 
 func _ready() -> void:
 	name = "InclinedCargoPlatform"
@@ -121,6 +126,7 @@ func build(art: RefCounted) -> void:
 	exterior.brace_approaching.connect(city_audio.play_brace)
 	add_child(exterior)
 	art._prepend_steps(exterior.prepare(self, PLAN.ARENA_DECK, art.world.camera_3d))
+	city_audio.mount_traffic(exterior.city)
 	_present_travel()
 
 func build_car(fittings: FITTINGS, upper_exit := false) -> void:
@@ -314,6 +320,8 @@ func _build_shaft(art: RefCounted) -> void:
 	shaft_walls.set_shader_parameter("panel_pitch", 3.2)
 	shaft_walls.set_shader_parameter("weathering", .52)
 	shaft_walls.set_shader_parameter("albedo_contrast", 1.72)
+	shaft_walls.set_shader_parameter("surface_normal", load(FITTINGS.CONCRETE+"nor_gl.res"))
+	shaft_walls.set_shader_parameter("normal_depth", .54)
 	shaft_walls.set_shader_parameter("roughness_map", load(FITTINGS.CONCRETE+"Rough.res"))
 	shaft_walls.set_shader_parameter("attached_finish",true)
 	var bed := PlaneMesh.new()
@@ -324,7 +332,9 @@ func _build_shaft(art: RefCounted) -> void:
 	service_pipe.albedo_texture = iron
 	service_pipe.normal_enabled = true
 	service_pipe.normal_texture = iron_normal
-	service_pipe.normal_scale = .30
+	service_pipe.normal_scale = .56
+	service_pipe.metallic = .62
+	service_pipe.roughness = .44
 	service_pipe.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 	var bed_finish := ShaderMaterial.new()
 	bed_finish.shader = SHAFT_BED_SHADER
@@ -605,6 +615,22 @@ func light_shaft(art: RefCounted) -> void:
 	service_beam.spot_angle_attenuation = 2.1
 	service_beam.shadow_enabled = false
 	_sync_shaft_beams()
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var shaft_atmo := Node3D.new()
+	shaft_atmo.name = "LiftShaftAtmosphere"
+	shaft_atmo.set_meta(&"independent_scene_lights", true)
+	add_child(shaft_atmo)
+	# Warm industrial heat rising from the deep shaft beneath the lift deck.
+	ATMO.add_accent_light(shaft_atmo, &"ShaftDeepAmberUpwell",
+		Vector3(mid_x, -2.4, deck.get_center().y), Color("ff8c3e"), 2.4, 15.0, 1.45, 2.8)
+	ATMO.add_fog_volume(shaft_atmo, &"LiftShaftMist",
+		Vector3(mid_x, 1.2, deck.get_center().y),
+		Vector3(deck.size.x + 6.5, 6.2, deck.size.y + 6.5),
+		0.026, Color(0.90, 0.93, 0.96), 1, -0.32, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.12)
+	ATMO.add_lit_dust_volume(shaft_atmo, &"LiftShaftDust",
+		Vector3(mid_x, 1.6, deck.get_center().y),
+		Vector3(deck.size.x + 2.0, 3.6, deck.size.y + 2.0),
+		48, Color(0.94, 0.90, 0.86), 1307, 0.92, 0.22)
 
 func start_ascent() -> void:
 	if travel != Travel.DOCKED: return
@@ -646,6 +672,7 @@ func advance(delta: float) -> void:
 		if is_visible_in_tree():
 			city_audio.outside(travel_age, EXTERIOR_CRUISE - travel_age)
 		_advance_city()
+		_update_final_exhaustion_fx()
 	else:
 		# The motor keeps its combat cruise through defeat and the entire visible shaft.
 		speed = move_toward(speed, CRUISE_SPEED, delta * 3.8)
@@ -684,21 +711,19 @@ func _advance_city() -> void:
 		speed = EXTERIOR_SPEED * (1.0 - smoothstep(0.0, 1.0, brake))
 		if brake >= 1.0:
 			travel = Travel.UPPER
+			exterior.restore_image_filters()
 
 func city_exit_covered() -> bool:
 	return travel_age >= EXTERIOR_CRUISE and pillar.covered_on_screen()
 
 func finish_city_shot() -> void:
+	_clear_final_exhaustion_fx()
 	exterior.restore_image_filters()
 	travel = Travel.UPPER
 	speed = 0.0
 	travel_audio.stop()
-	# Keep the near support's wind tail while the city's ambient bed falls away.
-	var air := city_audio.rooftops
-	if air.playing:
-		var fade := air.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
-		fade.tween_property(air, "volume_db", -60.0, 0.25)
-		fade.tween_callback(air.stop)
+	# The close support still rings out as the city goes quiet.
+	city_audio.fade_traffic()
 
 func update_travel_audio(from_position := 0.0, gain_db := 0.0) -> void:
 	if not is_instance_valid(travel_audio):
@@ -720,9 +745,99 @@ func _stop_audio_when_hidden() -> void:
 		stop_travel_audio()
 
 func stop_travel_audio() -> void:
+	_clear_final_exhaustion_fx()
 	city_audio.stop()
 	if is_instance_valid(travel_audio) and travel_audio.playing:
 		travel_audio.stop()
+
+
+func _update_final_exhaustion_fx() -> void:
+	# Final 3.0s of city lift ascent: subtle tinnitus ring + red-noise edge vignette bridging into 1-7.
+	var remaining := EXTERIOR_CRUISE - travel_age
+	if remaining > 3.0 or not is_visible_in_tree():
+		return
+	_exhaust_weight = clampf((3.0 - maxf(remaining, 0.0)) / 3.0, 0.0, 1.0)
+	_ensure_exhaustion_fx()
+	if is_instance_valid(_tinnitus_audio):
+		_tinnitus_audio.volume_db = lerpf(-38.0, -21.0, _exhaust_weight)
+		if not _tinnitus_audio.playing:
+			_tinnitus_audio.play()
+	if _tinnitus_mat != null:
+		_tinnitus_mat.set_shader_parameter(&"intensity", _exhaust_weight * 0.42)
+	if is_instance_valid(_tinnitus_layer):
+		_tinnitus_layer.visible = true
+
+
+func _ensure_exhaustion_fx() -> void:
+	if not is_instance_valid(_tinnitus_audio):
+		_tinnitus_audio = AudioStreamPlayer.new()
+		_tinnitus_audio.name = "CityLiftTinnitus"
+		_tinnitus_audio.bus = &"SFX"
+		_tinnitus_audio.stream = _create_tinnitus_stream()
+		_tinnitus_audio.volume_db = -38.0
+		add_child(_tinnitus_audio)
+	if not is_instance_valid(_tinnitus_layer):
+		_tinnitus_layer = CanvasLayer.new()
+		_tinnitus_layer.name = "CityLiftExhaustVignette"
+		_tinnitus_layer.layer = 86
+		_tinnitus_layer.set_meta(&"world_post_effect", true)
+		add_child(_tinnitus_layer)
+		_tinnitus_rect = ColorRect.new()
+		_tinnitus_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tinnitus_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var sh := Shader.new()
+		sh.code = """shader_type canvas_item;
+uniform float intensity : hint_range(0.0, 1.0) = 0.0;
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+void fragment() {
+	vec2 centered = (UV - 0.5) * vec2(1.45, 1.0);
+	float edge = smoothstep(0.42, 0.96, length(centered));
+	float grain = hash21(floor(UV * vec2(320.0, 180.0)) + floor(TIME * 24.0));
+	float pulse = 0.86 + 0.14 * sin(TIME * 4.5);
+	float alpha = edge * intensity * pulse * (0.72 + 0.28 * grain);
+	COLOR = vec4(0.58, 0.06, 0.08, clamp(alpha, 0.0, 0.55));
+}
+"""
+		_tinnitus_mat = ShaderMaterial.new()
+		_tinnitus_mat.shader = sh
+		_tinnitus_mat.set_shader_parameter(&"intensity", 0.0)
+		_tinnitus_rect.material = _tinnitus_mat
+		_tinnitus_layer.add_child(_tinnitus_rect)
+
+
+func _create_tinnitus_stream() -> AudioStreamWAV:
+	var rate := 22050
+	var samples := rate # 1.0s seamless loop
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+	for i in samples:
+		var t := float(i) / float(rate)
+		var s := sin(TAU * 4120.0 * t) * 0.65 + sin(TAU * 4126.0 * t) * 0.35
+		var v := clampi(roundi(s * 5400.0), -32767, 32767)
+		data.encode_s16(i * 2, v)
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = samples
+	wav.data = data
+	return wav
+
+
+func _clear_final_exhaustion_fx() -> void:
+	_exhaust_weight = 0.0
+	if is_instance_valid(_tinnitus_audio):
+		_tinnitus_audio.stop()
+	if _tinnitus_mat != null:
+		_tinnitus_mat.set_shader_parameter(&"intensity", 0.0)
+	if is_instance_valid(_tinnitus_layer):
+		_tinnitus_layer.visible = false
 
 func _present_travel() -> void:
 	# The level deck frame carries actors and effects together. Apply the

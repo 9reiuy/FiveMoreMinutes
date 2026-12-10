@@ -328,7 +328,7 @@ static func parcels(sector: int, bank: float) -> Array[Parcel]:
 		var envelope := -INF
 		for sample in range(ceili(lot.frontage())+1):
 			var along := minf(lot.start+float(sample),lot.end)
-			envelope = maxf(envelope,bank*ROUTE.axis(along,true))
+			envelope = maxf(envelope,bank*ROUTE.axis(along))
 		lot.edge = bank*(envelope+float(row[2]))
 		if not result.is_empty() and (bank<0.0)==(sector%2==0) and LOWER_COURTS.has(sector):
 			lot.lower_court = LOWER_COURTS[sector][0]
@@ -1215,7 +1215,7 @@ static func _court_lighting(g: SET, lot: Parcel, face: Transform3D, inset: float
 	LIGHTING._wash(g.root,"CourtEquipmentLight",source,into_court,Color("f3c5a1"),
 		22.0,18.6,57.0,.88)
 	var aim_address := lot.start+run*.50+27.5
-	var aim := Vector3(ROUTE.axis(aim_address,true)-lot.bank*5.40,-30.0,-aim_address)
+	var aim := Vector3(ROUTE.axis(aim_address)-lot.bank*5.40,-30.0,-aim_address)
 	var tint: Color = COURT_SPILL[use]
 	var power := 48.0 if use==CourtUse.COOLING else 38.0
 	var light := LIGHTING._wash(g.root,"CourtNeonScatter",source+face.basis.z*.561,aim,tint,power,54.0,43.0,2.95)
@@ -1519,7 +1519,7 @@ func _junction_tower(g: SET, first: Parcel, second: Parcel, frontage: float, see
 	var bank := first.bank
 	var address := (first.end+second.start)*.50
 	var outer_edge := maxf(first.edge*bank,second.edge*bank)+1.14
-	var lane_edge := maxf(bank*ROUTE.axis(first.end,true),maxf(bank*ROUTE.axis(address,true),bank*ROUTE.axis(second.start,true)))
+	var lane_edge := maxf(bank*ROUTE.axis(first.end),maxf(bank*ROUTE.axis(address),bank*ROUTE.axis(second.start)))
 	var edge := minf(outer_edge-2.5,lane_edge+11.25+float(seed%4)*.79)
 	var rear := outer_edge+7.62
 	var depth := rear-edge

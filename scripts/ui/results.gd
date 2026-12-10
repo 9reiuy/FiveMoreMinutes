@@ -1,35 +1,20 @@
-extends Control
+extends "res://scripts/ui/narration_screen.gd"
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const FORMAT := preload("res://scripts/ui/display_format.gd")
 
 signal new_day_requested
 
-const SILENT_CHARACTERS := " \t\n，。！？、；：,.!?;:\"“”‘’"
 
-@export var config: DemoConfig
 
 @onready var start_button: Button = $StartNewDay
 @onready var option_group: PixelOptionGroup = $OptionGroup
 
 var summary: Dictionary = {}
-var paragraphs: Array = []
-var presentation_lines: Array = []
-var current_line: Dictionary = {}
-var paragraph_index := 0
-var visible_characters := 0
-var character_accumulator := 0.0
-var audible_character_count := 0
 var showing_summary := false
-var text_audio: AudioStreamPlayer
 var door_transition_alpha := 0.0
 var new_day_sequence_running := false
 var work_sfx_played := false
-var pre_delay_remaining := 0.0
-var post_delay_remaining := 0.0
-var line_ready := false
-var line_fade_alpha := 1.0
-var line_fade_elapsed := 0.0
 
 
 func _ready() -> void:
@@ -66,33 +51,15 @@ func _ready() -> void:
 	start_button.add_theme_color_override("font_pressed_color", Color("d5dde0"))
 	option_group.register_options([start_button])
 	start_button.pressed.connect(_on_start_new_day)
+	if paragraphs.is_empty():
+		showing_summary = true
+		start_button.show()
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	_update_line_fade(delta)
-	if showing_summary:
-		queue_redraw()
-		return
-	if pre_delay_remaining > 0.0:
-		pre_delay_remaining = maxf(0.0, pre_delay_remaining - delta)
-		queue_redraw()
-		return
-	if _paragraph_is_complete():
-		if post_delay_remaining > 0.0:
-			post_delay_remaining = maxf(0.0, post_delay_remaining - delta)
-			if post_delay_remaining <= 0.0:
-				_mark_line_ready()
-		queue_redraw()
-		return
-	var seconds_per_character := maxf(0.001, float(current_line.get("typewriter_speed", 1.0 / maxf(config.results_characters_per_second, 1.0))))
-	character_accumulator += delta / seconds_per_character
-	while character_accumulator >= 1.0 and not _paragraph_is_complete():
-		character_accumulator -= 1.0
-		visible_characters += 1
-		_play_character_sound(paragraphs[paragraph_index].substr(visible_characters - 1, 1))
-	if _paragraph_is_complete():
-		_start_post_delay()
+	if not showing_summary:
+		_tick_paragraph(delta)
 	queue_redraw()
 
 
@@ -107,11 +74,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif not line_ready:
 		return
 	elif paragraph_index < paragraphs.size() - 1:
-		paragraph_index += 1
-		visible_characters = 0
-		character_accumulator = 0.0
-		audible_character_count = 0
-		_apply_current_line()
+		_advance_line()
 	else:
 		showing_summary = true
 		start_button.visible = true
@@ -119,21 +82,6 @@ func _gui_input(event: InputEvent) -> void:
 		_play_work_if_applicable()
 	queue_redraw()
 	accept_event()
-
-
-func _paragraph_is_complete() -> bool:
-	return visible_characters >= paragraphs[paragraph_index].length()
-
-
-func _play_character_sound(character: String) -> void:
-	if not bool(current_line.get("blip", true)):
-		return
-	if SILENT_CHARACTERS.contains(character):
-		return
-	audible_character_count += 1
-	if (audible_character_count - 1) % maxi(1, config.opening_text_sound_every_characters) == 0:
-		text_audio.stop()
-		text_audio.play()
 
 
 func _on_start_new_day() -> void:
@@ -161,8 +109,8 @@ func _draw() -> void:
 	var font := PixelFont.get_font()
 	if not showing_summary:
 		var visible_text: String = paragraphs[paragraph_index].substr(0, visible_characters)
-		var line_color := Color.from_string(str(current_line.get("text_color", "#C4C0C3")), Color("c4c0c3"))
-		draw_string(font, Vector2(0, _current_text_y()), visible_text, _current_alignment(), 640, maxi(8, int(current_line.get("font_size", 20))), Color(line_color, line_color.a * line_fade_alpha))
+		var line_color := _current_text_color()
+		draw_string(font, Vector2(0, _current_text_y(178.0)), visible_text, _current_alignment(), 640, _current_font_size(), Color(line_color, line_color.a * line_fade_alpha))
 		if _paragraph_is_complete() and line_ready:
 			var bounce := sin(Time.get_ticks_msec() * 0.008) * 3.0
 			var p := Vector2(320, 298 + bounce)
@@ -182,68 +130,22 @@ func _draw_result_row(font: Font, y: float, label: String, value: String) -> voi
 	draw_string(font, Vector2(360, y), value, HORIZONTAL_ALIGNMENT_RIGHT, 100, 16, Color("d2c7c5"))
 
 
-func _apply_current_line() -> void:
-	current_line = presentation_lines[paragraph_index] if paragraph_index >= 0 and paragraph_index < presentation_lines.size() and presentation_lines[paragraph_index] is Dictionary else {}
-	pre_delay_remaining = maxf(0.0, float(current_line.get("pre_delay", 0.0)))
-	post_delay_remaining = 0.0
-	line_ready = false
-	line_fade_elapsed = 0.0
-	line_fade_alpha = 0.0 if float(current_line.get("fade_in", 0.0)) > 0.0 else 1.0
-	if paragraphs[paragraph_index].is_empty() or float(current_line.get("typewriter_speed", 0.05)) <= 0.0:
-		visible_characters = paragraphs[paragraph_index].length()
-		_start_post_delay()
+func _default_cps() -> float:
+	return config.results_characters_per_second
 
 
-func _start_post_delay() -> void:
-	post_delay_remaining = maxf(0.0, float(current_line.get("post_delay", current_line.get("display_duration", 0.0))))
-	if post_delay_remaining <= 0.0:
-		_mark_line_ready()
+func _on_auto_continue() -> void:
+	_advance_result_line_automatically.call_deferred(paragraph_index)
 
 
-func _current_alignment() -> HorizontalAlignment:
-	match str(current_line.get("alignment", "center")):
-		"left": return HORIZONTAL_ALIGNMENT_LEFT
-		"right": return HORIZONTAL_ALIGNMENT_RIGHT
-		_: return HORIZONTAL_ALIGNMENT_CENTER
-
-
-func _current_text_y() -> float:
-	match str(current_line.get("position", "center")):
-		"top": return 82.0
-		"bottom": return 282.0
-		_: return 178.0
-
-
-func _mark_line_ready() -> void:
-	if line_ready:
-		return
-	line_ready = true
-	if not bool(current_line.get("wait_for_input", true)) and bool(current_line.get("auto_continue", false)):
-		call_deferred("_advance_result_line_automatically")
-
-
-func _advance_result_line_automatically() -> void:
-	if showing_summary or not line_ready:
+func _advance_result_line_automatically(expected_index: int) -> void:
+	if showing_summary or not line_ready or paragraph_index != expected_index:
 		return
 	if paragraph_index < paragraphs.size() - 1:
-		paragraph_index += 1
-		visible_characters = 0
-		character_accumulator = 0.0
-		audible_character_count = 0
-		_apply_current_line()
+		_advance_line()
 	else:
 		showing_summary = true
 		start_button.visible = true
 		text_audio.stop()
 		_play_work_if_applicable()
 	queue_redraw()
-
-
-func _update_line_fade(delta: float) -> void:
-	var fade_in := maxf(0.0, float(current_line.get("fade_in", 0.0)))
-	if fade_in > 0.0 and line_fade_elapsed < fade_in:
-		line_fade_elapsed += delta
-		line_fade_alpha = clampf(line_fade_elapsed / fade_in, 0.0, 1.0)
-	var fade_out := maxf(0.0, float(current_line.get("fade_out", 0.0)))
-	if fade_out > 0.0 and _paragraph_is_complete() and post_delay_remaining > 0.0 and post_delay_remaining <= fade_out:
-		line_fade_alpha = clampf(post_delay_remaining / fade_out, 0.0, 1.0)

@@ -1,0 +1,87 @@
+title: Chapter4_01_ReturnCity
+chapter: 第四章
+chapter_order: 5
+order: 34
+level: 4-1
+display: 4-1 重返下港 · 蓝灯大岛老塔
+lane: both
+kind: driving
+pacing: 强突封锁+分进合击
+status: planned
+runtime: planned
+summary: 呼应 0-8「全城熬夜最亮的蓝灯大岛老塔」！双女主杀回下港封锁线，分头展开最终反攻。
+foreshadow: blue_tower:payoff
+source: story/05_chapter4_return_to_ohi.yarn
+next_nodes: Chapter4_02_P2Broadcast, Chapter4_03_ReiTowerAscent
+---
+<<beat return_to_blue_tower_breach>>
+p2: 还记得吗？「左边那栋带蓝灯的是大岛老塔」——今天咱们去给它关灯！ #expr:fierce #fx:fierce
+rei: 你负责外围接管广播中继，我直接杀上顶层找吹哨人。 #expr:serious
+===
+
+title: Chapter4_02_P2Broadcast
+chapter: 第四章
+chapter_order: 5
+order: 35
+level: 4-2
+display: 4-2 女主2 · 外围高架接管广播
+lane: p2
+kind: driving
+pacing: 高速飞车+援护兑现
+status: planned
+runtime: planned
+summary: 女主2 在高架追击中接驳全城信号塔准备投放 anonymous.7z；店长／1-1 存活科学家在危急时刻兑现援护。
+foreshadow: scientist_branch:payoff, diner_bond:payoff
+source: story/05_chapter4_return_to_ohi.yarn
+next_nodes: Chapter4_04_Finale
+---
+<<beat p2_high_altitude_broadcast_run>>
+<<if $scientist_alive>>
+    scientist: [1-1存活分支兑现] 顶层电磁闸我替你们拉开三十秒，快传！
+<<endif>>
+manager: [店长援护待定] 别磨蹭，老子还没收你欠的盖饭钱。
+===
+
+title: Chapter4_03_ReiTowerAscent
+chapter: 第四章
+chapter_order: 5
+order: 36
+level: 4-3
+display: 4-3 Rei · 突入老塔顶层与吹哨人汇合
+lane: rei
+kind: boss
+pacing: 最终潜入+Boss战
+status: planned
+runtime: planned
+summary: Rei 沿大岛老塔一路杀上顶层，与顶层医疗翼吹哨人正式汇合，迎战公司最终防线。
+foreshadow: red_sea:payoff
+source: story/05_chapter4_return_to_ohi.yarn
+next_nodes: Chapter4_04_Finale
+---
+<<beat tower_top_whistleblower_meeting>>
+whistleblower: 编号 4092……我等了七批轮换，终于等来一个真正醒着走到顶层的人。
+<<beat final_ohi_defense_boss>>
+===
+
+title: Chapter4_04_Finale
+chapter: 第四章
+chapter_order: 5
+order: 37
+level: 4-4
+display: 4-4 终局 · 罪证曝光与结局抉择
+lane: secret
+kind: choice
+pacing: 终局抉择（后续暂留白）
+status: planned
+runtime: planned
+summary: 罪证接通全城蓝灯广播塔，迎来最终抉择与大岛章节收束（后续远期暂留白）。
+foreshadow: blue_tower:payoff, red_sea:payoff
+source: story/05_chapter4_return_to_ohi.yarn
+---
+<<beat finale_broadcast_terminal>>
+system: anonymous.7z 罪证已就绪 —— 是否向全城下港广播公开大岛重工「优化指标」真相？
+-> 全城广播曝光真相，与女主2 突围逃生
+    <<beat ending_expose_and_escape>>
+-> 瘫痪神经回收核心并留守清算（终局分支待细化）
+    <<beat ending_shutdown_core>>
+===

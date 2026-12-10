@@ -504,7 +504,10 @@ func run() -> void:
 	director.begin(PATTERNS.Attack.MISSILES)
 	await tick(64)
 	var effects_ref:WeakRef=weakref(director.fx)
+	world.enemy_death_stagger_chance = 1.0
 	world.boss.take_damage(10000)
+	check(not world.boss.dead and director.stopped, "A disabling hit cancels the salvo before a kill is awarded")
+	world.crawler_motion.take_damage(.1)
 	await frames(4)
 	check(director.stopped and effects_ref.get_ref()==null and world.stage==CHAPTER.Stage.EXIT,"death during a salvo cancels missiles, warnings and damage before opening the lift")
 	var body_ref:WeakRef=weakref(world.crawler_motion)

@@ -13,6 +13,12 @@ const JUMP_RATE := 1.25
 const WAVE_RATE := 2.0
 const STAGE_MOTION := preload("res://scripts/story/pixel_actor_stage_motion.gd")
 const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
+const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
+const RICH_MARKUP := preload("res://scripts/ui/dialogue/dialogue_rich_markup.gd")
+const YARN_PATH := YARN.REI_PROLOGUE
+const YARN_NODE := &"Prologue_01_Maintenance"
+const YARN_IDS := [&"entry_rei", &"entry_weapon", &"entry_restrain"]
+const TYPE_CPS := 26.0
 const ENTRANCE_SPACING := 0.22
 const RETURN_SECONDS := 0.36
 
@@ -25,11 +31,23 @@ var line_index := -1
 var elapsed := 0.0
 var entrance_age := 0.0
 var crosshair_was_visible := false
+var _live_lines: Array[String] = []
+var _active_parsed: Dictionary = {}
+var _active_read_seconds := 1.0
+var _bubble_line_index := -1
+var _voice: BLIPS
 
 
 func prepare(host: Node3D, speech: DreamDialogueBubble) -> void:
 	world = host
 	bubble = speech
+	_live_lines.clear()
+	for i in LINES.size():
+		_live_lines.append(YARN.get_line_text(YARN_PATH, YARN_NODE, YARN_IDS[i], LINES[i]))
+	_bubble_line_index = -1
+	if _voice == null and is_instance_valid(world):
+		_voice = BLIPS.new()
+		world.add_child(_voice)
 	gunman = world.exit_guard
 	if is_instance_valid(gunman):
 		# He calls from beside the traffic lane, leaving a clear route for all three.
@@ -63,10 +81,12 @@ func advance(delta: float) -> void:
 			if elapsed >= 0.32:
 				_next_line()
 		Beat.DIALOGUE:
-			if elapsed >= READ_SECONDS[line_index]:
-				if line_index + 1 < LINES.size():
+			if elapsed >= _active_read_seconds:
+				if line_index + 1 < _live_lines.size():
 					_next_line()
 				else:
+					if _voice != null:
+						_voice.clear_line()
 					bubble.dismiss(0.0)
 					beat = Beat.ENTRANCE
 					elapsed = 0.0
@@ -97,6 +117,12 @@ func _next_line() -> void:
 	line_index += 1
 	beat = Beat.DIALOGUE
 	elapsed = 0.0
+	_bubble_line_index = -1
+	var raw_text: String = _live_lines[line_index] if line_index < _live_lines.size() else LINES[line_index]
+	_active_parsed = RICH_MARKUP.parse(raw_text)
+	var typing_dur := RICH_MARKUP.total_typing_duration(_active_parsed, TYPE_CPS)
+	var base_read: float = READ_SECONDS[line_index] if line_index < READ_SECONDS.size() else 1.2
+	_active_read_seconds = maxf(base_read, typing_dur + 0.45)
 	if line_index == FIRST_GUNMAN_LINE:
 		world.player.set_dialogue_speech_time(-1.0)
 		if not is_instance_valid(gunman) or gunman.dead:
@@ -125,12 +151,22 @@ func update_bubble() -> void:
 	var bridge: Node3D = world.player_depth_bridge if speaker == world.player else world._actor_bridge(speaker)
 	var head: Vector3 = bridge.get_status_mark_world_position() if is_instance_valid(bridge) else world.get_gameplay_world_position(speaker.global_position, 1.05)
 	var point: Vector2 = world.camera_3d.unproject_position(head)
-	var line: String = LINES[line_index]
+	var line: String = _live_lines[line_index] if line_index < _live_lines.size() else LINES[line_index]
 	var hud := world.player.get_presentation_hud_position(point) as Vector2
-	if speaker != world.player:
-		bubble.present_employee_line(hud, line, line == ORDER_LINE)
-	else:
-		bubble.present_spoken_line(hud, line, BLIPS.protagonist_bank(&"player", speaker))
+	if _bubble_line_index != line_index:
+		_bubble_line_index = line_index
+		bubble.begin_caption(line, hud)
+		if line_index == SIGNAL_LINE and not bool(_active_parsed.get("has_style", false)):
+			bubble.call(&"set_line_emphasis", true)
+		if _voice != null:
+			var bank: AudioStreamRandomizer = BLIPS.protagonist_bank(&"player", speaker) if speaker == world.player else BLIPS.EMPLOYEE
+			_voice.begin_line(bank, str(_active_parsed.get("plain", line)))
+	bubble.set_speaker_hud_position(hud)
+	var vis := RICH_MARKUP.revealed_chars_at_time(_active_parsed, elapsed, TYPE_CPS)
+	bubble.set_typing_progress(0.0, vis)
+	if _voice != null:
+		_voice.reveal(vis)
+	if speaker == world.player:
 		world.player.set_dialogue_speech_time(elapsed)
 
 
@@ -169,6 +205,10 @@ func _all_inside() -> bool:
 
 func finish() -> void:
 	world.player.set_dialogue_speech_time(-1.0)
+	if _voice != null and is_instance_valid(_voice):
+		_voice.clear_line()
+		_voice.queue_free()
+		_voice = null
 	if is_instance_valid(gunman) and gunman.pixel_actions != null and gunman.pixel_actions.armed_cue_active:
 		gunman.pixel_actions.advance(&"", Vector2.ZERO, 1.0, 0.0)
 	if is_instance_valid(bubble):

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared idempotent bindings for Main and direct-run gameplay scenes.
 static func configure() -> void:
+	configure_menu_navigation()
 	# Input is defined in one place so controls can later move to a settings screen.
 	_add_key_action("move_left", [KEY_A, KEY_LEFT])
 	_add_key_action("move_right", [KEY_D, KEY_RIGHT])
@@ -55,6 +56,21 @@ static func _ensure_mouse_action(action: StringName, button_index: int) -> void:
 	mouse_event.button_index = button_index
 	if not InputMap.action_has_event(action, mouse_event):
 		InputMap.action_add_event(action, mouse_event)
+
+
+## Some desktop builds ship keyboard-only Accept/Cancel defaults. Retain any authored pad mapping.
+static func configure_menu_navigation() -> void:
+	for action: StringName in [&"ui_accept", &"ui_cancel"]:
+		var has_pad := false
+		for binding: InputEvent in InputMap.action_get_events(action):
+			if binding is InputEventJoypadButton or binding is InputEventJoypadMotion:
+				has_pad = true
+				break
+		if not has_pad:
+			var button := InputEventJoypadButton.new()
+			button.device = -1
+			button.button_index = JOY_BUTTON_A if action == &"ui_accept" else JOY_BUTTON_B
+			InputMap.action_add_event(action, button)
 
 
 static func _remove_mouse_action(action: StringName, button_index: int) -> void:

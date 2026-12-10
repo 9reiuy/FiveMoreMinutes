@@ -1,6 +1,6 @@
 extends SceneTree
 ## Exercise the live player controller and inspect its eight painted views.
-const LAB := preload("res://scenes/testing/GameTestLab.tscn")
+const LAB := preload("res://scripts/testing/game_test_lab.gd")
 const ATLAS := preload("res://scripts/data/player_character_atlas.gd")
 const DT := 1.0 / 60.0
 var checks := 0
@@ -76,7 +76,7 @@ func run() -> void:
 	if not quiet(): return
 	root.get_node("SettingsManager").settings_loaded.connect(quiet)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
-	lab = LAB.instantiate()
+	lab = LAB.create()
 	root.add_child(lab)
 	lab.enemies.value = 0
 	lab.checks.furniture.button_pressed = false

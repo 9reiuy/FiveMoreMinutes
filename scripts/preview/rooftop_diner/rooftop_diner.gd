@@ -1,5 +1,7 @@
 extends Node3D
 
+signal story_completed
+
 const Set := preload("res://scripts/preview/rooftop_diner/set_dressing.gd")
 const Harbor := preload("res://scripts/preview/prologue_harbor_city.gd")
 const Terrace := preload("res://scripts/preview/rooftop_diner/terrace.gd")
@@ -9,10 +11,15 @@ const DreamPlayer := preload("res://scripts/entities/dream_player.gd")
 const ActorDisplay := preload("res://scripts/dream/dream_3d_actor_depth_bridge.gd")
 const SideBangs := preload("res://scripts/entities/player_side_bangs.gd")
 const FloorReflection := preload("res://scripts/preview/rooftop_diner/diner_floor_reflection.gd")
+const DepartureTaxi := preload("res://scripts/preview/rooftop_diner/diner_departure_taxi.gd")
+const TaxiDeparture := preload("res://scripts/preview/rooftop_diner/diner_taxi_departure.gd")
+const InteractionKeyHint := preload("res://scripts/ui/interaction_key_hint.gd")
 const TERRACE_FOCUS := preload("res://resources/preview/rooftop_diner/terrace_focus.tres")
 const EXTERIOR_CUT := preload("res://shaders/preview/rooftop_diner_top_black.gdshader")
 const OUTDOOR_AMBIENT := Color("89949e")
 const INDOOR_AMBIENT := Color("c3b2a5")
+
+@export var story_mode := false
 
 @onready var terrace: Node3D = $Terrace
 @onready var saloon: Node3D = $Saloon
@@ -21,6 +28,9 @@ const INDOOR_AMBIENT := Color("c3b2a5")
 @onready var camera: Camera3D = $CameraRig/Camera
 @onready var actor: DreamPlayer = $ActorSource/DreamPlayer
 @onready var display: ActorDisplay = $PlayerDepthVisual3D
+@onready var _listener: AudioListener3D = $Player/Ears
+@onready var _room_tone: AudioStreamPlayer3D = $RoomTone
+@onready var _rooftop_traffic: AudioStreamPlayer3D = $RooftopTraffic
 var hair_springs: Array[SideBangs] = []
 var inside := false
 var view_environment: Environment
@@ -41,6 +51,14 @@ var harbor := Harbor.new()
 var city_time := 0.0
 var overlook_view := 0.0
 var floor_reflection: FloorReflection
+var _taxi_access := Rect2()
+var _boarding_hint: InteractionKeyHint
+var _boarding_objective: Label
+var _boarding_started := false
+var _departure: TaxiDeparture
+var _audio_indoor_mix := 0.0
+var story_focus_offset := Vector3.ZERO
+var story_fov_override := -1.0
 
 func _ready() -> void:
 	get_window().title = "0-7 · " + Terrace.DINER_NAME
@@ -62,6 +80,8 @@ func _ready() -> void:
 		front_light_energies.append(light.light_energy)
 	saloon.position = Block.DINING_ORIGIN
 	fan = Saloon.build(saloon,palette)
+	var manager := saloon.get_node("BarArea/BarManager") as Saloon.Manager
+	manager.listener_feet = player
 	camera.environment = view_environment
 	Set.OPTICS.install(self, true, false, camera)
 	focus_profile = TERRACE_FOCUS.duplicate() as CameraAttributesPractical
@@ -88,17 +108,90 @@ func _ready() -> void:
 	add_child(floor_reflection)
 	floor_reflection.configure(camera, saloon, display.shadow_proxy)
 	_place_at(Terrace.SPAWN)
+	if story_mode:
+		_setup_story_boarding()
+		_story_cutscene = preload("res://scripts/preview/rooftop_diner/diner_story_cutscene.gd").new()
+		_story_cutscene.name = "DinerStoryCutscene"
+		add_child(_story_cutscene)
+		_story_cutscene.setup(self)
+	_start_spatial_ambience()
+
+
+func _start_spatial_ambience() -> void:
+	_room_tone.global_position = fan.global_position
+	# Place the distant traffic on the air lane below the diner side of the harbor.
+	var street_distance := -global_position.z
+	var lane: Vector3 = Harbor.Fleet.DISTRICT_STREAMS[0]
+	_rooftop_traffic.global_position = Vector3(Harbor.Route.axis(street_distance) + lane.x, lane.y, -street_distance)
+	get_viewport().audio_listener_enable_3d = true
+	_listener.global_basis = Basis(Vector3.UP, camera.global_rotation.y)
+	_listener.make_current()
+	_audio_indoor_mix = indoor_grade
+	_apply_acoustic_mix()
+	_room_tone.play()
+	_rooftop_traffic.play()
+
+
+var _story_cutscene: Node
+
+
+func _is_story_cutscene_blocking() -> bool:
+	return is_instance_valid(_story_cutscene) and _story_cutscene.is_blocking_controls()
+
+
+func get_story_cutscene() -> Node:
+	return _story_cutscene
+
+func _setup_story_boarding() -> void:
+	var taxi := terrace.get_node("HoverParking/ParkedTaxi") as DepartureTaxi
+	var bounds := taxi.transform * taxi.hull_bounds
+	_taxi_access = Rect2(Vector2(bounds.position.x, bounds.position.z),
+		Vector2(bounds.size.x, bounds.size.z)).grow(0.85)
+	var layer := CanvasLayer.new()
+	layer.name = "StoryBoardingHUD"
+	layer.layer = 5
+	add_child(layer)
+	_boarding_objective = Label.new()
+	_boarding_objective.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boarding_objective.add_theme_font_size_override(&"font_size", 13)
+	_boarding_objective.add_theme_color_override(&"font_shadow_color", Color("101416"))
+	_boarding_objective.add_theme_constant_override(&"shadow_offset_y", 1)
+	layer.add_child(_boarding_objective)
+	_boarding_objective.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_boarding_objective.offset_left = 17.0
+	_boarding_objective.offset_top = -29.0
+	_boarding_hint = InteractionKeyHint.new()
+	layer.add_child(_boarding_hint)
+	_update_boarding_hint()
 
 func set_floor_reflection_enabled(value: bool) -> void:
 	floor_reflection.set_enabled(value)
 
 func _process(delta: float) -> void:
+	_listener.global_basis = Basis(Vector3.UP, camera.global_rotation.y)
+	var acoustic_mix := move_toward(_audio_indoor_mix, indoor_grade, 3.0 * delta)
+	if not is_equal_approx(acoustic_mix, _audio_indoor_mix):
+		_audio_indoor_mix = acoustic_mix
+		_apply_acoustic_mix()
 	if harbor.visible:
 		city_time += delta
 		harbor.present(-global_position.z,city_time)
 
+
+func _apply_acoustic_mix() -> void:
+	_room_tone.volume_db = -26.5 + linear_to_db(maxf(0.0021, sqrt(_audio_indoor_mix)))
+	_room_tone.max_db = _room_tone.volume_db
+	_rooftop_traffic.volume_db = -25.0 + linear_to_db(sqrt(lerpf(1.0, 0.010, _audio_indoor_mix)))
+	_rooftop_traffic.max_db = _rooftop_traffic.volume_db
+	_rooftop_traffic.attenuation_filter_cutoff_hz = lerpf(4700.0, 1600.0, _audio_indoor_mix)
+
+
 func _physics_process(delta: float) -> void:
 	fan.rotate_y(delta*0.72)
+	if _boarding_started:
+		if _departure.advance(delta):
+			story_completed.emit()
+		return
 	var input := Input.get_vector(&"move_left",&"move_right",&"move_up",&"move_down")
 	var right := camera.global_basis.x
 	right.y = 0
@@ -129,20 +222,28 @@ func _physics_process(delta: float) -> void:
 	_update_entry_view()
 	_position_camera(delta)
 	_present_actor(Vector2(motion.x,motion.z)*pixels_per_unit/delta,delta)
+	if story_mode:
+		_update_boarding_hint()
 
-func _present_actor(map_velocity: Vector2, delta: float) -> void:
+func _present_actor(map_velocity: Vector2, delta: float, screen_facing := Vector2.ZERO) -> void:
 	# The 3D capsule owns navigation. Drive the original player pose with displacement after collision.
 	actor.position = Vector2(player.position.x,player.position.z)*ActorDisplay.PIXELS_PER_WORLD_CELL-actor.body_collision.position
 	display.ground_surface_height = player.position.y
 	actor.velocity = map_velocity
 	if map_velocity.length_squared()>0.01:
 		actor.last_move_direction = map_velocity.normalized()
-	var cursor := actor.get_presentation_pointer_position()
-	var chest := camera.unproject_position(player.global_position+Vector3.UP*0.72)
-	if facing_entry_direction and (cursor.distance_squared_to(arrival_cursor)>4.0 or map_velocity.length_squared()>0.01):
-		facing_entry_direction = false
-	if not facing_entry_direction and get_viewport().get_visible_rect().has_point(cursor) and cursor.distance_squared_to(chest)>4.0:
-		actor.set_meta(&"aim_direction_override",chest.direction_to(cursor))
+	if screen_facing.length_squared() > 0.0001:
+		actor.set_meta(&"aim_direction_override", screen_facing.normalized())
+	elif _is_story_cutscene_blocking():
+		facing_entry_direction = true
+		actor.set_meta(&"aim_direction_override", Vector2.DOWN)
+	else:
+		var cursor := actor.get_presentation_pointer_position()
+		var chest := camera.unproject_position(player.global_position+Vector3.UP*0.72)
+		if facing_entry_direction and (cursor.distance_squared_to(arrival_cursor)>4.0 or map_velocity.length_squared()>0.01):
+			facing_entry_direction = false
+		if not facing_entry_direction and get_viewport().get_visible_rect().has_point(cursor) and cursor.distance_squared_to(chest)>4.0:
+			actor.set_meta(&"aim_direction_override",chest.direction_to(cursor))
 	actor._update_direction_animation(map_velocity,delta,map_velocity)
 	actor._update_player_blink(delta,delta)
 	actor._update_visual_feedback()
@@ -150,9 +251,36 @@ func _present_actor(map_velocity: Vector2, delta: float) -> void:
 		strand.step_actor(delta)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if event.keycode == KEY_F5:
 		get_viewport().set_input_as_handled()
-		get_tree().reload_current_scene()
+		if story_mode:
+			if not _boarding_started:
+				_place_at(Terrace.SPAWN)
+				_update_boarding_hint()
+		else:
+			get_tree().reload_current_scene()
+	elif story_mode and not _is_story_cutscene_blocking() and event.is_action_pressed(&"pickup_weapon") and _can_board_taxi():
+		get_viewport().set_input_as_handled()
+		_boarding_started = true
+		player.velocity = Vector3.ZERO
+		_boarding_hint.hide()
+		_boarding_objective.hide()
+		_departure = TaxiDeparture.new()
+		_departure.begin(self, terrace.get_node("HoverParking/ParkedTaxi") as DepartureTaxi)
+
+func _can_board_taxi() -> bool:
+	return not _boarding_started and player.is_on_floor() and absf(player.position.y) < 0.20 \
+		and _taxi_access.has_point(Vector2(player.position.x, player.position.z))
+
+func _update_boarding_hint() -> void:
+	if _can_board_taxi():
+		_boarding_objective.text = "搭乘出租车"
+		_boarding_hint.present_above(display.get_player_head_hud_position())
+	else:
+		_boarding_objective.text = "前往右侧泊位"
+		_boarding_hint.hide()
 
 func _place_at(at: Vector3, facing := Vector2.DOWN) -> void:
 	player.position = at+Vector3.UP*0.025
@@ -257,10 +385,10 @@ func _position_camera(delta := 0.0) -> void:
 	overlook_view = lerpf(overlook_view,open_edge,turn)
 	var lead := Vector3(1.95+overlook*1.70,0,1.65+overlook*.92)
 	lead = lead.lerp(Vector3(.98,0,3.12),overlook_view)
-	focus = (focus+lead).lerp(framed,room_framing)
+	focus = (focus+lead).lerp(framed,room_framing)+story_focus_offset
 	camera_rig.position = camera_rig.position.lerp(focus,1.0-exp(-10.0*delta)) if delta>0.0 else focus
 	var yaw := deg_to_rad(lerpf(-19.5,-118.0,overlook_view))*(1.0-room_framing)
 	camera.position = Basis(Vector3.UP,yaw)*Vector3(0,19.5,11.25)
 	camera.rotation.y = yaw
-	camera.fov = lerpf(42.0+3.0*overlook_view,35.0,room_framing)
+	camera.fov = story_fov_override if story_fov_override > 0.0 else lerpf(42.0+3.0*overlook_view,35.0,room_framing)
 	focus_profile.dof_blur_amount = lerpf(.035,.017,overlook_view)*(1.0-indoor_grade)

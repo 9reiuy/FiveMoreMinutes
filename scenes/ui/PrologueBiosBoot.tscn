@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/prologue_bios_boot.gd" id="1_boot"]
+[ext_resource type="Shader" path="res://shaders/transitions/chapter_percent.gdshader" id="2_number"]
+[ext_resource type="PackedScene" path="res://scenes/ui/OhiTerminalDisplay.tscn" id="3_display"]
+[ext_resource type="Shader" path="res://shaders/transitions/prologue_crt_power_on.gdshader" id="4_raster"]
+[ext_resource type="Script" path="res://scripts/ui/prologue_bios_audio.gd" id="5_audio"]
+
+[sub_resource type="ShaderMaterial" id="Raster"]
+resource_local_to_scene = true
+shader = ExtResource("4_raster")
+
+[sub_resource type="ShaderMaterial" id="IncomingNumber"]
+resource_local_to_scene = true
+shader = ExtResource("2_number")
+
+[node name="PrologueBiosBoot" instance=ExtResource("3_display")]
+script = ExtResource("1_boot")
+
+[node name="Feed" parent="." index="0"]
+render_target_update_mode = 3
+
+[node name="Raster" type="ColorRect" parent="Feed"]
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+material = SubResource("Raster")
+
+[node name="Incoming" type="SubViewport" parent="."]
+disable_3d = true
+gui_disable_input = true
+handle_input_locally = false
+size = Vector2i(640, 360)
+render_target_update_mode = 1
+
+[node name="Number" type="ColorRect" parent="Incoming"]
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+material = SubResource("IncomingNumber")
+
+[node name="BootAudio" type="Node" parent="."]
+script = ExtResource("5_audio")

@@ -128,7 +128,7 @@ func run() -> void:
 func formal_frame_perf() -> void:
 	var settings := root.get_node("SettingsManager")
 	var saved: Dictionary = settings.values.duplicate(true)
-	var world: Node3D = load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	var world: Node3D = preload("res://tests/support/office_render_fixture.gd").create(true)
 	world.generate_on_ready = false
 	world.persist_profile = false
 	world.enable_game_start_cab_exit = false

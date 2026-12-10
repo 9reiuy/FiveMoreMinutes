@@ -1,6 +1,11 @@
 extends CanvasLayer
 ## Crisp, reusable narrative UI, independent of world palette.
 signal choice_selected(id: String)
+enum OfferStyle { STANDARD, MAINTENANCE }
+const STANDARD_RECT := Rect2(112, 94, 416, 170)
+const MAINTENANCE_RECT := Rect2(104, 58, 432, 244)
+var _standard_skin: StyleBoxFlat
+var _maintenance_skin: StyleBoxFlat
 const FONT=preload("res://scripts/ui/crisp_interaction_font.gd")
 var status: Label
 var center: PanelContainer
@@ -14,8 +19,12 @@ func _ready() -> void:
 	status.add_theme_color_override("font_color",Color("c1c8da")); status.add_theme_color_override("font_shadow_color",Color("080b13")); status.add_theme_constant_override("shadow_offset_x",1); status.add_theme_constant_override("shadow_offset_y",1)
 	status.mouse_filter=Control.MOUSE_FILTER_IGNORE; add_child(status)
 	status.hide()
-	center=PanelContainer.new(); center.position=Vector2(112,94); center.size=Vector2(416,170); add_child(center)
+	center=PanelContainer.new(); center.position=STANDARD_RECT.position; center.size=STANDARD_RECT.size; add_child(center)
 	var skin:=StyleBoxFlat.new(); skin.bg_color=Color("101723"); skin.border_color=Color("788498"); skin.set_border_width_all(1); skin.content_margin_left=16; skin.content_margin_right=16; skin.content_margin_top=14; skin.content_margin_bottom=14; center.add_theme_stylebox_override("panel",skin)
+	_standard_skin = skin
+	_maintenance_skin = skin.duplicate() as StyleBoxFlat
+	_maintenance_skin.bg_color = Color("102029")
+	_maintenance_skin.border_color = Color("63958f")
 	var box:=VBoxContainer.new(); box.add_theme_constant_override("separation",9); center.add_child(box)
 	title=Label.new(); title.add_theme_font_size_override("font_size",16); box.add_child(title)
 	detail=Label.new(); detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; detail.custom_minimum_size.x=376; box.add_child(detail)
@@ -23,14 +32,16 @@ func _ready() -> void:
 	for label in [title,detail]: label.add_theme_font_override("font",FONT.get_font())
 	detail.add_theme_font_size_override("font_size",12); center.hide()
 func show_status(text: String) -> void: status.text=text
-func offer(heading: String,text: String,options: Array) -> void:
+func offer(heading: String, text: String, options: Array, offer_style: OfferStyle = OfferStyle.STANDARD) -> void:
 	title.text=heading; detail.text=text
-	var industrial:=heading.begins_with("MAINT")
-	if industrial:
-		center.position=Vector2(104,58); center.size=Vector2(432,244)
-		var terminal_skin:=center.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
-		terminal_skin.bg_color=Color("102029"); terminal_skin.border_color=Color("63958f"); center.add_theme_stylebox_override("panel",terminal_skin)
-	for child in choices.get_children(): child.queue_free()
+	var industrial := offer_style == OfferStyle.MAINTENANCE
+	var bounds := MAINTENANCE_RECT if industrial else STANDARD_RECT
+	center.position = bounds.position
+	center.size = bounds.size
+	center.add_theme_stylebox_override("panel", _maintenance_skin if industrial else _standard_skin)
+	for child in choices.get_children():
+		choices.remove_child(child)
+		child.queue_free()
 	center.show(); Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	status.hide()
 	for option in options:

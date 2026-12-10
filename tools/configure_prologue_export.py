@@ -22,7 +22,10 @@ if index is None:
 else:
     parts = [p for p in parts if not re.match(rf"\[preset\.{index}(?:\.options)?\]", p)]
 quote = lambda value: json.dumps(str(value), ensure_ascii=False)
-selected = [path for path in manifest["files"] if validation or path != "res://scripts/testing/prologue_package_validation.gd"]
+selected = [
+    path for path in manifest["files"]
+    if not path.endswith(".yarn") and (validation or path != "res://scripts/testing/prologue_package_validation.gd")
+]
 files = ", ".join(quote(path) for path in selected)
 features = "prologue_demo,prologue_validation" if validation else "prologue_demo"
 exclusions = "tests/*,.runtime/*,build/*,docs/*,export_templates/*"

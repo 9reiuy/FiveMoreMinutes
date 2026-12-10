@@ -27,6 +27,8 @@ const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const HANGAR_AMBIENT := .068
 const HANGAR_KEY := .11
 const HANGAR_AMBIENT_COLOUR := Color("8ea4b0")
+const HANGAR_WEST_PIPE_BANK := Vector3(-9.35, 0.0, 1.4)
+const FREIGHT_LOADING_OUTLET := Vector3(6.2, -1.25, 61.0)
 var visit: PLAN.Visit
 var region: PLAN.Region
 var physics_root := Node2D.new()
@@ -255,7 +257,70 @@ func _build_atrium_lighting(ceiling_root: Node3D) -> void:
 		OPTICS.mark_sources(hangar_service_diffusers[0].get_parent_node_3d(), _conduit_pool, sources, 0.0)
 
 func _build_west_conduits() -> void:
-	fittings.pipe_bank(wall_root,Vector3(-9.35,0,1.4),5.4,1.15,1.68,90.)
+	fittings.pipe_bank(wall_root,HANGAR_WEST_PIPE_BANK,5.4,1.15,1.68,90.)
+
+
+func ambience_sources() -> Array[Dictionary]:
+	match visit:
+		PLAN.Visit.GALLERY:
+			var blower := floor_root.get_node(^"SecurityAndRecords/ExhaustBlower") as Node3D
+			return [
+				_ambience_source(&"EastGalleryVent", EAST_GALLERY_VENT, 20.0, 6.0, 0.0),
+				_ambience_source(&"NorthGalleryVent", NORTH_GALLERY_VENT, 15.0, 5.0, -3.0),
+				_ambience_source(&"ObservationExhaust", floor_root.to_local(blower.global_position), 17.0, 6.0, -1.0),
+				_ambience_source(&"UtilityGrate", _grate_origin("secret", 0.0), 13.0, 4.5, -3.0),
+			]
+		PLAN.Visit.EMPTY_HANGAR:
+			return [
+				_ambience_source(&"WestHangarPipeBank", HANGAR_WEST_PIPE_BANK + Vector3.UP * 1.30, 21.0, 7.0, -1.0),
+				_ambience_source(&"HangarDeckInstrument", HANGAR_DECK_INSTRUMENT + Vector3.UP * 0.30, 14.0, 5.0, -4.0),
+				_ambience_source(&"UtilityGrate", _grate_origin("secret", 0.0), 13.0, 4.5, -3.0),
+			]
+		PLAN.Visit.WEST:
+			var upper_y := L.NW_GALLERY_Y
+			var silo := wall_root.get_node(^"WarehouseVerticalSilo") as Node3D
+			var sources: Array[Dictionary] = [
+				_ambience_source(&"EastPumpSilo", floor_root.to_local(silo.global_position), 22.0, 7.0, -2.0),
+				_ambience_source(&"ArchiveGrate", _grate_origin("archive", upper_y), 17.0, 6.0, -3.0),
+				_ambience_source(&"ReceivingGrate", _grate_origin("receiving", 0.0), 19.0, 6.0, -1.0),
+			]
+			for index in WAREHOUSE.EXHAUST_TURBINES.size():
+				var at: Vector3 = WAREHOUSE.EXHAUST_TURBINES[index] + Vector3.UP * upper_y
+				sources.append(_ambience_source(StringName("WarehouseExhaust%d" % index), at, 24.0, 8.0, -2.0))
+			return sources
+		PLAN.Visit.FREIGHT:
+			var sources: Array[Dictionary] = [
+				_ambience_source(&"LoadingOutlet", FREIGHT_LOADING_OUTLET, 31.0, 10.0, -2.0),
+			]
+			# Use the three main chasm turbines. Smaller wall fans share this airflow.
+			for turbine in freight_turbines:
+				var at := floor_root.to_local(turbine.global_position)
+				if at.y < 0.0:
+					sources.append(_ambience_source(StringName("ChasmTurbine%d" % sources.size()), at, 36.0, 11.0, -2.0))
+			return sources
+		PLAN.Visit.STAFF:
+			return [
+				_ambience_source(&"CommandPitCooling", LOGISTICS_HUB.COMMAND_PIT_OUTLET, 18.0, 6.0, -1.0),
+				_ambience_source(&"ReactorCooling", LOGISTICS_HUB.REACTOR_OUTLET, 16.0, 5.0, -3.0),
+				_ambience_source(&"ArmoryCooling", LOGISTICS_HUB.ARMORY_OUTLET, 15.0, 5.0, -3.0),
+			]
+	return []
+
+
+func _ambience_source(label: StringName, at: Vector3, radius: float, unit_size: float, gain_db: float) -> Dictionary:
+	return {
+		"label": label,
+		"position": floor_root.to_global(at),
+		"radius": radius,
+		"unit_size": unit_size,
+		"gain_db": gain_db,
+	}
+
+
+func _grate_origin(room: String, floor_y: float) -> Vector3:
+	var grate: Rect2 = FITTINGS.SERVICE_GRATES[room]
+	var center := grate.get_center()
+	return Vector3(center.x, floor_y - 0.12, center.y)
 
 func _build_lower_hangar_rails() -> void:
 	_glass_rail_span(Vector3(2.40,0,8.95),Vector3(3.25,0,8.95),.78)
@@ -806,8 +871,11 @@ func service_view(lower: bool,feet: Vector2) -> void:
 		if is_instance_valid(service_model): service_model.visible=reveal
 		if is_instance_valid(secret_roof): secret_roof.visible=not reveal
 		if is_instance_valid(secret_approach_roof): secret_approach_roof.visible=not reveal
-		if is_instance_valid(hangar_crew) and hangar_crew.escape!=null:
-			hangar_crew.escape.sync_room_visibility(reveal)
+		if is_instance_valid(hangar_crew):
+			if hangar_crew.escape != null:
+				hangar_crew.escape.sync_room_visibility(reveal)
+			elif hangar_crew.has_method(&"sync_secret_room_visibility"):
+				hangar_crew.sync_secret_room_visibility(reveal)
 	var underneath := lower and Rect2(3.10,-.65,8.9,4.45).has_point(feet)
 	if under_cover!=underneath:
 		under_cover=underneath
@@ -1526,7 +1594,7 @@ func _mount_warehouse_fixture(light: OmniLight3D) -> void:
 	diffuser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var at := Vector2(light.position.x, light.position.z)
 	var deck_height := PLAN.upper_height(at) if PLAN.visit_contains(visit, at, false) else 0.0
-	OPTICS.mark_fixture(housing, light, [diffuser], deck_height)
+	OPTICS.mark_ceiling_fixture(housing, light, [diffuser], deck_height)
 
 
 func _build_region_lights() -> void:
@@ -1554,6 +1622,8 @@ func _build_region_lights() -> void:
 		inspection_lamp.shadow_opacity = 0.55
 		inspection_lamp.shadow_blur = 1.65
 		_mount_warehouse_fixture(inspection_lamp)
+		var wh_breath: Array = []
+		var wh_idx := 0
 		for wh_light: Array in [
 			[Vector3(-19.5,7.2,-30.5),Color("dbe7ef"),2.8,16.0],
 			[Vector3(-32.5,7.2,-30.5),Color("dbe7ef"),2.8,16.0],
@@ -1567,6 +1637,36 @@ func _build_region_lights() -> void:
 			[Vector3(-22.5,4.2,7.2),Color("dbe7ef"),2.2,13.0]]:
 			var bay_light := _omni(root,"WarehouseBayLight",wh_light[0],wh_light[1],float(wh_light[2]),float(wh_light[3]),1.25,false)
 			_mount_warehouse_fixture(bay_light)
+			if wh_idx in [1, 4]:
+				wh_breath.append({"light": bay_light, "amp": 0.055, "freq": 0.56 + float(wh_idx) * 0.04, "phase": float(wh_idx) * 1.6})
+			wh_idx += 1
+		const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+		var wh_atmo := Node3D.new()
+		wh_atmo.name = "WarehouseAtmosphere"
+		wh_atmo.set_meta(OPTICS.INDEPENDENT_SCENE_LIGHTS, true)
+		root.add_child(wh_atmo)
+		ATMO.add_fog_volume(wh_atmo, &"WarehouseHighBayHaze_North", Vector3(-26.0, 4.9, -29.8),
+			Vector3(42.0, 3.6, 16.0), 0.020, Color(0.80, 0.88, 0.94), 1, -0.35, Vector3.ZERO, Vector3(0.22, 0.22, 0.22), 0.07)
+		ATMO.add_fog_volume(wh_atmo, &"WarehouseHighBayHaze_Mid", Vector3(-28.0, 4.9, -15.0),
+			Vector3(38.0, 3.6, 14.0), 0.020, Color(0.80, 0.88, 0.94), 1, -0.35, Vector3.ZERO, Vector3(0.22, 0.22, 0.22), 0.07)
+		for s_idx in 3:
+			var sc_pos: Vector3 = [Vector3(-19.5, 6.4, -30.5), Vector3(-32.5, 6.4, -30.5), Vector3(-28.0, 6.4, -14.8)][s_idx]
+			ATMO.add_accent_light(wh_atmo, StringName("WarehouseBayScatter_%d" % s_idx), sc_pos,
+				Color("cfe2ee"), 0.22, 11.0, 1.30, 9.5)
+		ATMO.add_accent_light(wh_atmo, &"WarehouseAmberAccent_West", Vector3(-34.5, 5.2, -30.2),
+			Color("ffa44e"), 0.52, 6.0, 1.55, 2.8)
+		ATMO.add_accent_light(wh_atmo, &"WarehouseAmberAccent_East", Vector3(-19.5, 5.2, -26.8),
+			Color("ffaa54"), 0.48, 5.8, 1.55, 2.6)
+		ATMO.add_steam_plume(wh_atmo, &"WarehouseGrateSteam_Guard", Vector3(-24.22, 3.10, -29.65),
+			Vector2(1.6, 4.4), 2.30, 16, Color(0.86, 0.92, 0.96, 0.20), 0.21, 0.68, 0.22, 3503)
+		ATMO.add_steam_plume(wh_atmo, &"WarehouseGrateSteam_Insp", Vector3(-38.42, 3.10, -31.15),
+			Vector2(2.2, 5.4), 2.35, 16, Color(0.86, 0.92, 0.96, 0.18), 0.20, 0.72, 0.22, 3517)
+		ATMO.add_steam_plume(wh_atmo, &"WarehouseGrateSteam_Pump", Vector3(-23.42, 3.10, -15.70),
+			Vector2(2.0, 4.6), 2.30, 14, Color(0.86, 0.92, 0.96, 0.18), 0.20, 0.70, 0.22, 3529)
+		ATMO.add_lit_dust_volume(wh_atmo, &"WarehouseAirDust", Vector3(-26.5, 4.6, -22.5),
+			Vector3(40.0, 3.0, 26.0), 84, Color(0.86, 0.93, 0.98), 3541, 0.95, 0.17)
+		if not wh_breath.is_empty():
+			ATMO.add_light_breather(wh_atmo, wh_breath)
 	if visit==PLAN.Visit.GALLERY:
 		var room: SECURITY_ROOM = floor_root.get_node("SecurityAndRecords")
 		room.light_workstations(self)
@@ -1607,7 +1707,8 @@ func _build_region_lights() -> void:
 			[Vector3(64.5,-3.0,53.5),Color("d9742a"),1.75,11.0],
 			[Vector3(71.0,-1.6,46.0),Color("548ca0"),1.55,9.5],
 		]:
-			_omni(root,"FreightAbyssGlow",sub_glow[0],sub_glow[1],float(sub_glow[2]),float(sub_glow[3]),1.28,false)
+			var abyss_lamp := _omni(root,"FreightAbyssGlow",sub_glow[0],sub_glow[1],float(sub_glow[2]),float(sub_glow[3]),1.28,false)
+			abyss_lamp.light_volumetric_fog_energy = 4.2
 
 		# Sparse dim overhead pools + stuttering failing lamps over walkways and unstable plates
 		var flicker_specs: Array[Array] = [
@@ -1642,6 +1743,10 @@ func _build_region_lights() -> void:
 			hood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var bulb := M.box(root,"FlickerBulb",Vector3(0.36,0.05,0.10),hood_at+Vector3(0,.064,.096),bulb_mat)
 			bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if not bulkhead:
+				const CEILING_FIXTURES := preload("res://scripts/dream/ceiling_fixture_visibility.gd")
+				CEILING_FIXTURES.register_visuals(hood)
+				CEILING_FIXTURES.register_visuals(bulb)
 			OPTICS.mark_fixture(hood, lnode, [bulb])
 			freight_flicker_lights.append({
 				"light": lnode,
@@ -1658,6 +1763,42 @@ func _build_region_lights() -> void:
 			_spot(root,"FreightButtressSpot",f_spot[0],f_spot[1],f_spot[2],float(f_spot[3]),float(f_spot[4]),float(f_spot[5]))
 		freight_searchlight = FREIGHT.build_h06_searchlight(root)
 		_finalize_freight_collapse_bays()
+		const ATMO_FR := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+		var fr_atmo := Node3D.new()
+		fr_atmo.name = "FreightAtmosphere"
+		fr_atmo.set_meta(OPTICS.INDEPENDENT_SCENE_LIGHTS, true)
+		root.add_child(fr_atmo)
+		for mist_spec: Array in [
+			[&"FreightChasmMist_Entry", Vector3(-1.0, -1.2, 31.0), Vector3(28.0, 3.6, 30.0)],
+			[&"FreightChasmMist_Mid", Vector3(11.5, -1.2, 63.0), Vector3(28.0, 3.6, 30.0)],
+			[&"FreightChasmMist_South", Vector3(40.0, -1.2, 88.0), Vector3(54.0, 3.6, 22.0)],
+			[&"FreightChasmMist_East", Vector3(64.0, -1.2, 54.0), Vector3(26.0, 3.6, 34.0)],
+		]:
+			ATMO_FR.add_fog_volume(fr_atmo, mist_spec[0], mist_spec[1], mist_spec[2],
+				0.044, Color(0.76, 0.86, 0.94), 1, -0.42, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.08)
+		# Soft chasm fog-scatter anchors below key grates so submerged orange/cyan lights catch the abyssal haze.
+		for f_sc: Array in [
+			[&"FreightAbyssScatter_Mid", Vector3(10.5, -1.6, 62.5), Color("e8863c"), 0.72, 12.5],
+			[&"FreightAbyssScatter_MidCool", Vector3(16.0, -1.6, 65.5), Color("58a8c4"), 0.62, 11.5],
+			[&"FreightAbyssScatter_Entry", Vector3(-1.5, -1.6, 30.0), Color("589cb4"), 0.65, 11.5],
+			[&"FreightAbyssScatter_South", Vector3(38.0, -1.6, 90.0), Color("e8863c"), 0.72, 12.5],
+		]:
+			ATMO_FR.add_accent_light(fr_atmo, f_sc[0], f_sc[1], f_sc[2], float(f_sc[3]), float(f_sc[4]), 1.30, 12.0)
+		# Keep abyss steam rising beneath the open grate flanking the sprint path (never occluding player/searchlight).
+		for st_idx in 5:
+			var st_pos: Vector3 = [
+				Vector3(-3.0, -1.25, 29.0),
+				FREIGHT_LOADING_OUTLET,
+				Vector3(16.8, -1.25, 66.5),
+				Vector3(37.0, -1.25, 90.0),
+				Vector3(63.5, -1.25, 53.5),
+			][st_idx]
+			ATMO_FR.add_steam_plume(fr_atmo, StringName("FreightAbyssSteam_%d" % st_idx), st_pos,
+				Vector2(4.4, 4.4), 1.85, 12, Color(0.84, 0.88, 0.94, 0.13), 0.19, 1.25, 0.30, 3607 + st_idx * 17)
+		ATMO_FR.add_lit_dust_volume(fr_atmo, &"FreightAirDust_Mid", Vector3(12.0, 1.8, 62.5),
+			Vector3(24.0, 3.2, 26.0), 72, Color(0.84, 0.92, 0.98), 3671, 0.95, 0.18)
+		ATMO_FR.add_lit_dust_volume(fr_atmo, &"FreightAirDust_South", Vector3(40.0, 1.8, 88.0),
+			Vector3(44.0, 3.2, 18.0), 72, Color(0.84, 0.92, 0.98), 3691, 0.95, 0.18)
 
 
 func _freight_bay_at_point(p: Vector2) -> Dictionary:

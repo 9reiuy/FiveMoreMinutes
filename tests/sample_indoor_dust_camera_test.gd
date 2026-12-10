@@ -17,7 +17,7 @@ func shot(label: String) -> Image:
 	var image:=root.get_texture().get_image(); image.save_png(output_directory()+"/"+label+".png"); return image
 func output_directory() -> String: return OUT
 func prepare_world() -> void:
-	world=load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	world=preload("res://tests/support/office_render_fixture.gd").create(true)
 	world.generate_on_ready=false; world.persist_profile=false
 	display=load("res://scenes/dream/preview/SelectivePixelPreview.tscn").instantiate()
 	display.preview_mode=false; display.world=world; root.add_child(display)

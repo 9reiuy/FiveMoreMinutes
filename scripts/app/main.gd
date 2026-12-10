@@ -4,9 +4,6 @@ const OPENING_SCENE := preload("res://scenes/ui/opening.tscn")
 const MAIN_MENU_SCENE := preload("res://scenes/ui/main_menu.tscn")
 const BEDROOM_SCENE := preload("res://scenes/bedroom/bedroom.tscn")
 const CHAPTER_BEDROOM_SCENE := preload("res://scenes/story/chapter_bedroom.tscn")
-const TUTORIAL_SCENE := preload("res://scenes/levels/tutorial/TutorialWorld.tscn")
-# The older bedroom-only save format has its own standalone training room.
-const STORY_TUTORIAL_ENABLED := false
 const PROLOGUE_SCENE := preload("res://scenes/levels/prologue/PrologueWorld.tscn")
 const RECEPTION_SCENE := preload("res://scenes/dream/Dream3D_ReceptionRoom.tscn")
 const DREAM_SCENE := preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
@@ -15,6 +12,7 @@ const SELECTIVE_PIXEL_SCENE := preload("res://scenes/dream/preview/SelectivePixe
 const RESULTS_SCENE := preload("res://scenes/ui/results.tscn")
 const CONFIG := preload("res://resources/demo_config.tres")
 const SAVE_STORE := preload("res://scripts/app/game_save_store.gd")
+const ELEVATOR_READINESS := preload("res://scripts/dream/elevator_render_readiness.gd")
 const DAY_START_SNAPSHOT := preload("res://scripts/app/day_start_snapshot.gd")
 const UNLOCK_STORE := preload("res://scripts/app/weapon_unlock_store.gd")
 const STATE_RULES := preload("res://scripts/app/game_state_rules.gd")
@@ -24,6 +22,19 @@ const CURSOR_HAND: Texture2D = preload("res://art/icon/Computer Systems/2. Hand 
 const RETURN_TO_MENU_FADE_HALF_DURATION := 0.20
 const GAME_PHONE_SCRIPT := preload("res://scripts/ui/game_phone.gd")
 const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
+const DEBUG_LEVEL_ROUTES := preload("res://scripts/app/debug_level_routes.gd")
+const OPERATING_ROOM_INTRO := preload("res://scenes/story/Intro_OperatingRoom.tscn")
+const PROLOGUE_BIOS_BOOT := preload("res://scenes/ui/PrologueBiosBoot.tscn")
+const CHAPTER_PERCENT_SPLASH := preload("res://scenes/ui/ChapterPercentSplash.tscn")
+const CHAPTER_PANEL := preload("res://scripts/story/chapter_panel.gd")
+
+@export_group("教程反转")
+@export var debug_force_ng_plus: bool = false:
+	set(value):
+		debug_force_ng_plus = value
+		if is_instance_valid(_supported_dream_world) and _supported_dream_world.scene_file_path == PROLOGUE_SCENE.resource_path:
+			_supported_dream_world.set(&"debug_force_ng_plus", value)
+@export_file("*.tscn") var chapter4_revenge_scene: String = ""
 
 @onready var scene_container: Node = $SceneContainer
 @onready var fade: ColorRect = $TransitionLayer/Fade
@@ -34,6 +45,7 @@ const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
 
 var current_screen: Node
 var _supported_dream_world: Node3D
+var _before_debug_level: Dictionary = {}
 var game_phone: Node
 var chapter_one: Node
 var last_summary: Dictionary = {}
@@ -83,7 +95,11 @@ func _ready() -> void:
 	debug_console.configure(persistent_day_state, _on_debug_ram_changed)
 	if not debug_console.dream_jump_requested.is_connected(_on_debug_dream_jump_requested):
 		debug_console.dream_jump_requested.connect(_on_debug_dream_jump_requested)
-	_show_main_menu()
+	debug_console.level_jump_requested.connect(_on_debug_level_jump_requested)
+	if OS.is_debug_build() and "--preview-diner-story" in OS.get_cmdline_user_args():
+		_on_debug_level_jump_requested(0, 7)
+	else:
+		_show_main_menu()
 
 
 func _input(event: InputEvent) -> void:
@@ -140,6 +156,8 @@ func _create_initial_state() -> Dictionary:
 		"normal_attendance_workday_streak": 0,
 		"normal_life_ending_unlocked": false,
 		"any_ending_completed": false,
+		"game_cleared_once": false,
+		"ng_plus_early_awake": false,
 		"consecutive_hungry_days": 0,
 		"starvation_ending_unlocked": false,
 		"starvation_ending_triggered_day_id": -1,
@@ -198,12 +216,18 @@ func _create_initial_state() -> Dictionary:
 func _show_main_menu(with_transition: bool = false) -> void:
 	PauseManager.clear_all()
 	var saved_state := _load_current_version_progress()
+	var menu_profile: Dictionary = _before_debug_level.get("profile", persistent_day_state)
 	if not saved_state.is_empty():
-		persistent_day_state = _merge_with_defaults(saved_state)
-	debug_console.configure(persistent_day_state, _on_debug_ram_changed)
+		menu_profile = _merge_with_defaults(saved_state)
+	if _before_debug_level.is_empty():
+		persistent_day_state = menu_profile
+		debug_console.configure(persistent_day_state, _on_debug_ram_changed)
+	else:
+		# Keep the temporary profile active until the outgoing scene is retired.
+		_before_debug_level.profile = menu_profile
 	var menu := MAIN_MENU_SCENE.instantiate()
-	menu.has_save = SAVE_STORE.has_valid_save()
-	menu.configure_progression(persistent_day_state)
+	menu.has_save = not saved_state.is_empty()
+	menu.configure_progression(menu_profile)
 	menu.continue_requested.connect(_continue_game)
 	menu.new_game_requested.connect(_start_new_game)
 	menu.global_progress_changed.connect(_on_global_progress_changed)
@@ -221,7 +245,9 @@ func _on_global_progress_changed() -> void:
 
 
 func _start_new_game() -> void:
+	var cleared := bool(persistent_day_state.get("game_cleared_once", false))
 	persistent_day_state = _create_initial_state()
+	persistent_day_state.game_cleared_once = cleared
 	chapter_one.start_new()
 	# 新开存档继承历史解锁的武器（全局记录），避免已解锁武器被重新锁上。
 	UNLOCK_STORE.apply_to(persistent_day_state)
@@ -230,7 +256,7 @@ func _start_new_game() -> void:
 	debug_console.configure(persistent_day_state, _on_debug_ram_changed)
 	_commit_day_start()
 	if chapter_one.enabled():
-		chapter_one.resume()
+		_show_prologue_opening()
 	else:
 		_show_opening()
 
@@ -309,24 +335,63 @@ func _reset_daily_state() -> void:
 
 
 func _save_progress() -> bool:
+	if not _before_debug_level.is_empty():
+		return true
 	persistent_day_state.save_version = CONFIG.save_compatibility_version
 	# 存档时把当前已解锁的武器同步到全局（跨存档继承）。
 	UNLOCK_STORE.sync_from(persistent_day_state)
-	return SAVE_STORE.save_game(persistent_day_state)
+	return SAVE_STORE.save_game(persistent_day_state, _on_save_failure)
+
+
+## Called by the full-game ending. Finishing the available chapter or forcing
+## the range branch in the Inspector does not unlock NG+ for later playthroughs.
+func mark_game_cleared() -> bool:
+	if not _before_debug_level.is_empty():
+		return false
+	if persistent_day_state.get("game_cleared_once", false):
+		return true
+	persistent_day_state.game_cleared_once = true
+	if not _save_progress():
+		persistent_day_state.game_cleared_once = false
+		return false
+	day_start_snapshot.set_persistent_value(&"game_cleared_once", true)
+	return true
+
+
+func _on_save_failure(detail: String) -> void:
+	_show_problem("本次游戏进度未能保存", detail)
+
+
+func _show_problem(summary: String, detail: String) -> void:
+	var feedback := get_node_or_null("/root/LocalErrorFeedback")
+	if feedback != null:
+		feedback.call(&"show_problem", summary, detail)
+
+
+func _record_stage(screen: Node) -> void:
+	var diagnostics := get_node_or_null("/root/LocalRunDiagnostics")
+	if diagnostics == null:
+		return
+	var label := screen.scene_file_path if not screen.scene_file_path.is_empty() else str(screen.name)
+	if label == PROLOGUE_SCENE.resource_path:
+		var checkpoint: Dictionary = screen.get("story_checkpoint")
+		var level := int(checkpoint.get("level", 0))
+		label = "序章 0-%d · %s" % [level, label] if level > 0 else "每日核验 · " + label
+	diagnostics.call(&"set_stage", label)
 
 
 func _load_current_version_progress() -> Dictionary:
-	var loaded := SAVE_STORE.load_game()
+	var loaded := SAVE_STORE.load_game(func(detail: String): _show_problem("无法读取已有游戏进度", detail))
 	if loaded.is_empty():
 		return {}
 	if str(loaded.get("save_version", "")) == CONFIG.save_compatibility_version:
 		return loaded
 	# 版本变化只清理游戏进度：主存档与跨存档武器解锁都属于Progression；
 	# SettingsManager的user://game_settings.cfg完全独立，不在这里触碰。
-	SAVE_STORE.clear_game()
-	UNLOCK_STORE.clear_all()
 	var fresh := _create_initial_state()
-	SAVE_STORE.save_game(fresh)
+	if not SAVE_STORE.save_game(fresh, _on_save_failure):
+		return {}
+	UNLOCK_STORE.clear_all()
 	return fresh
 
 
@@ -448,43 +513,129 @@ func _start_story_dream(melatonin_count: int = 0, is_hungry_run: bool = false) -
 	night_state.run_stress_value = clampi(int(persistent_day_state.get("stress_value", CONFIG.stress_default)), 0, CONFIG.stress_max)
 	persistent_day_state.is_hungry_run = is_hungry_run
 	persistent_day_state.has_entered_dream = true
-	var weapon_id := _validated_story_weapon_id()
-	if should_enter_tutorial(persistent_day_state):
-		_show_tutorial(weapon_id)
+	_show_reception(_validated_story_weapon_id())
+
+
+func _show_prologue_opening() -> void:
+	var boot := PROLOGUE_BIOS_BOOT.instantiate()
+	_set_screen(boot)
+	pause_allowed = false
+	await boot.finished
+	if current_screen != boot or transition_running:
+		return
+	var splash := CHAPTER_PERCENT_SPLASH.instantiate()
+	_set_screen(splash)
+	pause_allowed = false
+	splash.play_transition(&"prologue_opening", true)
+	await splash.finished
+	if current_screen == splash and not transition_running:
+		chapter_one.resume()
+
+
+func _show_operating_room(reversal: bool) -> void:
+	var room := OPERATING_ROOM_INTRO.instantiate()
+	room.reversal = reversal
+	if reversal:
+		room.finished.connect(route_to_chapter4_revenge_entry, CONNECT_ONE_SHOT)
 	else:
-		_show_reception(weapon_id)
+		room.finished.connect(_on_operating_intro_finished.bind(room), CONNECT_ONE_SHOT)
+	_set_screen(room)
 
 
-static func should_enter_tutorial(state: Dictionary) -> bool:
-	return STORY_TUTORIAL_ENABLED and int(state.get("calendar_day_id", 0)) == 0 and not bool(state.get("tutorial_completed", false))
+func _on_operating_intro_finished(room: Node) -> void:
+	if current_screen != room or transition_running:
+		return
+	if not chapter_one.commit("intro_finished"):
+		_offer_story_retry(_on_operating_intro_finished.bind(room))
+		return
+	_show_prologue(true)
 
 
-func _show_tutorial(weapon_id: String) -> void:
-	var tutorial := TUTORIAL_SCENE.instantiate()
-	if tutorial.has_method("configure_tutorial"):
-		tutorial.call("configure_tutorial", weapon_id, persistent_day_state)
-	tutorial.connect("tutorial_finished", Callable(self, "_on_tutorial_finished").bind(weapon_id), CONNECT_ONE_SHOT)
-	_transition_to(tutorial, 0.65)
+func _on_tutorial_monitor_destroyed(world: Node3D) -> void:
+	if _supported_dream_world != world or transition_running or chapter_one.state.get("stage") != "TUTORIAL":
+		return
+	if not chapter_one.commit("tutorial_monitor_broken"):
+		_offer_story_retry(_on_tutorial_monitor_destroyed.bind(world))
+		return
+	var splash := CHAPTER_PERCENT_SPLASH.instantiate()
+	_set_screen(splash)
+	pause_allowed = false
+	splash.play_shatter(4)
+	await splash.finished
+	if current_screen == splash and not transition_running:
+		_show_operating_room(true)
 
 
-func _show_prologue() -> void:
+func route_to_chapter4_revenge_entry() -> void:
+	if transition_running or chapter_one.state.get("stage") != "OPERATING_ROOM_WAKE":
+		return
+	if not chapter_one.commit("ng_plus_early_awake"):
+		_offer_story_retry(route_to_chapter4_revenge_entry)
+		return
+	_show_chapter4_revenge()
+
+
+func _show_chapter4_revenge() -> void:
+	if not chapter4_revenge_scene.is_empty() and ResourceLoader.exists(chapter4_revenge_scene, "PackedScene"):
+		var packed := load(chapter4_revenge_scene) as PackedScene
+		if packed != null and packed.can_instantiate():
+			_set_screen(packed.instantiate())
+			return
+	var panel := CHAPTER_PANEL.new()
+	_set_screen(panel)
+	panel.offer("", "已触发二周目反转：直通第四章复仇线（待接入 4-X 场景）", [["menu", "返回主菜单"]])
+	panel.choice_selected.connect(func(_id): _show_main_menu(), CONNECT_ONE_SHOT)
+
+
+func _offer_story_retry(retry: Callable) -> void:
+	var panel := CHAPTER_PANEL.new()
+	panel.custom_viewport = get_viewport()
+	current_screen.add_child(panel)
+	panel.offer("", "未能保存进度。", [["retry", "重试"]])
+	panel.choice_selected.connect(func(_id): panel.queue_free(); retry.call(), CONNECT_ONE_SHOT)
+
+
+func _show_prologue(hard_cut := false) -> void:
 	var prologue := PROLOGUE_SCENE.instantiate()
 	prologue.story_mode = true
+	prologue.game_cleared_once = bool(persistent_day_state.get("game_cleared_once", false))
+	prologue.debug_force_ng_plus = debug_force_ng_plus
+	prologue.tutorial_monitor_destroyed.connect(_on_tutorial_monitor_destroyed.bind(prologue), CONNECT_ONE_SHOT)
 	prologue.story_checkpoint = chapter_one.state.get("prologue_checkpoint", {}).duplicate(true)
-	prologue.story_checkpoint_reached.connect(chapter_one.prologue_checkpoint_reached)
-	prologue.train_chapter_completed.connect(chapter_one.finish_level.bind(prologue, "prologue_exit"), CONNECT_ONE_SHOT)
-	_transition_to(prologue)
+	prologue.story_checkpoint_reached.connect(func(checkpoint: Dictionary):
+		_record_stage(prologue)
+		chapter_one.prologue_checkpoint_reached(checkpoint))
+	prologue.train_chapter_completed.connect(chapter_one.finish_level.bind(prologue, "prologue_train_exit"), CONNECT_ONE_SHOT)
+	if hard_cut:
+		_set_screen(prologue)
+	else:
+		_transition_to(prologue)
 
 
-func _on_tutorial_finished(weapon_id: String) -> void:
-	if bool(persistent_day_state.get("tutorial_completed", false)):
+func _show_linked_story_scene(path: String, completion_signal: StringName, event: String, show_loading := false) -> void:
+	var diagnostics := get_node_or_null("/root/LocalRunDiagnostics")
+	if diagnostics != null:
+		diagnostics.call(&"set_stage", "载入关卡 · " + path)
+	var packed := load(path) as PackedScene
+	var world := packed.instantiate() if packed != null else null
+	var problem := ""
+	if world == null:
+		problem = "无法实例化关卡" if packed != null else "无法加载关卡资源"
+	elif not world.has_signal(completion_signal):
+		problem = "缺少关卡结束信号 %s" % completion_signal
+	if not problem.is_empty():
+		if world != null:
+			world.free()
+		push_error("%s: %s" % [problem, path])
+		_show_main_menu(true)
+		_show_problem("剧情关卡未能打开，已返回主菜单", "%s · %s" % [problem, path])
 		return
-	# Completion is committed only after the authored exit sequence.  Mirror the
-	# value into the same-day snapshot so pause/menu recovery cannot replay it.
-	persistent_day_state.tutorial_completed = true
-	day_start_snapshot.set_persistent_value(&"tutorial_completed", true)
-	_save_progress()
-	_show_reception(weapon_id)
+	world.set(&"story_mode", true)
+	world.connect(completion_signal, chapter_one.finish_level.bind(world, event), CONNECT_ONE_SHOT)
+	if show_loading:
+		_transition_to_dream(world)
+	else:
+		_transition_to(world)
 
 
 func _show_reception(weapon_id: String) -> void:
@@ -504,10 +655,12 @@ func _on_reception_elevator_entered(weapon_id: String) -> void:
 	_show_dream(weapon_id, true)
 
 
-func _show_dream(weapon_id: String, from_reception: bool = false) -> void:
+func _show_dream(weapon_id: String, from_reception: bool = false, percent_transition: StringName = &"") -> void:
 	var use_h06_chapter: bool = chapter_one.enabled() and not bool(chapter_one.state.get("complete", false))
 	var dream := (H06_CHAPTER_SCENE if use_h06_chapter else DREAM_SCENE).instantiate()
 	dream.set_meta(&"reception_elevator_journey", from_reception)
+	if not percent_transition.is_empty():
+		dream.set_meta(&"chapter_percent_transition", percent_transition)
 	# Every dream entry is a brand-new run: a fresh seed gives each day (and any
 	# same-day re-entry) a newly generated building. Tests keep seeding explicitly.
 	dream.seed = randi()
@@ -555,6 +708,7 @@ func _show_dream(weapon_id: String, from_reception: bool = false) -> void:
 		return
 	# Legacy 2D Dream is retired; do not fall back to its node contract.
 	push_error("The 3D Dream scene must implement configure_campaign_run")
+	_show_problem("无法开始本次关卡", "%s · 缺少 configure_campaign_run" % dream.scene_file_path)
 	dream.free()
 
 
@@ -659,7 +813,7 @@ func _on_debug_ram_changed() -> void:
 
 
 func _on_debug_dream_jump_requested(weapon_id: String) -> void:
-	var saved_state := _load_current_version_progress()
+	var saved_state := _load_current_version_progress() if _before_debug_level.is_empty() else {}
 	if not saved_state.is_empty():
 		persistent_day_state = _merge_with_defaults(saved_state)
 		UNLOCK_STORE.apply_to(persistent_day_state)
@@ -674,6 +828,56 @@ func _on_debug_dream_jump_requested(weapon_id: String) -> void:
 	_show_dream(chosen_weapon)
 
 
+func _on_debug_level_jump_requested(chapter: int, level: int) -> void:
+	if not OS.is_debug_build():
+		return
+	if transition_running:
+		debug_console.output_label.text = "关卡切换中，请稍后重试。"
+		return
+	var start := DEBUG_LEVEL_ROUTES.starting_state(chapter, level)
+	if start.is_empty():
+		debug_console.output_label.text = "没有关卡 %d-%d。可用编号为 0-0 至 0-9、1-1 至 1-8。" % [chapter, level]
+		return
+	if _before_debug_level.is_empty():
+		_before_debug_level = {"profile": persistent_day_state, "day_start": day_start_snapshot,
+			"night": night_state, "summary": last_summary}
+	persistent_day_state = _before_debug_level.profile.duplicate(true)
+	persistent_day_state.chapter_one = start
+	persistent_day_state.tutorial_completed = start.tutorial
+	day_start_snapshot = DAY_START_SNAPSHOT.new()
+	day_start_snapshot.capture(persistent_day_state)
+	night_state = _fresh_night_state()
+	last_summary = {}
+	debug_console.configure(persistent_day_state, _on_debug_ram_changed)
+	debug_console.output_label.text = "正在进入 %d-%d" % [chapter, level]
+	debug_console.close_console()
+	if pause_menu.is_open():
+		pause_menu.close_pause()
+	game_phone.call("abort")
+	PauseManager.clear_all()
+	_reset_dream_time()
+	get_tree().remove_meta(DEBUG_LEVEL_ROUTES.H06.RETRY_KEY)
+	if chapter == 1 and level == 7:
+		var dock := (load("res://scenes/levels/chapter_01/Chapter17UpperDock.tscn") as PackedScene).instantiate()
+		dock.standalone = false
+		dock.ready.connect(dock.continue_ride.bind(dock.LIFT.EXTERIOR_SPEED, 0.0), CONNECT_ONE_SHOT)
+		dock.completed.connect(chapter_one.finish_level.bind(dock, "h06_dock_exit"), CONNECT_ONE_SHOT)
+		_transition_to(dock)
+	else:
+		chapter_one.resume()
+
+
+func _restore_profile_after_debug_level() -> void:
+	persistent_day_state = _before_debug_level.profile
+	YarnScriptRuntime.set_var("ng_plus_early_awake", bool(persistent_day_state.get("ng_plus_early_awake", false)))
+	day_start_snapshot = _before_debug_level.day_start
+	night_state = _before_debug_level.night
+	last_summary = _before_debug_level.summary
+	_before_debug_level.clear()
+	get_tree().remove_meta(DEBUG_LEVEL_ROUTES.H06.RETRY_KEY)
+	debug_console.configure(persistent_day_state, _on_debug_ram_changed)
+
+
 func _reset_dream_time() -> void:
 	var time_controller: Node = get_tree().root.get_node_or_null("DreamTimeController") as Node
 	if time_controller != null and time_controller.has_method("exit_dream_time_mode"):
@@ -686,6 +890,8 @@ func _set_screen(next_screen: Node) -> void:
 		game_phone.call("abort")
 	if is_instance_valid(current_screen):
 		current_screen.queue_free()
+	if next_screen.scene_file_path == MAIN_MENU_SCENE.resource_path and not _before_debug_level.is_empty():
+		_restore_profile_after_debug_level()
 	_supported_dream_world = null
 	if _is_supported_dream_world(next_screen):
 		_supported_dream_world = next_screen as Node3D
@@ -696,6 +902,7 @@ func _set_screen(next_screen: Node) -> void:
 	else:
 		current_screen = next_screen
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	_record_stage(next_screen)
 	scene_container.add_child(current_screen)
 	_carry_time_reserve(previous_world, _supported_dream_world)
 	pause_allowed = current_screen.scene_file_path != "res://scenes/ui/main_menu.tscn"
@@ -721,7 +928,7 @@ func _active_pixelation_screen() -> Node:
 
 
 func _is_supported_dream_world(screen: Node) -> bool:
-	return screen is Node3D and screen.scene_file_path in [PROLOGUE_SCENE.resource_path, TUTORIAL_SCENE.resource_path, DREAM_SCENE.resource_path, H06_CHAPTER_SCENE.resource_path, RECEPTION_SCENE.resource_path,"res://scenes/story/chapter_bedroom.tscn"]
+	return screen is Node3D and screen.scene_file_path in [PROLOGUE_SCENE.resource_path, DREAM_SCENE.resource_path, H06_CHAPTER_SCENE.resource_path, RECEPTION_SCENE.resource_path,"res://scenes/story/chapter_bedroom.tscn"]
 
 
 func _open_pause_menu() -> void:
@@ -738,7 +945,8 @@ func _exit_to_main_menu_from_pause() -> void:
 	pause_menu.close_pause()
 	PauseManager.clear_all()
 	_reset_dream_time()
-	_restore_day_start_snapshot()
+	if _before_debug_level.is_empty():
+		_restore_day_start_snapshot()
 	_show_main_menu(true)
 
 
@@ -934,7 +1142,24 @@ func _run_dream_transition(dream: Node, duration: float) -> void:
 		return
 	var previous_mode:=scene_container.process_mode
 	scene_container.process_mode=Node.PROCESS_MODE_DISABLED
-	if transition_director != null:
+	var percent_key: StringName = dream.get_meta(&"chapter_percent_transition", &"")
+	var splash: CanvasLayer
+	var departing_frame: TextureRect
+	if not percent_key.is_empty():
+		# Keep the outgoing camera visible during the hangar's normal GPU warmup.
+		# Once the digits start, their final hold never depends on disk or GPU speed.
+		splash = CHAPTER_PERCENT_SPLASH.instantiate()
+		if DisplayServer.get_name() != "headless":
+			var image := get_viewport().get_texture().get_image()
+			if image != null and not image.is_empty():
+				departing_frame = TextureRect.new()
+				departing_frame.texture = ImageTexture.create_from_image(image)
+				departing_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				departing_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				splash.add_child(departing_frame)
+				departing_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(splash)
+	elif transition_director != null:
 		await transition_director.cover("pixel_blocks", duration)
 	else:
 		fade.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -946,7 +1171,8 @@ func _run_dream_transition(dream: Node, duration: float) -> void:
 	var generation_end := 0.35 if prepare_rendering else 1.0
 	var generation_progress := Callable()
 	var preparation_progress := Callable()
-	if loading_overlay != null:
+	var use_loading_screen := loading_overlay != null and splash == null
+	if use_loading_screen:
 		loading_overlay.show_loading()
 		if dream.has_signal("generation_progress"):
 			generation_progress = func(ratio: float, _detail: String) -> void:
@@ -970,7 +1196,7 @@ func _run_dream_transition(dream: Node, duration: float) -> void:
 		if is_instance_valid(dream) and dream.is_inside_tree():
 			# Same transaction as reception and cross-floor elevators. Its receipt
 			# requires actual rendered work, cleanup and the current floor token.
-			prep_report = await preload("res://scripts/dream/elevator_render_readiness.gd").run(get_tree(),dream,preparation_progress)
+			prep_report = await ELEVATOR_READINESS.run(get_tree(), dream, preparation_progress)
 		PauseManager.release_pause(PauseManager.LOADING_PREP)
 		if was_paused:
 			get_tree().paused=true
@@ -985,17 +1211,31 @@ func _run_dream_transition(dream: Node, duration: float) -> void:
 				if not prep_report.is_empty():
 					failure_report["prep_report"] = prep_report.duplicate()
 				set_meta(&"last_elevator_preparation_failure", failure_report)
+				var reason := ELEVATOR_READINESS.failure_detail(prep_report if not prep_report.is_empty() else failure_report)
+				var detail := "%s · %s" % [dream.scene_file_path, reason]
 				_show_main_menu()
+				_show_problem("楼层画面准备失败，已返回主菜单", detail)
 
 	if is_instance_valid(dream) and generation_progress.is_valid() and dream.generation_progress.is_connected(generation_progress):
 		dream.generation_progress.disconnect(generation_progress)
-	if loading_overlay != null:
+	if use_loading_screen:
 		var completed := loading_succeeded and is_instance_valid(dream) and dream.is_inside_tree()
 		if completed:
 			loading_overlay.set_progress(1.0)
 			await preload("res://scripts/ui/pixel_transition.gd").present(get_tree())
 		await loading_overlay.hide_loading(completed)
 
+	if splash != null:
+		if is_instance_valid(departing_frame):
+			departing_frame.hide()
+		if loading_succeeded:
+			PauseManager.request_pause(&"CHAPTER_PERCENT_SPLASH")
+			splash.play_transition(percent_key)
+			await splash.finished
+			PauseManager.release_pause(&"CHAPTER_PERCENT_SPLASH")
+		splash.hide()
+		splash.queue_free()
+		return
 	if transition_director != null:
 		await transition_director.reveal(duration * 1.2)
 	else:

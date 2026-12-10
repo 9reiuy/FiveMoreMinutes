@@ -1,7 +1,7 @@
 extends SceneTree
 ## Exercises the production spawner and depth copies, including the original art
 ## on each hip. A clock-only test would miss a shoe detached from the coat.
-const LAB := preload("res://scenes/testing/GameTestLab.tscn")
+const LAB := preload("res://scripts/testing/game_test_lab.gd")
 const DT := 1.0 / 60.0
 var lab: Control
 var checks := 0
@@ -168,7 +168,7 @@ func run() -> void:
 	if AudioServer.get_driver_name() != "Dummy" and not AudioServer.is_bus_mute(0):
 		quit(2)
 		return
-	lab = LAB.instantiate()
+	lab = LAB.create()
 	lab.lab_enemy_archetypes.assign([&"employee",&"engineer",&"waitress",&"scientist"])
 	root.add_child(lab)
 	while lab.busy or not lab.ready_world: await process_frame
@@ -242,14 +242,28 @@ func run() -> void:
 			e.equip_weapon("basic")
 			e._update_human_animation(DT)
 			check(e.pixel_actions.action==&"gun_breathe",String(kind)+" uses firearm breathing when stationary")
-			var breath_min := 0.0
+			# Let the preceding backpedal return its weight to both feet.
+			for i in 45:
+				e._update_human_animation(DT)
+				bridge._process_profiled(0.0)
+			var breath_min := INF
 			var breath_max := -INF
+			var breath_positions := {}
+			var sole_error := 0.0
 			for i in 180:
 				e._update_human_animation(DT)
 				bridge._process_profiled(0.0)
-				breath_min = minf(breath_min,e.pixel_actions.chest_at_rest_offset.y)
-				breath_max = maxf(breath_max,e.pixel_actions.chest_at_rest_offset.y)
-			check(breath_max-breath_min > 1.0,String(kind)+" breath reaches the displayed chest at rest")
+				var drawn: Transform3D = bridge.attachment_sprite.global_transform.affine_inverse() * bridge.actor_sprite.global_transform
+				var sole: Vector3 = bridge._shadow_contact
+				var chest := sole + Vector3.UP * 24.0 / 32.0
+				var lift := ((drawn * chest).y - chest.y) * 32.0
+				sole_error = maxf(sole_error, (drawn * sole).distance_to(sole) * 32.0)
+				breath_min = minf(breath_min, lift)
+				breath_max = maxf(breath_max, lift)
+				breath_positions[roundi(lift * 100.0)] = true
+			check(breath_max-breath_min > 1.0 and breath_positions.size() > 30 and sole_error < 0.01,
+				"%s idle chest travels %.3f px through %d positions with sole drift %.4f px" %
+				[kind, breath_max-breath_min, breath_positions.size(), sole_error])
 			e.equip_weapon("")
 			e._update_human_animation(DT)
 			check(e.pixel_actions.action==&"idle",String(kind)+" returns to unarmed idle")

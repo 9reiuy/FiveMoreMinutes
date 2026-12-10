@@ -560,12 +560,15 @@ func _configure_lighting() -> void:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color.WHITE
 		env.ambient_light_energy = 0.0
-		env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
+		preload("res://scripts/dream/surface_reflection_env.gd").apply(env, "reception")
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 		env.ssr_enabled=true;env.ssao_enabled=true
-		env.ssao_radius=.45;env.ssao_intensity=.65
-		env.glow_enabled=true;env.glow_intensity=.22;env.glow_bloom=.08
+		env.ssao_radius=.55;env.ssao_intensity=.82
+		env.glow_enabled=true;env.glow_intensity=.25;env.glow_bloom=.09
 		env.fog_enabled = false
+		const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+		ATMO.enable_local_volumetric_fog(env, 0.42, 42.0)
+		ATMO.enable_ssil(env, 2.2, 0.72, 0.88)
 
 	if key_light != null:
 		key_light.light_cull_mask = night_lighting.WORLD_LIGHT_CULL_MASK

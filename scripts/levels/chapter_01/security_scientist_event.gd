@@ -3,15 +3,25 @@ extends Node3D
 const PLAN:=preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const ACTOR:=preload("res://scripts/levels/chapter_01/security_scientist_actor.gd")
 const TEMPLATE:=preload("res://scenes/entities/employee_enemy.tscn")
-const BUBBLE:=preload("res://scripts/ui/dialogue/growing_dialogue_bubble.gd")
-const LINES:=["卷帘门我已经打开了","不要开枪!"]
+const SPEECH:=preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
+const YARN:=preload("res://scripts/story/yarn_script_runtime.gd")
+const RICH_MARKUP:=preload("res://scripts/ui/dialogue/dialogue_rich_markup.gd")
+const YARN_IDS:=[&"sci_1",&"sci_1b",&"sci_2"]
+const LINES:=[
+	"卷帘门我已经打开了，[size=18][shake]不要开枪！[/shake][/size]",
+	"等等[pause=0.4/]……你是 [color=#7ed2f2]4092[/color]？！你档案明明今早已经移交顶层了……",
+	"我只是看监控的！不按表单放行，下个季度[color=#ff6464]优化[/color]就轮到我！",
+]
+const LINE_STARTS:=[0.95, 3.55, 7.25]
+const SEQUENCE_END:=10.65
 const TURN_SECONDS:=.95
+var _line_parsed:Dictionary={}
 var world:Node3D
 var chair:Node3D
 var actor:ACTOR
 var bridge:Node3D
 var source_root:Node2D
-var bubble:Control
+var bubble:SPEECH.BUBBLE
 var bubble_layer:CanvasLayer
 var active:=false
 var started:=false
@@ -35,6 +45,7 @@ func build(art,room:Node3D)->void:
 	model.reparent(chair,true)
 	art.cutout.register_tree(model,true)
 	chair_start=chair.rotation.y
+	YARN.set_var("scientist_alive", not world.staff_story.scientist_killed)
 	if world.staff_story.scientist_killed:return
 	source_root=Node2D.new()
 	source_root.name="MonitoringScientistSource"
@@ -58,7 +69,7 @@ func build(art,room:Node3D)->void:
 	actor.story_bridge=bridge
 	if world.staff_story.introduction_seen:
 		started=true
-		elapsed=7.0
+		elapsed=SEQUENCE_END + 1.0
 		chair.rotation.y=chair_start+PI
 		actor.seating.request(&"sit")
 		actor.set_seated_facing(true)
@@ -81,22 +92,27 @@ func _process(delta:float)->void:
 		actor.seating.request(&"sit")
 		world.staff_story.monitoring_shutter_open=true
 		world.queue_story_checkpoint()
-	if elapsed>=7.0:return
+	if elapsed>=SEQUENCE_END + 0.5:return
 	elapsed+=delta
 	var turn:=smoothstep(0,TURN_SECONDS,elapsed)
 	chair.rotation.y=chair_start+PI*turn
 	actor.set_seated_facing(turn>=.5)
-	var line:=0 if elapsed<TURN_SECONDS+3.0 else 1
 	if elapsed<TURN_SECONDS:return
+	var line:=0
+	for i in range(LINE_STARTS.size() - 1, -1, -1):
+		if elapsed >= LINE_STARTS[i]:
+			line = i
+			break
 	if line!=current_line:_say(line)
 	if is_instance_valid(bubble):
-		var age:=elapsed-TURN_SECONDS-(3.0 if line==1 else 0.0)
+		var age: float = elapsed - float(LINE_STARTS[line])
 		bubble.set_speaker_hud_position(_anchor())
-		bubble.set_typing_progress(1.0,mini(LINES[line].length(),int(age*22)))
-	if elapsed>=6.5:
+		bubble.set_typing_progress(1.0,RICH_MARKUP.revealed_chars_at_time(_line_parsed,age,22.0))
+	if elapsed>=SEQUENCE_END:
 		world.staff_story.introduction_seen=true
+		YARN.set_var("scientist_alive", true)
 		world.queue_story_checkpoint()
-		elapsed=7.0
+		elapsed=SEQUENCE_END + 1.0
 		_dismiss()
 
 func _align_seat()->void:
@@ -106,9 +122,7 @@ func _align_seat()->void:
 
 func _anchor()->Vector2:
 	var point:Vector2=world.camera_3d.unproject_position(bridge.get_status_mark_world_position())
-	var mapper:Variant=world.get_meta(&"presentation_world_to_hud",null)
-	if mapper is Callable and (mapper as Callable).is_valid():return mapper.call(point)
-	return point*Vector2(640,360)/Vector2(world.camera_3d.get_viewport().size)
+	return SPEECH.to_canvas(point,world.camera_3d.get_viewport().size,DreamDialogueBubble.SCREEN_SIZE,world)
 
 func _say(index:int)->void:
 	current_line=index
@@ -118,15 +132,15 @@ func _say(index:int)->void:
 		bubble_layer.layer=70
 		bubble_layer.visible=not world.player.phone_input_locked
 		get_tree().root.add_child(bubble_layer)
-		bubble=BUBBLE.new()
-		bubble.name="ScientistSpeechBubble"
-		bubble_layer.add_child(bubble)
-	bubble.show_dialogue(LINES[index],_anchor(),[])
-	bubble.progress_bar_container.hide()
+		bubble=SPEECH.mount(bubble_layer,&"ScientistSpeechBubble")
+	var live_text:=YARN.get_line_text(YARN.CHAPTER_ONE,&"Chapter1_01_HangarFirst",YARN_IDS[index],LINES[index])
+	_line_parsed=RICH_MARKUP.parse(live_text)
+	bubble.begin_caption(live_text,_anchor())
 
 func _on_killed()->void:
 	world.staff_story.scientist_killed=true
 	world.staff_story.crew_escaped=false
+	YARN.set_var("scientist_alive", false)
 	world.queue_story_checkpoint()
 	_dismiss()
 

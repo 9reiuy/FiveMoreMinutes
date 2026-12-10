@@ -1,6 +1,6 @@
 extends Control
 ## Independent production-art test room for the reusable cut-in layer.
-const LAB := preload("res://scenes/testing/GameTestLab.tscn")
+const LAB := preload("res://scripts/testing/game_test_lab.gd")
 const CUE := preload("res://scenes/ui/fullscreen_player_cue.tscn")
 const FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 
@@ -17,7 +17,7 @@ var _sequence_generation := 0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lab = LAB.instantiate()
+	lab = LAB.create()
 	add_child(lab)
 	while not lab.ready_world:
 		await get_tree().process_frame

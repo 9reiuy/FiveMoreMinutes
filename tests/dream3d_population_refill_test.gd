@@ -35,6 +35,7 @@ func _run() -> void:
 	world.persist_profile = false
 	world.show_debug_markers = false
 	world.enable_enemy_population_refill = true
+	world.enemy_death_stagger_chance = 0.0
 	world.global_enemy_cap = 8
 	world.min_enemies_per_room = 1
 	world.max_enemies_per_room = 3

@@ -1,9 +1,11 @@
 extends RefCounted
+
 ## Versioned story state. Existing profiles opt in only through New Game.
+const MAINTENANCE := preload("res://scripts/story/maintenance_build_catalog.gd")
 const VERSION := 1
 const FLOOR_ROLES := ["combat", "combat", "rest", "boss"]
 static func create() -> Dictionary:
-	return {"version":VERSION,"stage":"TUTORIAL","flow_revision":3,"floor":0,"seed":42001,"tutorial":false,
+	return {"version":VERSION,"stage":"INTRO_OPERATING_ROOM","flow_revision":3,"floor":0,"seed":42001,"tutorial":false,
 		"tarot_id":"","tarot_reversed":false,"build":"","clues":[],"complete":false,
 		"observation_version":1,"observations":[]}
 static func migrate_flow(state: Dictionary) -> bool:
@@ -27,6 +29,15 @@ static func enabled(profile: Dictionary) -> bool:
 static func submit(state: Dictionary,event: String,payload: Dictionary={}) -> bool:
 	var stage: String=state.get("stage","")
 	match event:
+		"intro_finished":
+			if stage != "INTRO_OPERATING_ROOM": return false
+			state.stage = "TUTORIAL"
+		"tutorial_monitor_broken":
+			if stage != "TUTORIAL": return false
+			state.stage = "OPERATING_ROOM_WAKE"
+		"ng_plus_early_awake":
+			if stage != "OPERATING_ROOM_WAKE": return false
+			state.stage = "CHAPTER4_REVENGE"
 		"sleep":
 			if stage!="EVENING": return false
 			state.stage="RECEPTION" if state.get("tutorial",false) or int(state.get("flow_revision",1))>=2 else "TUTORIAL"
@@ -42,12 +53,22 @@ static func submit(state: Dictionary,event: String,payload: Dictionary={}) -> bo
 			if stage != "PROLOGUE" or level <= int(state.get("prologue_checkpoint", {}).get("level", 1)) or level > 6:
 				return false
 			state.prologue_checkpoint = payload.duplicate(true)
-		"prologue_exit":
+		"prologue_train_exit":
 			if stage != "PROLOGUE" or int(state.get("prologue_checkpoint", {}).get("level", 1)) != 6:
 				return false
 			state.erase("prologue_checkpoint")
-			state.stage = "ASCENT"
+			state.stage = "PROLOGUE_DINER"
+			# Rei's train equipment is restored when she reaches the hangar.
 			state.h06_checkpoint = payload.duplicate(true)
+		"prologue_diner_exit":
+			if stage != "PROLOGUE_DINER": return false
+			state.stage = "PROLOGUE_TAXI"
+		"prologue_taxi_exit":
+			if stage != "PROLOGUE_TAXI": return false
+			state.stage = "PROLOGUE_RETURN"
+		"prologue_exit":
+			if stage != "PROLOGUE_RETURN": return false
+			state.stage = "ASCENT"
 		"tarot":
 			if stage!="RECEPTION" or not str(state.tarot_id).is_empty() or str(payload.get("id","")).is_empty(): return false
 			state.tarot_id=str(payload.id); state.tarot_reversed=bool(payload.get("reversed",false))
@@ -59,7 +80,7 @@ static func submit(state: Dictionary,event: String,payload: Dictionary={}) -> bo
 			if stage!="ASCENT" or next!=int(state.floor)+1 or next>=FLOOR_ROLES.size(): return false
 			state.floor=next
 		"build":
-			if stage!="ASCENT" or int(state.floor)!=2 or not str(state.build).is_empty() or payload.get("id","") not in ["damage","tempo","range"]: return false
+			if stage!="ASCENT" or int(state.floor)!=2 or not str(state.build).is_empty() or not MAINTENANCE.BUILDS.has(payload.get("id","")): return false
 			state.build=payload.id
 		"boss":
 			if stage!="ASCENT" or int(state.floor)!=3 or str(state.build).is_empty(): return false
@@ -70,8 +91,11 @@ static func submit(state: Dictionary,event: String,payload: Dictionary={}) -> bo
 		"h06_checkpoint":
 			if stage not in ["ASCENT","RETURN"]: return false
 			state.h06_checkpoint = payload.duplicate(true)
-		"h06_exit":
+		"h06_dock_exit":
 			if stage not in ["ASCENT","RETURN"]: return false
+			state.stage = "H06_CHASE"
+		"h06_exit":
+			if stage != "H06_CHASE": return false
 			state.erase("h06_checkpoint")
 			state.floor=3
 			if str(state.build).is_empty(): state.build="h06"

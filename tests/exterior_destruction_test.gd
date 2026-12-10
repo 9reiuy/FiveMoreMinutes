@@ -177,7 +177,7 @@ func run() -> void:
 	check(get_nodes_in_group(&"persistent_destruction_debris").is_empty(),"Next floor clears every persistent fragment")
 	world.free()
 	await process_frame
-	world = load("res://scenes/dream/Dream3D_OfficeSample.tscn").instantiate()
+	world = preload("res://tests/support/office_render_fixture.gd").create(false)
 	world.generate_on_ready = false
 	world.spawn_content = false
 	world.persist_profile = false

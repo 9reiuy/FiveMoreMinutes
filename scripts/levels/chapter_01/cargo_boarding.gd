@@ -1,6 +1,7 @@
 extends Node
 ## Time and framing for the first H06 landing, from closing the deck gate to combat.
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
+const CONTROL_LOCK := preload("res://scripts/story/story_player_control_lock.gd")
 const CREW := preload("res://scripts/levels/chapter_01/evacuation_scene.gd")
 const MOTOR := preload("res://sfx/h06/boarding_motor.res")
 const CONTACT := preload("res://sfx/h06/boarding_contact.res")
@@ -8,7 +9,9 @@ const DESCENT := preload("res://sfx/h06/boarding_descent.res")
 const REACTION := preload("res://sfx/h06/boarding_audience.res")
 const MOTOR_RETURN := preload("res://sfx/h06/boarding_return.res")
 const DEPARTURE := 58.0 / 30.0
-const DROP := 175.0 / 30.0
+# Elongated false-hope half-beat after "哈……安全了。" before OHI-H06 drops to crush!
+const LIFT_LINE_3_AT := 5.20
+const DROP := 6.35
 const SILENCE := 0.30 # 14,400 silent stereo frames between the end of CONTACT and the first clap.
 const HANDOFF := 73.0 / 30.0
 const MARK := PLAN.BOSS_MARK + Vector2(3.55, 4.35)
@@ -25,10 +28,7 @@ var descent := AudioStreamPlayer.new()
 var _clock: Node
 var _settings: Node
 var _world_cut := AudioEffectAmplify.new()
-var _movement := false
-var _attack := false
-var _keep_pose := false
-var _dash := false
+var _control_lock: CONTROL_LOCK
 var _hud := false
 var _walking := false
 var _vehicle: Node
@@ -36,6 +36,10 @@ var _vehicle_physics := false
 var _vehicle_input := false
 var _carry_rest := Transform2D.IDENTITY
 var _holding_weapon := false
+var _security_lamp_root: Node3D
+var _security_lamp_mat: StandardMaterial3D
+var _security_lights: Array[OmniLight3D] = []
+var _security_green := false
 
 func start(chapter: Node3D) -> void:
 	world = chapter
@@ -45,16 +49,12 @@ func start(chapter: Node3D) -> void:
 	var player = world.player
 	_carry_rest = player.weapon_motion.transform
 	_holding_weapon = not is_instance_valid(player.mounted_vehicle) and not player.selected_weapon_id.is_empty()
-	_movement = player.movement_enabled
-	_attack = player.attacking_enabled
-	_keep_pose = player._keep_weapon_pose
-	_dash = player.dash_enabled
+	_walking = player.movement_enabled and not is_instance_valid(player.mounted_vehicle)
+	_control_lock = CONTROL_LOCK.new(player)
 	_hud = world.run_interface.is_gameplay_hud_visible()
 	world.run_interface.set_gameplay_hud_visible(false)
 	player.clear_scripted_locomotion()
-	player.set_dash_enabled(false)
-	player.set_attacking_enabled(false,true)
-	player.movement_enabled = false
+	_control_lock.hold(true)
 	_vehicle = world.blockout.forklift
 	if is_instance_valid(_vehicle):
 		_vehicle_input = _vehicle.is_processing_unhandled_key_input()
@@ -63,7 +63,6 @@ func start(chapter: Node3D) -> void:
 		if is_instance_valid(_vehicle.driver):
 			_vehicle.reset_motion()
 			_vehicle.set_physics_process(false)
-	_walking = _movement and not is_instance_valid(player.mounted_vehicle)
 
 	_clock = get_node("/root/DreamTimeController")
 	_clock.request_fullscreen_cue_time(self,1.0)
@@ -79,6 +78,86 @@ func start(chapter: Node3D) -> void:
 		add_child(voice)
 	motor.stream = MOTOR
 	motor.play()
+	_build_security_alarm_lights()
+
+
+func _build_security_alarm_lights() -> void:
+	_security_lamp_root = Node3D.new()
+	_security_lamp_root.name = "LiftSecurityAlarmLights"
+	world.add_child(_security_lamp_root)
+	_security_lamp_mat = StandardMaterial3D.new()
+	_security_lamp_mat.albedo_color = Color("ff2824")
+	_security_lamp_mat.emission_enabled = true
+	_security_lamp_mat.emission = Color("ff2420")
+	_security_lamp_mat.emission_energy_multiplier = 4.2
+	_security_lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var housings: Array[Vector3] = [
+		Vector3(PLAN.BOSS_MARK.x - 5.6, 4.25, PLAN.BOSS_MARK.y - 3.2),
+		Vector3(PLAN.BOSS_MARK.x + 5.6, 4.25, PLAN.BOSS_MARK.y - 3.2),
+	]
+	var casing_mat := StandardMaterial3D.new()
+	casing_mat.albedo_color = Color("242a2e")
+	casing_mat.roughness = 0.6
+	for idx in housings.size():
+		var mount := Node3D.new()
+		mount.name = "SecurityBeacon%d" % (idx + 1)
+		mount.position = housings[idx]
+		_security_lamp_root.add_child(mount)
+		var box := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.42, 0.24, 0.24)
+		box.mesh = bm
+		box.material_override = casing_mat
+		mount.add_child(box)
+		var lens := MeshInstance3D.new()
+		var lm := SphereMesh.new()
+		lm.radius = 0.14
+		lm.height = 0.24
+		lens.mesh = lm
+		lens.position = Vector3(0.0, -0.14, 0.08)
+		lens.material_override = _security_lamp_mat
+		mount.add_child(lens)
+		var omni := OmniLight3D.new()
+		omni.name = "BeaconGlow%d" % (idx + 1)
+		omni.position = Vector3(0.0, -0.26, 0.18)
+		omni.light_color = Color("ff2420")
+		omni.light_energy = 2.6
+		omni.omni_range = 10.5
+		omni.omni_attenuation = 1.35
+		omni.shadow_enabled = false
+		mount.add_child(omni)
+		_security_lights.append(omni)
+
+
+func _update_security_alarm_lights() -> void:
+	if _security_lamp_mat == null:
+		return
+	var applause_live := impact_at >= 0.0 and elapsed >= impact_at + SILENCE
+	if applause_live:
+		_security_green = true
+		var flash := 0.25 + 0.75 * float(fmod((elapsed - (impact_at + SILENCE)) * 4.2, 1.0) < 0.58)
+		_security_lamp_mat.albedo_color = Color("36ff88")
+		_security_lamp_mat.emission = Color("2eff82")
+		_security_lamp_mat.emission_energy_multiplier = 5.4 * flash
+		for omni in _security_lights:
+			if is_instance_valid(omni):
+				omni.light_color = Color("34ff88")
+				omni.light_energy = 3.8 * flash
+	elif impact_at >= 0.0 and elapsed >= impact_at:
+		# Hold stark crimson during the 0.30s absolute silence right before applause
+		_security_lamp_mat.emission_energy_multiplier = 2.0
+		for omni in _security_lights:
+			if is_instance_valid(omni):
+				omni.light_energy = 1.4
+	else:
+		var pulse := 0.55 + 0.45 * sin(elapsed * 5.2)
+		_security_lamp_mat.albedo_color = Color("ff2824")
+		_security_lamp_mat.emission = Color("ff2420")
+		_security_lamp_mat.emission_energy_multiplier = 4.2 * pulse
+		for omni in _security_lights:
+			if is_instance_valid(omni):
+				omni.light_color = Color("ff2420")
+				omni.light_energy = 2.6 * pulse
 
 func _on_setting_changed(key: StringName,value: Variant) -> void:
 	if key == &"canned_laughter_enabled" and not bool(value):
@@ -99,13 +178,13 @@ func advance(delta: float) -> void:
 			world.player.set_scripted_locomotion(offset.normalized(),minf(4.65,offset.length()/delta)*world.CELL_PIXELS)
 
 	if before < 23.0/30.0 and elapsed >= 23.0/30.0 and is_instance_valid(crew):
-		crew.say_lift_line(0,1.22)
+		crew.say_lift_line(0,1.45)
 	if before < DEPARTURE and elapsed >= DEPARTURE:
 		world.blockout.inclined_lift.start_ascent()
-	if before < 85.0/30.0 and elapsed >= 85.0/30.0 and is_instance_valid(crew):
-		crew.say_lift_line(1,1.22)
-	if before < 170.0/30.0 and elapsed >= 170.0/30.0 and is_instance_valid(crew):
-		crew.say_lift_line(CREW.GUIDE,2.0)
+	if before < 78.0/30.0 and elapsed >= 78.0/30.0 and is_instance_valid(crew):
+		crew.say_lift_line(1,2.20)
+	if before < LIFT_LINE_3_AT and elapsed >= LIFT_LINE_3_AT and is_instance_valid(crew):
+		crew.say_lift_line(CREW.GUIDE,2.25)
 	if before < DROP and elapsed >= DROP:
 		world._start_drop()
 	if before < DROP+.4 and elapsed >= DROP+.4:
@@ -115,8 +194,9 @@ func advance(delta: float) -> void:
 		if motion.flight_duration-motion.air_age <= DESCENT.get_length():
 			descent.stream = DESCENT
 			descent.play()
-	if before < 205.0/30.0 and elapsed >= 205.0/30.0 and is_instance_valid(crew):
+	if before < DROP + 0.85 and elapsed >= DROP + 0.85 and is_instance_valid(crew):
 		crew.hide_speech()
+	_update_security_alarm_lights()
 	if impact_at < 0.0:
 		return
 	var bed_return := impact_at + 59.0/30.0
@@ -204,13 +284,15 @@ func restore() -> void:
 		world.camera_3d.transform = native_camera
 	if is_instance_valid(world.run_interface.ui_layer):
 		world.run_interface.set_gameplay_hud_visible(_hud)
-	var player = world.player
+	var player := _control_lock.actor
 	if is_instance_valid(player) and not player.dead:
 		if _holding_weapon: player.weapon_motion.transform = _carry_rest
 		player.clear_scripted_locomotion()
-		player.movement_enabled = _movement
-		player.set_attacking_enabled(_attack,_keep_pose)
-		player.set_dash_enabled(_dash)
+	_control_lock.release()
+	if is_instance_valid(_security_lamp_root):
+		_security_lamp_root.queue_free()
+		_security_lamp_root = null
+		_security_lights.clear()
 
 func _exit_tree() -> void:
 	restore()

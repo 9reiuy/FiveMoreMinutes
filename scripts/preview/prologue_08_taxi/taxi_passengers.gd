@@ -30,7 +30,17 @@ func _ready() -> void:
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = Color("777d77")
 	steel.albedo_texture = Stops.Set.IRON
-	steel.roughness = .70
+	steel.normal_enabled = true
+	steel.normal_texture = Stops.Set.IRON_NORMAL
+	steel.normal_scale = .58
+	steel.roughness_texture = preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png")
+	steel.roughness = .48
+	steel.metallic = .66
+	steel.metallic_specular = .52
+	steel.uv1_triplanar = true
+	steel.uv1_world_triplanar = true
+	steel.uv1_scale = Vector3.ONE * .85
+	steel.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 	ramp.material_override = steel
 	add_child(ramp)
 	ramp.hide()

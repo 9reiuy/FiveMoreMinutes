@@ -1,0 +1,265 @@
+title: Chapter1_01_HangarFirst
+chapter: 第一章
+chapter_order: 2
+order: 14
+level: 1-1①
+display: 1-1 首访 · H06 机库
+lane: rei
+kind: choice
+pacing: 演出+条件分支
+status: implemented
+runtime: live
+summary: 入场移镜初见中央 OHI-H06 聚光揭示，随后 206 观察室科学家转椅求饶（可自由选择开枪或饶命，持久化跨关连锁 1-1② / 1-4 / 1-5）。
+foreshadow: scientist_branch:plant
+source: scripts/levels/chapter_01/security_scientist_event.gd
+next_nodes: Chapter1_02_WestWing
+---
+<<beat hangar_entry_rei_halt>>
+rei: 这里是[pause=0.4/]……？ #id:hangar_in_1 #voice:rei #cps:18
+<<beat hangar_spotlight_reveal>>
+<<beat camera_pan_to_h06_center>>
+rei: 这东西[pause=0.4/]……是什么？ #id:hangar_in_2 #voice:rei #cps:18
+<<beat camera_return_to_rei_unlock>>
+<<beat room206_cctv_and_garage_monitor>>
+scientist: 卷帘门我已经打开了，[size=18][shake]不要开枪！[/shake][/size] #id:sci_1
+scientist: 等等[pause=0.4/]……你是 [color=#7ed2f2]4092[/color]？！你档案明明今早已经移交顶层了…… #id:sci_1b
+scientist: 我只是看监控的！不按表单放行，下个季度[color=#ff6464]优化[/color]就轮到我！ #id:sci_2
+-> 饶他一命（不开枪）
+    <<set $scientist_alive = true>>
+    <<beat scientist_spared>>
+-> 开枪击杀科学家
+    <<set $scientist_alive = false>>
+    <<beat scientist_killed>>
+===
+
+title: Chapter1_02_WestWing
+chapter: 第一章
+chapter_order: 2
+order: 15
+level: 1-2
+display: 1-2 西翼检验区
+lane: rei
+kind: combat
+pacing: 战斗+电台分岐
+status: implemented
+runtime: live
+summary: 卷帘门按波次关闭激战；返程电台随科学家生死改变，存活时通知三人撤至设备间。
+foreshadow: scientist_branch:echo
+source: scripts/levels/chapter_01/west_return_radio.gd
+next_nodes: Chapter1_01_HangarReturn
+---
+<<beat shutter_waves_combat>>
+radio: 机库呼叫 206。 #id:radio_call
+<<if $scientist_alive>>
+    scientist: 收到。你们三个，撤到设备间。 #id:radio_reply_alive
+<<else>>
+    system: （只有电流忙音） #id:radio_reply_dead
+<<endif>>
+===
+
+title: Chapter1_01_HangarReturn
+chapter: 第一章
+chapter_order: 2
+order: 16
+level: 1-1②
+display: 1-1 返回 · 空机库
+lane: rei
+kind: cutscene
+pacing: 分支兑现
+status: implemented
+runtime: live
+summary: 机库返回兑现 $scientist_alive 分支：存活取消逃跑动画、3 人默认静静藏于右侧彩蛋房间；击杀则右侧彩蛋房为空、3 人按原剧情死在机库现场。
+foreshadow: scientist_branch:echo
+source: scripts/levels/chapter_01/chapter_world.gd
+next_nodes: Chapter1_03_FreightChase
+---
+<<if $scientist_alive>>
+    <<beat spawn_3_staff_in_right_easter_egg_room_no_run_anim>>
+<<else>>
+    <<beat spawn_3_staff_dead_in_hangar>>
+<<endif>>
+===
+
+title: Chapter1_03_FreightChase
+chapter: 第一章
+chapter_order: 2
+order: 17
+level: 1-3
+display: 1-3 货运追逐
+lane: rei
+kind: combat
+pacing: 高压追逐
+status: implemented
+runtime: live
+summary: 货运区高压追逐突围，保留 OHI-H06 机械脚步、塌陷压迫感与探照灯氛围（无文字播报）。
+source: scripts/levels/chapter_01/chapter_world.gd
+next_nodes: Chapter1_04_FreightWork
+---
+<<beat freight_corridor_chase>>
+===
+
+title: Chapter1_04_FreightWork
+chapter: 第一章
+chapter_order: 2
+order: 18
+level: 1-4
+display: 1-4 货运作业区
+lane: rei
+kind: combat
+pacing: 战斗+群像撤离
+status: implemented
+runtime: live
+summary: 入场由好心工人急促交代前往「上行电梯」后奔逃解锁；随后群像撤离（科学家死亡时在场撤离人数 7→4，少 3 人）。
+source: scripts/levels/chapter_01/evacuation_scene.gd
+next_nodes: Chapter1_05_ElevatorBoss
+---
+<<beat apply_evac_headcount_by_scientist_alive>>
+<<beat freight_entry_kind_worker_wave>>
+staff: 喂！你怎么还没走？！ #id:evac_intro_1 #cps:26
+staff: [color=#7ed2f2]H06[/color] 已经把后面货运线全砸穿了，安保根本拦不住！ #id:evac_intro_2 #cps:26
+staff: 别管工位了——大伙都往前面[color=#8ed0b1][b]上行电梯[/b][/color]撤了，[pause=0.3/]那是唯一能回地面的口！ #id:evac_intro_3 #cps:24
+staff: [size=18][shake]快跟上！晚了闸门一关谁都出不去！[/shake][/size] #id:evac_intro_4 #cps:26
+<<beat kind_worker_run_toward_lift_unlock>>
+staff: 快去设施出口！[color=#7ed2f2]H06[/color] 不认工牌的！ #id:evac_1
+staff: 我的 [color=#7ed2f2]OHI-MED[/color] 还在更衣室—— #id:evac_2
+staff: 别带东西了！快跑！ #id:evac_3
+staff: 这他妈算工伤还是[color=#ff6464]旷工[/color]啊？！ #id:evac_4
+===
+
+title: Chapter1_05_ElevatorBoss
+chapter: 第一章
+chapter_order: 2
+order: 19
+level: 1-5
+display: 1-5 电梯大厅 · H06 Boss
+lane: rei
+kind: boss
+pacing: Boss战+登梯
+status: implemented
+runtime: live
+summary: 登台人数同步 $scientist_alive（死亡少 3 人）；拉长假希望半拍后 OHI-H06 空降压扁→0.3s 死寂→罐头掌声笑声与监控转绿灯闪烁；乘梯最后 3 秒叠耳鸣与微红噪衔 1-7。
+source: scripts/levels/chapter_01/evacuation_scene.gd
+next_nodes: Chapter1_07_UpperDock
+---
+<<beat apply_lift_headcount_by_scientist_alive>>
+staff: [shake]快启动！[/shake] #id:lift_1
+staff: 门合上了[pause=0.4/]……升起来了！ #id:lift_2
+staff: 哈[pause=0.3/]……[color=#8ed0b1]安全了。[/color] #id:lift_3
+<<beat h06_crush_silence_03s_then_canned_applause>>
+<<beat h06_boss_battle_and_city_lift_ascent_with_tinnitus>>
+===
+
+title: Chapter1_07_UpperDock
+chapter: 第一章
+chapter_order: 2
+order: 20
+level: 1-7
+display: 1-7 上层卸载区
+lane: both
+kind: cutscene
+pacing: 双线汇合
+status: implemented
+runtime: live
+summary: 多道红激光锁死编号 4092 窒息停顿 0.6s，女主2 驾驶出租车强光破障漂移刹停并探身呼喊救场（双女主正式汇合！）。
+foreshadow: cow_phone:payoff
+source: scripts/levels/chapter_01/upper_dock/upper_dock_escape.gd
+next_nodes: Chapter1_08_AirChase
+---
+<<beat guard_laser_lock_06s>>
+guard: 发现编号 [color=#7ed2f2]4092[/color]。 #id:dock_1
+guard: 准备执行[color=#ff6464][b]优化[/b][/color]。 #id:dock_2
+<<beat rescue_taxi_breach_swap_to_p2>>
+p2: [size=18][shake]快上车！[/shake][/size] #id:dock_rescue #voice:p2 #expr:fierce #fx:fierce #cps:26
+===
+
+title: Chapter1_08_AirChase
+chapter: 第一章
+chapter_order: 2
+order: 21
+level: 1-8
+display: 1-8 街区追逐
+lane: both
+kind: driving
+pacing: 驾驶+重逢(待补)
+status: fix_needed
+runtime: reference
+fix_note: 必改断层：目前双女主飞车逃亡全程无台词。需复用 0-8 车内气泡＋表情系统，补 3~4 拍不锁控快节奏重逢对白（交代优化逃生、靠手机寻来、先回餐吧落脚）。
+summary: 女主2 载着 Rei 驾车突破街区追兵；规划补入青梅竹马车内快节奏重逢对白。
+source: scripts/levels/chapter_01/air_chase/chapter18_district.gd
+next_nodes: Chapter1_09_DinerReunion
+---
+<<beat air_chase_driving_banter>>
+p2: [规划补白] 抓稳！你在 B2 掉手机可吓死我了！ #expr:fierce #fx:fierce
+rei: [规划补白] 他们要对我执行「优化」……你是顺着手机找到这的？ #expr:shocked
+p2: [规划补白] 废话，全城就你挂着那只小奶牛！先回星轨餐吧躲风头！ #expr:happy #fx:sparkle
+===
+
+title: Chapter1_09_DinerReunion
+chapter: 第一章
+chapter_order: 2
+order: 22
+level: 1-9
+display: 1-9 星轨餐吧 · 重逢落脚
+lane: both
+kind: choice
+pacing: 站桩复盘
+status: planned
+runtime: planned
+summary: 闭环 0-7！女主2 带伤痕累累的 Rei 折返餐吧，店长嘴硬拉闸留人；归还手机复盘线索后 Rei 药效反噬昏睡。
+foreshadow: diner_bond:payoff, cow_phone:payoff, ohi_med:echo
+source: scripts/preview/rooftop_diner/diner_story_cutscene.gd
+next_nodes: Chapter1_Bedroom
+---
+<<beat diner_shutter_close_warm_soup>>
+manager: 带个满身血的回来……卷帘门拉上了，汤自己喝。 #expr:annoyed #fx:gloom
+p2: 嘿嘿，就知道店长最靠谱！喏，还你——小奶牛完好无损。 #expr:happy #fx:sparkle
+-> 问她怎么惹上大岛清扫队
+    rei: 停药后我提前醒了。他们叫它「优化指标」。 #expr:tired
+    p2: 我刚拉的大岛工人也说这批药苦得发麻，还有什么轮换名单…… #expr:speechless #fx:gloom
+-> 先问她今晚跑单有没有被盯上
+    rei: 车牌没被拍到吧？别把你和店长卷进来。 #expr:serious
+    p2: 放心，暗道我都熄灯飞的——倒是你，先别硬撑！ #expr:teary #fx:sigh
+<<beat ohi_med_withdrawal_tinnitus_blackout>>
+===
+
+title: Chapter1_Bedroom
+chapter: 第一章
+chapter_order: 2
+order: 23
+level: 章末卧室
+display: 章末卧室 · 加密档案
+lane: secret
+kind: cutscene
+pacing: 悬疑交互
+status: implemented
+runtime: reference
+summary: Rei 药效反噬独宿，发现匿名加密包 anonymous.7z 与电码表，服药/入睡切入红海解码。
+foreshadow: ohi_med:echo, red_sea:plant
+source: scripts/story/chapter_wake_room.gd
+next_nodes: Chapter1_RedSea
+---
+<<beat wake_room_archive_inspect>>
+system: [E] 服用公司配发的助眠药
+system: [E] 使用笔记本（加密档案 anonymous.7z // 发件人：未知 · 电码对照）
+system: [F] 叫醒自己；「……醒过来。」
+===
+
+title: Chapter1_RedSea
+chapter: 第一章
+chapter_order: 2
+order: 24
+level: 红海①
+display: 红海解码 · 第一夜
+lane: secret
+kind: mystery
+pacing: 摩斯解码
+status: implemented
+runtime: reference
+summary: 观测海天线楼顶短闪，记录第一段摩斯密钥，第一章收束并引出城内调查。
+foreshadow: red_sea:plant
+source: scripts/story/red_sea_dream_display.gd
+next_nodes: Chapter2_01_DinerBrief
+---
+<<beat observe_red_sea_horizon_flash>>
+system: 已记下楼顶短闪 · E 结束这一天
+===

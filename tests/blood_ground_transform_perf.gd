@@ -95,7 +95,7 @@ func _frame_perf(target: BlackBloodEffect, source: BlackBloodEffect) -> void:
 	root.size = Vector2i(2560, 1440)
 	DisplayServer.window_set_size(Vector2i(2560, 1440))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	var world: Node3D = load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	var world: Node3D = preload("res://tests/support/office_render_fixture.gd").create(true)
 	world.generate_on_ready = false
 	world.persist_profile = false
 	world.enable_game_start_cab_exit = false

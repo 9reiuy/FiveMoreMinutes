@@ -21,7 +21,7 @@ func frames(count: int) -> void:
 	for index in count: await process_frame
 
 func create_wall(variant: String) -> void:
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	lab.presentation_scene_path = OUT + variant + "/lab.tscn"
 	root.add_child(lab)
 	wall = lab.presentation.get_node("Wall")

@@ -30,6 +30,8 @@ var shadow_manager: Node3D
 ## Approved surface spray and carved pixel drag; legacy switches are test-only.
 @export var surface_blood_enabled := true
 @export var pixel_drag_enabled := true
+## Chance per eligible lethal hit. A successful wounded crawl takes precedence.
+@export_range(0.0, 1.0, 0.01) var enemy_death_stagger_chance := EmployeeEnemy.DEATH_STAGGER.DEFAULT_CHANCE
 ## A world can opt into the wounded crawl during review. Regular levels use zero.
 @export_range(0.0, 1.0, 0.01) var enemy_wounded_crawl_chance := 0.0:
 	set(value):
@@ -5711,7 +5713,7 @@ func wake_room_enemies(room_id: int, alert_pos: Vector2 = Vector2.ZERO) -> void:
 			if int(child.get_meta(&"dream_room_id", -1)) != room_id:
 				continue
 			if child is EmployeeEnemy:
-				if child.is_wounded_crawling():
+				if child.is_bleeding_out():
 					continue
 				child.call("set_room_runtime_active", true)
 				child.set("hostile", true)
@@ -9374,6 +9376,7 @@ func _load_floor_behind_cover(token: int, restart_same_floor: bool=false) -> Dic
 		_sync_transition_render_pose()
 		if restart_same_floor: _restore_failed_death_restart()
 		floor_transition_in_progress=true
+		_report_floor_failure(next_floor_idx, "楼层生成未完成（_regenerate_staged）")
 		return {"cancelled":true,"rolled_back":true}
 	active_transition_cab.visible = false
 	transition_phase = &"PREPARING_FLOOR"
@@ -9387,6 +9390,7 @@ func _load_floor_behind_cover(token: int, restart_same_floor: bool=false) -> Dic
 		_sync_transition_render_pose()
 		if restart_same_floor: _restore_failed_death_restart()
 		floor_transition_in_progress=true
+		_report_floor_failure(next_floor_idx, preload("res://scripts/dream/elevator_render_readiness.gd").failure_detail(preparation))
 		return {"cancelled":true,"rolled_back":true}
 	if not restart_same_floor:
 		active_transition_cab.arrive_reference_ride(next_floor_idx)
@@ -9399,6 +9403,12 @@ func _load_floor_behind_cover(token: int, restart_same_floor: bool=false) -> Dic
 		get_viewport().get_texture().get_image()
 	_next_floor_render_ready = is_loading_render_ready()
 	return {"cancelled":not _next_floor_render_ready,"render_preparation":preparation,"ready_before_exit":_next_floor_render_ready,"fixed_ride_seconds":0.0,"death_restart":restart_same_floor}
+
+
+func _report_floor_failure(target_index: int, detail: String) -> void:
+	var feedback := get_node_or_null("/root/LocalErrorFeedback")
+	if feedback != null:
+		feedback.call(&"show_problem", "未能载入目标楼层", "目标楼层索引 %d · %s" % [target_index, detail])
 
 
 func _create_transition_cab() -> void:
@@ -12902,6 +12912,18 @@ func _attach_airborne_blood_carrier(blood: Node2D) -> void:
 		carrier.call("sync_from_effect", blood)
 
 
+func emit_employee_wound_spray(
+	employee: EmployeeEnemy,
+	origin_world: Vector3,
+	direction_world: Vector3
+) -> void:
+	if current_room_id < 0 or int(employee.get_meta(&"dream_room_id", -1)) != current_room_id:
+		return
+	var surface := preload("res://scripts/dream/floor_surface_blood.gd").install(self)
+	if is_instance_valid(surface):
+		surface.emit_wound_spray(origin_world, direction_world)
+
+
 func spawn_blood_trail(
 	at_position: Vector2,
 	source_room_id: int = -1,
@@ -14099,6 +14121,13 @@ func get_dream_enemies_snapshot() -> Array:
 		return _cached_dream_enemies
 	_cached_dream_enemies_frame = frame
 	_cached_dream_enemies = get_tree().get_nodes_in_group(&"dream_enemies")
+	# Physics queries can still hit a leg or hull. Area attacks visit its health owner once.
+	for index in range(_cached_dream_enemies.size() - 1, -1, -1):
+		var body: Node = _cached_dream_enemies[index]
+		if body.has_method("get_damage_owner"):
+			var health_owner: Node = body.get_damage_owner()
+			if is_instance_valid(health_owner) and health_owner != body and health_owner.is_in_group(&"dream_enemies"):
+				_cached_dream_enemies.remove_at(index)
 	return _cached_dream_enemies
 
 

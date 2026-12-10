@@ -51,7 +51,7 @@ func run() -> void:
 		check(not is_instance_valid(previous),"Rebuild retires previous backing")
 		check(world.generated_root.find_children("InteriorVoidBacking","",true,false).size()==1,"Only one backing remains after rebuild")
 	world.free()
-	var sample: Node=load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	var sample: Node=preload("res://tests/support/office_render_fixture.gd").create(true)
 	sample.generate_on_ready=false; sample.spawn_content=false; sample.persist_profile=false
 	root.add_child(sample)
 	check(sample.regenerate(120),"Approved sample generates")

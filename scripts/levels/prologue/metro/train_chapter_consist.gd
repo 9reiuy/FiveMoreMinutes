@@ -89,7 +89,9 @@ func _init(parent: Node3D, cutout: RefCounted, rival: bool, incremental := false
 func prepare_car_visuals(index: int, rival: bool) -> void:
 	var car := _car(index)
 	_roofs.append(car.get_node(^"Roof"))
-	_overhead_strips.append(car.get_node(^"Interior/InteriorLightDiffusers"))
+	var strips := car.get_node(^"Interior/InteriorLightDiffusers") as Node3D
+	_overhead_strips.append(strips)
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(strips)
 	# In the high-angle combat view these ceiling-level window/end headers
 	# cross directly over heads, even after the actual tubes are hidden.
 	for path: String in ["Body/WindowWall","NearWall/WindowWall","Body/EndCapsAndDriverCab"]:

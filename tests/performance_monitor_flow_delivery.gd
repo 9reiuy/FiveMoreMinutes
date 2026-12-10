@@ -42,9 +42,12 @@ func _run_flow() -> void:
 		await get_tree().process_frame
 		RenderingServer.force_draw(false)
 		
-	var perf: Node = get_node_or_null("/root/PerformanceMonitor")
+	var perf := get_node_or_null("/root/PerformanceMonitor") as GamePerformanceMonitor
 	_check(perf != null, "PerformanceMonitor Autoload exists in tree")
-	_check(int(perf.get("current_mode")) == 1, "Initial mode is MINI (1)")
+	_check(perf.current_mode == GamePerformanceMonitor.DisplayMode.HIDDEN, "Performance HUD starts hidden")
+	_check(not perf.hud_root.is_visible_in_tree(), "Performance HUD is hidden on screen at startup")
+	perf.call("cycle_display_mode")
+	_check(perf.current_mode == GamePerformanceMonitor.DisplayMode.MINI, "First F3 switches to MINI")
 	var mini_bar: Control = perf.get("mini_bar") as Control
 	_check(mini_bar != null and mini_bar.visible, "Mini HUD bar is visible on screen")
 	
@@ -105,6 +108,8 @@ func _run_flow() -> void:
 	await _capture_gpu_frame("capture_perf_03_in_dungeon_monitoring.png")
 	
 	# 5. Open Diagnostic Report (simulating F4)
+	perf.cycle_display_mode()
+	_check(perf.current_mode == GamePerformanceMonitor.DisplayMode.HIDDEN and not perf.hud_root.is_visible_in_tree(), "Third F3 hides the HUD again")
 	print("Opening Diagnostic Report Dialog (F4)...")
 	perf.call("open_report_dialog")
 	for i in range(8):
@@ -113,7 +118,7 @@ func _run_flow() -> void:
 		
 	_check(bool(perf.get("is_report_open")), "Diagnostic Report Dialog opened")
 	var report_dialog: Control = perf.get("report_dialog") as Control
-	_check(report_dialog != null and report_dialog.visible, "Report Dialog is visible")
+	_check(report_dialog != null and report_dialog.is_visible_in_tree(), "F4 report is visible with the F3 HUD hidden")
 	
 	var report_text: String = String(perf.call("generate_report_text"))
 	_check(report_text.contains("整局运行概况"), "Report contains Section 1: Session Summary")
@@ -140,6 +145,7 @@ func _run_flow() -> void:
 		await get_tree().process_frame
 		RenderingServer.force_draw(false)
 	_check(not bool(perf.get("is_report_open")), "Report Dialog closed cleanly")
+	_check(not perf.hud_root.is_visible_in_tree(), "Closing the report restores the hidden HUD")
 	
 	main._show_main_menu(false)
 	for i in range(10):

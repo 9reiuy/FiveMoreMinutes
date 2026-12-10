@@ -1,5 +1,5 @@
 extends SceneTree
-const PREVIEW = preload("res://scenes/dream/preview/PixelShadowPreview.tscn")
+const PREVIEW = preload("res://scripts/dream/preview/pixel_shadow_preview.gd")
 var checks := 0
 
 func _initialize() -> void:
@@ -13,7 +13,7 @@ func check(value: bool, message: String) -> void:
 
 func _run() -> void:
 	var original_code: String = preload("res://shaders/dream3d/office_pixel_surface.gdshader").code
-	var preview := PREVIEW.instantiate()
+	var preview := PREVIEW.new()
 	root.add_child(preview)
 	await process_frame
 	check(preview.world.use_authored_office_sample, "Not the approved sample")

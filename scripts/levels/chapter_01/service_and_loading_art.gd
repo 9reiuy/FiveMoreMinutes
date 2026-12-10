@@ -6,6 +6,7 @@ const KIT := preload("res://scripts/levels/chapter_01/h06_materials.gd")
 const TRANSIT := preload("res://scripts/levels/prologue/level_04/transit_concourse_area.gd")
 const TRAINING := preload("res://scripts/levels/tutorial/tutorial_training_facility_art.gd")
 const TILES := preload("res://shaders/dream3d/transit_surfaces.gdshader")
+const CEILING_FIXTURES := preload("res://scripts/dream/ceiling_fixture_visibility.gd")
 const OFFICE := "res://art/Dream/office_lowpoly/kenney/"
 
 var fittings: FITTINGS
@@ -159,8 +160,10 @@ func build_loading_bay(parent: Node3D) -> void:
 		for h: float in [3.45,3.81]:
 			kit.box(frame,"IBeamFlange",Vector3(.36,.07,span),Vector3(0,h,middle),dark)
 		var lamp_at := Vector3(-.30,3.36,middle)
-		fittings.fit(frame,"Prop_Light_Wide",lamp_at,Vector3(3.75,.16,.26),Vector3(0,90,0))
-		kit.box(frame,"FluorescentLens",Vector3(.17,.09,3.47),lamp_at+Vector3(-.10,-.038,0),fittings.lamp)
+		var housing := fittings.fit(frame,"Prop_Light_Wide",lamp_at,Vector3(3.75,.16,.26),Vector3(0,90,0))
+		var lens := kit.box(frame,"FluorescentLens",Vector3(.17,.09,3.47),lamp_at+Vector3(-.10,-.038,0),fittings.lamp)
+		CEILING_FIXTURES.register_visuals(housing)
+		CEILING_FIXTURES.register_visuals(lens)
 		kit.cutout.register_tree(frame)
 	# Longitudinal steel and cross-bracing belong to the pipe side. The centre aisle stays open.
 	var first: float = PLAN.CARGO_FRAME_X.front()
@@ -220,8 +223,10 @@ func _build_shipment_lane(parent: Node3D) -> void:
 		for h: float in [3.30,3.62]:
 			kit.box(lane,"CrossBeamFlange",Vector3(width,.055,.27),Vector3(center,h,z),dark)
 		var lamp := Vector3(center,3.16,z+.25)
-		fittings.fit(lane,"Prop_Light_Wide",lamp,Vector3(3.4,.14,.28))
-		kit.box(lane,"SuspendedStrip",Vector3(3.19,.07,.12),lamp+Vector3(0,-.045,.13),fittings.lamp)
+		var housing := fittings.fit(lane,"Prop_Light_Wide",lamp,Vector3(3.4,.14,.28))
+		var lens := kit.box(lane,"SuspendedStrip",Vector3(3.19,.07,.12),lamp+Vector3(0,-.045,.13),fittings.lamp)
+		CEILING_FIXTURES.register_visuals(housing)
+		CEILING_FIXTURES.register_visuals(lens)
 		var vertical := Vector3(PLAN.SHIPMENT_EAST-.13,1.63,z+.14)
 		kit.box(lane,"InspectionLight",Vector3(.09,1.89,.095),vertical,fittings.lamp)
 	var wire := PLAN.SHIPMENT_FENCE

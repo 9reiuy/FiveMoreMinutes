@@ -3,7 +3,7 @@ extends RefCounted
 const Set := preload("res://scripts/preview/rooftop_diner/set_dressing.gd")
 const Block := preload("res://scripts/preview/rooftop_diner/diner_block.gd")
 const Traffic := preload("res://scripts/preview/rooftop_diner/diner_air_traffic.gd")
-const RescueTaxi := preload("res://scripts/levels/prologue/rescue_taxi.gd")
+const DepartureTaxi := preload("res://scripts/preview/rooftop_diner/diner_departure_taxi.gd")
 const ACCESS := Vector2(-.60,.77)
 const DECK := Rect2(5.53,-4.34,3.88,8.51)
 const BEVEL := Vector2(8.57,3.19)
@@ -22,12 +22,13 @@ static func build(parent: Node3D, palette: Dictionary) -> void:
 	paint.metallic_specular = .08
 	g.surfaces.parking_paint = paint
 	_deck(g)
-	var taxi := RescueTaxi.new()
+	var taxi := DepartureTaxi.new()
 	taxi.name = "ParkedTaxi"
 	parking.add_child(taxi)
-	_bay(g,taxi,taxi.hull_bounds,-2.33,3.76,0.0)
+	taxi.berth_blocker = _bay(g,taxi,taxi.hull_bounds,-2.33,3.76,0.0)
 	var city_car := MeshInstance3D.new()
 	city_car.name = "ParkedCityCar"
+	Traffic.calibrate_vehicle_mesh(Traffic.CITY_CAR)
 	city_car.mesh = Traffic.CITY_CAR
 	parking.add_child(city_car)
 	_bay(g,city_car,city_car.get_aabb(),2.38,3.34,PI)
@@ -87,7 +88,7 @@ static func _floor(g: Set, rim: PackedVector3Array) -> void:
 	collision.shape = hull
 	g.ground.add_child(collision)
 
-static func _bay(g: Set, body: Node3D, bounds: AABB, z: float, length: float, yaw: float) -> void:
+static func _bay(g: Set, body: Node3D, bounds: AABB, z: float, length: float, yaw: float) -> CollisionShape3D:
 	var at := Vector3(BAY_X,0,z)
 	for side: float in [-1.0,1.0]:
 		for end: float in [-1.0,1.0]:
@@ -108,3 +109,4 @@ static func _bay(g: Set, body: Node3D, bounds: AABB, z: float, length: float, ya
 	body.position = at+Vector3.UP*sill-body.basis*pivot
 	var collision := g.blocker(at+Vector3.UP*(sill+bounds.size.y*.5),bounds.size)
 	collision.name = body.name
+	return collision

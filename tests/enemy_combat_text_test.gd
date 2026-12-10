@@ -19,6 +19,7 @@ func run() -> void:
 	if diag!=null: diag.free()
 	AudioServer.set_bus_mute(0,true)
 	world=load("res://scenes/dream/Dream3D_RandomDungeon.tscn").instantiate()
+	world.enemy_death_stagger_chance = 0.0
 	world.generate_on_ready=false; world.spawn_content=false; world.persist_profile=false; world.enable_game_start_cab_exit=false
 	var display: Control=load("res://scenes/dream/preview/SelectivePixelPreview.tscn").instantiate()
 	display.world=world; display.preview_mode=false

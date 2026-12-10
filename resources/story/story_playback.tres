@@ -1,0 +1,23 @@
+[gd_resource type="Resource" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/story/story_playback_profile.gd" id="1"]
+[ext_resource type="AudioStream" path="res://sfx/dialogue/protagonist_2.tres" id="2"]
+[ext_resource type="AudioStream" path="res://sfx/dialogue/protagonist_1.tres" id="3"]
+[ext_resource type="AudioStream" path="res://sfx/dialogue/receptionist.tres" id="4"]
+[ext_resource type="AudioStream" path="res://sfx/dialogue/employee.tres" id="5"]
+[ext_resource type="AudioStream" path="res://sfx/dialogue/ohi_terminal.tres" id="6"]
+
+[resource]
+script = ExtResource("1")
+default_cps = 22.0
+text_speed_scale = 1.0
+fast_forward_multiplier = 4.5
+auto_hold_seconds = 0.35
+shake_strength = 1.0
+characters_per_blip = 2
+volume_db = -7.5
+pitch_variation = 0.04
+confirm_voice = &"p2"
+confirm_pitch = 1.18
+voice_streams = Dictionary[StringName, AudioStream]({&"p2": ExtResource("2"), &"p1": ExtResource("3"), &"manager": ExtResource("4"), &"tourist": ExtResource("4"), &"worker": ExtResource("5"), &"employee": ExtResource("5"), &"terminal": ExtResource("6")})
+voice_pitches = Dictionary[StringName, float]({&"p2": 1.05, &"p1": 1.0, &"manager": 0.78, &"tourist": 1.12, &"worker": 0.94, &"employee": 0.85, &"terminal": 1.0})

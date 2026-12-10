@@ -20,7 +20,7 @@ func triangle_in_box(a: Vector3,b: Vector3,c: Vector3,box: AABB) -> bool:
 
 func run() -> void:
 	print("AVATAR_CLEARANCE_PID=", OS.get_process_id())
-	var lab: Control = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	var lab: Control = load("res://scripts/testing/game_test_lab.gd").create()
 	lab.presentation_scene_path = "res://scenes/preview/screen_wall_avatar_candidate.tscn"
 	root.add_child(lab)
 	var wall: Node3D = lab.presentation.wall_view

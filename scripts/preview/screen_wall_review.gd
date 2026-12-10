@@ -270,18 +270,20 @@ func _input(event: InputEvent) -> void:
 		if hit != null and hit == hovered and hit.is_ready_to_activate():
 			hit.activate()
 			get_viewport().set_input_as_handled()
-	elif event is InputEventKey and event.pressed and not event.echo:
+	elif (event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed() and not event.is_echo():
 		var actionable := _actionable_displays()
-		if event.keycode in [KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_TAB]:
-			var direction := -1 if event.keycode in [KEY_LEFT, KEY_UP] else 1
+		var previous := event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"ui_up")
+		var following: bool = event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"ui_down") or (event is InputEventKey and event.keycode == KEY_TAB)
+		if (previous or following) and not actionable.is_empty():
+			var direction := -1 if previous else 1
 			keyboard_focus = posmod(keyboard_focus + direction, actionable.size())
 			_set_hovered(actionable[keyboard_focus])
 			get_viewport().set_input_as_handled()
-		elif event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and hovered != null:
+		elif event.is_action_pressed(&"ui_accept") and hovered != null:
 			if hovered.is_ready_to_activate():
 				hovered.activate()
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_ESCAPE:
+		elif event.is_action_pressed(&"ui_cancel"):
 			_set_hovered(null)
 			keyboard_focus = -1
 			mouse_position = Vector2(-10000,-10000)

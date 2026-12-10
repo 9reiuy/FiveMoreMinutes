@@ -1,0 +1,279 @@
+title: Prologue_07_Diner
+chapter: 序章
+chapter_order: 1
+order: 9
+level: 0-7
+display: 0-7 星轨餐吧
+lane: p2
+kind: choice
+pacing: 站桩演出
+status: implemented
+runtime: live
+summary: 切女主2视角；大幅推镜＋72px黑边，店长单脚跺脚擦杯忍耐，接三单夜班后解锁吧台 3 段互动。
+foreshadow: diner_bond:plant
+source: scripts/preview/rooftop_diner/diner_story_cutscene.gd
+next_nodes: Prologue_08_Leg0
+---
+<<stomp_loop 0.56>>
+<<stomp>>
+<<shot 0.45 0.22 24.5 2.8 3.0>>
+p2: 店长我跟你说—— #id:start #voice:p2 #expr:happy #fx:happy #cps:22
+<<shot 0.55 0.26 23.6 2.8 3.2>>
+p2: 前天半夜跨海桥那单， #id:p2_story_b #voice:p2 #expr:sparkle #fx:sparkle #l_expr:annoyed #l_fx:gloom #cps:22
+p2: 客人睡死了我兜两圈！ #id:p2_story_c #voice:p2 #expr:happy #fx:happy #keep_listener #cps:22
+<<stomp_loop 0.48>>
+<<stomp>>
+<<shot -0.62 -0.46 22.0 3.8 4.0>>
+manager: ……讲半小时了。 #id:mgr_hold_back #voice:manager #expr:annoyed #fx:gloom #cps:20
+<<shot 0.22 0.06 23.6 3.2 3.4>>
+p2: 夜班多闷呀！ #id:p2_chat_choice #voice:p2 #expr:teary #fx:sigh #cps:22
+-> 吐槽擦杯子
+    <<set $diner_choice = "rag">>
+    <<shot -0.28 -0.20 22.6 3.6 3.8>>
+    p2: 那块布你擦第几遍啦？ #id:branch_rag #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+    <<stomp>>
+    <<stomp_loop 0.42>>
+    <<shot -0.66 -0.50 20.0 6.2 5.0>>
+    <<shake 0.065 0.24>>
+    manager: 闭嘴。今晚盖饭加[color=#ff6464]双倍辣[/color]。 #id:branch_rag_reply #voice:manager #expr:annoyed #fx:angry #l_expr:shocked #l_fx:gloom #cps:20 #shake:双倍辣
+-> 约回来喝汤
+    <<set $diner_choice = "soup">>
+    <<shot 0.32 0.12 23.0 3.4 3.6>>
+    p2: 跑完这几单回来陪你喝汤？ #id:branch_soup #voice:p2 #expr:happy #fx:happy #cps:22
+    <<stomp>>
+    <<stomp_loop 0.42>>
+    <<shot -0.60 -0.42 21.0 5.2 4.4>>
+    <<shake 0.05 0.20>>
+    manager: 少贫。凉了自己微波。 #id:branch_soup_reply #voice:manager #expr:eyes_closed #fx:sigh #cps:20
+<<stomp_loop 0.38>>
+<<shot 0.24 0.06 23.6 3.2 3.4>>
+p2: 好好好[pause=0.6/]——对了前街摊主 #id:p2_ramen_more #voice:p2 #expr:happy #fx:happy #cps:24 #auto:0.28
+<<phone_ring>>
+<<shot -0.10 -0.28 19.4 7.0 5.6>>
+<<shake 0.085 0.28>>
+p2: ——啊，接到单子了！ #id:phone_rings #voice:p2 #expr:shocked #fx:fierce #cps:26 #shake:接到单子了
+<<take_orders>>
+<<shot 0.42 0.18 22.2 4.0 3.8>>
+p2: 还连着排了三单夜班！ #id:p2_three_orders #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+<<stomp>>
+<<shot -0.56 -0.40 21.4 4.8 4.2>>
+manager: 快滚去干活。 #id:mgr_sendoff #voice:manager #expr:annoyed #fx:angry #cps:20
+<<shot 0.24 0.06 23.2 3.4 3.4>>
+p2: 那份先帮我温着—— #id:p2_back_soon_a #voice:p2 #expr:happy #fx:happy #cps:22
+<<shot 0.30 0.10 24.5 3.0 3.2>>
+p2: 我一会回来拿！ #id:p2_back_soon #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+===
+
+title: Prologue_07_Diner_Barks
+chapter: 序章
+chapter_order: 1
+order: 9.5
+level: 0-7[E]
+display: 0-7 吧台自由互动
+lane: p2
+kind: cutscene
+pacing: 轻量站桩
+status: implemented
+runtime: live
+hidden_in_lane: true
+summary: 演出解锁后按 [E] 与店长触发 3 段不锁控吐槽，最终递进至无语省略号。
+source: scripts/preview/rooftop_diner/diner_story_cutscene.gd
+---
+manager: 别烦了，还不去跑单。 #id:bark_1 #expr:annoyed #fx:angry #stomps:1
+manager: 再唠叨今晚加双倍辣。 #id:bark_2 #expr:annoyed #fx:angry #shake:双倍辣 #stomps:1
+manager: …… #id:bark_3 #expr:eyes_closed #fx:sigh #stomps:2
+===
+
+title: Prologue_08_Leg0
+chapter: 序章
+chapter_order: 1
+order: 10
+level: 0-8①
+display: 0-8 夜航 · 观光客
+lane: p2
+kind: driving
+pacing: 驾驶+群像
+status: implemented
+runtime: live
+summary: 1号乘客观光客赞叹夜景与蓝灯大岛老塔，切弯甩尾拍照，提及桥头黑衣警卫。
+foreshadow: blue_tower:plant
+source: scripts/preview/prologue_08_taxi/taxi_story_director.gd
+next_nodes: Prologue_08_Leg1
+---
+rider: 哇……这老港区夜景， #id:start #voice:tourist #expr:sparkle #fx:sparkle #cps:22
+rider: 比宣传册上看着还高啊！ #id:t_open_2 #voice:tourist #expr:happy #fx:happy #l_expr:happy #l_fx:none #cps:22
+p2: 那当然，欢迎来下城区兜风！ #id:p2_tour_1 #voice:p2 #expr:happy #fx:happy #cps:22
+p2: 远处那栋带聚光灯的金字塔是[color=#c4bce6]大岛公司老塔[/color] #id:p2_tour_2 #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+p2: 每天晚上就那边最亮。 #id:p2_tour_3 #voice:p2 #expr:happy #fx:none #cps:22
+rider: 等下我拍张照，[pause=0.6/][shake]别太颠！！[/shake] #id:t_cam_1 #voice:tourist #expr:sparkle #fx:sparkle #cps:22
+p2: 放心！我[b]过弯[/b]可稳啦！ #id:p2_bank_1 #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+-> 手刹漂移
+    <<set $taxi_leg0_choice = "stunt">>
+    <<bank 0.048>>
+    p2: 前面大弯我闭着眼都能切！ #id:p2_shortcut #voice:p2 #expr:happy #fx:happy #cps:22
+    <<shake 0.065 0.24>>
+    rider: 喂喂，安全带在勒脖子了！ #id:t_gasp #voice:tourist #expr:panic #fx:fierce #l_expr:happy #l_fx:happy #cps:22 #shake:勒脖子
+    <<shutter_flash>>
+    p2: 哈哈，顺手给你甩出最佳机位嘛！ #id:p2_grin #voice:p2 #expr:sparkle #fx:sparkle #l_expr:sparkle #l_fx:sparkle #cps:22
+-> 安利夜市摊
+    <<set $taxi_leg0_choice = "snack">>
+    p2: 下个路口有家通宵鱼丸面！ #id:p2_snack #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+    rider: 半夜两点还开着门？ #id:t_snack_ask #voice:tourist #expr:happy #fx:sparkle #cps:22
+    p2: 夜班人多，炉火根本不熄的。 #id:p2_snack_reply #voice:p2 #expr:happy #fx:happy #cps:22
+rider: 不过刚才桥头怎么一排黑衣警卫？ #id:t_patrol #voice:tourist #expr:tired #fx:gloom #cps:22
+p2: 八成又查无证飞车呗，别理他们。 #id:p2_patrol #voice:p2 #expr:speechless #fx:gloom #cps:22
+rider: 行，有你带路这趟真值！ #id:t_end #voice:tourist #expr:happy #fx:happy #l_expr:happy #l_fx:sparkle #cps:22
+===
+
+title: Prologue_08_Leg1
+chapter: 序章
+chapter_order: 1
+order: 11
+level: 0-8②
+display: 0-8 夜航 · 疲劳工人
+lane: p2
+kind: driving
+pacing: 驾驶+群像
+status: implemented
+runtime: live
+summary: 2号乘客大岛夜班工人连轴三班，漏出苦涩助眠配给与「轮换名单」压迫生态。
+foreshadow: ohi_med:echo
+source: scripts/preview/prologue_08_taxi/taxi_story_director.gd
+next_nodes: Prologue_08_Leg2
+---
+rider: 飞快点，回旧港宿舍。 #id:start #voice:worker #expr:tired #fx:gloom #cps:22
+rider: 别绕上面那条观光高架。 #id:w_open_2 #voice:worker #expr:tired #fx:none #cps:22
+p2: 本地人？！[pause=0.3/]哎呀您这黑眼圈—— #id:p2_w1 #voice:p2 #expr:shocked #fx:gloom #cps:22
+p2: 又赶大岛的季度夜班啦？ #id:p2_w1b #voice:p2 #expr:teary #fx:sigh #cps:22
+rider: 连轴转三班。评价表还没过。 #id:w_open_3 #voice:worker #expr:tired #fx:gloom #cps:20
+p2: 哇……那您靠椅背歇会儿！ #id:p2_w2 #voice:p2 #expr:teary #fx:sigh #cps:22
+p2: 前面几个弯我尽量拉平一点。 #id:p2_w3 #voice:p2 #expr:happy #fx:sparkle #cps:22
+rider: 闭上眼也全是机器响... #id:w_pill_1 #voice:worker #expr:closed #fx:sigh #cps:20
+p2: 那聊两句解解闷呀！ #id:p2_cheer #voice:p2 #expr:happy #fx:happy #cps:22
+-> 递柠檬糖
+    <<set $taxi_leg1_choice = "candy">>
+    p2: 门槽有柠檬糖，含一颗提神？ #id:p2_candy #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+    rider: 省省吧，刚吞了两粒助眠配给。 #id:w_candy_reply #voice:worker #expr:closed #fx:gloom #cps:20
+    rider: 这一批苦得舌根发麻。 #id:w_pill_bitter #voice:worker #expr:tired #fx:sigh #cps:20
+    p2: 苦药配甜糖才压得住嘛…… #id:p2_sugar #voice:p2 #expr:teary #fx:sigh #cps:22
+-> 夸全勤厚道
+    <<set $taxi_leg1_choice = "bonus">>
+    p2: 这么拼，奖金肯定厚实吧？ #id:p2_rest #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+    rider: 能不被写进[b][color=#ff6464]优化名单[/color][/b]就不错了。 #id:w_quota #voice:worker #expr:closed #fx:gloom #cps:20
+    p2: 怎么上班跟打仗似的…… #id:p2_worry #voice:p2 #expr:speechless #fx:gloom #cps:22
+<<shake 0.04 0.16>>
+rider: 我睡会...看路，别蹭上护栏。 #id:w_snap #voice:worker #expr:angry #fx:angry #l_expr:shocked #l_fx:none #cps:20
+p2: 遵命！稳着呢！ #id:p2_shrug #voice:p2 #expr:happy #fx:happy #cps:22
+===
+
+title: Prologue_08_Leg2
+chapter: 序章
+chapter_order: 1
+order: 12
+level: 0-8③
+display: 0-8 夜航 · 外勤职员
+lane: p2
+kind: driving
+pacing: 驾驶+转折
+status: implemented
+runtime: live
+summary: 3号乘客大岛外勤强令切货运暗道急去 B2 车库，拒谈发小 Rei，熄灯俯冲进 B2。
+source: scripts/preview/prologue_08_taxi/taxi_story_director.gd
+next_nodes: Prologue_09_Garage
+---
+rider: 关掉导航语音。 #id:start #voice:employee #expr:angry #fx:gloom #cps:20
+<<fov_bias -0.65>>
+<<shake 0.055 0.22>>
+rider: 左转切货运暗道，去公司 B2 车库。 #id:e_route #voice:employee #expr:angry #fx:fierce #l_expr:shocked #l_fx:fierce #cps:22 #shake:B2 车库
+p2: B2？！那片这钟点不是落闸了吗？ #id:p2_b2_surprise #voice:p2 #expr:shocked #fx:fierce #cps:22
+rider: 内线刚清出通行权。 #id:e_clear #voice:employee #expr:angry #fx:none #cps:20
+rider: 让你钻哪里，就往哪里飞。 #id:e_clear_2 #voice:employee #expr:angry #fx:angry #cps:20
+p2: 哇哦……今晚全城调动这么急？ #id:p2_e_mutter #voice:p2 #expr:speechless #fx:gloom #cps:22
+<<fov_bias -0.85>>
+rider: 少看仪表盘。再慢一会就要出事。 #id:e_urge #voice:employee #expr:angry #fx:angry #cps:20
+p2: 好好好！不过顺嘴问一句—— #id:p2_probe #voice:p2 #expr:happy #fx:sparkle #cps:22
+-> 我朋友也在公司上班
+    <<set $taxi_leg2_choice = "rei">>
+    p2: 我发小也在贵司干活呢！ #id:p2_ask_rei #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+    p2: 黑头发刘海有挑染的！你认识不？ #id:p2_ask_rei_2 #voice:p2 #expr:teary #fx:sigh #cps:22
+    rider: 外勤无权过问在岗工号名单。 #id:emp_rei #voice:employee #expr:closed #fx:gloom #cps:20
+    rider: 车费给你算双倍，管住嘴。 #id:emp_rei_2 #voice:employee #expr:angry #fx:none #cps:20
+    p2: 切，神神秘秘的…… #id:p2_rei_react #voice:p2 #expr:speechless #fx:gloom #cps:22
+-> 要夜间急单加价
+    <<set $taxi_leg2_choice = "fee">>
+    p2: 深夜急单走货运道得加价的！ #id:p2_ask_fee #voice:p2 #expr:fierce #fx:fierce #cps:22
+    rider: 知道了，都算我账上。 #id:emp_cold #voice:employee #expr:closed #fx:gloom #cps:20
+    rider: 快点开，我赶着去交接现场。 #id:emp_cold_2 #voice:employee #expr:angry #fx:angry #cps:20
+    p2: 行行行！老板大气！ #id:p2_fee_react #voice:p2 #expr:happy #fx:happy #cps:22
+rider: 前面弯道把车顶灯掐灭，贴右飞。 #id:e_lights #voice:employee #expr:angry #fx:none #cps:20
+<<fov_bias -1.1>>
+<<shake 0.075 0.28>>
+p2: 明白！抓稳扶手——俯冲开始！ #id:p2_boost #voice:p2 #expr:fierce #fx:fierce #cps:24
+===
+
+title: Prologue_09_Garage
+chapter: 序章
+chapter_order: 1
+order: 13
+level: 0-9
+display: 0-9 返回车库
+lane: p2
+kind: choice
+pacing: 站桩+爆点逃离
+status: implemented
+runtime: live
+summary: 直接驶入 B2 见清扫组，女主2偷捡 Rei 银蓝翻盖机（旧CRT壁纸＋小奶牛挂件），甩下职员狂飙寻人。
+foreshadow: cow_phone:payoff
+source: scripts/levels/prologue/level_09/garage_story_director.gd
+next_nodes: Prologue_09_Garage_Aftermath
+---
+<<look_at 2.0 4.7 16.4 6.2 0.85 10.4>>
+employee: 柱子旁的痕迹全部冲干净。 #id:start #name:外勤职员 #color:#7ed2f2 #voice:employee #expr:angry #fx:gloom #cps:22
+<<if $guard_01_killed>>
+    <<crew_react_p2_sneak>>
+    crew: 维修通道那个已装袋了，4092往地铁口溜了。 #id:crew_report #name:清扫组 #color:#9bb8b3 #voice:worker #cps:22
+<<else>>
+    <<crew_react_p2_sneak>>
+    crew: 维修通道那个吓破胆还在哭着要药，4092往地铁口溜了。 #id:crew_report #name:清扫组 #color:#9bb8b3 #voice:worker #cps:22
+<<endif>>
+employee: 动作快点，上头马上下来查。 #id:employee_turn #name:外勤职员 #color:#7ed2f2 #voice:employee #expr:angry #fx:angry #cps:22
+p2: 干等好闷，下车透口气…… #id:p2_step_out #name:我 #color:#9b7ef2 #voice:p2 #expr:speechless #fx:sigh #cps:22
+<<walk_to_phone 0.75>>
+<<look_at_phone 4.3 3.65 14.4 -0.3 0.45 -0.1>>
+p2: 咦？地上什么在闪…… #id:p2_notice_glint #name:我 #color:#9b7ef2 #voice:p2 #expr:sparkle #fx:sparkle #cps:22
+<<show_phone_card>>
+p2: 这壁纸……还有小奶牛？！ #id:p2_recognize_rei #name:我 #color:#82dcff #voice:p2 #expr:shocked #fx:fierce #cps:22 #shake:小奶牛
+-> 这是玲的手机
+    <<set $phone_choice = "call_out">>
+    p2: 这不是玲的手机吗？！ #id:p2_branch_rei #name:我 #color:#82dcff #voice:p2 #expr:shocked #fx:fierce #cps:22
+-> 先偷偷藏起来
+    <<set $phone_choice = "hide_quiet">>
+    p2: 嘘……不能让他们看见。 #id:p2_branch_hide #name:我 #color:#82dcff #voice:p2 #expr:teary #fx:gloom #cps:22
+<<hide_card_return_cab 0.65>>
+p2: 先收好……得赶紧去找她！ #id:p2_pocket_silent #name:我 #color:#82dcff #voice:p2 #expr:fierce #fx:fierce #cps:24
+<<reboard>>
+<<look_at 2.1 4.1 14.8 6.5 0.90 8.6>>
+<<employee_return>>
+employee: 交代完了，立刻去公司仓库！ #id:emp_rushes_back #name:外勤职员 #color:#7ed2f2 #voice:employee #expr:angry #fx:angry #cps:22 #shake:公司仓库
+p2: 抱歉，有点急事。 #id:p2_sorry_urgent #name:我 #color:#ff8c9e #voice:p2 #expr:fierce #fx:fierce #cps:24 #shake:抱歉，有点急事。
+<<on_finish peel_out>>
+===
+
+title: Prologue_09_Garage_Aftermath
+chapter: 序章
+chapter_order: 1
+order: 13.1
+level: 0-9
+display: 0-9 返回车库 · 车离开后
+lane: p2
+kind: cutscene
+status: implemented
+runtime: live
+summary: 出租车离开后，镜头回到外勤职员。他追了半步，随即回头吩咐清扫组。
+source: scripts/levels/prologue/level_09/garage_story_director.gd
+next_nodes: Chapter1_07_UpperDock
+---
+employee: ……这会儿倒挺快。 #id:employee_after_exit #name:外勤职员 #color:#7ed2f2 #voice:employee #expr:annoyed #fx:none #cps:22 #auto:0.95
+<<employee_turn_to_crew>>
+employee: 接着冲。再给我调辆车。 #id:employee_order_ride #name:外勤职员 #color:#7ed2f2 #voice:employee #expr:stern #fx:none #cps:22 #auto:1.25
+===

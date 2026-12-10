@@ -135,6 +135,10 @@ func _build_radial_emitter() -> void:
 	core.hide()
 	var housing := _material(Color("29333a"),.15)
 	housing.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	housing.metallic = 0.72
+	housing.metallic_specular = 0.58
+	housing.roughness = 0.40
+	preload("res://scripts/dream/surface_normals.gd").apply_plain(housing, preload("res://scripts/dream/surface_normals.gd").BRUSHED_STEEL, 0.54, true)
 	_core_piece("Base", Vector3(0,.86,0), Vector3(1.05,.43,1.05), housing)
 	_core_piece("Piston", Vector3(0,1.38,0), Vector3(.45,1.26,.45), housing)
 	core_light = _material(Color("ff701f"),1.3)

@@ -1,10 +1,10 @@
 extends Control
-## Persistent, independently launched test bench. No campaign integration.
-const WORLD = preload("res://scenes/testing/LabWorld.tscn")
+## Controls shared by embedded art previews and automated checks.
+const WORLD = preload("res://scripts/testing/lab_world.gd")
 const DISPLAY = preload("res://scenes/dream/preview/SelectivePixelPreview.tscn")
 const RECORDER = preload("res://scripts/testing/lab_recorder.gd")
 const PLAYER_EXPRESSION_EFFECT = preload("res://scripts/entities/player_expression_effect.gd")
-const SPEECH_BUBBLE := preload("res://scenes/ui/dialogue/growing_dialogue_bubble.tscn")
+const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const WEAPONS := ["","basic","assault_rifle","shotgun","lucille","mp5"]
 @export_file("*.tscn") var presentation_scene_path := ""
 @export var player_atlas_override: Texture2D
@@ -52,15 +52,27 @@ var shot_count := 0
 var compact_status: Label
 var _run_scenario := 0
 var _run_duration := 30.0
+var _presentation_only := false
+
+static func create() -> Control:
+	var controls: Control = load("res://scripts/testing/game_test_lab.gd").new()
+	controls.name = &"GameTestLab"
+	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return controls
 
 func _ready() -> void:
 	get_node("/root/SettingsManager").suppress_music(self)
 	preload("res://scripts/audio/sfx_manager.gd").stop_music(0.0)
-	if not presentation_scene_path.is_empty():
+	_presentation_only = is_instance_valid(presentation) or not presentation_scene_path.is_empty()
+	if _presentation_only:
 		_saved_vsync = DisplayServer.window_get_vsync_mode()
 		_saved_max_fps = Engine.max_fps
-		presentation = load(presentation_scene_path).instantiate()
-		add_child(presentation)
+		if is_instance_valid(presentation):
+			add_child(presentation)
+			presentation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		else:
+			presentation = load(presentation_scene_path).instantiate()
+			add_child(presentation)
 		return
 	DirAccess.make_dir_recursive_absolute(output_root)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -154,7 +166,7 @@ func _toggle(parent:Node,key:String,text:String,value:bool)->void:
 	var node:=CheckBox.new(); node.text=text; node.button_pressed=value; node.add_theme_font_size_override("font_size",11); parent.add_child(node); checks[key]=node
 
 func _instantiate_world() -> Node3D:
-	var instance := WORLD.instantiate()
+	var instance := WORLD.create()
 	var player := instance.get_node(^"GameplayCanvas/GameplayWorld/DreamPlayer")
 	player.twintail_atlas = player_atlas_override
 	if player_expression_effect_atlas != null:
@@ -240,8 +252,7 @@ func _preview_player_speech() -> void:
 	if _speech_preview == null:
 		_speech_preview = DreamDialogueController.new()
 		add_child(_speech_preview)
-		_speech_bubble = SPEECH_BUBBLE.instantiate() as DreamDialogueBubble
-		hud.add_child(_speech_bubble)
+		_speech_bubble = SPEECH.mount(hud)
 	var head_position := func() -> Vector2:
 		return world.player_depth_bridge.get_player_head_hud_position()
 	_speech_preview.speaker_resolver = Callable(world, &"resolve_dialogue_speaker")
@@ -435,7 +446,7 @@ func capture()->void:
 	busy=false; status.text="截图已保存：\n"+ProjectSettings.globalize_path(folder) if error==OK else "截图保存失败"
 
 func _input(event:InputEvent)->void:
-	if not presentation_scene_path.is_empty(): return
+	if _presentation_only: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_F1: panel.visible=not panel.visible
@@ -454,7 +465,7 @@ func _notification(what:int)->void:
 func _exit_tree()->void:
 	var settings:=get_node_or_null("/root/SettingsManager")
 	if settings!=null:settings.release_music(self)
-	if not presentation_scene_path.is_empty():
+	if _presentation_only:
 		Engine.max_fps = _saved_max_fps
 		return
 	_release_automation()

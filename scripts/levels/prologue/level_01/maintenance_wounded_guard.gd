@@ -1,11 +1,16 @@
 extends CanvasLayer
 ## The exit gunman's exchange uses the real corridor, actor, and equipped weapon.
 
-const BUBBLE := preload("res://scenes/ui/dialogue/growing_dialogue_bubble.tscn")
+const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const CHOICE_LIST := preload("res://scripts/ui/dialogue/cinematic_choice_list.gd")
+const CONTROL_LOCK := preload("res://scripts/story/story_player_control_lock.gd")
 const MELEE := preload("res://scripts/dream/lucille_weapon.gd")
-const FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
+const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
+const RICH_MARKUP := preload("res://scripts/ui/dialogue/dialogue_rich_markup.gd")
+const YARN_PATH := YARN.REI_PROLOGUE
+const YARN_NODE := &"Prologue_01_Maintenance"
+const YARN_IDS := [&"wg_1", &"wg_2", &"wg_3", &"wg_4"]
 const LINES := [
 	{"text": "别...别杀我，我只是想要药", "shake": true, "choices": ["什么药"]},
 	{"text": "就是公司统一发的 OHI-MED", "highlight": "OHI-MED", "choices": ["我为什么在这里"]},
@@ -18,16 +23,28 @@ const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
 var _voice := BLIPS.new()
 const SPARE_LINGER := 1.25
 const APPROACH_SPEED := 132.0
-const CENTER_LANE_Y := 176.0
+const CONVERSATION_RANGE := 68.0
+const WALK_RETRY_SECONDS := .35
+const WALK_STALL_SECONDS := .85
 
-enum Beat { IDLE, FALL, TALK, APPROACH, ATTACK }
+enum Beat { IDLE, FALL, WALK_IN, WAIT_FOR_ROUTE, TALK, APPROACH, ATTACK }
+
+class WalkNavigation extends "res://scripts/dream/employee_navigation.gd":
+	func _graph_point_clear(id: int) -> bool:
+		# Use the actual player's feet and floor graph without enemy room limits.
+		if not point_clear.has(id):
+			var point := graph.get_point_position(id)
+			query.transform = _transform_at(point)
+			query.motion = Vector2.ZERO
+			point_clear[id] = _floor_clear(point) and space.intersect_shape(query, 1).is_empty()
+		return point_clear[id]
 
 var world: Node3D
 var guard: EmployeeEnemy
 var beat := Beat.IDLE
 var spared := false
 var line := 0
-var bubble: DreamDialogueBubble
+var bubble: SPEECH.BUBBLE
 var choices: CHOICE_LIST
 var navigation: PixelOptionGroup
 var buttons: Array[Button] = []
@@ -36,26 +53,46 @@ var _revealed := false
 var _attack := &""
 var _swing: MELEE
 var _attempts := 0
-var _movement_before := false
-var _attack_before := false
-var _dash_before := false
+var _attack_retry_at := 0.0
+var _control_lock: CONTROL_LOCK
 var _crosshair_before := false
 var _had_aim_override := false
 var _aim_before: Variant
+var _walk_navigation := WalkNavigation.new()
+var _walk_cache: Dictionary = {}
+var _walk_last_position := Vector2.ZERO
+var _walk_stalled := 0.0
+var _live_lines: Array[Dictionary] = []
+var _line_parsed: Dictionary = {}
+var _line_plain := ""
+var _line_typing_duration := 0.0
+
+
+func _reload_live_lines() -> void:
+	_live_lines.clear()
+	for i in LINES.size():
+		var base := (LINES[i] as Dictionary).duplicate(true)
+		var lid: StringName = YARN_IDS[i]
+		base["text"] = YARN.get_line_text(YARN_PATH, YARN_NODE, lid, str(base["text"]))
+		if base.has("choices"):
+			base["choices"] = YARN.get_line_choice_texts(YARN_PATH, YARN_NODE, lid, base["choices"] as Array)
+		_live_lines.append(base)
+
+
+func _current_entry(index: int = -1) -> Dictionary:
+	if _live_lines.is_empty():
+		_reload_live_lines()
+	var idx := line if index < 0 else index
+	return _live_lines[clampi(idx, 0, _live_lines.size() - 1)]
 
 
 func _ready() -> void:
 	layer = 64
 	add_child(_voice)
-	bubble = BUBBLE.instantiate()
-	add_child(bubble)
+	bubble = SPEECH.mount(self)
 	choices = CHOICE_LIST.new()
 	choices.name = "WoundedGuardChoices"
 	choices.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var interrupt := Button.new()
-	interrupt.name = "InterruptChoice"
-	interrupt.hide()
-	choices.add_child(interrupt)
 	add_child(choices)
 	navigation = PixelOptionGroup.new()
 	navigation.show_selection_frame = false
@@ -66,8 +103,6 @@ func _ready() -> void:
 	choices.attach(rows, navigation)
 	for i in 2:
 		var button := Button.new()
-		button.add_theme_font_override(&"font", FONT.get_font())
-		button.add_theme_font_size_override(&"font_size", 12)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(_choose.bind(i))
 		rows.add_child(button)
@@ -91,49 +126,146 @@ func _on_guard_downed() -> void:
 		return
 	guard.wounded_crawl.hold_at_end = true
 	guard.wounded_crawl_damage_locked = true
-	_movement_before = player.movement_enabled
-	_attack_before = player.attacking_enabled
-	_dash_before = player.dash_enabled
+	_control_lock = CONTROL_LOCK.new(player, CONTROL_LOCK.Mode.COMBAT_DIALOGUE)
 	_had_aim_override = player.has_meta(&"aim_direction_override")
 	_aim_before = player.get_meta(&"aim_direction_override") if _had_aim_override else null
-	player.combat_dialogue_active = true
-	player.movement_enabled = false
-	player.clear_scripted_locomotion()
-	player.set_attacking_enabled(false, true)
-	player.set_dash_enabled(false)
 	var crosshair := _crosshair()
 	_crosshair_before = crosshair != null and crosshair.visible
-	if crosshair != null:
-		crosshair.hide()
+	_take_player_controls(player)
+	_reload_live_lines()
+	_walk_cache.clear()
 	beat = Beat.FALL
 	_age = 0.0
-	var far_away := player.global_position.distance_to(guard.global_position) > 292.0
-	world.begin_dialogue_focus(guard, Dream3DDialogueCamera.FocusMode.SPEAKER_FOCUS if far_away
-		else Dream3DDialogueCamera.FocusMode.CONVERSATION)
+
+
+func _take_player_controls(player: CharacterBody2D) -> void:
+	player.clear_scripted_locomotion()
+	_control_lock.hold(true)
+	var crosshair := _crosshair()
+	if crosshair != null:
+		crosshair.hide()
 
 
 func advance(delta: float) -> void:
 	if not is_active():
 		return
 	var player: CharacterBody2D = world.player
-	if not is_instance_valid(guard) or player.dead:
+	if not is_instance_valid(guard) or not is_instance_valid(player) or _control_lock.actor != player or player.dead:
 		_finish()
 		return
 	_age += delta
 	var target := guard.hurtbox_collision.global_position
 	var direction := player.global_position.direction_to(target)
-	if not direction.is_zero_approx() and beat != Beat.ATTACK:
+	if not direction.is_zero_approx() and beat not in [Beat.ATTACK, Beat.WAIT_FOR_ROUTE]:
 		player.set_meta(&"aim_direction_override", direction)
 	match beat:
 		Beat.FALL:
 			if guard.wounded_crawl.fall_fraction >= 0.85:
-				_show_line(0)
+				beat = Beat.WALK_IN
+				_walk_last_position = player.global_position
+				_walk_stalled = 0.0
+				_walk_in(player, target, 0.0)
+		Beat.WALK_IN, Beat.WAIT_FOR_ROUTE:
+			_walk_in(player, target, delta)
 		Beat.TALK:
 			_advance_line()
 		Beat.APPROACH:
 			_prepare_attack(player, target, direction)
 		Beat.ATTACK:
 			_advance_attack(player, target)
+
+
+func _walk_in(player: CharacterBody2D, target: Vector2, delta: float) -> void:
+	if player.dashing or player.vault_active or player.airborne_knockback or player.kick_active:
+		return
+	var retry := beat == Beat.WAIT_FOR_ROUTE
+	if retry and _age < WALK_RETRY_SECONDS:
+		return
+	var weapon: Node = player.get_active_weapon()
+	var firearm := DreamGunAtlas.has_firearm(player.selected_weapon_id)
+	if firearm:
+		var ammo: Dictionary = player.get_ammo_status()
+		firearm = int(ammo.current) > 0 or int(ammo.reserve) > 0
+	var reach := minf(CONVERSATION_RANGE, _attack_reach(weapon, firearm) * .90)
+	var origin := player.global_position
+	if origin.distance_to(target) > reach or not world.is_room_projectile_path_clear(origin, target):
+		var waypoint := _approach_waypoint(player, target, reach * .88)
+		if retry:
+			_age = 0.0
+			if not waypoint.is_finite():
+				return
+			_take_player_controls(player)
+			beat = Beat.WALK_IN
+			_walk_last_position = origin
+			_walk_stalled = 0.0
+		if origin.distance_squared_to(_walk_last_position) >= 9.0:
+			_walk_last_position = origin
+			_walk_stalled = 0.0
+		else:
+			_walk_stalled += delta
+		if not waypoint.is_finite() or _walk_stalled >= WALK_STALL_SECONDS:
+			# Let Rei move or clear an obstruction. Keep the living guard and his
+			# pending choice until a route opens, even after the original hit.
+			_control_lock.release()
+			_restore_player_presentation(player)
+			_walk_cache.clear()
+			beat = Beat.WAIT_FOR_ROUTE
+			_age = 0.0
+		else:
+			_walk_toward_waypoint(player, waypoint)
+		return
+	player.clear_scripted_locomotion()
+	if retry:
+		_take_player_controls(player)
+	# While Rei crosses the corridor the gameplay camera stays with her. Tighten
+	# to a two-shot once the wounded guard and player can share the conversation.
+	world.begin_dialogue_focus(guard, Dream3DDialogueCamera.FocusMode.CONVERSATION)
+	_show_line(0)
+
+
+func _attack_reach(weapon: Node, firearm: bool) -> float:
+	return weapon.attack_range * .84 if firearm or weapon is MELEE else world.config.kick_range * .72
+
+
+func _approach_waypoint(player: CharacterBody2D, target: Vector2, distance: float) -> Vector2:
+	var origin := player.global_position
+	var marks: Array[Vector2] = []
+	for direction: Vector2 in [target.direction_to(origin), Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		var mark := target + direction * distance
+		if not _walk_navigation.is_position_clear(world, player, mark) or not world.is_room_projectile_path_clear(mark, target):
+			continue
+		if _walk_segment_clear(player, origin, mark):
+			return mark
+		marks.append(mark)
+	for mark in marks:
+		var waypoint := _walk_navigation.next_target(world, player, mark, _walk_cache)
+		var route: Dictionary = _walk_cache.get(player.get_instance_id(), {})
+		var path: PackedVector2Array = route.get("path", PackedVector2Array())
+		# A partial chase route is useful for enemies. A cinematic needs to
+		# reach an actual speaking position before taking the player's controls.
+		if (path.is_empty() or route.get("finish") != Vector2i((mark / WalkNavigation.STEP).round())
+				or not _walk_segment_clear(player, path[-1], mark)):
+			continue
+		if origin.distance_squared_to(waypoint) > 1.0 and _walk_segment_clear(player, origin, waypoint):
+			return waypoint
+		# Place Rei on the first nearby grid point before turning a tight corner.
+		var index: int = route.get("index", 0)
+		if index > 0 and index <= path.size():
+			var corner := path[index - 1]
+			if origin.distance_squared_to(corner) > .1 and _walk_segment_clear(player, origin, corner):
+				return corner
+	return Vector2.INF
+
+
+func _walk_toward_waypoint(player: CharacterBody2D, waypoint: Vector2) -> void:
+	var motion := waypoint - player.global_position
+	player.set_scripted_locomotion(motion, minf(APPROACH_SPEED, motion.length() * 16.0))
+
+
+func _walk_segment_clear(player: CharacterBody2D, origin: Vector2, destination: Vector2) -> bool:
+	var start := player.global_transform
+	start.origin = origin
+	return not player.test_move(start, destination - origin)
 
 
 func _get_speech_anchor() -> Vector2:
@@ -148,25 +280,28 @@ func _show_line(index: int) -> void:
 	_age = 0.0
 	_revealed = false
 	choices.conceal()
-	var entry: Dictionary = LINES[line]
-	bubble.show_dialogue(entry.text, _get_speech_anchor(), [])
-	_voice.begin_line(BLIPS.EMPLOYEE, entry.text)
-	bubble.call(&"set_line_emphasis", entry.get("shake", false), entry.get("highlight", ""), MED_COLOR)
-	bubble.progress_bar_container.hide()
+	var entry: Dictionary = _current_entry(line)
+	var raw_text := str(entry.text)
+	_line_parsed = RICH_MARKUP.parse(raw_text)
+	_line_plain = str(_line_parsed.get("plain", raw_text))
+	_line_typing_duration = RICH_MARKUP.total_typing_duration(_line_parsed, LETTERS_PER_SECOND)
+	bubble.begin_caption(raw_text, _get_speech_anchor())
+	_voice.begin_line(BLIPS.EMPLOYEE, _line_plain)
+	if not bool(_line_parsed.get("has_style", false)):
+		bubble.set_line_emphasis(entry.get("shake", false), entry.get("highlight", ""), MED_COLOR)
 
 
 func _advance_line() -> void:
-	var entry: Dictionary = LINES[line]
-	var text: String = entry.text
+	var entry: Dictionary = _current_entry(line)
 	bubble.set_speaker_hud_position(_get_speech_anchor())
-	var count := mini(int(_age * LETTERS_PER_SECOND), text.length())
+	var count := RICH_MARKUP.revealed_chars_at_time(_line_parsed, _age, LETTERS_PER_SECOND)
 	bubble.set_typing_progress(1.0, count)
 	_voice.reveal(count)
 	var options: Array = entry.get("choices", [])
-	if _age < float(text.length()) / LETTERS_PER_SECOND:
+	if _age < _line_typing_duration:
 		return
 	if options.is_empty():
-		if _age > float(text.length()) / LETTERS_PER_SECOND + 1.25:
+		if _age > _line_typing_duration + 1.25:
 			_show_line(line + 1)
 	elif not _revealed:
 		_revealed = true
@@ -177,10 +312,10 @@ func _advance_line() -> void:
 		navigation.register_options(buttons)
 		choices.prepare(buttons)
 		# Keep the first confirmation on the nonlethal choice unless explicitly changed.
-		choices.reveal(1 if line == LINES.size() - 1 else 0)
+		choices.reveal(1 if line == _live_lines.size() - 1 else 0)
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if not is_active() or not event.is_pressed() or event.is_echo():
 		return
 	var accept := event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"pickup_weapon")
@@ -189,12 +324,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if beat != Beat.TALK or not (accept or up or down):
 		return
 	if choices.interactive:
-		if accept:
-			var selected := navigation.get_active_index()
-			_choose(selected if selected >= 0 else (1 if line == LINES.size() - 1 else 0))
-		else:
-			navigation.activate_delta(-1 if up else 1)
-	elif accept and line == 2 and _age >= float(String(LINES[line].text).length()) / LETTERS_PER_SECOND:
+		choices.handle_navigation(event)
+	elif accept and line == 2 and _age >= _line_typing_duration:
 		_show_line(line + 1)
 	get_viewport().set_input_as_handled()
 
@@ -202,25 +333,40 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _choose(index: int) -> void:
 	if beat != Beat.TALK or not choices.interactive:
 		return
-	var options: Array = LINES[line].get("choices", [])
+	var options: Array = _current_entry(line).get("choices", [])
 	if index < 0 or index >= options.size():
 		return
 	SFX.play_event(&"confirm")
-	if line < LINES.size() - 1:
+	if line < _live_lines.size() - 1:
 		_show_line(line + 1)
 	elif index == 1:
 		spared = true
+		_record_guard_outcome(false)
 		_finish()
 	else:
+		_record_guard_outcome(true)
 		beat = Beat.APPROACH
 		_age = 0.0
 		_attempts = 0
+		_attack_retry_at = 0.0
 		choices.conceal()
 		bubble.dismiss(0.12)
 		_voice.clear_line()
 
 
+func _record_guard_outcome(killed: bool) -> void:
+	YARN.set_var("guard_01_killed", killed)
+	var tree := world.get_tree() if is_instance_valid(world) else null
+	var main_node: Node = tree.root.get_node_or_null("Main") if tree != null else null
+	if main_node != null and main_node.get("chapter_one") != null:
+		var ch1: Variant = main_node.get("chapter_one")
+		if ch1 != null and ch1.has_method(&"remember_story_flag"):
+			ch1.call(&"remember_story_flag", "guard_01_killed", killed)
+
+
 func _prepare_attack(player: CharacterBody2D, target: Vector2, direction: Vector2) -> void:
+	if _age < _attack_retry_at:
+		return
 	var weapon: Node = player.get_active_weapon()
 	var melee := weapon as MELEE
 	var firearm := DreamGunAtlas.has_firearm(player.selected_weapon_id)
@@ -230,7 +376,7 @@ func _prepare_attack(player: CharacterBody2D, target: Vector2, direction: Vector
 			player.clear_scripted_locomotion()
 			return
 		firearm = int(ammo.current) > 0
-	var reach: float = weapon.attack_range * 0.84 if firearm or melee != null else world.config.kick_range * 0.72
+	var reach := _attack_reach(weapon, firearm)
 	var distance := player.global_position.distance_to(target)
 	var clear: bool = world.is_room_projectile_path_clear(player.global_position, target)
 	player._update_held_weapon_aim()
@@ -240,12 +386,14 @@ func _prepare_attack(player: CharacterBody2D, target: Vector2, direction: Vector
 		if _age > 5.0:
 			_offer_choice_again()
 		else:
-			var motion := -direction if too_close else direction
-			if not clear:
-				var lane := Vector2(player.global_position.x, CENTER_LANE_Y)
-				motion = player.global_position.direction_to(lane if absf(player.global_position.y - CENTER_LANE_Y) > 8.0
-					else Vector2(target.x, CENTER_LANE_Y))
-			player.set_scripted_locomotion(motion, APPROACH_SPEED)
+			var origin := player.global_position
+			var stop_distance := origin.distance_to(target) + 24.0 if too_close else reach * .84
+			var waypoint := _approach_waypoint(player, target, stop_distance)
+			if waypoint.is_finite():
+				_walk_toward_waypoint(player, waypoint)
+			else:
+				player.clear_scripted_locomotion()
+				_attack_retry_at = _age + WALK_RETRY_SECONDS
 		return
 	player.clear_scripted_locomotion()
 	if player.dashing or player.vault_active or player.airborne_knockback or player.kick_active:
@@ -296,6 +444,7 @@ func _advance_attack(player: CharacterBody2D, target: Vector2) -> void:
 		if _attempts < 2:
 			beat = Beat.APPROACH
 			_age = 0.0
+			_attack_retry_at = 0.0
 		else:
 			_offer_choice_again()
 
@@ -314,37 +463,41 @@ func cancel() -> void:
 
 
 func _finish(immediate := false) -> void:
+	var player := _control_lock.actor
+	_control_lock.release()
+	_control_lock = null
 	_voice.clear_line()
 	beat = Beat.IDLE
+	_walk_cache.clear()
+	_walk_navigation = WalkNavigation.new()
 	choices.conceal()
 	bubble.dismiss(0.0 if immediate else 0.12)
 	if is_instance_valid(guard) and guard.is_wounded_crawling():
 		guard.wounded_crawl_damage_locked = false
 		guard.wounded_crawl.release_hold(SPARE_LINGER if spared else 0.0)
-	if not is_instance_valid(world) or not is_instance_valid(world.player):
+	if not is_instance_valid(world) or not is_instance_valid(player):
 		return
-	var player: CharacterBody2D = world.player
 	if is_instance_valid(_swing) and _swing.melee_action_active:
 		_swing.cancel_swing()
 	_swing = null
-	player.combat_dialogue_active = false
+	_restore_player_presentation(player)
+	if immediate:
+		world.clear_dialogue_focus()
+	else:
+		world.end_dialogue_focus()
+
+
+func _restore_player_presentation(player: CharacterBody2D) -> void:
 	player.clear_scripted_locomotion()
 	if _had_aim_override:
 		player.set_meta(&"aim_direction_override", _aim_before)
 	else:
 		player.remove_meta(&"aim_direction_override")
 	if not player.dead:
-		player.movement_enabled = _movement_before
-		player.set_attacking_enabled(_attack_before)
-		player.set_dash_enabled(_dash_before)
 		player._empty_throw_wait_for_release = true
 		var crosshair := _crosshair()
 		if crosshair != null:
 			crosshair.visible = _crosshair_before
-	if immediate:
-		world.clear_dialogue_focus()
-	else:
-		world.end_dialogue_focus()
 
 
 func _crosshair() -> Control:

@@ -1,6 +1,6 @@
 extends "res://scripts/testing/game_test_lab.gd"
 
-const AIM_WORLD := preload("res://scenes/testing/RangedEnemyLabWorld.tscn")
+const AIM_WORLD := preload("res://scripts/testing/ranged_enemy_lab_world.gd")
 var use_new_aim := true
 
 func _ready() -> void:
@@ -11,7 +11,7 @@ func _ready() -> void:
 	mode.select(1)
 
 func _instantiate_world() -> Node3D:
-	var instance := AIM_WORLD.instantiate()
+	var instance := WORLD.create(AIM_WORLD, &"RangedEnemyLabWorld")
 	instance.use_new_aim = use_new_aim
 	return instance
 

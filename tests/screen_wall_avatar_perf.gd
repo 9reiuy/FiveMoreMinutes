@@ -24,7 +24,7 @@ func run() -> void:
 	var reports: Array = []
 	for with_avatar in [false,true]:
 		for focused in [true,false]:
-			var lab: Control = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+			var lab: Control = load("res://scripts/testing/game_test_lab.gd").create()
 			lab.presentation_scene_path = "res://scenes/preview/screen_wall_avatar_candidate.tscn"
 			root.add_child(lab)
 			var wall: Node3D = lab.presentation.wall_view

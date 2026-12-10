@@ -1,9 +1,9 @@
 extends SceneTree
-## Real Camera acceptance for the standalone purple sample. No production writes.
+## Real Camera acceptance for the purple reference art. No production writes.
 ## Run natively with isolated APPDATA. Optional: -- --sample-perf for 3 x 5s A/B/A.
 ## --interaction-check reruns only initialization, UI and shader restoration checks.
 var OUT := "res://.runtime/hellkind_purple_sample_20261103/native640_full_validation"
-const SCENE := "res://scenes/preview/hellkind_purple_sample.tscn"
+const WOO_FIXTURE = preload("res://tests/support/woo_visibility_fixture.gd")
 const ORANGE := Color(0.8509804, 0.4196078, 0.0941176, 1.0)
 var checks := 0
 var failures: Array[String] = []
@@ -293,12 +293,11 @@ func run() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	DisplayServer.window_set_position(Vector2i(-30000, -30000))
-	var scene = load(SCENE)
-	check(scene != null, "Standalone sample scene loads")
-	if scene == null:
+	lab = WOO_FIXTURE.create()
+	check(is_instance_valid(lab), "Reference art fixture loads")
+	if not is_instance_valid(lab):
 		report_and_quit(1)
 		return
-	lab = scene.instantiate()
 	lab.output_root = OUT.path_join("performance")
 	root.add_child(lab)
 	while not lab.sample_ready or lab.busy:

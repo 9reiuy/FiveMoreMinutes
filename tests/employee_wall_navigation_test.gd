@@ -1,6 +1,6 @@
 extends SceneTree
 ## Real Employee steering, real floor policy and swept CharacterBody collisions.
-const LAB := preload("res://scenes/testing/LabWorld.tscn")
+const LAB := preload("res://scripts/testing/lab_world.gd")
 const ENEMY := preload("res://scenes/entities/employee_enemy.tscn")
 const CONFIG := preload("res://resources/demo_config.tres")
 var world: Node3D
@@ -44,7 +44,7 @@ func run() -> void:
 		time_control.end_tactical_planning()
 		time_control.set_slow_time_enabled(false)
 	Engine.time_scale = 1.0
-	world = LAB.instantiate()
+	world = LAB.create()
 	world.generate_on_ready = false; world.spawn_content = false
 	world.persist_profile = false; world.lab_furniture = false
 	world.lab_enemy_count = 0; world.lab_whitebox = true

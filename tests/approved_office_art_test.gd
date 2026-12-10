@@ -66,7 +66,7 @@ func run() -> void:
 	check(world.active_seed==old_seed,"Rollback restores art and gameplay floor seed")
 	check(RenderingServer.frame_pre_draw.is_connected(old_art.city._sync_render_snapshot),"Restored city reconnects render synchronization")
 	world.queue_free(); await frames(3)
-	var sample = load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	var sample = preload("res://tests/support/office_render_fixture.gd").create(true)
 	sample.generate_on_ready=false; sample.enable_game_start_cab_exit=false; sample.persist_profile=false
 	root.add_child(sample)
 	check(sample.regenerate(120),"Sample still generates")

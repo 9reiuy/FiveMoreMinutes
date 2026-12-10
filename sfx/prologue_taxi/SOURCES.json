@@ -1,0 +1,40 @@
+[
+  {
+    "title": "Car Internal Gentle Rain On Windscreen.wav",
+    "author": "LeonardoPaoletti",
+    "page": "https://freesound.org/people/LeonardoPaoletti/sounds/168556/",
+    "license": "CC0 1.0",
+    "preview": "https://cdn.freesound.org/previews/168/168556_2968042-hq.mp3",
+    "resource": "windscreen_rain.res",
+    "duration_seconds": 24.45,
+    "source_slice_seconds": [
+      2.7,
+      28.5
+    ],
+    "loop": true,
+    "source_sha256": "3ed83708cd4374f3e3170c85c62eee838b5a175b0a92fe6293a7135d779824bf",
+    "peak_dbfs": -6.38,
+    "rms_dbfs": -29.38,
+    "source_format": "Freesound HQ preview MP3",
+    "edits": "Mono filtered rain inside a parked car, 1.35 s loop crossfade, level matched, Ogg."
+  },
+  {
+    "title": "Camera shutter in Sony A55",
+    "author": "matthiastidlund",
+    "page": "https://freesound.org/people/matthiastidlund/sounds/249750/",
+    "license": "CC0 1.0",
+    "preview": "https://cdn.freesound.org/previews/249/249750_2896261-hq.mp3",
+    "resource": "camera_shutter.res",
+    "duration_seconds": 0.41,
+    "source_slice_seconds": [
+      0.014,
+      0.424
+    ],
+    "loop": false,
+    "source_sha256": "44b8b0c1de0fbfd1d0709c7d1390015b1cf5211ee503ccb52743bff39a98ca64",
+    "peak_dbfs": -5.19,
+    "rms_dbfs": -25.59,
+    "source_format": "Freesound HQ preview MP3",
+    "edits": "Single mechanical shutter, mono with short edge fades."
+  }
+]

@@ -18,5 +18,7 @@ void fragment() {
 	ALBEDO = blood.rgb;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
-	EMISSION = blood.rgb * 0.42;
+	// The mixed atlas reserves alpha 1 for the original hit paint. Wound paint
+	// passes the same cutout but receives light without a self-lit contribution.
+	EMISSION = blood.a > 0.96 ? blood.rgb * 0.42 : vec3(0.0);
 }

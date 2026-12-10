@@ -244,6 +244,7 @@ func observe_ranged_breakage(first_positions: Array) -> void:
 	check(first.phase==CARGO.Phase.AIRBORNE and second.phase==CARGO.Phase.WARNING,
 		"the restarted pair reaches the first fall after a full warning lead")
 	world.boss.take_damage(1000.)
+	world.crawler_motion.take_damage(.1)
 	await tick(24)
 	cargo.advance(CARGO.ROUND_INTERVAL+CARGO.STAGGER,director.motion)
 	check(world.boss.dead and world.stage==CHAPTER.Stage.EXIT and director.stopped and not cargo.round_active

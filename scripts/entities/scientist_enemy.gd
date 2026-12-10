@@ -66,10 +66,13 @@ func _weapon_max_range() -> float:
 	return THROW_RANGE
 
 func equip_weapon(_weapon_id: String, _skin_index: int = -1) -> void:
-	held_weapon_id = POCKET
+	if not dead and not is_bleeding_out():
+		held_weapon_id = POCKET
 
 func _drop_held_weapon(_impulse: Vector2) -> void:
 	_cancel_throw()
+	if state in [State.DYING_STAGGER, State.WOUNDED_CRAWL] or dead:
+		held_weapon_id = ""
 
 func set_room_runtime_active(active: bool) -> void:
 	if not active:
@@ -100,7 +103,7 @@ func _apply_live_facing(direction: Vector2) -> void:
 	_set_back_facing(last_facing_direction.y < -.2)
 	var horizontal := last_facing_direction.x
 	if hand_presentation != null:
-		horizontal = hand_presentation._screen_direction().x
+		horizontal = hand_presentation.project_direction(last_facing_direction).x
 	if absf(horizontal) > .001:
 		character_visual.scale.x = -signf(horizontal) * absf(base_visual_scale.x)
 
@@ -195,7 +198,7 @@ func _update_hand_presentation() -> void:
 
 func _apply_throw_presentation(at_age: float) -> void:
 	super._update_hand_presentation()
-	var heading: Vector2 = hand_presentation._screen_direction()
+	var heading: Vector2 = hand_presentation.project_direction(throw_direction)
 	heading.x *= signf(character_visual.scale.x)
 	var phase := clampf(at_age / _release_time(), 0.0, 1.0)
 	var follow := clampf((at_age - _release_time()) / THROW_RECOVERY, 0.0, 1.0)

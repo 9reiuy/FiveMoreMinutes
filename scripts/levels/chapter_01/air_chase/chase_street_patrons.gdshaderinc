@@ -28,6 +28,7 @@ void vertex() {
 	float pace = INSTANCE_CUSTOM.b;
 	sitting = step(-2.5, pace) * (1.0 - step(-1.5, pace));
 	float gait = -1.0;
+	float rest = 1.0;
 	float away = step(.86, INSTANCE_CUSTOM.r);
 	float flip = step(.5, INSTANCE_CUSTOM.r);
 
@@ -39,6 +40,7 @@ void vertex() {
 		float cycle = mod(street_time + INSTANCE_CUSTOM.r * leg * 2.0, leg * 2.0);
 		float reverse = step(leg, cycle);
 		float time = cycle - reverse * leg;
+		rest = smoothstep(0.0, 0.18, min(time - walk_time, leg - time));
 		float walked = min(time * pace, distance);
 		vec3 heading = travel / distance * (1.0 - 2.0 * reverse);
 		feet += travel * mix(walked, distance - walked, reverse) / distance;
@@ -53,6 +55,7 @@ void vertex() {
 		flip = step(0.0, dot(heading, right)) * (1.0 - away);
 		if (pace <= -4.0) {
 			gait = -pace - 4.0;
+			rest = 0.0;
 		}
 	}
 
@@ -66,6 +69,10 @@ void vertex() {
 	registration.x = mix(registration.x, 48.0 - registration.x, flip);
 	vec3 world = feet + right * (UV.x * 48.0 - registration.x) * scale;
 	float height = (registration.y - UV.y * 48.0) * scale;
+	// Same eased inhale/exhale as the individual human rigs, pivoted at their contact.
+	float phase = fract(street_time / 2.7 + INSTANCE_CUSTOM.r);
+	float breath = smoothstep(0.0, 1.0, min(phase / 0.4, (1.0 - phase) / 0.6));
+	height *= 1.0 + mix(1.05, 0.8, sitting) * breath * rest / 24.0;
 #ifdef ROOFTOP_VIEW
 	world += pose_view[1].xyz * height;
 	feet_position = feet;

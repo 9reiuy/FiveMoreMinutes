@@ -194,19 +194,13 @@ func _draw_setting_row(index: int, entry: Array) -> void:
 	draw_rect(Rect2(rect.position, Vector2(2, rect.size.y)), AMBER if active else RULE)
 	_text(rect.position + Vector2(8, 16), String(entry[1]), PEAK if active else AMBER)
 	if _page == &"sounds" or (_page == &"music" and index == 1):
-		var percent := clampi(int(_get_setting(key, 100)), 0, 100)
+		var percent := clampi(int(_get_setting(key)), 0, 100)
 		_text(rect.position + Vector2(89, 16), "%d%%" % percent, COPPER, 40, HORIZONTAL_ALIGNMENT_RIGHT)
 		var slider := _slider_rect(index)
 		draw_rect(slider, RULE)
 		draw_rect(Rect2(slider.position, Vector2(roundf(slider.size.x * percent / 100.0), slider.size.y)), AMBER)
 	elif _page == &"graphics" or _page == &"assistance":
-		var value: String
-		match key:
-			&"shadow_quality": value = QUALITY_LABELS[maxi(0, QUALITIES.find(String(_get_setting(key, "standard"))))]
-			&"antialiasing":
-				var modes := SETTINGS.ANTIALIASING_MODES
-				value = SETTINGS.ANTIALIASING_LABELS[maxi(0, modes.find(String(_get_setting(key, modes[0]))))]
-			_: value = "开" if bool(_get_setting(key, true)) else "关"
+		var value := CATALOG.display_value(key, _get_setting(key))
 		_text(rect.position + Vector2(8, 32), value, COPPER, 120, HORIZONTAL_ALIGNMENT_RIGHT)
 	elif _page == &"music":
 		var info := apps_model.get_music_info(get_tree())

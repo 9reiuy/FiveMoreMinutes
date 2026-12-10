@@ -256,7 +256,7 @@ func _install_hatched_sliders(settings: Control) -> void:
 	var panel := settings as UnifiedSettingsPanel
 	if panel == null:
 		return
-	for slider: HSlider in [panel.master_slider, panel.music_slider, panel.sfx_slider]:
+	for slider: HSlider in panel.volume_sliders:
 		if slider == null:
 			continue
 		var old_track := slider.get_node_or_null("NierDashTrack") as CanvasItem

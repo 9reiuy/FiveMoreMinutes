@@ -1,7 +1,7 @@
 extends SceneTree
 
-const OUT := "res://.runtime/dialogue_gradient_20261106"
 const SHADER := preload("res://shaders/dialogue_gradient_halftone.gdshader")
+var output := "res://.runtime/dialogue_gradient_20261106"
 var checks := 0
 var failures := 0
 var main: Node
@@ -9,6 +9,9 @@ var room: Node
 
 
 func _initialize() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--artifact-dir="):
+			output = arg.trim_prefix("--artifact-dir=")
 	run.call_deferred()
 
 
@@ -40,7 +43,7 @@ func tap(action: String) -> void:
 
 func shot(label: String) -> void:
 	await RenderingServer.frame_post_draw
-	check(root.get_texture().get_image().save_png(OUT + "/" + label + ".png") == OK, "saved " + label)
+	check(root.get_texture().get_image().save_png(output.path_join(label + ".png")) == OK, "saved " + label)
 
 
 func check_gradient_pixels() -> void:
@@ -69,7 +72,7 @@ func check_gradient_pixels() -> void:
 		darkest = minf(darkest, color.r)
 		lightest = maxf(lightest, color.r)
 	check(lightest - darkest > 0.08, "lower panel contains a visible circular dot pattern")
-	image.save_png(OUT + "/gradient_alpha.png")
+	image.save_png(output.path_join("gradient_alpha.png"))
 	viewport.queue_free()
 
 
@@ -87,7 +90,7 @@ func run() -> void:
 	preload("res://tests/support/background_gpu.gd").start(self)
 	Engine.max_fps = 60
 	root.size = Vector2i(1280, 720)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
 	create_timer(180.0, true, false, true).timeout.connect(func(): quit(2))
 	await check_gradient_pixels()
 	main = load("res://scenes/app/main.tscn").instantiate()
@@ -108,67 +111,50 @@ func run() -> void:
 	room.player.global_position = room.RECEPTION_DESK_POS_2D + Vector2(0,45)
 	await frames(20)
 	check(room.interaction_resolver.current_target == room.waitress_npc, "real NPC is selected")
+	var hint: Control = room.npc_hint_bubble
+	check(hint.visible and hint.hint_text == "交谈", "the approaching player sees the anchored talk hint")
+	await shot("reception_hint")
 	await tap("pickup_weapon")
-	check(room.dialogue_controller.is_active(), "real interaction starts the dialogue")
-	var bubble: Node = room.dialogue_bubble
-	for _i in range(120):
-		if room.dialogue_controller.typed_chars >= 3:
-			break
-		await frames(1)
+	check(room.dialogue_controller.is_active() and room.dialogue_bubble is CinematicDialogue and not hint.visible,
+			"interaction transfers from the hint to the portrait dialogue")
+	main.queue_free()
+	await frames(8)
+
+	# The tutorial terminal uses the growing speech bubble for its actual lines.
+	var display: Node = load("res://scenes/levels/prologue/Prologue.tscn").instantiate()
+	root.add_child(display)
+	await frames(5)
+	var stage: Node = display.world._tutorial_stage
+	check(is_instance_valid(stage), "formal prologue opens its tutorial")
+	if not is_instance_valid(stage):
+		quit(1)
+		return
+	stage.crt_intro.cleanup()
+	stage.request_tv_interaction(0)
+	var controller: DreamDialogueController = stage.dialogue_controller
+	var bubble: Node = stage.dialogue_bubble
+	check(controller.is_active() and controller.current_bubble == bubble, "the first terminal uses the shared growing bubble")
 	var early_width: float = bubble.size.x
 	await shot("dialogue_early")
-	for _i in range(300):
-		if room.dialogue_controller.typed_chars >= 15:
-			break
-		await frames(1)
-	check(bubble.size.x > early_width, "dialogue widens as more characters appear")
-	await shot("dialogue_growing")
 	for _i in range(400):
-		if room.dialogue_controller.typed_chars >= room.dialogue_controller.total_chars:
+		if controller.typed_chars >= controller.total_chars:
 			break
 		await frames(1)
 	await frames(5)
-	check(bubble.dialogue_label.text == room.dialogue_controller.current_text, "full line is visible")
-	check(bubble.dialogue_label.get_minimum_size().y <= bubble.text_clip.size.y + 0.1, "wrapped text fits its panel")
+	check(bubble.size.x > early_width, "dialogue widens as more characters appear")
+	check(bubble.dialogue_label.text == controller.current_text, "the authored terminal line is visible")
+	check(bubble.dialogue_label.get_minimum_size().y <= bubble.text_clip.size.y + 0.1, "terminal text fits its panel")
 	check(not bubble.background.visible and bubble.gradient_panel.visible, "gradient replaces the old frame")
-	await shot("dialogue_wrapped")
-	var display: Node = main.current_screen
+	await shot("dialogue_growing")
 	display.set_selective_enabled(false)
 	await frames(8)
-	check(bubble.visible and bubble.dialogue_label.text == room.dialogue_controller.current_text, "dialogue survives switching to native display")
-	await shot("dialogue_wrapped_native")
+	check(bubble.visible and bubble.dialogue_label.text == controller.current_text, "dialogue survives switching to native display")
+	await shot("dialogue_native")
 	display.set_selective_enabled(true)
-	await frames(6)
-	await tap("pickup_weapon")
-	await frames(12)
-	check(room.dialogue_controller._sequence_index == 1, "interaction advances the existing dialogue")
-	await tap("ui_cancel")
+	controller.dismiss_if_active()
 	await frames(20)
-	check(not room.dialogue_controller.is_active() and not bubble.visible, "cancel closes dialogue")
-	main._show_tutorial("basic")
-	var tutorial: Node
-	for _i in range(600):
-		await frames(1)
-		if is_instance_valid(main._supported_dream_world) and main._supported_dream_world.scene_file_path == "res://scenes/levels/tutorial/TutorialWorld.tscn" and not main.transition_running:
-			tutorial = main._supported_dream_world
-			break
-	check(is_instance_valid(tutorial), "formal Main opens the tutorial scene")
-	if is_instance_valid(tutorial):
-		await frames(25)
-		tutorial.player.set_physics_process(false)
-		tutorial.player.global_position = tutorial.terminal.global_position + Vector2(36,0)
-		await frames(20)
-		check(tutorial.interaction_resolver.current_target == tutorial.terminal, "tutorial television is selected")
-		await tap("pickup_weapon")
-		check(tutorial.dialogue_controller.is_active(), "tutorial television dialogue starts through interaction")
-		for _i in range(240):
-			if tutorial.dialogue_controller.typed_chars >= 10:
-				break
-			await frames(1)
-		check(tutorial.dialogue_bubble.gradient_panel.visible, "tutorial uses the same gradient and halftone")
-		await shot("tutorial_dialogue")
-		tutorial.dialogue_controller.dismiss_if_active()
-	main.queue_free()
+	check(not controller.is_active() and not bubble.visible, "dismissing the dialogue releases its bubble")
+	display.queue_free()
 	await frames(5)
 	print("DIALOGUE_CAMERA checks=", checks, " failures=", failures)
 	quit(1 if failures else 0)

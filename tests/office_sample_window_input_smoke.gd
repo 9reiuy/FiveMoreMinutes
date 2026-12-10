@@ -1,6 +1,6 @@
 extends SceneTree
 
-const WORLD = preload("res://scenes/dream/Dream3D_OfficeSample.tscn")
+const FIXTURE := preload("res://tests/support/office_render_fixture.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -12,7 +12,7 @@ func send_action(action: StringName, pressed: bool) -> void:
 	Input.parse_input_event(event)
 
 func run() -> void:
-	var world = WORLD.instantiate()
+	var world = FIXTURE.create(false)
 	world.generate_on_ready = false
 	world.persist_profile = false
 	root.add_child(world)

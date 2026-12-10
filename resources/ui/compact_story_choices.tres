@@ -1,0 +1,26 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/dialogue/dialogue_choice_layout.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+min_width = 124.0
+max_width = 236.0
+row_height = 21.0
+right_inset = 16.0
+top_inset = 0.0
+bottom_inset = 22.0
+framed_bottom_inset = 8.0
+label_left = 20.0
+label_right = 12.0
+extra_text_padding = 8.0
+font_size = 11
+slide_seconds = 0.14
+fade_ratio = 0.785714
+slide_overshoot = 12.0
+accent = Color(0.42, 0.9, 0.8, 1)
+idle_text = Color(0.788235, 0.831373, 0.854902, 1)
+number_choices = true
+play_navigation_sound = false
+manage_mouse_visibility = false
+ignore_time_scale = false

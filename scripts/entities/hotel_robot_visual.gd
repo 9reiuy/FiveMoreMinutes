@@ -118,6 +118,9 @@ func _sync_pose() -> void:
 			var gun: Node3D=muzzle_node(side).get_parent_node_3d()
 			gun.position=gun_rest[side]+Vector3(0,0,-float(recoil[side]))
 		_model.position.z=-maxf(float(recoil[-1.0]),float(recoil[1.0]))*.3
+	if unit.death_stagger != null:
+		_model.rotation.z = 0.15 * unit.death_stagger.sway()
+		_model.rotation.x = 0.22 * unit.death_stagger.sag()
 
 
 func _sync_expression() -> void:

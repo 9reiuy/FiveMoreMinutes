@@ -27,19 +27,20 @@ vec3 material_box_normal(vec3 base,vec2 finish) {
 	vec3 family=material_family(finish);
 	vec3 n=normalize(material_local_normal);
 	vec3 p=clamp((material_local_point-material_bounds_min)/max(material_bounds_size,vec3(.0001)),vec3(0.0),vec3(1.0));
-	vec3 edge=(1.0-smoothstep(vec3(0.0),vec3(.12),vec3(1.0)-p))-(1.0-smoothstep(vec3(0.0),vec3(.12),p));
-	vec3 delta=edge*(vec3(1.0)-abs(n))*(.34*family.x+.54*family.y+.17*family.z);
+	// Crisp analytical chamfer bevel along box edges (narrower & more tactile than broad pillowing).
+	vec3 edge=(1.0-smoothstep(vec3(0.0),vec3(.09),vec3(1.0)-p))-(1.0-smoothstep(vec3(0.0),vec3(.09),p));
+	vec3 delta=edge*(vec3(1.0)-abs(n))*(.46*family.x+.42*family.y+.28*family.z);
 	vec3 tangent=abs(n.x)>.6?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0);
 	float along=abs(n.x)>.6?p.z:p.x;
-	delta+=tangent*(along-.5)*(.20*family.x+.50*family.y);
+	delta+=tangent*(along-.5)*(.20*family.x+.36*family.y);
 	vec3 texel=material_local_point*material_axis_scale*32.0;
 	float grain_position=abs(n.x)>.6?texel.z:texel.x;
 	float footprint=max(length(dFdx(texel)),length(dFdy(texel)));
-	float grain=sin(floor(grain_position)*.6981317)*(.13*family.z+.028*family.x)*(1.0-smoothstep(2.0,6.0,footprint));
+	float grain=sin(floor(grain_position)*.6981317)*(.15*family.z+.042*family.x)*(1.0-smoothstep(2.0,6.0,footprint));
 	if(material_filtered_normals_enabled){
 		float phase=grain_position*.6981317;
 		float dx=dFdx(phase);float dy=dFdy(phase);
-		grain=.13*family.z*sin(phase)*exp(-(dx*dx+dy*dy)/24.0);
+		grain=(.15*family.z+.045*family.x)*sin(phase)*exp(-(dx*dx+dy*dy)/24.0);
 	}
 	delta+=tangent*grain;
 	return normalize(base+material_axis_x*delta.x+material_axis_y*delta.y+material_axis_z*delta.z);

@@ -16,18 +16,13 @@ func run() -> void:
 	root.content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	root.content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP
 	var budget:=root.get_node("FrameBudget")
-	var lab: Control=load("res://scenes/testing/GameTestLab.tscn").instantiate()
-	lab.presentation_scene_path="res://scenes/preview/screen_wall_pause_lab.tscn"
-	root.add_child(lab)
-	lab.presentation.open_on_boot=false
-	var deadline:=Time.get_ticks_msec()+24000
-	while not lab.presentation.booted and Time.get_ticks_msec()<deadline: await process_frame
-	if not lab.presentation.booted:
+	var main: Node=await preload("res://tests/support/screen_wall_pause_gameplay.gd").start(self)
+	if main==null:
 		quit(2)
 		return
-	var menu: CanvasLayer=lab.presentation.main.pause_menu
+	var menu: CanvasLayer=main.pause_menu
 	var legacy: CanvasLayer=load("res://tests/fixtures/screen_wall_pause_legacy.tscn").instantiate()
-	lab.presentation.main.add_child(legacy)
+	main.add_child(legacy)
 	root.get_node("PauseManager").request_pause(&"ESC_MENU")
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	RenderingServer.viewport_set_measure_render_time(menu.wall_viewport.get_viewport_rid(),true)
@@ -80,7 +75,7 @@ func run() -> void:
 	file.close()
 	Input.set_custom_mouse_cursor(null,Input.CURSOR_ARROW)
 	Input.set_custom_mouse_cursor(null,Input.CURSOR_POINTING_HAND)
-	lab.queue_free()
+	main.queue_free()
 	await process_frame
 	await process_frame
 	quit(0)

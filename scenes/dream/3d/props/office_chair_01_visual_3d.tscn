@@ -1,15 +1,22 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="ArrayMesh" path="res://art/Dream/3d_props/mesh_office_chair_01_base.obj" id="1_mesh_base"]
 [ext_resource type="ArrayMesh" path="res://art/Dream/3d_props/mesh_office_chair_01_seat.obj" id="2_mesh_seat"]
 [ext_resource type="Texture2D" path="res://art/Dream/3d_props/tex_office_chair_01.png" id="3_tex"]
 [ext_resource type="Texture2D" path="res://art/Dream/shadow.png" id="4_shadow_tex"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/caban/nor_gl.jpg" id="pbr_nor_tex"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/caban/rough.jpg" id="pbr_rgh_tex"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_OfficeChair"]
 albedo_texture = ExtResource("3_tex")
-texture_filter = 0
-metallic = 0.2
-roughness = 0.8
+texture_filter = 2
+metallic = 0.08
+metallic_specular = 0.2
+roughness = 0.78
+roughness_texture = ExtResource("pbr_rgh_tex")
+normal_enabled = true
+normal_scale = 0.46
+normal_texture = ExtResource("pbr_nor_tex")
 
 [sub_resource type="StandardMaterial3D" id="Mat_Shadow"]
 transparency = 1

@@ -1,4 +1,5 @@
 extends SceneTree
+const SHADOW_FIXTURE := "res://scripts/dream/preview/pixel_shadow_preview.gd"
 var checks := 0
 var failures := 0
 var settings: Node
@@ -16,8 +17,15 @@ func _run() -> void:
 	settings = root.get_node("SettingsManager")
 	var saved: Dictionary = settings.values.duplicate(true)
 	root.size = Vector2i(1280, 720)
-	for entry in ["res://scenes/dream/Dream3D_RandomDungeon.tscn", "res://scenes/levels/tutorial/TutorialWorld.tscn", "res://scenes/dream/Dream3D_ReceptionRoom.tscn", "res://scenes/dream/preview/PixelShadowPreview.tscn", "res://scenes/dream/preview/SelectivePixelPreview.tscn"]:
-		var node: Node = load(entry).instantiate()
+	for entry: String in [
+		"res://scenes/dream/Dream3D_RandomDungeon.tscn",
+		"res://scenes/levels/tutorial/Tutorial.tscn",
+		"res://scenes/dream/Dream3D_ReceptionRoom.tscn",
+		SHADOW_FIXTURE,
+		"res://scenes/dream/preview/SelectivePixelPreview.tscn",
+	]:
+		var is_shadow_fixture := entry == SHADOW_FIXTURE
+		var node: Node = preload(SHADOW_FIXTURE).new() if is_shadow_fixture else load(entry).instantiate()
 		if entry.ends_with("Dream3D_RandomDungeon.tscn"):
 			node.generate_on_ready = false
 			node.persist_profile = false
@@ -32,7 +40,7 @@ func _run() -> void:
 		var display: Node = displays[0]
 		check(display.world.get_viewport() == display.world_viewport, "Camera world not in display viewport")
 		check(display.world.get("camera_3d").get_viewport() == display.world_viewport, "Wrong camera viewport")
-		if entry.contains("PixelShadowPreview"):
+		if is_shadow_fixture:
 			check(display.world.furniture_root.get_child_count() > 0, "Furniture missing after presentation move")
 			var visuals := 0
 			for item in display.world.find_children("*", "Node3D", true, false):

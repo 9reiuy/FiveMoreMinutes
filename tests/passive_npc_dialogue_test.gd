@@ -91,19 +91,20 @@ func run() -> void:
 		fall.queue_free()
 	styled.queue_free()
 	room.queue_free(); await process_frame
-	var tutorial=load("res://scenes/levels/tutorial/TutorialWorld.tscn").instantiate()
+	var tutorial=load("res://scenes/levels/prologue/PrologueWorld.tscn").instantiate()
 	tutorial.process_mode=Node.PROCESS_MODE_DISABLED
 	root.add_child(tutorial); await process_frame; await process_frame
-	var tutorial_bubble: Node=tutorial.dialogue_bubble
+	var tutorial_stage: Node=tutorial._tutorial_stage
+	var tutorial_bubble: Node=tutorial_stage.dialogue_bubble
 	check(tutorial_bubble.get_script().resource_path.ends_with("growing_dialogue_bubble.gd"),"Tutorial uses the same growing character dialogue")
-	tutorial.dialogue_controller.start_dialogue(tutorial_bubble,"欢迎来到办公室。请跟我来。",[],Vector2(320,180),{"compact_dialogue":true,"interrupt_text":""})
-	tutorial.dialogue_controller._process(.20)
+	tutorial_stage.dialogue_controller.start_dialogue(tutorial_bubble,"欢迎来到办公室。请跟我来。",[],Vector2(320,180),{"compact_dialogue":true,"interrupt_text":""})
+	tutorial_stage.dialogue_controller._process(.20)
 	var tutorial_early: float=tutorial_bubble.size.x
-	tutorial.dialogue_controller._process(.65)
+	tutorial_stage.dialogue_controller._process(.65)
 	check(tutorial_bubble.size.x>tutorial_early,"Tutorial text and gradient panel grow with typing")
 	check(tutorial_bubble.gradient_panel.visible and not tutorial_bubble.background.visible,"Tutorial uses the gradient and halftone panel")
 	check(tutorial_bubble.dialogue_label.get_theme_font(&"font").resource_path.ends_with("BoutiqueBitmap9x9_Bold_1.9.ttf"),"Tutorial dialogue uses the bold pixel font")
-	tutorial.dialogue_controller.dismiss_if_active()
+	tutorial_stage.dialogue_controller.dismiss_if_active()
 	tutorial.queue_free(); await process_frame
 	print("PASSIVE_NPC_DIALOGUE checks=",checks," failures=",failures)
 	quit(1 if failures else 0)

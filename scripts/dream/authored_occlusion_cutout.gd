@@ -156,6 +156,10 @@ func register_mesh(visual: MeshInstance3D, moving := false, precise := false) ->
 			var cutout := material_for(original)
 			if cutout != original:
 				visual.set_surface_override_material(surface, cutout)
+	var bounds := visual.get_aabb()
+	if bounds.size.length_squared() > 0.0004:
+		visual.set_instance_shader_parameter(&"cutout_bounds_center", bounds.get_center())
+		visual.set_instance_shader_parameter(&"cutout_bounds_half", bounds.size * 0.5)
 
 
 func material_for(original: Material) -> Material:
@@ -229,6 +233,10 @@ func pbr_material(original: StandardMaterial3D) -> ShaderMaterial:
 	material.set_shader_parameter(&"albedo_color", original.albedo_color)
 	material.set_shader_parameter(&"albedo_texture", original.albedo_texture)
 	material.set_shader_parameter(&"textured", original.albedo_texture != null)
+	material.set_shader_parameter(&"has_roughness_texture", original.roughness_texture != null)
+	material.set_shader_parameter(&"has_metallic_texture", original.metallic_texture != null)
+	material.set_shader_parameter(&"uv1_triplanar", original.uv1_triplanar)
+	material.set_shader_parameter(&"uv1_world_triplanar", original.uv1_world_triplanar)
 	material.set_shader_parameter(&"uv1_scale", original.uv1_scale)
 	material.set_shader_parameter(&"uv1_offset", original.uv1_offset)
 	if unshaded:
@@ -244,6 +252,10 @@ func pbr_material(original: StandardMaterial3D) -> ShaderMaterial:
 	material.set_shader_parameter(&"ao_channel", _channel(original.ao_texture_channel))
 	if original.emission_enabled:
 		material.set_shader_parameter(&"emission_energy_multiplier", original.emission_energy_multiplier)
+		material.set_shader_parameter(&"has_emission_texture", original.emission_texture != null)
+		material.set_shader_parameter(&"emission_operator", int(original.emission_operator))
+		if original.emission_texture != null:
+			material.set_shader_parameter(&"emission_texture", original.emission_texture)
 	_materials[original] = material
 	return material
 

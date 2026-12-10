@@ -19,7 +19,6 @@ class Run:
 	var stops: Vector2
 	var portals: Vector2
 	var crossing_time: float
-	var enclosed := false
 	var speed_ratio := 0.0
 	var exposure := 0.0
 
@@ -91,21 +90,6 @@ func build(g: SET, west: HIGHRISES.Parcel, east: HIGHRISES.Parcel, index: int) -
 	service.crossing_time = plan.z
 	_services.append(service)
 
-func add_enclosed_service(section: Node3D, index: int, height: float) -> void:
-	var site: Vector3 = SERVICES[index]
-	var address := index * ROUTE.SECTOR_LENGTH + site.x
-	var center := ROUTE.axis(address)
-	var emitter := Node3D.new()
-	emitter.name = "EnclosedMetro%d" % index
-	emitter.position = Vector3(center, height, -address)
-	section.add_child(emitter)
-	var service := Run.new()
-	service.train = emitter
-	service.stops = Vector2(center - 32.0, center + 32.0)
-	service.crossing_time = site.z
-	service.enclosed = true
-	_services.append(service)
-
 func rail_services() -> Array[Run]:
 	return _services
 
@@ -116,9 +100,8 @@ func present(elapsed: float) -> void:
 		var x := lerpf(service.stops.x, service.stops.y, .50+.50*sin(phase))
 		service.train.position.x = x
 		service.speed_ratio = absf(cos(phase))
-		if not service.enclosed:
-			var in_tunnel := maxf(service.portals.x - x, x - service.portals.y)
-			service.exposure = 1.0 - smoothstep(0.0, 8.0, in_tunnel)
+		var in_tunnel := maxf(service.portals.x - x, x - service.portals.y)
+		service.exposure = 1.0 - smoothstep(0.0, 8.0, in_tunnel)
 
 static func _portal(g: SET, lot: HIGHRISES.Parcel, mouth: Vector3) -> void:
 	var bank := lot.bank

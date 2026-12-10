@@ -30,8 +30,7 @@ func _open_initial_reference()->void:
 	if not is_instance_valid(reference_preview): toggle_reference()
 
 func _instantiate_world() -> Node3D:
-	var instance: Node3D=WORLD.instantiate()
-	instance.set_script(GAS_WORLD)
+	var instance := WORLD.create(GAS_WORLD)
 	instance.generate_on_ready=false
 	instance.persist_profile=false
 	instance.enable_game_start_cab_exit=false

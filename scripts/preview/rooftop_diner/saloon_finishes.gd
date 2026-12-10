@@ -36,11 +36,11 @@ static func make(shared: Dictionary) -> Dictionary:
 	p.prep_stone.set_shader_parameter(&"albedo_contrast",1.65)
 	p.prep_stone.set_shader_parameter(&"albedo_midpoint",Vector3(.56,.55,.54))
 	p.stone = surface(STONE,"bcad98",Vector2(1.05,.90),Vector2(.33,.57),.28)
-	p.chrome = surface(STEEL,"dce3e6",Vector2(.43,.70),Vector2(.31,.52),.33,.46)
-	p.brass = surface(STEEL,"c5a372",Vector2(.64,.82),Vector2(.37,.55),.26,.32)
-	p.iron = surface(STEEL,"8b8c87",Vector2(.69,.91),Vector2(.43,.69),.37,.35)
-	p.shade_enamel = surface(COATING,"457b69",Vector2(.47,.62),Vector2(.22,.39),.24,.07)
-	p.enamel = surface(COATING,"b4c1ae",Vector2(.88,1.13),Vector2(.26,.43),.20,.04)
+	p.chrome = surface(STEEL,"dce3e6",Vector2(.43,.70),Vector2(.18,.38),.48,.86)
+	p.brass = surface(STEEL,"c5a372",Vector2(.64,.82),Vector2(.24,.44),.44,.82)
+	p.iron = surface(STEEL,"8b8c87",Vector2(.69,.91),Vector2(.34,.58),.54,.68)
+	p.shade_enamel = surface(COATING,"457b69",Vector2(.47,.62),Vector2(.20,.38),.38,.24)
+	p.enamel = surface(COATING,"b4c1ae",Vector2(.88,1.13),Vector2(.24,.42),.34,.20)
 	var seat := (p.vinyl as StandardMaterial3D).duplicate() as StandardMaterial3D
 	seat.albedo_color = Color("963e3a")
 	seat.normal_enabled = true

@@ -758,16 +758,6 @@
     "missing_references": []
   },
   {
-    "name": "capture_tutorial_broken_door",
-    "entry": "res://tests/capture_tutorial_broken_door.gd",
-    "entry_kind": "script",
-    "classification": "diagnostic",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Capture, benchmark, profiler, preview, scratch or one-off diagnostic; outside assertion regression suite.",
-    "missing_references": []
-  },
-  {
     "name": "capture_window_closeup",
     "entry": "res://tests/capture_window_closeup.gd",
     "entry_kind": "script",
@@ -1953,16 +1943,6 @@
     "missing_references": []
   },
   {
-    "name": "office_flank_capture",
-    "entry": "res://tests/office_flank_capture.gd",
-    "entry_kind": "script",
-    "classification": "diagnostic",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Capture, benchmark, profiler, preview, scratch or one-off diagnostic; outside assertion regression suite.",
-    "missing_references": []
-  },
-  {
     "name": "office_flank_generator_test",
     "entry": "res://tests/office_flank_generator_test.gd",
     "entry_kind": "script",
@@ -1971,40 +1951,6 @@
     "user_args": [],
     "reason": "Assertion regression using engine logic/physics; no required rendered frame wait.",
     "missing_references": []
-  },
-  {
-    "name": "office_flank_layout_test",
-    "entry": "res://tests/office_flank_layout_test.gd",
-    "entry_kind": "script",
-    "classification": "skip_missing",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Missing transitive literal load/preload/ext_resource dependencies; retired 2D references are not restored or counted as passed.",
-    "missing_references": [
-      "res://scenes/dream/preview/OfficeFlankPreview.tscn"
-    ]
-  },
-  {
-    "name": "office_flank_movie",
-    "entry": "res://tests/office_flank_movie.gd",
-    "entry_kind": "script",
-    "classification": "diagnostic",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Capture, benchmark, profiler, preview, scratch or one-off diagnostic; outside assertion regression suite.",
-    "missing_references": []
-  },
-  {
-    "name": "office_flank_runtime_test",
-    "entry": "res://tests/office_flank_runtime_test.gd",
-    "entry_kind": "script",
-    "classification": "skip_missing",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Missing transitive literal load/preload/ext_resource dependencies; retired 2D references are not restored or counted as passed.",
-    "missing_references": [
-      "res://scenes/dream/preview/OfficeFlankPreview.tscn"
-    ]
   },
   {
     "name": "office_floor_full_runtime_test",
@@ -2214,16 +2160,6 @@
     "timeout_seconds": 120,
     "user_args": [],
     "reason": "Assertion regression using engine logic/physics; no required rendered frame wait.",
-    "missing_references": []
-  },
-  {
-    "name": "office_skeleton_runtime_test",
-    "entry": "res://tests/office_skeleton_runtime_test.gd",
-    "entry_kind": "script",
-    "classification": "gpu",
-    "timeout_seconds": 180,
-    "user_args": [],
-    "reason": "Requires rendered frame/image or explicit headless refusal; GPU must run serially.",
     "missing_references": []
   },
   {
@@ -2779,16 +2715,6 @@
   {
     "name": "scratch_dialogue_anchor_test",
     "entry": "res://tests/scratch_dialogue_anchor_test.gd",
-    "entry_kind": "script",
-    "classification": "diagnostic",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Capture, benchmark, profiler, preview, scratch or one-off diagnostic; outside assertion regression suite.",
-    "missing_references": []
-  },
-  {
-    "name": "scratch_tutorial_anchor_test",
-    "entry": "res://tests/scratch_tutorial_anchor_test.gd",
     "entry_kind": "script",
     "classification": "diagnostic",
     "timeout_seconds": 120,
@@ -3367,16 +3293,6 @@
     "missing_references": []
   },
   {
-    "name": "test_tutorial_dialogue_integration",
-    "entry": "res://tests/test_tutorial_dialogue_integration.gd",
-    "entry_kind": "script",
-    "classification": "headless",
-    "timeout_seconds": 240,
-    "user_args": [],
-    "reason": "Assertion regression using engine logic/physics; no required rendered frame wait.",
-    "missing_references": []
-  },
-  {
     "name": "test_ui_alignment_integration",
     "entry": "res://tests/test_ui_alignment_integration.gd",
     "entry_kind": "script",
@@ -3454,36 +3370,6 @@
     "timeout_seconds": 180,
     "user_args": [],
     "reason": "Requires rendered frame/image or explicit headless refusal; GPU must run serially.",
-    "missing_references": []
-  },
-  {
-    "name": "tutorial_room_direct_flow_test",
-    "entry": "res://tests/tutorial_room_direct_flow_test.gd",
-    "entry_kind": "script",
-    "classification": "headless",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Assertion regression using engine logic/physics; no required rendered frame wait.",
-    "missing_references": []
-  },
-  {
-    "name": "tutorial_room_flow_test",
-    "entry": "res://tests/tutorial_room_flow_test.tscn",
-    "entry_kind": "scene",
-    "classification": "headless",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Assertion regression using engine logic/physics; no required rendered frame wait.",
-    "missing_references": []
-  },
-  {
-    "name": "tutorial_room_layout_test",
-    "entry": "res://tests/tutorial_room_layout_test.gd",
-    "entry_kind": "script",
-    "classification": "headless",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Assertion regression using engine logic/physics; no required rendered frame wait.",
     "missing_references": []
   },
   {
@@ -3565,26 +3451,6 @@
     "entry": "res://tests/passive_npc_dialogue_delivery.gd",
     "name": "passive_npc_dialogue_delivery",
     "reason": "Actual Main GPU Camera delivery, rendered frames and normal input flow."
-  },
-  {
-    "name": "tutorial_maintenance_retirement",
-    "entry": "res://tests/tutorial_maintenance_test.gd",
-    "entry_kind": "script",
-    "classification": "headless",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "Retired colour-filter settings cannot re-enable; maintenance tutorial display/material/lighting integration.",
-    "missing_references": []
-  },
-  {
-    "name": "tutorial_tv_revision",
-    "entry": "res://tests/tutorial_revision_test.gd",
-    "entry_kind": "script",
-    "classification": "headless",
-    "timeout_seconds": 120,
-    "user_args": [],
-    "reason": "TV lesson order, departure power and doors, 50-health mannequin and formal projectile-speed contract.",
-    "missing_references": []
   },
   {
     "name": "rendering_backend_unification_camera",

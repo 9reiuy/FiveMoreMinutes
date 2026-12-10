@@ -45,29 +45,35 @@ static func build(host: Node3D) -> Array[Berth]:
 	var finishes := CityArt.station_finishes()
 	var result: Array[Berth] = []
 	for index in BERTHS.size():
-		var layout: Vector3 = BERTHS[index]
-		var sector := floori(layout.x/Route.SECTOR_LENGTH)
-		var lot := Highrises.parcels(sector,layout.y)[int(layout.z)]
-		var berth := Berth.new()
-		berth.wall_z = -lot.edge
-		berth.side = -lot.bank
-		var front := berth.wall_z-berth.side*Station.DOOR_DEPTH
-		berth.curb_z = berth.wall_z-berth.side*CURB_OUTSET
-		var at := Vector3(-layout.x,DECK_Y,front)
-		berth.district_anchor = Node3D.new()
-		berth.district_anchor.name = "Landing%d" % (index+1)
-		host.add_child(berth.district_anchor)
-		berth.station = Station.new()
-		berth.station.name = "GalleryStation%d" % (index+1)
-		berth.station.position = at
-		berth.station.rotation.y = PI if berth.side<0.0 else 0.0
-		berth.district_anchor.add_child(berth.station)
-		berth.station.build(finishes,index,TITLES[index],true)
-		var landing := Set.new(berth.district_anchor,finishes)
-		_landing(landing,at,berth,Frontages.upper_edge(lot,sector)-.07)
-		landing.flush()
-		result.append(berth)
+		result.append(_build_berth(host,index,finishes))
 	return result
+
+static func build_terminal(host: Node3D) -> Berth:
+	return _build_berth(host,BERTHS.size()-1,CityArt.station_finishes())
+
+static func _build_berth(host: Node3D, index: int, finishes: Dictionary) -> Berth:
+	var layout: Vector3 = BERTHS[index]
+	var sector := floori(layout.x/Route.SECTOR_LENGTH)
+	var lot := Highrises.parcels(sector,layout.y)[int(layout.z)]
+	var berth := Berth.new()
+	berth.wall_z = -lot.edge
+	berth.side = -lot.bank
+	var front := berth.wall_z-berth.side*Station.DOOR_DEPTH
+	berth.curb_z = berth.wall_z-berth.side*CURB_OUTSET
+	var at := Vector3(-layout.x,DECK_Y,front)
+	berth.district_anchor = Node3D.new()
+	berth.district_anchor.name = "Landing%d" % (index+1)
+	host.add_child(berth.district_anchor)
+	berth.station = Station.new()
+	berth.station.name = "GalleryStation%d" % (index+1)
+	berth.station.position = at
+	berth.station.rotation.y = PI if berth.side<0.0 else 0.0
+	berth.district_anchor.add_child(berth.station)
+	berth.station.build(finishes,index,TITLES[index],true)
+	var landing := Set.new(berth.district_anchor,finishes)
+	_landing(landing,at,berth,Frontages.upper_edge(lot,sector)-.07)
+	landing.flush()
+	return berth
 
 static func _landing(g: Set, at: Vector3, berth: Berth, rail_line: float) -> void:
 	var side := berth.side

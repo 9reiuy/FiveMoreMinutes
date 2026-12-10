@@ -2,6 +2,7 @@ extends SceneTree
 ## Real-GPU 3D depth oracle and main-Camera review. The oracle intersects source
 ## triangles directly; it does not reuse the runtime's shadow or physics result.
 const OUT := "res://.runtime/hellkind_purple_sample_20261103/volume_shadow_revision"
+const WOO_FIXTURE = preload("res://tests/support/woo_visibility_fixture.gd")
 const FIELD = preload("res://scripts/preview/woo_visibility_shadow.gd")
 const BREACH = preload("res://scripts/dream/shared_wall_breach.gd")
 var lab
@@ -295,7 +296,7 @@ func run() -> void:
 	DisplayServer.window_set_position(Vector2i(-20000,-20000))
 	check(DisplayServer.get_name() != "headless", "Actual GPU renderer")
 	await synthetic_test()
-	lab = load("res://scenes/preview/visibility_light_sample.tscn").instantiate()
+	lab = WOO_FIXTURE.create()
 	lab.use_volume_visibility = true
 	lab.style_index = 3
 	root.add_child(lab)

@@ -5,7 +5,8 @@ extends RefCounted
 const TAKEOFF := 0.285
 const TOUCHDOWN := 0.875
 const JUMP_HEIGHT := 17.0
-const BREATH_PERIOD := 2.70
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
+const BREATH_PERIOD := BREATH.PERIOD
 const READY_BARREL_DEGREES := 76.0
 
 var active := false
@@ -98,8 +99,7 @@ func _sample_prop(clip: StringName, clock: float, style: int, delta: float) -> v
 	var present := smoothstep(0.0,1.0,draw_amount)
 	var high := smoothstep(0.0,1.0,raised)
 	# The breathing clock survives changes between the two armed loops.
-	var cycle := fposmod(clock+0.19*style,BREATH_PERIOD)
-	var breath := _pulse(cycle,0.0,1.02,1.13,BREATH_PERIOD)
+	var breath := BREATH.sample(clock + 0.19 * style)
 	posture.x = -1.85*breath*present
 	var grip := Vector2(lerpf(2.9,-5.4,high),lerpf(-.5,-2.6,high)-1.75*breath)
 	var free := Vector2(lerpf(-1.3,-3.3,high),lerpf(-.1,-2.1,high)-.55*breath)

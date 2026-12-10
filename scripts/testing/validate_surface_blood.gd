@@ -15,7 +15,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(OUTPUT)
 	AudioServer.set_bus_mute(0,true)
 	check("private_audio_muted",AudioServer.is_bus_mute(0))
-	sample = load("res://scenes/testing/BloodSurfacePreview.tscn").instantiate(); root.add_child(sample)
+	sample = load("res://scripts/testing/blood_surface_sample.gd").new(); root.add_child(sample)
 	while not sample.ready_world: await process_frame
 	sample.set_drag_style(false)
 	var controller := root.get_node_or_null("DreamTimeController")

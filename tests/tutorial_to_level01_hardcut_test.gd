@@ -239,6 +239,10 @@ func click_empty_attack() -> void:
 	press.position = root.get_visible_rect().get_center()
 	press.global_position = press.position
 	press.pressed = true
+	if DisplayServer.get_name() == "headless":
+		player._unhandled_input(press)
+		await ticks(4)
+		return
 	Input.parse_input_event(press)
 	Input.flush_buffered_events()
 	await ticks(4)
@@ -351,15 +355,21 @@ func check_maintenance_orders() -> void:
 				check(is_equal_approx(before_pause, orders.elapsed), "Pausing holds the dialogue on its current line")
 				pause_checked = true
 			var line: String = speech.dialogue_label.text
-			if speech.visible and not line.is_empty() and (spoken.is_empty() or spoken.back() != line):
+			# The live label contains a growing prefix. Rich color and shake both
+			# use the same control, so check the displayed BBCode for the effect.
+			if speech.visible and not line.is_empty() and not expected[orders.line_index].begins_with(line):
+				check(false, "Unexpected text during reveal: " + line)
+			if speech.visible and line == expected[orders.line_index] and (spoken.is_empty() or spoken.back() != line):
 				spoken.append(line)
 				var shaking_label := speech.get_node_or_null("ShakingText") as RichTextLabel
-				var shaking := shaking_label != null and shaking_label.is_visible_in_tree()
+				var rich_visible := shaking_label != null and shaking_label.is_visible_in_tree()
+				var shaking := rich_visible and "[shake" in shaking_label.text
 				if line == expected[2]:
 					correct_text_shake = correct_text_shake and shaking and not speech.dialogue_label.visible \
 						and shaking_label.get_parsed_text() == line
 				else:
-					correct_text_shake = correct_text_shake and not shaking and speech.dialogue_label.visible
+					correct_text_shake = correct_text_shake and not shaking and (speech.dialogue_label.visible \
+							or (rich_visible and shaking_label.get_parsed_text() == line))
 				if line in [expected[1], expected[2]]:
 					right_camera = right_camera and world.dialogue_camera.current_speaker == world.exit_guard \
 						and world.camera_rig.position.x > world.LINK_START_X - 5.0
@@ -502,11 +512,26 @@ func run() -> void:
 		and bool(tv0.screen_material.get_shader_parameter(&"use_terminal_feed")),
 		"Locked check-in CRT lights its glass for the interactive OHI display")
 
+	var expected_report := "\n".join([
+		"OHI-BIOS v4.2.1 (C) OSHIMA HEAVY IND.", "INIT TERMINAL OS... OK",
+		"EMPLOYEE ID: OHI-4092 [REI]", "BADGE SENSOR: ONLINE", "NETWORK MODE: RECEIVE ONLY",
+	])
+	var boot_log := intro.terminal.viewport.find_child("BootLog", true, false) as RichTextLabel
+	var boot_edges := intro.terminal.viewport.get_node_or_null("TerminalUI/BootPhosphor/LetterEdges") as ColorRect
+	var only_boot_report := is_instance_valid(boot_log)
 	var saw_42 := false
 	var saw_89 := false
+	var saw_o := false
+	var saw_oh := false
 	var s0_text := ""
-	for _w in 280:
+	# Three cursor blinks precede the first key. Sample both opening strikes before sync.
+	for _w in 500:
 		s0_text = intro.terminal.get_rendered_text_snapshot()
+		if only_boot_report:
+			var report := boot_log.get_parsed_text().trim_suffix(" █").get_slice("\n\nSYNCING PROFILE ", 0)
+			only_boot_report = expected_report.begins_with(report)
+			saw_o = saw_o or report == "O"
+			saw_oh = saw_oh or report == "OH"
 		var pct: int = intro.terminal.call("get_boot_progress_pct")
 		if pct == 42:
 			saw_42 = true
@@ -515,27 +540,51 @@ func run() -> void:
 		if "SYNCING PROFILE" in s0_text and pct >= 42:
 			break
 		await create_timer(0.03, false, false, true).timeout
+	check(saw_o and saw_oh, "The opening O and H reach the screen on separate keystrokes")
 	check(saw_42, "S0 disk load visibly stalls at 42% milestone")
 	check("OHI-BIOS v4.2" in s0_text and "OSHIMA HEAVY IND." in s0_text
 		and "EMPLOYEE ID: OHI-4092 [REI]" in s0_text
 		and "NETWORK MODE: RECEIVE ONLY" in s0_text
 		and not ("VLNK" in s0_text) and not ("再睡五分钟" in s0_text),
 		"S0 OHI BIOS boot text exact, foreshadows RECEIVE ONLY, zero VLNK or forbidden title (got=%s)" % s0_text.replace("\n", " | "))
+	check(only_boot_report and expected_report in s0_text, "S0 types the original five self-check lines without additional dialogue")
+	check(is_instance_valid(boot_edges) and boot_edges.is_visible_in_tree() and boot_edges.material is ShaderMaterial,
+		"S0 shows the letter-edge effect on the original boot report")
 	await capture("t00a_s0_boot_ohi")
 
-	# Wait naturally through remaining S0 (89% stall -> 100%) + S1 logo + 4 greeting lines -> embedded green cursor activation
+	var greet_edges := intro.terminal.viewport.get_node_or_null("TerminalUI/GreetingPhosphor/LetterEdges") as ColorRect
+	var partial_greetings := {}
+	var caret_moved := false
+	var previous_caret := -1.0
+	var previous_row := -1
+	# Watch the camera's terminal through disk sync, all four printed lines and sign-in activation.
 	for _w in 320:
 		var pct2: int = intro.terminal.call("get_boot_progress_pct")
 		if pct2 == 89:
 			saw_89 = true
+		if is_instance_valid(greet_edges) and greet_edges.is_visible_in_tree():
+			var ink := greet_edges.material as ShaderMaterial
+			var row := int(ink.get_shader_parameter("active_row"))
+			var caret := float(ink.get_shader_parameter("caret_x"))
+			var label: Label = intro.terminal._greet_labels[row]
+			if label.visible_characters > 2 and label.visible_characters < label.text.length():
+				partial_greetings[label.name] = true
+				caret_moved = caret_moved or (previous_row == row and caret > previous_caret)
+			previous_row = row
+			previous_caret = caret
 		if int(intro.phase) == intro.Phase.S1_CHECKIN and bool(intro.terminal.call("is_cursor_active")):
 			break
 		await create_timer(0.03, false, false, true).timeout
 	check(saw_89, "S0 disk load visibly stalls at 89% milestone before finishing")
+	check(partial_greetings.size() == 4 and caret_moved,
+		"S1 prints each greeting in partial steps and advances the phosphor block across the row")
 	check(int(intro.phase) == intro.Phase.S1_CHECKIN and bool(intro.terminal.call("is_cursor_active")),
 		"S0 transitions cleanly to S1_CHECKIN and activates embedded SubViewport green cursor")
 
 	# --- S1: OHI Check-In Screen + Embedded Green Pixel Cursor Hover + 5-Frame Phosphor Trails ---
+	check(is_instance_valid(boot_edges) and not boot_edges.is_visible_in_tree()
+		and is_instance_valid(boot_log) and not boot_log.is_visible_in_tree(),
+		"S1 hides the boot report and its letter-edge effect before showing check-in")
 	var s1_text: String = intro.terminal.get_rendered_text_snapshot()
 	check("OSHIMA HEAVY INDUSTRIES" in s1_text and "大岛重工集团" in s1_text
 		and "[RX-ONLY]" in s1_text and "SYS_STATUS : NORMAL" in s1_text
@@ -569,6 +618,8 @@ func run() -> void:
 		"Left-click on hovered CheckInBtn transitions S1_CHECKIN -> S2_CONFIRM")
 	check(not bool(intro.terminal.call("is_cursor_active")) and intro.terminal.green_cursor.visible,
 		"Embedded green cursor freezes input and stays visible inside TV screen after click")
+	check(is_instance_valid(greet_edges) and not greet_edges.is_visible_in_tree(),
+		"The greeting's typing effect is hidden on the separate confirmation screen")
 	await create_timer(0.35, false, false, true).timeout
 	var s2_text: String = intro.terminal.get_rendered_text_snapshot()
 	check("[ OK ] 签到完成 // OHI-4092" in s2_text and ">>> 请前往右侧核验区 >>>" in s2_text,

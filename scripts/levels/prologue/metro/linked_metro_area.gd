@@ -8,7 +8,6 @@ const ASSETS := preload("res://art/Dream/MetroStation/LowerHarbor.scn")
 const CUTOUT := preload("res://scripts/dream/authored_occlusion_cutout.gd")
 const TRAIN := preload("res://scripts/levels/prologue/metro/metro_train.gd")
 const REFERENCE_ART := preload("res://scripts/levels/prologue/metro/train_reference_art.gd")
-const DEPARTURE := preload("res://scripts/levels/prologue/metro/metro_departure_cinematic.gd")
 const PLATFORM := Rect2i(-24, 2, 48, 6)
 const FAR_PLATFORM := Rect2i(-24, -5, 48, 3)
 const CHECKPOINT := Rect2i(-3, 8, 5, 10)
@@ -30,6 +29,7 @@ const CHECKPOINT_PASSAGES := [
 ]
 const SECURITY_GUARD_POST := Vector2(.39, 14.35)
 const TRAIN_TRAVEL_SECONDS := 4.6
+const UNLOAD_SECONDS := .72
 const TAIL_DOCK_X := 44.5
 const TAIL_ENTRY_WIDTH := 1.34
 const DOOR_LANE_OFFSET := .38
@@ -60,7 +60,7 @@ var train: TRAIN
 var _service := Service.WAITING_AT_PLATFORM
 var _passenger_queue: Array[Dictionary] = []
 var _passengers: Array[Dictionary] = []
-var departure: DEPARTURE
+var _unload_elapsed := 0.0
 var _track_edge: CollisionShape2D
 var _tail_threshold := Vector2.INF
 
@@ -117,7 +117,10 @@ func build() -> void:
 	models.position = MODEL_OFFSET
 	var station: Node3D = models.get_node("LowerHarborStation")
 	station.get_node("TunnelRoofs").hide()
+	var diffusers := FINISH.separate_ceiling_diffusers(station)
 	for surface: MeshInstance3D in station.get_node("StationCeiling_Cutaway").find_children("*", "MeshInstance3D", true, false):
+		if surface == diffusers:
+			continue
 		surface.layers = CEILING_LAYER
 		# Blood receivers add a layer visible to the gameplay camera.
 		surface.set_meta(&"surface_blood_excluded", true)
@@ -126,6 +129,8 @@ func build() -> void:
 	train_body.set_script(TRAIN)
 	train = train_body as TRAIN
 	train.station_only = true
+	for fixture: MeshInstance3D in train.find_children("InteriorLightDiffusers", "MeshInstance3D", true, false):
+		preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(fixture)
 	train.journey_duration = TRAIN_TRAVEL_SECONDS
 	train.door_fraction = 1.0
 	train.doors_wanted_open = true
@@ -137,9 +142,6 @@ func build() -> void:
 	FINISH.apply(station)
 	preload("res://scripts/dream/packed_fixture_sources.gd").mark_tree(station)
 	_apply_station_top_black(station)
-	departure = DEPARTURE.new()
-	departure.name = "MetroDeparture"
-	_art.add_child(departure)
 	_build_platform_solids(station)
 
 	var south_fade := Vector2(NECK.end.y - 2.82, NECK.end.y - .5) + Vector2.ONE * _offset.y
@@ -162,28 +164,24 @@ func build() -> void:
 func activate(room_id: int) -> void:
 	_art.show()
 	_art.process_mode = Node.PROCESS_MODE_INHERIT
-	var far_doors := _boarding_doors(-1.0)
 	if _world.spawn_content:
-		_queue_first_train(far_doors, _boarding_doors(1.0))
+		_queue_first_train(_boarding_doors(-1.0), _boarding_doors(1.0))
 		_post_security_guard(room_id)
-	departure.play(_world, far_doors.front() if not far_doors.is_empty() else null, -DOOR_LANE_OFFSET)
+	_unload_elapsed = 0.0
 	_service = Service.UNLOADING
 
 
 func update_service(delta: float, room_id: int) -> void:
 	if _service == Service.UNLOADING:
-		# Prepare one actor at a time during the pan. All walkers use the same clock.
+		# Stage one passenger per physics frame, then let them step out together.
 		if not _passenger_queue.is_empty():
 			_stage_passenger(_passenger_queue.pop_front(), room_id)
 			return
-		departure.advance(delta)
-		if departure.beat >= DEPARTURE.Beat.BOARD and train.phase == "DOCKED":
-			# The speaker enters while the passengers step off through open doors.
-			var progress := departure.boarding_progress()
-			_update_exits(progress, delta)
-			if progress >= 1.0:
-				train.request_depart()
-		if departure.beat == DEPARTURE.Beat.DONE:
+		_unload_elapsed += delta
+		var progress := minf(_unload_elapsed / UNLOAD_SECONDS, 1.0)
+		_update_exits(progress, delta)
+		if progress >= 1.0:
+			train.request_depart()
 			_release_passengers()
 			_service = Service.WAITING_FOR_CLEAR
 	elif _service == Service.WAITING_FOR_CLEAR and train.phase == "AWAY":
@@ -294,7 +292,7 @@ func _stage_passenger(slot: Dictionary, room_id: int) -> void:
 	var exits := [Vector2(lane, 1.19), Vector2(.62, 1.43), Vector2(-.62, 1.43),
 		Vector2(.87, 2.04), Vector2(-.87, 2.04), Vector2(0.0, 2.30)]
 	if side < 0.0:
-		# Clear the speaker's path through the center of the far doorway.
+		# Past the far doorway, leave room between the landing and the track.
 		exits.push_front(Vector2(.86, 1.75))
 	for offset: Vector2 in exits:
 		var candidate := (sill + Vector2(offset.x, offset.y * side)) * unit
@@ -317,7 +315,7 @@ func _stage_passenger(slot: Dictionary, room_id: int) -> void:
 	actor.hide()
 	# Step across the bridge without the track barrier catching the body.
 	# Swept shots query the shape even while the Area is unmonitorable.
-	# The end of the cutscene restores both the shape and the regular AI.
+	# Reaching the platform restores both the shape and the regular AI.
 	actor.hurtbox_collision.set_deferred("disabled", true)
 	actor.hurtbox.set_deferred("monitorable", false)
 	actor._apply_live_facing(Vector2.DOWN * side)
@@ -619,6 +617,8 @@ func _sign(parent: Node3D, words: String, at: Vector3, yaw: float) -> void:
 
 
 func _build_lighting() -> void:
+	var checkpoint_breath: Array = []
+	var cp_idx := 0
 	for at: Vector3 in [Vector3(1.36, 2.39, 18.87), Vector3(-3.36, 2.45, 14.07), Vector3(1.36, 2.45, 9.96)]:
 		var yaw := PI * .5 if at.x < 0.0 else -PI * .5
 		var fixture := M.cold_fixture(_art, "CheckpointFluorescent", at, 1, yaw)
@@ -627,11 +627,43 @@ func _build_lighting() -> void:
 		light.light_energy = 1.9
 		light.omni_range = 6.25
 		light.light_specular = .25
+		if cp_idx in [1, 2]:
+			checkpoint_breath.append({"light": light, "amp": 0.050, "freq": 0.56 + float(cp_idx) * 0.06, "phase": float(cp_idx) * 1.5})
+		cp_idx += 1
 		var diffuser: MeshInstance3D = fixture.get_node("ColdTube")
 		var luminous := diffuser.material_override as StandardMaterial3D
 		luminous.albedo_color = FINISH.WHITE_LIGHT
 		luminous.emission = FINISH.WHITE_LIGHT
 		luminous.emission_energy_multiplier = 1.45
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var atmo := Node3D.new()
+	atmo.name = "MetroAtmosphere"
+	atmo.set_meta(&"independent_scene_lights", true)
+	_art.add_child(atmo)
+	# Deep track-trench subway haze & airy platform depth veil.
+	ATMO.add_fog_volume(atmo, &"MetroTrackMist", Vector3(0.0, 1.15, -1.5),
+		Vector3(48.0, 3.2, 5.5), 0.036, Color(0.76, 0.85, 0.96), 1, -0.35, Vector3.ZERO, Vector3(0.24, 0.24, 0.24), 0.08)
+	ATMO.add_fog_volume(atmo, &"MetroPlatformMist", Vector3(0.0, 1.45, 4.8),
+		Vector3(46.0, 2.8, 6.2), 0.016, Color(0.84, 0.90, 0.96), 1, -0.45, Vector3.ZERO, Vector3(0.22, 0.22, 0.22), 0.07)
+	for x_sc: float in [-7.0, 0.0, 7.0]:
+		ATMO.add_accent_light(atmo, StringName("MetroPlatformScatter_%d" % int(x_sc + 10.0)),
+			Vector3(x_sc, 2.45, 2.4), Color("bfd4ee"), 0.16, 8.5, 1.35, 8.0)
+	# 10% practical color accents: mint turnstile card readers + warm tunnel-mouth beacons.
+	for x_gate: float in [-1.62, 0.64]:
+		ATMO.add_accent_light(atmo, StringName("GateReaderGlow_%d" % int((x_gate + 2.0) * 10.0)),
+			Vector3(x_gate, 1.25, TICKET_GATE_Z + 0.35), Color("58e8b0"), 0.42, 2.4, 1.60, 1.8)
+	for x_end: float in [-19.5, 19.5]:
+		ATMO.add_accent_light(atmo, StringName("TunnelMouthAmber_%d" % int(x_end + 25.0)),
+			Vector3(x_end, 2.05, 0.2), Color("ff9e46"), 0.85, 6.5, 1.45, 3.2)
+	# Purely lit train undercarriage brake/pneumatic steam venting along the platform edge gap.
+	for st_i in 3:
+		var sx: float = [-4.8, 1.8, 7.8][st_i]
+		ATMO.add_steam_plume(atmo, StringName("TrainVentSteam_%d" % st_i), Vector3(sx, 0.12, 1.75),
+			Vector2(3.2, 0.85), 1.65, 14, Color(0.86, 0.92, 0.98, 0.22), 0.21, 0.64, 0.20, 4003 + st_i * 19)
+	ATMO.add_lit_dust_volume(atmo, &"MetroPlatformDust", Vector3(0.0, 1.60, 4.2),
+		Vector3(42.0, 2.8, 8.0), 80, Color(0.86, 0.91, 0.98), 4073, 0.90, 0.16)
+	if not checkpoint_breath.is_empty():
+		ATMO.add_light_breather(atmo, checkpoint_breath)
 	for x: float in [-16.0, 0.0, 16.0]:
 		var probe := ReflectionProbe.new()
 		probe.name = "LowerHarborReflection"

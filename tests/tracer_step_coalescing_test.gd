@@ -42,7 +42,7 @@ func run() -> void:
 	Engine.max_fps = 0
 	var settings := root.get_node("SettingsManager")
 	var saved: Dictionary = settings.values.duplicate(true)
-	world = load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	world = preload("res://tests/support/office_render_fixture.gd").create(true)
 	world.generate_on_ready = false
 	world.persist_profile = false
 	world.enable_game_start_cab_exit = false

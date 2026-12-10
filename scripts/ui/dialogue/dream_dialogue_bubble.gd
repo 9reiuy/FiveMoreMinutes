@@ -523,6 +523,7 @@ func show_dialogue(
 	
 	# Layout integrated bottom strip along inner bottom edge
 	var inner_width: float = bubble_w - 24.0
+	progress_bar_container.show()
 	progress_bar_container.position = Vector2(12.0, round(bubble_h - 11.0))
 	progress_bar_container.size = Vector2(inner_width, 7.0)
 	
@@ -539,6 +540,13 @@ func show_dialogue(
 	if is_instance_valid(options_container):
 		options_container.modulate.a = 1.0
 		options_container.visible = true
+
+
+## Start a speaker line without in-bubble choices. Its owner drives the typewriter
+## with set_typing_progress and may opt in to a visible countdown.
+func begin_caption(text: String, speaker: Vector2, show_timer := false) -> void:
+	show_dialogue(text, speaker, [], "")
+	progress_bar_container.visible = show_timer
 
 
 func set_speaker_hud_position(pos: Vector2) -> void:

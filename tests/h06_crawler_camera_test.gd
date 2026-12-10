@@ -88,6 +88,8 @@ func capture_motion() -> void:
 	var body: MOTION=world.crawler_motion
 	check(body.gait.debug_state().all(func(state:Dictionary):return state.error<.015 and absf((state.ankle as Vector3).y-.317)<.02),"all six landing feet settle on the docked cargo deck")
 	check(body.damage_owner==boss and body.is_in_group(&"dream_enemies") and boss.collision_layer==0,"leg and chassis hits resolve to one shared boss health owner")
+	var melee_targets: Array = world.get_dream_enemies_snapshot()
+	check(melee_targets.count(boss) == 1 and not melee_targets.has(body), "a single area attack cannot count both the leg proxy and H06")
 	var leg:Dictionary=body.gait.legs[1]
 	var foot:Vector3=leg.ankle.global_position
 	var aim:=Vector2(foot.x,foot.z)*32
@@ -107,6 +109,7 @@ func capture_motion() -> void:
 		await physics_frame
 	check(is_equal_approx(boss.current_health,hp-1.0) and shield_hits.size()==1,"the extended leg catches the side shot and the phase-two armor receives a tenth of its damage")
 	boss.take_damage(10000)
+	body.take_damage(.1)
 	check(world.stage==CHAPTER.Stage.EXIT and world.blockout.inclined_lift.travel==world.blockout.inclined_lift.Travel.ARRIVING
 		and body.collision_layer==0 and not body.is_in_group(&"dream_enemies"),"defeat releases collision and continues the upward ride")
 	await frames(40)

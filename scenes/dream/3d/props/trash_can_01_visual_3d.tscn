@@ -1,14 +1,21 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="ArrayMesh" path="res://art/Dream/3d_props/mesh_trash_can_01.obj" id="1_mesh"]
 [ext_resource type="Texture2D" path="res://art/Dream/3d_props/tex_trash_can_01.png" id="2_tex"]
 [ext_resource type="Texture2D" path="res://art/Dream/shadow.png" id="3_shadow_tex"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Normal.png" id="pbr_nor_tex"]
+[ext_resource type="Texture2D" path="res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png" id="pbr_rgh_tex"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_TrashCan"]
 albedo_texture = ExtResource("2_tex")
-texture_filter = 0
-metallic = 0.1
-roughness = 0.85
+texture_filter = 2
+metallic = 0.72
+metallic_specular = 0.56
+roughness = 0.38
+roughness_texture = ExtResource("pbr_rgh_tex")
+normal_enabled = true
+normal_scale = 0.52
+normal_texture = ExtResource("pbr_nor_tex")
 
 [sub_resource type="StandardMaterial3D" id="Mat_Shadow"]
 transparency = 1

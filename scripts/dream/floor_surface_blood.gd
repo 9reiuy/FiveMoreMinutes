@@ -120,6 +120,10 @@ func emit_spray(origin: Vector3, direction: Vector3, lethal := false, strength :
 	if not _added_meshes.is_empty(): _flush_added_meshes()
 	super.emit_spray(origin, direction, lethal, strength, seed_value)
 
+func emit_wound_spray(origin: Vector3, direction: Vector3) -> void:
+	if not _added_meshes.is_empty(): _flush_added_meshes()
+	super.emit_wound_spray(origin, direction)
+
 func trace(from: Vector3, to: Vector3) -> Dictionary:
 	if not _added_meshes.is_empty(): _flush_added_meshes()
 	return super.trace(from, to)

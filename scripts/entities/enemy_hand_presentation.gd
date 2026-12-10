@@ -72,7 +72,8 @@ func apply(movement_blocked: bool = false) -> void:
 		POSE.apply_grips(sprite,weapon_id,grip_left,grip_right)
 		return
 	if movement_blocked or actor.burning_panic: return
-	var angle := _screen_direction().angle()
+	var facing: Vector2 = actor.last_facing_direction
+	var angle := project_direction(facing if facing.length_squared() >= 0.0001 else Vector2.RIGHT).angle()
 	var mirror := -1.0 if actor.character_visual.scale.x < 0.0 else 1.0
 	var left_offset := Vector2.ZERO
 	var right_offset := Vector2.ZERO
@@ -90,9 +91,7 @@ func apply(movement_blocked: bool = false) -> void:
 		hand.position = center - hand.texture.get_size() * .5
 		hand.z_index = POSE.orbit_depth(phase,hand.z_index)
 
-func _screen_direction() -> Vector2:
-	var direction: Vector2 = actor.last_facing_direction
-	if direction.length_squared()<.0001: direction = Vector2.RIGHT
+func project_direction(direction: Vector2) -> Vector2:
 	var world: Node = actor._get_world()
 	if world is Node3D and world.has_method("get_gameplay_world_position"):
 		var camera: Camera3D = world.get("camera_3d")

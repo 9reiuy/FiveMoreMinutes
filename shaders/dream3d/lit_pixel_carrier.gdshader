@@ -91,9 +91,12 @@ float combined_cutout(vec2 screen_uv) {
 
 void fragment() {
 	vec4 pixel = texture(capture_texture, UV);
+	bool rear = held_weapon_rear_texel(pixel.a);
+	if (rear && held_weapon_overlaps_owner(UV)) { discard; }
+	if (rear) { pixel.a = held_weapon_rear_alpha(pixel.a); }
 	vec3 spatial_position = reference_view_position(VERTEX, INV_VIEW_MATRIX, VIEW_MATRIX);
 	vec3 draw_position = spatial_position;
-	if (pixel.a > 0.05) { draw_position = held_weapon_draw_position(spatial_position, VERTEX, UV, INV_VIEW_MATRIX); }
+	if (pixel.a > 0.05 && !rear) { draw_position = held_weapon_draw_position(spatial_position, VERTEX, UV, INV_VIEW_MATRIX); }
 	DEPTH = reference_fragment_depth(draw_position, FRAGCOORD.z, PROJECTION_MATRIX);
 	if (reference_depth_enabled) { LIGHT_VERTEX = spatial_position; }
 	ALBEDO = capture_albedo(pixel.rgb);

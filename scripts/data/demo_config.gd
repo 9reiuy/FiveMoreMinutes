@@ -347,8 +347,8 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 @export var player_visual_offset: Vector2 = Vector2(0.0, -18.25)
 ## dream_chr_32x32.png为32px分层图集；以下位置均以脚底(0,0)为视觉基准。
 @export var player_parts_ground_offset: Vector2 = Vector2.ZERO
-@export_range(1.0, 4.0, 0.1) var player_idle_breath_period: float = 1.8
-@export_range(0.0, 4.0, 1.0) var player_idle_body_breath_pixels: float = 1.0
+@export_range(1.0, 4.0, 0.1) var player_idle_breath_period: float = preload("res://scripts/story/humanoid_breath.gd").PERIOD
+@export_range(0.0, 4.0, 0.05) var player_idle_body_breath_pixels: float = 1.15
 @export_range(0.0, 4.0, 1.0) var player_idle_head_breath_pixels: float = 2.0
 @export_range(1.0, 12.0, 0.5) var player_blink_interval_min: float = 2.0
 @export_range(1.0, 12.0, 0.5) var player_blink_interval_max: float = 6.0

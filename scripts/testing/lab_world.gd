@@ -1,5 +1,7 @@
 extends "res://scripts/dream/office_skeleton_world_base.gd"
-## Only the independent lab opts into test policy. Production stays untouched.
+## Controlled office layout for effect previews and automated checks.
+const WORLD_SCENE := preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
+const PLAYER_SCRIPT := preload("res://scripts/testing/lab_player.gd")
 const PLAYER_SHADOW_RECEIVER := preload("res://scripts/testing/lab_player_shadow_receiver.gd")
 var lab_native_layout := false
 var lab_furniture := true
@@ -13,6 +15,23 @@ var lab_cutout_usec := 0
 var lab_whitebox := true
 ## Diagnostic ablations, deliberately absent from every production world.
 var lab_probe_flags: Dictionary = {}
+
+static func create(world_script: Script = null, world_name: StringName = &"LabWorld") -> Node3D:
+	var world := WORLD_SCENE.instantiate() as Node3D
+	if world_script == null:
+		world_script = load("res://scripts/testing/lab_world.gd") as Script
+	world.set_script(world_script)
+	# Clear the formal entry identity before the world enters the tree.
+	world.scene_file_path = ""
+	world.name = world_name
+	world.set(&"generate_on_ready", false)
+	world.set(&"persist_profile", false)
+	world.set(&"enable_game_start_cab_exit", false)
+	world.set(&"disable_player_combat", false)
+	world.set(&"spawn_content", true)
+	world.set(&"approved_sample_art_enabled", true)
+	world.get_node(^"GameplayCanvas/GameplayWorld/DreamPlayer").set_script(PLAYER_SCRIPT)
+	return world
 
 func disperse_smoke_segment(from:Vector2,to:Vector2)->void:
 	if not lab_probe_flags.get("skip_smoke_disperse",false): super.disperse_smoke_segment(from,to)

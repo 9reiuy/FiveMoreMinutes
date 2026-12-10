@@ -1,0 +1,122 @@
+title: Chapter2_01_DinerBrief
+chapter: 第二章
+chapter_order: 3
+order: 25
+level: 2-1
+display: 2-1 餐吧据点 · 线索分工
+lane: both
+kind: cutscene
+pacing: 站桩日常
+status: planned
+runtime: planned
+summary: 双女主对照 anonymous.7z 与第一段短闪，锁定下港 OHI-MED 配给线；定下女主2 跑单打探、Rei 夜潜分工。
+foreshadow: diner_bond:echo, ohi_med:echo
+source: story/03_chapter2_city_investigation.yarn
+next_nodes: Chapter2_02_P2Intel
+---
+<<beat diner_morning_clue_board>>
+p2: 昨晚那串短闪和这压缩包……发件人肯定还在大岛里面！ #expr:sparkle
+rei: 先查 OHI-MED 地下配给站，看「优化指标」把人送去了哪。 #expr:neutral
+manager: ……少去碰地下医疗翼的东西。真要去，天亮前回来。 #expr:eyes_closed #fx:sigh
+===
+
+title: Chapter2_02_P2Intel
+chapter: 第二章
+chapter_order: 3
+order: 26
+level: 2-2
+display: 2-2 女主2 · 城内跑单套话
+lane: p2
+kind: choice
+pacing: 驾驶+群像调查
+status: planned
+runtime: planned
+summary: 女主2 借夜航与旧港药房站桩接触失联员工家属与药品搬运工；若 1-1 科学家存活则暗递地下医疗翼门禁。
+foreshadow: scientist_branch:payoff, ohi_med:echo
+source: story/03_chapter2_city_investigation.yarn
+next_nodes: Chapter2_03_MedDepot
+---
+<<beat p2_city_intel_cruise>>
+p2: 跑单打听消息，这可是我的老本行！ #expr:happy #fx:happy
+-> 找失联员工家属核对「晋升顶层」通知单
+    <<set $ch2_intel = "family">>
+    npc_family: 收到晋升通知那天，他连药瓶都没带走就再没回过电话……
+-> 堵截底层 OHI-MED 药箱搬运工套话
+    <<set $ch2_intel = "courier">>
+    npc_courier: 这批蓝标药全送地下医疗翼，听说活人进去就不算员工算耗材。
+<<if $scientist_alive>>
+    scientist: [1-1存活分支兑现] 拿着这张副卡……别说是我给的，地下有间手术室。
+<<else>>
+    p2: [1-1击杀分支] 门禁查不到内线，得让 Rei 从通风井硬切进去了。
+<<endif>>
+===
+
+title: Chapter2_03_MedDepot
+chapter: 第二章
+chapter_order: 3
+order: 27
+level: 2-3~2-4
+display: 2-3~2-4 医疗配给站与地下廊道
+lane: rei
+kind: combat
+pacing: 潜入战斗
+status: planned
+runtime: planned
+summary: Rei 突入大岛地下医疗配给站与停药隔离廊道，突破重装安保直抵核心医疗室。
+source: story/03_chapter2_city_investigation.yarn
+next_nodes: Chapter2_05_OperatingRoom
+---
+<<beat infiltrate_medical_wing>>
+<<beat cold_storage_and_isolation_combat>>
+===
+
+title: Chapter2_05_OperatingRoom
+chapter: 第二章
+chapter_order: 3
+order: 28
+level: 2-5
+display: 2-5 地下手术室 · 耗材真相
+lane: rei
+kind: boss
+pacing: 探索+揭秘+Boss
+status: planned
+runtime: planned
+summary: 接入现成 3D 手术室！慢节奏检查手术椅、扫描仪与 OHI-MED 浓缩液，对峙主刀主管揭露「神经回收／社畜耗材化」真相并激战脱身。
+foreshadow: ohi_med:payoff
+source: scripts/levels/operating_room/operating_room.gd
+next_nodes: Chapter2_06_DinerRaid
+---
+<<beat operating_room_free_explore>>
+rei: 扫描记录里有我的工号 OHI-4092……还有一整列「晋升顶层」的名字。
+<<beat chief_surgeon_confrontation>>
+surgeon: 全勤 2792 天，神经抗性完美。你本该成为最耐用的产线核心。
+-> 质问 OHI-MED 与时间加速副作用
+    surgeon: 提前苏醒的残次品才会把神经超频当成奇迹。
+-> 质问谁在发红海加密信号
+    surgeon: 顶层确实混进了老鼠，但你活不到见到他。
+<<beat chapter2_boss_and_escape>>
+===
+
+title: Chapter2_06_DinerRaid
+chapter: 第二章
+chapter_order: 3
+order: 29
+level: 2-6
+display: 2-6 餐吧遇袭 · 店长亮底＋出城
+lane: both
+kind: cutscene
+pacing: 爆发转折+解码②
+status: planned
+runtime: planned
+summary: 清扫队围堵星轨餐吧！店长亮明前大岛脱离者身份断后掩护，双女主驾车强突封锁线逃离市区，夜宿解出第二段红海短闪。
+foreshadow: diner_bond:payoff, red_sea:echo
+source: story/03_chapter2_city_investigation.yarn
+next_nodes: Chapter3_01_CoastHighway
+---
+<<beat diner_surrounded_alarms>>
+manager: 走后门货梯，开车一直向海边走，别回头。 #expr:annoyed #fx:fierce
+p2: 店长？！你到底—— #expr:shocked #fx:fierce
+manager: 我十年前就从大岛退过一次职了。快滚！ #expr:eyes_closed
+<<beat escape_city_blockade_red_sea_night2>>
+system: [第二夜红海解码] 短闪指向城外海岸线物理信号源。
+===

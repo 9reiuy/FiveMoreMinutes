@@ -4,11 +4,7 @@ extends SceneTree
 const SCENES := {
 	"level01":"res://scenes/levels/prologue/level_01/MaintenanceCorridor.tscn",
 	"tutorial":"res://scenes/levels/tutorial/Tutorial.tscn",
-	"lab":"res://scenes/testing/GameTestLab.tscn",
-	"purple":"res://scenes/preview/hellkind_purple_sample.tscn",
-	"visibility":"res://scenes/preview/visibility_light_sample.tscn",
-	"office_sample":"res://scenes/dream/Dream3D_OfficeSample.tscn",
-	"demo":"res://scenes/dream/Dream3D_DemoRoom.tscn",
+	"district":"res://scenes/levels/chapter_01/Chapter18District.tscn",
 	"coast":"res://scenes/preview/night_coast_display.tscn",
 	"red_coast":"res://scenes/preview/red_coast.tscn",
 	"cliff":"res://scenes/preview/night_coast_city_cliff_display.tscn"
@@ -121,20 +117,14 @@ func campaign() -> void:
 	app.chapter_one.start_new();app.chapter_one.state.stage="BED";app.chapter_one.show_room(false)
 	if not await settle():return
 	await photo("chapter_bedroom")
-	check(not app.STORY_TUTORIAL_ENABLED,"Normal campaign still skips the standalone tutorial")
 
 func independent() -> void:
 	if not check(SCENES.has(case_name),"Known independent level"):return
 	var scene: Node=load(SCENES[case_name]).instantiate();root.add_child(scene);current_scene=scene
-	if case_name in ["lab","purple","visibility"]:
-		var deadline := Time.get_ticks_msec()+120000
-		await frames(4)
-		while (not scene.ready_world or scene.busy) and Time.get_ticks_msec()<deadline:await process_frame
-		check(scene.ready_world and not scene.busy,"Independent sample finishes loading its playable world")
-		if case_name in ["purple","visibility"]:
-			while not scene.sample_ready and Time.get_ticks_msec()<deadline:await process_frame
-			check(scene.sample_ready,"Independent lighting and visibility presentation finishes loading")
 	await frames(24);await photo(case_name)
+	if case_name=="district":
+		check(root.get_camera_3d()==scene.camera,"District uses its real current game Camera")
+		return
 	var world: Node=scene.get("world") if scene is Control else scene
 	if is_instance_valid(world) and is_instance_valid(world.get("camera_3d")):
 		check(world.camera_3d.get_viewport().get_camera_3d()==world.camera_3d,"Level uses its real current game Camera")

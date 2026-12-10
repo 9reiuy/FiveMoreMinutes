@@ -11,7 +11,7 @@ signal story_effect_requested(effect: StringName)
 
 const FONT := preload("res://assets/fonts/fusion_pixel/fusion-pixel-12px-proportional-zh_hans.ttf")
 const APPS := preload("res://scripts/ui/phone_apps_model.gd")
-const SETTINGS := preload("res://scripts/app/settings_manager.gd")
+const CATALOG := preload("res://scripts/app/game_option_catalog.gd")
 const DRAG_SCROLL := preload("res://scripts/ui/phone_drag_scroll.gd")
 const CHAT_UI := preload("res://scripts/ui/phone_chat_ui.gd")
 const SCREEN_SIZE := Vector2(148, 230)
@@ -20,8 +20,6 @@ const FOOTER_HEIGHT := 21.0
 const INK := Color("22394b")
 const MUTED := Color("63798b")
 const HIGHLIGHT := Color("a3c6dd")
-const QUALITIES := ["low", "standard", "high"]
-const QUALITY_LABELS := ["低", "默认", "高"]
 const HOME_APPS := [&"news", &"call", &"music", &"comms"]
 const APP_NAMES := ["新闻", "电话", "音乐", "通讯"]
 var apps_model := APPS.new()
@@ -145,13 +143,9 @@ func cancel_interaction() -> void:
 func _rows() -> Array:
 	match _page:
 		&"settings": return [[&"sounds", "声音"], [&"graphics", "画面"], [&"assistance", "游戏辅助功能"]]
-		&"assistance": return [
-			[&"auto_vault_enabled", "自动跳跃"],
-			[&"screen_shake_enabled", "屏幕抖动"],
-			[&"canned_laughter_enabled", "罐头笑声和掌声"],
-		]
-		&"sounds": return [[&"master_volume", "总音量"], [&"music_volume", "音乐"], [&"sfx_volume", "音效"]]
-		&"graphics": return [[&"shadow_quality", "阴影品质"], [&"antialiasing", "3D 抗锯齿"]]
+		&"assistance": return CATALOG.rows_for_section(&"accessibility")
+		&"sounds": return CATALOG.rows_for_section(&"audio")
+		&"graphics": return CATALOG.rows_for_section(&"graphics")
 		&"music": return [[&"playback", "播放 / 暂停"], [&"music_volume", "音乐音量"]]
 	return []
 
@@ -275,11 +269,15 @@ func _activate_selection() -> void:
 	elif _page == &"music" and get_selected_index() == 0: apps_model.toggle_music(get_tree())
 	elif _page in [&"graphics",&"assistance"]:
 		var key := StringName(_rows()[get_selected_index()][0])
-		if _page == &"graphics": _adjust_selection(1)
-		else: _manager.set_setting(key, not bool(_get_setting(key, true)))
+		if not is_instance_valid(_manager): return
+		if CATALOG.OPTIONS[key].default is bool:
+			_manager.set_setting(key, not bool(_get_setting(key)))
+		else:
+			_adjust_selection(1)
 	elif _page == &"settings": _push_page(StringName(_rows()[get_selected_index()][0]))
 
-func _get_setting(key: StringName, fallback: Variant) -> Variant:
+func _get_setting(key: StringName) -> Variant:
+	var fallback: Variant = CATALOG.OPTIONS[key].default
 	return _manager.get_setting(key, fallback) if is_instance_valid(_manager) else fallback
 
 func _adjust_selection(direction: int) -> void:
@@ -287,17 +285,8 @@ func _adjust_selection(direction: int) -> void:
 	var rows := _rows()
 	if rows.is_empty(): return
 	var key := StringName(rows[get_selected_index()][0])
-	if _page == &"sounds" or (_page == &"music" and key == &"music_volume"):
-		_manager.set_volume(key, clampi(int(_get_setting(key, 100)) + direction * 5, 0, 100))
-	elif _page in [&"graphics",&"assistance"]:
-		if key == &"shadow_quality":
-			var current := maxi(0, QUALITIES.find(String(_get_setting(key, "standard"))))
-			_manager.set_setting(key, QUALITIES[clampi(current + direction, 0, 2)])
-		elif key == &"antialiasing":
-			var modes := SETTINGS.ANTIALIASING_MODES
-			var current := maxi(0, modes.find(String(_get_setting(key, modes[0]))))
-			_manager.set_setting(key, modes[posmod(current + direction, modes.size())])
-		else: _manager.set_setting(key, direction > 0)
+	if CATALOG.OPTIONS.has(key):
+		_manager.set_setting(key, CATALOG.adjust_on_phone(key, _get_setting(key), direction))
 
 func _set_slider_from_point(index: int, point: Vector2) -> void:
 	var rect := _slider_rect(index)
@@ -530,22 +519,14 @@ func _draw() -> void:
 		if _focus_region == &"content" and get_selected_index() == index: draw_rect(row, HIGHLIGHT)
 		_text(row.position + Vector2(8, 16), String(_rows()[index][1]))
 		if _page == &"sounds" or (_page == &"music" and index == 1):
-			var percent := clampi(int(_get_setting(key, 100)), 0, 100)
+			var percent := clampi(int(_get_setting(key)), 0, 100)
 			_text(row.position + Vector2(89, 16), str(percent), MUTED, 40, HORIZONTAL_ALIGNMENT_RIGHT)
 			var slider := _slider_rect(index)
 			draw_rect(slider, Color("aec3d2"))
 			draw_rect(Rect2(slider.position, Vector2(slider.size.x * percent / 100.0, slider.size.y)), Color("5b89a8"))
 			draw_rect(Rect2(slider.position + Vector2(roundf(slider.size.x * percent / 100.0) - 1, -2), Vector2(3, 11)), INK)
 		elif _page in [&"graphics",&"assistance"]:
-			var value: String
-			match key:
-				&"shadow_quality":
-					value = QUALITY_LABELS[maxi(0, QUALITIES.find(String(_get_setting(key, "standard"))))]
-				&"antialiasing":
-					var modes := SETTINGS.ANTIALIASING_MODES
-					value = SETTINGS.ANTIALIASING_LABELS[maxi(0, modes.find(String(_get_setting(key, modes[0]))))]
-				_:
-					value = "开" if bool(_get_setting(key, true)) else "关"
+			var value := CATALOG.display_value(key, _get_setting(key))
 			_text(row.position + Vector2(69, 16), value, MUTED, 60, HORIZONTAL_ALIGNMENT_RIGHT)
 		elif _page == &"music" and index == 0:
 			var info: Dictionary = apps_model.get_music_info(get_tree())

@@ -5,16 +5,22 @@ const PARTICLES := preload("res://scripts/dream/elemental_particles_3d.gd")
 const INTERVAL := 20.0
 const WARNING_SECONDS := 2.0
 const RETIRE_DISTANCE := CONSIST.D.TRAIN_LENGTH + CONSIST.D.CAR_LENGTH
+const ROCKET_DRIFT_RUN := 12.0
+const ROCKET_IMPACT_SHIFT := 3.0
+const DEATH_DRIFT_SPEED := 16.0
 const CRASH := preload("res://sfx/combat_machinery/explosion_collapse.res")
 var world: Node3D
 var consist: CONSIST
 var elapsed_real := 0.0
+var _next_deadline_real := INTERVAL
 var next_car := 0
 var retired: Dictionary = {}
 var wrecks: Array[Dictionary] = []
 var effects: Node3D
 var _last_clock_usec := 0
 var _travel := 0.0
+var _fatal_rocket_hit := false
+var _death_drift_distance := 0.0
 
 
 func configure(owner_world: Node3D, player_train: CONSIST) -> void:
@@ -48,19 +54,31 @@ func update_clock(enabled: bool) -> void:
 func advance(real_delta: float) -> void:
 	if world.player.dead or next_car >= CONSIST.CAR_COUNT: return
 	elapsed_real += maxf(0.0,real_delta)
-	while next_car < CONSIST.CAR_COUNT and elapsed_real+.00001 >= INTERVAL*(next_car+1):
+	while next_car < CONSIST.CAR_COUNT and elapsed_real+.00001 >= _next_deadline_real:
 		_derail(next_car)
 		next_car += 1
+		_next_deadline_real += INTERVAL
 		if world.player.dead: return
 	if next_car < CONSIST.CAR_COUNT:
-		var remaining := INTERVAL*(next_car+1)-elapsed_real
+		var remaining := _next_deadline_real - elapsed_real
 		if remaining <= WARNING_SECONDS:
 			consist.warn_derailment(next_car,1.-remaining/WARNING_SECONDS)
 
 
-func _derail(index: int) -> void:
+func derail_through(target_car: int) -> bool:
+	if world.player.dead or target_car < next_car or target_car >= CONSIST.CAR_COUNT:
+		return false
+	# The timed deadline stays with the next live carriage after impact.
+	while next_car <= target_car:
+		_derail(next_car, next_car == target_car, true)
+		next_car += 1
+	_fatal_rocket_hit = world.player.dead
+	return true
+
+
+func _derail(index: int, burst := true, leave_tracks := false) -> void:
 	retired[index] = true
-	var occupied: bool = world._room_id_at_position(world.player.global_position) == index
+	var occupied: bool = world._room_id_at_position(world.player.body_collision.global_position) == index
 	# Retire occupants before removing floor support, so death effects cannot
 	# recover to a different live carriage or leave a weapon floating over void.
 	for enemy: EmployeeEnemy in world.enemy_root.get_children():
@@ -79,11 +97,21 @@ func _derail(index: int) -> void:
 	world.employee_path_cache.clear()
 	world._open_connected_rooms_cache.clear()
 	world._open_boundary_edges_cache.clear()
-	# Detonate the coupling, not the passenger cabin. The last remaining car
-	# uses its rear coupling because there is no carriage ahead of it.
-	var joint_index := mini(index,CONSIST.CAR_COUNT-2)
-	var at := consist.root.to_global(Vector3(CONSIST.joint(joint_index),CONSIST.DECK_OFFSET+.65,0))
 	var car := consist.detach_tail_car(index,self)
+	wrecks.append({"node":car,"base":car.transform,"travel_at":_travel,"leave_tracks":leave_tracks})
+	if burst:
+		_detonate_coupling(index)
+	if occupied: world.player.force_hazard_death(&"train_derailment")
+
+
+func coupling_position(index: int) -> Vector3:
+	# The last remaining car uses its rear coupling.
+	var joint_index := mini(index, CONSIST.CAR_COUNT - 2)
+	return consist.root.to_global(Vector3(CONSIST.joint(joint_index), CONSIST.DECK_OFFSET + .65, 0.0))
+
+
+func _detonate_coupling(index: int) -> void:
+	var at := coupling_position(index)
 	effects.explode(effects.to_local(at),1.5)
 	var voice := AudioStreamPlayer3D.new()
 	voice.stream = CRASH
@@ -96,12 +124,10 @@ func _derail(index: int) -> void:
 	voice.finished.connect(voice.queue_free)
 	voice.play()
 	world.request_camera_impulse(&"heavy",Vector2.LEFT)
-	wrecks.append({"node":car,"base":car.transform,"travel_at":_travel})
-	if occupied: world.player.force_hazard_death(&"train_derailment")
 
 
 func cancel_warning() -> void:
-	if next_car<CONSIST.CAR_COUNT and INTERVAL*(next_car+1)-elapsed_real<=WARNING_SECONDS:
+	if next_car<CONSIST.CAR_COUNT and _next_deadline_real-elapsed_real<=WARNING_SECONDS:
 		consist.restore_cabin_power(next_car)
 
 
@@ -114,6 +140,11 @@ func restore_retired_floor_mask() -> void:
 		world.room_states[index] = &"RETIRED"
 
 
+func advance_wrecks_after_death(real_delta: float) -> void:
+	if _fatal_rocket_hit:
+		_death_drift_distance = minf(ROCKET_DRIFT_RUN, _death_drift_distance + real_delta * DEATH_DRIFT_SPEED)
+
+
 func set_travel(distance: float) -> void:
 	# Share the scenery's actual travel rather than a second real-time clock.
 	# Pauses, the dodge slow motion and station braking then stay in sync.
@@ -123,9 +154,17 @@ func set_travel(distance: float) -> void:
 		var wreck: Dictionary = wrecks[i]
 		var node: Node3D = wreck.node
 		var behind: float = maxf(0.0,distance-wreck.travel_at)
+		if wreck.leave_tracks:
+			behind += _death_drift_distance
 		if behind >= RETIRE_DISTANCE:
 			node.queue_free()
 			wrecks.remove_at(i)
 			continue
 		node.transform = wreck.base
 		node.position.x -= behind
+		if wreck.leave_tracks:
+			var drift := smoothstep(0.0, ROCKET_DRIFT_RUN, behind + ROCKET_IMPACT_SHIFT)
+			node.position.z -= drift * 3.6
+			node.position.y -= drift * .45
+			node.rotation.y += drift * .24
+			node.rotation.x -= drift * .15

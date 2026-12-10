@@ -5,10 +5,14 @@ const RECEIVER_LAYER := 1 << 16
 const LAYERS := preload("res://scripts/dream/render_layer_mask.gd")
 const MARK := preload("res://scripts/dream/surface_blood_mark.gd")
 const MAX_DROPS := 192
+const WOUND_DROP_BUDGET := 64
 const MAX_FACES := 36
 const DENSITY := 32.0
 const TILE_METRES := 4.0
 const ORANGE := Color("df741e")
+const WOUND_DROP_COLOUR := Color("b85d40")
+# Alpha above the mesh cutout threshold also tags non-emissive paint in a mixed tile.
+const WOUND_STAIN_COLOUR := Color("a04d36eb")
 const NEAR_SPLASH_LIMIT := .95
 const FAR_SPLASH_START := 1.30
 var camera: Camera3D
@@ -20,6 +24,7 @@ var drops: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
 var batch: MultiMeshInstance3D
 var rng := RandomNumberGenerator.new()
+var _wound_rng := RandomNumberGenerator.new()
 var elapsed := 0.0
 var active := true
 var emitted := 0
@@ -70,6 +75,7 @@ func _ready() -> void:
 	mat.shader = load("res://shaders/dream3d/surface_blood_drops.gdshader")
 	mat.set_shader_parameter("frames", _make_particle_frames())
 	mat.set_shader_parameter("large_colour",ORANGE)
+	mat.set_shader_parameter("wound_colour", WOUND_DROP_COLOUR)
 	batch.material_override = mat; batch.top_level = true; add_child(batch)
 
 func register_receiver(owner: Node3D, label: String, include_hidden := false, shared_shapes: Dictionary = {}) -> int:
@@ -163,6 +169,14 @@ func restore_receiver_layers() -> void:
 			var mesh: VisualInstance3D = original.ref.get_ref()
 			if is_instance_valid(mesh): LAYERS.apply(mesh,mesh.layers | RECEIVER_LAYER)
 
+func _spray_source_ray(origin: Vector3) -> Vector3:
+	if not is_instance_valid(camera):
+		return Vector3.UP
+	if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		return camera.global_basis.z.normalized()
+	return (origin - camera.global_position).normalized()
+
+
 func emit_spray(origin: Vector3, direction: Vector3, lethal := false, strength := 1.0, seed_value := -1) -> void:
 	if not active: return
 	if seed_value >= 0: rng.seed = seed_value
@@ -172,9 +186,7 @@ func emit_spray(origin: Vector3, direction: Vector3, lethal := false, strength :
 	var large_count := 10 if lethal else 6
 	# Freeze one view ray for this burst: its surface projection must meet the
 	# visible wound, not the foot position below it. Deposited marks stay local.
-	var source_ray := Vector3.UP
-	if is_instance_valid(camera):
-		source_ray = camera.global_basis.z.normalized() if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else (origin-camera.global_position).normalized()
+	var source_ray := _spray_source_ray(origin)
 	for i in count:
 		if drops.size() >= MAX_DROPS: dropped_budget += 1; continue
 		var dir := heading.rotated(Vector3.UP,rng.randf_range(-.32,.32))
@@ -193,6 +205,34 @@ func emit_spray(origin: Vector3, direction: Vector3, lethal := false, strength :
 		# All droplets in this burst share the wound, despite tiny starting jitter.
 		drops.append({"p":position_world,"origin":origin,"source_ray":source_ray,"v":velocity,"age":0.0,"life":life,"size":size,"stamp":stamp,"large":large})
 		emitted += 1
+
+## Small pulses leave room in the shared batch for weapon impacts. The fast
+## core and slower beads both enter the ordinary surface collision and painting path.
+func emit_wound_spray(origin: Vector3, direction: Vector3) -> void:
+	if not active or drops.size() >= WOUND_DROP_BUDGET:
+		return
+	var heading := Vector3(direction.x, 0.0, direction.z).normalized()
+	if heading.is_zero_approx():
+		return
+	var source_ray := _spray_source_ray(origin)
+	var count := mini(_wound_rng.randi_range(4, 6), WOUND_DROP_BUDGET - drops.size())
+	for i in count:
+		var jet := i < 3
+		var spread := 0.15 if jet else 0.34
+		var speed := _wound_rng.randf_range(3.6, 4.7) if jet else _wound_rng.randf_range(0.48, 1.58)
+		var lift := _wound_rng.randf_range(0.08, 0.72) if jet else _wound_rng.randf_range(-1.18, -0.12)
+		var velocity := heading.rotated(Vector3.UP, _wound_rng.randf_range(-spread, spread)) * speed + Vector3.UP * lift
+		var large := i == 0
+		drops.append({
+			"p": origin, "origin": origin, "source_ray": source_ray, "v": velocity,
+			"age": 0.0, "life": 0.75, "large": large, "wound_spray": true,
+			"size": _wound_rng.randf_range(0.18, 0.24) if large else _wound_rng.randf_range(0.105, 0.15),
+			"stamp": _wound_rng.randf_range(2.2, 2.9) if large else _wound_rng.randf_range(0.95, 1.8),
+		})
+		emitted += 1
+		if large:
+			emitted_large_drops += 1
+
 
 func emit_drips(origin: Vector3, count := 3, radius := 2.0) -> void:
 	if not active: return
@@ -226,6 +266,7 @@ func step(delta: float) -> void:
 			hit["spray_origin"] = drop.get("origin",previous)
 			hit["source_ray"] = drop.get("source_ray",Vector3.UP)
 			hit["large_drop"] = bool(drop.get("large",false))
+			hit["wound_spray"] = bool(drop.get("wound_spray", false))
 			var displacement: Vector3 = Vector3(hit.position)-Vector3(drop.get("origin",previous))
 			var contact_normal: Vector3 = hit.normal
 			hit["surface_travel"] = (displacement-contact_normal*displacement.dot(contact_normal)).length()
@@ -299,11 +340,15 @@ func deposit(hit: Dictionary, radius := 2.5) -> void:
 	var radial := Vector2(pixel)-source_uv
 	if radial.length_squared()>.25: axis = radial
 	if axis.length_squared()<.01: axis = Vector2.from_angle(rng.randf()*TAU)
-	_paint_mixed_impact(face,pixel,radius,normal,axis.normalized(),hit.position,bool(hit.get("large_drop",false)),float(hit.get("surface_travel",0.0)),source_uv,source_screen_error)
+	var from_wound := bool(hit.get("wound_spray", false))
+	_paint_mixed_impact(face, pixel, radius, normal, axis.normalized(), hit.position,
+		bool(hit.get("large_drop", false)), float(hit.get("surface_travel", 0.0)),
+		source_uv, source_screen_error, from_wound)
 	mixed_splatters += 1
 	hit_count += 1
 	if record_diagnostics and impacts.size() < 2048:
-		impacts.append({"receiver":receiver.name,"point":hit.position,"normal":hit.normal,"face":key})
+		impacts.append({"receiver":receiver.name,"point":hit.position,"normal":hit.normal,"face":key,
+			"wound_spray":from_wound})
 
 func _new_face(index: int, normal: Vector3, plane: float, key: String, tile: Vector2i) -> Dictionary:
 	var receiver := receivers[index]
@@ -345,7 +390,7 @@ func _power_two(value: int) -> int:
 	while result < value and result < 2048: result *= 2
 	return result
 
-func _paint_mixed_impact(face: Dictionary, center: Vector2i, radius: float, normal: Vector3, incoming: Vector2, impact_world: Vector3, large: bool, travel: float, source_uv: Vector2, source_screen_error: float) -> void:
+func _paint_mixed_impact(face: Dictionary, center: Vector2i, radius: float, normal: Vector3, incoming: Vector2, impact_world: Vector3, large: bool, travel: float, source_uv: Vector2, source_screen_error: float, from_wound: bool) -> void:
 	var paint_rng := RandomNumberGenerator.new()
 	paint_rng.seed = center.x*917+center.y*113+int(face.receiver)*97+int(face.paint_count)*53
 	# Near the wound keep heavy irregular drops. Farther contacts interleave
@@ -355,12 +400,15 @@ func _paint_mixed_impact(face: Dictionary, center: Vector2i, radius: float, norm
 	# the heavy flag previously left big round spots at distant contacts.
 	radius = minf(radius,lerpf(5.2,.95,far_weight))
 	var heavy := large and travel<NEAR_SPLASH_LIMIT
-	var pointed := not heavy and travel>.55 and paint_rng.randf()<lerpf(.70,.45,far_weight)
+	var pointed := not from_wound and not heavy and travel>.55 and paint_rng.randf()<lerpf(.70,.45,far_weight)
 	var angle := incoming.angle()
 	var axis := Vector2.from_angle(angle)
 	var side := Vector2(-axis.y,axis.x)
 	var elongation := paint_rng.randf_range(.85,1.35) if heavy else paint_rng.randf_range(.75,1.8)
-	var colour := ORANGE.darkened(paint_rng.randf_range(.01,.16))
+	if from_wound:
+		elongation = minf(elongation, 1.17)
+	var pigment := WOUND_STAIN_COLOUR if from_wound else ORANGE
+	var colour := pigment.darkened(paint_rng.randf_range(.01,.16))
 	var phase := paint_rng.randf()*TAU
 	var owner: Node3D = receivers[face.receiver].owner.get_ref()
 	var world_normal := (owner.global_basis*normal).normalized()
@@ -376,7 +424,7 @@ func _paint_mixed_impact(face: Dictionary, center: Vector2i, radius: float, norm
 		face.paint_count += 1; face.dirty = true
 		return
 	var extent := ceili(radius*maxf(elongation,1.0)*1.45)+1
-	var torn := heavy and paint_rng.randf()<.35
+	var torn := not from_wound and heavy and paint_rng.randf()<.35
 	# Actual particle contacts supply the layout. Each contact contributes an
 	# irregular spot with different size/angle; there are no synthetic lanes.
 	for y in range(-extent,extent+1):
@@ -395,7 +443,7 @@ func _paint_mixed_impact(face: Dictionary, center: Vector2i, radius: float, norm
 		var point := center+Vector2i(offset)
 		_put_mixed_pixel(face,point,colour,context)
 		if heavy: _put_mixed_pixel(face,point+Vector2i(1,0),colour,context)
-	if heavy and absf(normal.y)<.5 and paint_rng.randf()<.3:
+	if heavy and absf(normal.y)<.5 and paint_rng.randf()<(.55 if from_wound else .3):
 		var gravity := Vector3.DOWN-normal*normal.dot(Vector3.DOWN)
 		var down := Vector2(gravity.dot(face.u),gravity.dot(face.v)).normalized()
 		for i in paint_rng.randi_range(3,8): _put_mixed_pixel(face,center+Vector2i(down*i),colour,context)
@@ -496,18 +544,20 @@ func _draw_drops() -> void:
 		var up := back.cross(along).normalized()
 		var size: float = drop.size
 		var large: bool = bool(drop.get("large",false))
-		if large:
+		var from_wound := bool(drop.get("wound_spray", false))
+		if large and not from_wound:
 			var distance := Vector2(drop.p.x-drop.origin.x,drop.p.z-drop.origin.z).length()
 			size *= lerpf(1.15,1.0/2.65,smoothstep(.30,FAR_SPLASH_START,distance))
 			if distance>=FAR_SPLASH_START: large = false
-		var stretch := lerpf(1.7,.85,clampf(drop.age/.35,0,1))
+		var age := clampf(drop.age / drop.life, 0.0, .999)
+		var stretch := lerpf(1.22, .99, minf(age * 2.0, 1.0)) if from_wound else lerpf(1.7,.85,clampf(drop.age/.35,0,1))
 		var basis := Basis(along*size*stretch,up*size,back)
 		batch.multimesh.set_instance_transform(i,Transform3D(basis,drop.p))
-		batch.multimesh.set_instance_custom_data(i,Color(clampf(drop.age/drop.life,0,.999),1.0 if large else 0.0,0,1))
+		batch.multimesh.set_instance_custom_data(i, Color(age, float(large), float(from_wound), 1.0))
 	batch.multimesh.visible_instance_count = drops.size()
 
 func _make_particle_frames() -> Texture2D:
-	var image := Image.create(80,32,false,Image.FORMAT_RGBA8); image.fill(Color.TRANSPARENT)
+	var image := Image.create(80,48,false,Image.FORMAT_RGBA8); image.fill(Color.TRANSPARENT)
 	# Top row preserves the first sample's 8px frames at exact 2x nearest scale.
 	var pixels := [[Vector2i(1,3),Vector2i(2,3),Vector2i(3,3),Vector2i(4,3),Vector2i(5,3),Vector2i(5,4)],
 		[Vector2i(2,3),Vector2i(3,3),Vector2i(4,3),Vector2i(5,3),Vector2i(4,4)],
@@ -525,6 +575,12 @@ func _make_particle_frames() -> Texture2D:
 				var lobe := (Vector2(x,y)-Vector2(7,9))/Vector2(3.0-f*.22,2.8-f*.2)
 				var filled := q.length_squared()<1.0+.10*sin(q.angle()*3.0+float(f)) or lobe.length_squared()<1.0
 				if filled: image.set_pixel(f*16+x,16+y,Color.WHITE)
+				# A compact liquid bead with a short tapered end and a shaded underside.
+				var bulb := (Vector2(x, y) - Vector2(8.7, 7.6)) / Vector2(4.4 - f * 0.13, 3.55)
+				var tail := (Vector2(x, y) - Vector2(5.45 + f * 0.38, 8.25)) / Vector2(2.5, 1.58)
+				if bulb.length_squared() < 1.0 + .10 * sin(bulb.angle() * 3.0 + f) or tail.length_squared() < 1.0:
+					var shade := lerpf(1.0, .50, smoothstep(6.1, 11.2, float(y)))
+					image.set_pixel(f * 16 + x, 32 + y, Color(shade, shade, shade))
 	return ImageTexture.create_from_image(image)
 
 func clear_blood() -> void:

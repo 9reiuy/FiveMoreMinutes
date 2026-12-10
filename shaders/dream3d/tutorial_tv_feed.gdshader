@@ -6,6 +6,7 @@ uniform sampler2D terminal_feed : source_color, filter_nearest, repeat_disable;
 uniform bool screen_power = false;
 uniform bool speech_static = false;
 uniform bool use_terminal_feed = false;
+uniform bool checkin_terminal = false;
 uniform float noise_time = 0.0;
 uniform vec2 glass_size = vec2(1.4, .95);
 uniform bool ceiling_terminal = false;
@@ -13,6 +14,9 @@ uniform int display_content = 0; // 0 smile, 1 listening, 2 speech spectrum.
 uniform float spectrum_bands[12];
 uniform float signal_snow = 0.0;
 uniform float signal_frame = 0.0;
+uniform float impact_jitter = 0.0;
+uniform bool shattered = false;
+uniform vec2 fracture_origin = vec2(0.5);
 
 // Physical CRT tube parameters (OHI terminal monitor, tuned for pitch-black tube & zero center RGB split)
 uniform float curvature : hint_range(0.0, 0.25) = 0.055;
@@ -90,7 +94,22 @@ void fragment() {
 		if (edge.x + edge.y > (glass_size.x + glass_size.y) * 0.5 - 0.06) { discard; }
 	}
 	float refl_norm = clamp(glass_reflection / 0.55, 0.0, 1.0);
-	if (screen_power && use_terminal_feed) {
+	if (shattered) {
+		vec2 p = (UV - fracture_origin) * glass_size;
+		float a = atan(p.y, p.x) + 3.141593;
+		float r = length(p);
+		float wedge = a * (11.0 / 6.283185);
+		float seed = hash12(vec2(floor(wedge), 9.0));
+		float spoke = abs(fract(wedge + 0.042 * sin(r * 26.0 + 4.0 * sin(a * 3.0))) - 0.5);
+		float radial = 1.0 - smoothstep(0.005, 0.016, spoke * r);
+		float arc = abs(r - (0.115 + seed * 0.17 + 0.035 * fract(wedge)));
+		float fissure = max(radial, 1.0 - smoothstep(0.002, 0.009, arc));
+		ALBEDO = vec3(0.005, 0.009, 0.012);
+		ROUGHNESS = 0.18 + seed * 0.42;
+		SPECULAR = 0.56;
+		EMISSION = vec3(0.32, 0.56, 0.59) * fissure * (0.32 + 0.6 * seed)
+			+ vec3(0.20, 0.38, 0.43) * (1.0 - smoothstep(0.01, 0.075, r));
+	} else if (screen_power && use_terminal_feed) {
 		vec2 content_uv = UV;
 		if (ceiling_terminal) {
 			content_uv.y = (UV.y - 0.5) * (16.0 / 9.0) / (glass_size.x / glass_size.y) + 0.5;
@@ -102,14 +121,17 @@ void fragment() {
 			SPECULAR = glass_reflection;
 			EMISSION = vec3(0.0);
 		} else {
-			// 1. Radial edge-only micro chromatic aberration (zero triple-ghosting in center text zone)
 			vec2 d = cuv - 0.5;
 			float r2 = dot(d, d);
-			vec2 ca_shift = vec2(d.x * r2 * aberration * 2.5, 0.0);
-			float r = texture(terminal_feed, cuv + ca_shift).r;
-			float g = texture(terminal_feed, cuv).g;
-			float b = texture(terminal_feed, cuv - ca_shift).b;
-			vec3 col = vec3(r, g, b);
+			vec3 col;
+			if (checkin_terminal) {
+				// The terminal has already separated the colours at the foot of its text.
+				col = texture(terminal_feed, cuv).rgb;
+			} else {
+				vec2 ca_shift = vec2(d.x * r2 * aberration * 2.5, 0.0);
+				col = vec3(texture(terminal_feed, cuv + ca_shift).r,
+					texture(terminal_feed, cuv).g, texture(terminal_feed, cuv - ca_shift).b);
+			}
 
 			// 2. Clean crisp horizontal raster scanlines
 			float scan = sin(cuv.y * scanline_count * PI) * 0.5 + 0.5;
@@ -139,12 +161,14 @@ void fragment() {
 			EMISSION = col * emission_strength;
 		}
 	} else if (ceiling_terminal) {
-		ALBEDO = vec3(0.003);
-		ROUGHNESS = 0.54;
-		SPECULAR = glass_reflection * 0.10;
+		ALBEDO = vec3(0.004, 0.006, 0.007);
+		ROUGHNESS = 0.14;
+		SPECULAR = clamp(glass_reflection * 0.72, 0.42, 0.78);
+		CLEARCOAT = 0.76;
+		CLEARCOAT_ROUGHNESS = 0.10;
 		EMISSION = vec3(0.0);
 		if (screen_power) {
-			vec2 uv = curve_uv(UV, curvature);
+			vec2 uv = curve_uv(UV + vec2(impact_jitter * (0.6 + 0.4 * sin(floor(UV.y * 8.0))), 0.0), curvature);
 			vec3 content = display_content == 2 ? speech_spectrum(uv) : dot_face(uv);
 			if (signal_snow > 0.0) {
 				content = mix(content, switch_snow(uv), signal_snow);

@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/story/wake_prompt_placeholder.tscn" id="1_typewriter"]
+
+[node name="TimelineTimestampCard" instance=ExtResource("1_typewriter")]
+layer = 91
+
+[node name="Ink" parent="Feed" index="0"]
+message = "二十分钟前 // 下港街区"
+centered = true
+first_key_at = 1.14
+full_text_hold = 1.35

@@ -1,6 +1,6 @@
 extends SceneTree
 
-const LAB := preload("res://scenes/testing/RangedEnemyLab.tscn")
+const LAB := preload("res://scripts/testing/ranged_enemy_lab.gd")
 const SAMPLE := preload("res://scripts/entities/ranged_employee.gd")
 const DT := 1.0 / 60.0
 const ANCHOR := Vector2(224, 224)
@@ -412,7 +412,7 @@ func run() -> void:
 	if not quiet(): return
 	root.get_node("DreamTimeController").slow_time_enabled = false
 	Engine.max_fps = 60
-	bench = LAB.instantiate()
+	bench = LAB.new()
 	root.add_child(bench)
 	current_scene = bench
 	while not bench.ready_world:

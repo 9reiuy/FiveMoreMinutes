@@ -11,6 +11,9 @@ const OPTICS := preload("res://scripts/dream/office_light_optics.gd")
 const H06_MODEL := "res://art/Dream/H06/crawler_h06.glb"
 const INSTRUMENT_CASE := preload("res://shaders/dream3d/h06_instrument_case.gdshader")
 const ACTOR_EDGE := 4 | (1 << 6)
+const EAST_GALLERY_VENT := Vector3(7.42, L.NE_LANDING_Y + 2.48, -6.70)
+const NORTH_GALLERY_VENT := Vector3(-7.4, L.NW_GALLERY_Y + 2.42, -8.40)
+const HANGAR_DECK_INSTRUMENT := Vector3(2.46, 0.0, 7.55)
 
 var world: Node3D
 var floor_root: Node3D
@@ -74,9 +77,10 @@ func configure_environment() -> void:
 		e.ssr_enabled = true
 		e.ssr_max_steps = 48
 		e.glow_enabled = true
-		e.glow_intensity = 0.14
-		e.glow_bloom = 0.06
+		e.glow_intensity = 0.22
+		e.glow_bloom = 0.08
 		e.glow_hdr_threshold = 0.92
+		e.ssil_intensity = 0.64
 
 	var key := world.get_node_or_null("Lighting/KeyLight") as DirectionalLight3D
 	if key != null:
@@ -107,17 +111,39 @@ func _build_atrium_lighting(ceiling_root: Node3D) -> void:
 	_spot_canister(light_root, "BayParapetProjectorN", Vector3(-3.0, 5.88, -8.36), Vector3(-3.0, 0.50, 1.5))
 	_spot_canister(light_root, "BayParapetProjectorE", Vector3(7.52, 5.06, -0.6), Vector3(-3.0, 0.50, 1.5))
 
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var atmo_beams := Node3D.new()
+	atmo_beams.name = "AtriumAtmosphere"
+	atmo_beams.set_meta(&"independent_scene_lights", true)
+	light_root.add_child(atmo_beams)
+
 	# Overhead theatrical H06 spotlights (start OFF in silhouette; triggered on SE entry)
-	_spot_pin = _spot(light_root, "H06OverheadPin", Vector3(-3.0, 7.6, 0.8), Vector3(-3.0, 0.40, 1.5), Color("f4f9fc"), 0.0, 16.0, 26.0)
-	_spot_key = _spot(light_root, "H06OverheadKey", Vector3(-0.6, 6.9, -0.7), Vector3(-3.0, 0.45, 1.5), Color("e6f2f6"), 0.0, 16.5, 36.0)
-	_spot_rim = _spot(light_root, "H06OverheadRim", Vector3(-6.8, 5.2, 3.8), Vector3(-3.0, 0.50, 1.4), Color("ecd282"), 0.0, 14.5, 34.0)
+	_spot_pin = _spot(atmo_beams, "H06OverheadPin", Vector3(-3.0, 7.6, 0.8), Vector3(-3.0, 0.40, 1.5), Color("f4f9fc"), 0.0, 16.0, 26.0)
+	_spot_key = _spot(atmo_beams, "H06OverheadKey", Vector3(-0.6, 6.9, -0.7), Vector3(-3.0, 0.45, 1.5), Color("e6f2f6"), 0.0, 16.5, 36.0)
+	_spot_rim = _spot(atmo_beams, "H06OverheadRim", Vector3(-6.8, 5.2, 3.8), Vector3(-3.0, 0.50, 1.4), Color("ecd282"), 0.0, 14.5, 34.0)
+	_spot_pin.light_volumetric_fog_energy = 2.4
+	_spot_key.light_volumetric_fog_energy = 1.9
+	_spot_rim.light_volumetric_fog_energy = 2.2
 	_bay_bounce = _omni(light_root, "H06BayBounce", Vector3(-3.0, 2.2, 1.5), Color("b4cad4"), 0.0, 7.4, 1.24, false)
 
 	# Standby silhouette accents before reveal
-	_standby_glow = _omni(light_root, "H06StandbyGlow", Vector3(-2.8, 1.45, 1.5), Color("b8322a"), 0.34, 2.8, 1.35, false)
+	_standby_glow = _omni(atmo_beams, "H06StandbyGlow", Vector3(-2.8, 1.45, 1.5), Color("c8362c"), 0.46, 3.4, 1.35, false)
+	_standby_glow.light_volumetric_fog_energy = 2.8
 	_conduit_pool = _omni(light_root, "ConduitWestPool", Vector3(-8.8, 2.10, 1.5), Color("a2bac4"), 0.16, 5.4, 1.34, false)
 	_omni(light_root, "SouthDeckPool", Vector3(-2.8, 1.85, 7.6), Color("96acb6"), 0.08, 5.6, 1.38, false)
 	_omni(light_root, "UnderGalleryPool", Vector3(2.2, 1.25, -1.5), Color("8ba2ac"), 0.10, 5.2, 1.38, false)
+
+	# Practical 10% warm/crimson accents along entry corridor & hangar edge + volumetric mist.
+	var entry_warm := ATMO.add_accent_light(atmo_beams, &"EntrySpurWarmAccent", Vector3(6.9, L.CORRIDOR_ENTRY_Y + 2.35, 5.2),
+		Color("f5a454"), 0.36, 4.4, 1.55, 1.4)
+	entry_warm.light_specular = 0.20
+	ATMO.add_accent_light(atmo_beams, &"SECorridorAirScatter", Vector3(6.8, L.CORRIDOR_ENTRY_Y + 2.1, 5.8),
+		Color("9cc4d4"), 0.20, 6.2, 1.45, 7.5)
+	ATMO.add_fog_volume(atmo_beams, &"HangarAtriumMist", Vector3(1.2, 2.2, 2.2),
+		Vector3(21.0, 5.6, 18.0), 0.028, Color(0.82, 0.91, 0.96), 1, -0.32, Vector3.ZERO,
+		Vector3(0.22, 0.24, 0.22), 0.08)
+	ATMO.add_lit_dust_volume(atmo_beams, &"HangarAtriumDust", Vector3(0.8, 2.2, 2.0),
+		Vector3(19.0, 4.2, 15.0), 64, Color(0.86, 0.93, 0.98), 1217, 0.90, 0.16)
 
 	# Subtle muted warm glow inside dark smoked office windows (201-205)
 	for pos: Vector3 in [
@@ -127,7 +153,7 @@ func _build_atrium_lighting(ceiling_root: Node3D) -> void:
 		Vector3(0.0, 3.35, -9.0),
 		Vector3(-4.1, 4.15, -9.0),
 	]:
-		_omni(light_root, "SmokedOfficeBounce", pos, Color("cfa262"), 0.18, 2.4, 1.45, false)
+		_omni(atmo_beams, "SmokedOfficeBounce", pos, Color("dfa85e"), 0.42, 3.3, 1.42, false)
 
 
 func play_spotlight_reveal(immediate := false) -> void:
@@ -190,6 +216,7 @@ func _spot_canister(parent: Node3D, title: String, at: Vector3, look_at_pt: Vect
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var lens := m.cylinder(n, "SpotLens", 0.095, 0.04, Vector3(0.0, 0.0, -0.175), m.spot_lens_mat, Vector3.FORWARD)
 	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(n)
 
 
 func _corridor_wall_sconce(parent: Node3D, at: Vector3, tube_size: Vector3, light_offset: Vector3,
@@ -314,7 +341,7 @@ func _build_endfield_hangar_hardware_and_h06(vehicle_exit := false) -> void:
 	# Clean floor power umbilicals, Endfield technical instrument boxes & low safety cones on 1F platform
 	if vehicle_exit:
 		_safety_cone(Vector3(2.60,0,6.75))
-		_white_instrument_box(Vector3(2.46,0,7.55),14.0)
+		_white_instrument_box(HANGAR_DECK_INSTRUMENT,14.0)
 		_white_instrument_box(Vector3(2.63,0,8.32),-20.0)
 	else:
 		m.pipe(wall_root, Vector3(-9.05, 0.26, 0.2), Vector3(cx - 2.6, 0.14, 0.2), 0.045, m.dark_bulkhead)
@@ -566,7 +593,7 @@ func _build_right_walls_and_fake_doors() -> void:
 
 	_build_fake_door_bay_east(-4.80, L.NE_LANDING_Y, EAST_WALL_TOP_Y, "203", m.endfield_yellow, false)
 	_build_smoked_window_bay_east(-6.70, L.NE_LANDING_Y, EAST_WALL_TOP_Y, 2.40, "OfficeBay203", false)
-	m.spawn_quaternius(wall_root, "Prop_Vent_Wide", Vector3(7.42, L.NE_LANDING_Y + 2.48, -6.70), 90.0, Vector3(0.85, 0.85, 0.85), false, true)
+	m.spawn_quaternius(wall_root, "Prop_Vent_Wide", EAST_GALLERY_VENT, 90.0, Vector3(0.85, 0.85, 0.85), false, true)
 
 	# NORTH WALL: giant bold '02 //' and '03 //' Endfield concrete stencil bays + 204/205/206 fake doors
 	_build_solid_panel_north(5.50, 3.80, L.NE_LANDING_Y, NORTH_WALL_TOP_Y)
@@ -582,7 +609,7 @@ func _build_right_walls_and_fake_doors() -> void:
 	_build_fake_door_bay_north(-6.05, L.NW_GALLERY_Y, NORTH_WALL_TOP_Y, "206", m.endfield_yellow, "")
 	_build_solid_panel_north(-7.60, 1.70, L.NW_GALLERY_Y, NORTH_WALL_TOP_Y)
 	_build_endfield_stencil_panel("Stencil_03_NW", Vector3(-8.46, L.NW_GALLERY_Y + 1.45, -6.50), 90.0, 2.35, 0.92, "03")
-	m.spawn_quaternius(wall_root, "Prop_Vent_Wide", Vector3(-7.4, L.NW_GALLERY_Y + 2.42, -8.40), 0.0, Vector3(0.85, 0.85, 0.85), false, true)
+	m.spawn_quaternius(wall_root, "Prop_Vent_Wide", NORTH_GALLERY_VENT, 0.0, Vector3(0.85, 0.85, 0.85), false, true)
 
 
 func _build_north_shell(height: float) -> void:

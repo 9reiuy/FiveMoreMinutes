@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/dream3d/surface_bevel_wear.gdshaderinc"
+
 uniform sampler2D concrete_roughness : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D concrete_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec4 concrete_color : source_color = vec4(0.23, 0.25, 0.27, 1.0);
@@ -23,4 +25,10 @@ void fragment() {
 	vec2 slope = texture(concrete_normal, uv).rg * 2.0 - 1.0;
 	vec3 normal = normalize(vec3(slope * mix(10.0, 4.0, damp), 1.0));
 	NORMAL_MAP = normal * 0.5 + 0.5;
+	if (damp > 0.12) {
+		// Rare, ultra-delicate ceiling-drip rings shimmering gently inside wet CRT reflections.
+		vec2 drip = sbw_rain_ripples(ground_position, TIME, 0.48, 0.75, 0.78, 0.24 * damp);
+		NORMAL = sbw_apply_world_slope(NORMAL, vec3(drip.x, 0.0, drip.y), mat3(VIEW_MATRIX));
+	}
+	ROUGHNESS = sbw_aa_roughness(NORMAL, ROUGHNESS);
 }

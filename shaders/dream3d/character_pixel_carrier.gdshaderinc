@@ -24,18 +24,28 @@ varying vec4 character_rim_10;
 varying vec4 character_rim_01;
 varying vec4 character_rim_11;
 
-vec4 character_texel(vec2 cell, vec2 size, float weight, inout float outline) {
+vec4 character_texel(vec2 cell, vec2 size, float weight, inout float outline, inout float rear_coverage) {
 	if (weight <= 0.0) { return vec4(0.0); }
 	vec2 uv = (clamp(cell, vec2(0.0), size - 1.0) + 0.5) / size;
 	vec4 texel = texture(capture_texture, uv);
-	if (texel.a >= 0.05) { return vec4(texel.rgb, 1.0) * weight; }
+	bool rear = held_weapon_rear_texel(texel.a);
+	if (rear) { texel.a = held_weapon_rear_alpha(texel.a); }
+	if (texel.a >= 0.05) {
+		if (rear) {
+			// Resolve owner coverage before blending edge texels. Otherwise a fragment
+			// shared by two guns could paint the rear gun's colour over the jacket.
+			if (held_weapon_overlaps_owner(uv)) { return vec4(0.0); }
+			rear_coverage += weight;
+		}
+		return vec4(texel.rgb, 1.0) * weight;
+	}
 	if (enemy_rim_enabled) { outline += enemy_rim_alpha(uv) * weight; }
 	return vec4(0.0);
 }
 
 // A screen pixel spans at most four source texels at native character scale.
 // Keep nearest sampling in a texel's interior and integrate only the boundary.
-vec4 character_coverage(vec2 uv, vec2 size, out vec2 lo, out vec2 hi, out vec4 weights, out float outline) {
+vec4 character_coverage(vec2 uv, vec2 size, out vec2 lo, out vec2 hi, out vec4 weights, out float outline, out float rear_coverage) {
 	vec2 centre = uv * size;
 	vec2 reach = clamp(fwidth(centre), vec2(0.001), vec2(1.0));
 	vec2 end = centre + reach * 0.5;
@@ -45,10 +55,11 @@ vec4 character_coverage(vec2 uv, vec2 size, out vec2 lo, out vec2 hi, out vec4 w
 	weights = vec4((1.0 - fraction.x) * (1.0 - fraction.y), fraction.x * (1.0 - fraction.y),
 		(1.0 - fraction.x) * fraction.y, fraction.x * fraction.y);
 	outline = 0.0;
-	vec4 sample00 = character_texel(lo, size, weights.x, outline);
-	vec4 sample10 = character_texel(vec2(hi.x, lo.y), size, weights.y, outline);
-	vec4 sample01 = character_texel(vec2(lo.x, hi.y), size, weights.z, outline);
-	vec4 sample11 = character_texel(hi, size, weights.w, outline);
+	rear_coverage = 0.0;
+	vec4 sample00 = character_texel(lo, size, weights.x, outline, rear_coverage);
+	vec4 sample10 = character_texel(vec2(hi.x, lo.y), size, weights.y, outline, rear_coverage);
+	vec4 sample01 = character_texel(vec2(lo.x, hi.y), size, weights.z, outline, rear_coverage);
+	vec4 sample11 = character_texel(hi, size, weights.w, outline, rear_coverage);
 	return sample00 + sample10 + sample01 + sample11;
 }
 

@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/operating_room/operating_room.gd" id="1_room"]
+
+[node name="OperatingRoom" type="Node3D"]
+script = ExtResource("1_room")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+current = true
+fov = 40.0
+near = 0.06
+far = 42.0
+
+[node name="Entry" type="Marker3D" parent="."]
+position = Vector3(2.86, 0.03, 6.55)

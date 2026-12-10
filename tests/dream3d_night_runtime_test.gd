@@ -42,6 +42,7 @@ func _run() -> void:
 	# Twenty actual formal deaths (half forced dismember to exercise both paths),
 	# twenty formal furniture destroys, not free-standing RigidBody3D substitutes.
 	var victims: Array[WeakRef] = []
+	world.enemy_death_stagger_chance = 0.0
 	for index in 20:
 		var dead_enemy := enemy_at(anchor+Vector2((index%5)*20,(index/5)*18),10,1.0 if index%2 else 0.0)
 		victims.append(weakref(dead_enemy))

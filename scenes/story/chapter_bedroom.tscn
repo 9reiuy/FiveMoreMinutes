@@ -128,9 +128,17 @@ size = Vector3(0.3, 1.5, 0.14)
 [sub_resource type="Environment" id="Environment_room"]
 background_mode = 1
 background_color = Color(0.008, 0.01, 0.019, 1)
-ambient_light_source = 3
-ambient_light_color = Color(0.52, 0.57, 0.64, 1)
-ambient_light_energy = 0.26
+ambient_light_source = 2
+ambient_light_color = Color(0.36, 0.43, 0.54, 1)
+ambient_light_energy = 0.22
+tonemap_mode = 2
+ssr_enabled = true
+ssao_enabled = true
+ssao_radius = 0.55
+ssao_intensity = 0.85
+glow_enabled = true
+glow_intensity = 0.24
+glow_bloom = 0.06
 
 [sub_resource type="BoxMesh" id="EntryFloor"]
 size = Vector3(1.7, 0.18, 1.2)
@@ -149,10 +157,15 @@ size = Vector3(1.9, 0.35, 0.14)
 size = Vector3(2.1, 0.045, 0.09)
 [sub_resource type="StandardMaterial3D" id="WindowGlow"]
 albedo_color = Color(0.11, 0.19, 0.27, 1)
+metallic = 0.14
+metallic_specular = 0.72
+roughness = 0.12
+clearcoat_enabled = true
+clearcoat = 0.80
+clearcoat_roughness = 0.08
 emission_enabled = true
 emission = Color(0.1, 0.19, 0.28, 1)
 emission_energy_multiplier = 0.22
-roughness = 0.9
 
 [sub_resource type="BoxMesh" id="ArtRevisionBox1"]
 size = Vector3(0.12, 2.7, 0.15)

@@ -1,5 +1,5 @@
 extends "res://tests/woo_volume_shadow_test.gd"
-## Exercise the user-facing entry without overriding its art/visibility defaults.
+## Exercise the reference art with its default visibility settings.
 ## Reuse the independent triangle oracle and native door/blood/breach fixtures.
 const MERGE_OUT := "res://.runtime/hellkind_purple_sample_20261103/combined_art_visibility"
 
@@ -21,7 +21,7 @@ func run() -> void:
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
 	DisplayServer.window_set_position(Vector2i(-20000, -20000))
 	check(DisplayServer.get_name() != "headless", "Actual GPU renderer")
-	lab = load("res://scenes/preview/hellkind_purple_sample.tscn").instantiate()
+	lab = WOO_FIXTURE.create()
 	lab.automation = true
 	root.add_child(lab)
 	while not lab.sample_ready or lab.busy or lab._loading_layer.visible: await process_frame

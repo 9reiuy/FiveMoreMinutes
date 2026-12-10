@@ -115,6 +115,10 @@ func configure(target: Node) -> void:
 	queue_redraw()
 
 
+func set_target_edge_tint(tint: Color) -> void:
+	_material.set_shader_parameter(&"target_edge_tint", tint)
+
+
 func _on_active_weapon_changed(_weapon_id: String) -> void:
 	_last_draw_shape = -1
 	queue_redraw()

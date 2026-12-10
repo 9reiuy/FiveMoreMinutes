@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run only in the independent lab. Never force_draw or mutate campaign assets.
-const LAB_PATH="res://scenes/testing/GameTestLab.tscn"
+const LAB_PATH="res://scripts/testing/game_test_lab.gd"
 const SINK=preload("res://tests/support/lab_probe_sink.gd")
 const PERF=preload("res://scripts/app/performance_markers.gd")
 const STATS=preload("res://scripts/testing/lab_recorder.gd")
@@ -240,7 +240,7 @@ func run()->void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED);Engine.max_fps=0
 	var settings:Node=root.get_node("SettingsManager")
 	settings.values["shadow_quality"]="high"
-	lab=load(LAB_PATH).instantiate();root.add_child(lab)
+	lab=load(LAB_PATH).create();root.add_child(lab)
 	while lab.busy or not lab.ready_world:await process_frame
 	sink=SINK.new();root.add_child(sink);PERF._reference=weakref(sink)
 	RenderingServer.frame_pre_draw.connect(pre_draw);RenderingServer.frame_post_draw.connect(post_draw)

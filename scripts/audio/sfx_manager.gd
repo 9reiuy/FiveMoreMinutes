@@ -45,6 +45,7 @@ const STREAMS := {
 	&"book_draw": preload("res://sfx/action_foley/book_draw.res"),
 	&"metal_door_kick": preload("res://sfx/action_foley/metal_door_kick.res"),
 	&"forklift_board": preload("res://sfx/action_foley/forklift_board.res"),
+	&"taxi_boarding": preload("res://sfx/action_foley/forklift_board.res"),
 	&"pistol_holster": preload("res://sfx/action_foley/pistol_holster.res"),
 	&"helmet_fasten": preload("res://sfx/action_foley/helmet_fasten.res"),
 	&"kick_miss": preload("res://sfx/action_foley/kick_miss.res"),
@@ -220,6 +221,7 @@ const EVENT_BUSES := {
 	&"book_draw": &"Weapons",
 	&"metal_door_kick": &"Environment",
 	&"forklift_board": &"Environment",
+	&"taxi_boarding": &"Characters",
 	&"pistol_holster": &"Weapons",
 	&"helmet_fasten": &"Characters",
 	&"kick_miss": &"Characters",
@@ -351,6 +353,10 @@ var music_muffle_tween: Tween
 var last_muffle_paused := false
 
 const WORLD_SFX_BUS: StringName = &"WorldSFX"
+const OHI_RADIO_BUS: StringName = &"OHI_Radio"
+const OHI_RADIO_BANDPASS_HZ := 1120.0
+const OHI_RADIO_BANDPASS_RESONANCE := 0.48
+const OHI_RADIO_DISTORTION_DRIVE := 0.08
 const ACTION_FOLEY_DISTANCE := 36.0
 const PLAYER_FOLEY_PANNING := 0.45
 const CLOSE_PLAYER_FOLEY := [
@@ -393,6 +399,10 @@ const ELEVATOR_RUMBLE_FADE_IN := 0.55
 const ELEVATOR_RUMBLE_FADE_OUT := 0.40
 
 var world_sfx_lowpass: AudioEffectLowPassFilter
+var ohi_radio_bandpass: AudioEffectBandPassFilter
+var ohi_radio_distortion: AudioEffectDistortion
+var _dead_silence_owners: Dictionary = {}
+var _dead_silence_effects: Dictionary = {}
 var world_3d_voices: Array[AudioStreamPlayer3D] = []
 var world_3d_next_voice := 0
 var current_gameplay_audio_pitch := 1.0
@@ -642,6 +652,18 @@ static func clear_music_duck(reason: StringName, fade_duration: float) -> void:
 		manager.release_music_duck(reason, fade_duration)
 
 
+static func set_dead_silence(owner: Object, active: bool, mute_sfx: bool = true) -> void:
+	var manager := _manager()
+	if manager != null:
+		manager.apply_dead_silence(owner, active, mute_sfx)
+
+
+static func pulse_dead_silence(seconds: float, mute_sfx: bool = true) -> void:
+	var manager := _manager()
+	if manager != null:
+		manager.start_dead_silence_pulse(seconds, mute_sfx)
+
+
 static func _manager() -> Node:
 	var main_loop := Engine.get_main_loop() as SceneTree
 	return main_loop.root.get_node_or_null("SFXManager") if main_loop != null else null
@@ -660,6 +682,9 @@ func _ready() -> void:
 			AudioServer.get_bus_index(bus_name),
 			&"SFX" if bus_name == &"UI" else WORLD_SFX_BUS
 		)
+	_ensure_bus(OHI_RADIO_BUS)
+	AudioServer.set_bus_send(AudioServer.get_bus_index(OHI_RADIO_BUS), &"SFX")
+	_ensure_ohi_radio_effects()
 	_ensure_world_sfx_lowpass()
 	_ensure_music_lowpass()
 	for event_id in STREAMS:
@@ -1638,6 +1663,91 @@ func _ensure_bus(bus_name: StringName) -> void:
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, bus_name)
 
 
+func _ensure_ohi_radio_effects() -> void:
+	var bus_index: int = AudioServer.get_bus_index(OHI_RADIO_BUS)
+	if bus_index < 0:
+		return
+	var found_bandpass: AudioEffectBandPassFilter = null
+	var found_distortion: AudioEffectDistortion = null
+	for effect_index in AudioServer.get_bus_effect_count(bus_index):
+		var existing: AudioEffect = AudioServer.get_bus_effect(bus_index, effect_index)
+		if existing is AudioEffectBandPassFilter and found_bandpass == null:
+			found_bandpass = existing as AudioEffectBandPassFilter
+		elif existing is AudioEffectDistortion and found_distortion == null:
+			found_distortion = existing as AudioEffectDistortion
+	if found_bandpass == null:
+		found_bandpass = AudioEffectBandPassFilter.new()
+		AudioServer.add_bus_effect(bus_index, found_bandpass)
+	found_bandpass.cutoff_hz = OHI_RADIO_BANDPASS_HZ
+	found_bandpass.resonance = OHI_RADIO_BANDPASS_RESONANCE
+	ohi_radio_bandpass = found_bandpass
+	if found_distortion == null:
+		found_distortion = AudioEffectDistortion.new()
+		AudioServer.add_bus_effect(bus_index, found_distortion)
+	found_distortion.mode = AudioEffectDistortion.MODE_CLIP
+	found_distortion.drive = OHI_RADIO_DISTORTION_DRIVE
+	ohi_radio_distortion = found_distortion
+
+
+func apply_dead_silence(owner: Object, active: bool, mute_sfx: bool = true) -> void:
+	var key := owner.get_instance_id() if owner != null else 0
+	if active:
+		_dead_silence_owners[key] = {"ref": weakref(owner) if owner != null else null, "mute_sfx": mute_sfx}
+	else:
+		_dead_silence_owners.erase(key)
+	_sync_dead_silence_buses()
+
+
+func start_dead_silence_pulse(seconds: float, mute_sfx: bool = true) -> void:
+	var token := RefCounted.new()
+	apply_dead_silence(token, true, mute_sfx)
+	var timer := get_tree().create_timer(maxf(0.01, seconds), true, false, true)
+	timer.timeout.connect(func() -> void:
+		apply_dead_silence(token, false, mute_sfx)
+	)
+
+
+func _sync_dead_silence_buses() -> void:
+	var stale: Array = []
+	var need_world_music := false
+	var need_sfx := false
+	for key in _dead_silence_owners.keys():
+		var entry: Dictionary = _dead_silence_owners[key]
+		var wr: Variant = entry.get("ref", null)
+		if wr is WeakRef and wr.get_ref() == null:
+			stale.append(key)
+			continue
+		need_world_music = true
+		if bool(entry.get("mute_sfx", true)):
+			need_sfx = true
+	for key in stale:
+		_dead_silence_owners.erase(key)
+	_set_bus_silence_effect(&"Music", need_world_music)
+	_set_bus_silence_effect(WORLD_SFX_BUS, need_world_music)
+	_set_bus_silence_effect(OHI_RADIO_BUS, need_world_music)
+	_set_bus_silence_effect(&"SFX", need_sfx)
+
+
+func _set_bus_silence_effect(bus_name: StringName, muted: bool) -> void:
+	var bus_idx := AudioServer.get_bus_index(bus_name)
+	if bus_idx < 0:
+		return
+	var existing: AudioEffectAmplify = _dead_silence_effects.get(bus_name, null)
+	if muted:
+		if existing == null:
+			existing = AudioEffectAmplify.new()
+			existing.volume_db = -INF
+			AudioServer.add_bus_effect(bus_idx, existing)
+			_dead_silence_effects[bus_name] = existing
+	else:
+		if existing != null:
+			for i in range(AudioServer.get_bus_effect_count(bus_idx) - 1, -1, -1):
+				if AudioServer.get_bus_effect(bus_idx, i) == existing:
+					AudioServer.remove_bus_effect(bus_idx, i)
+					break
+			_dead_silence_effects.erase(bus_name)
+
+
 func _ensure_world_sfx_lowpass() -> void:
 	var bus_index: int = AudioServer.get_bus_index(WORLD_SFX_BUS)
 	if bus_index < 0:
@@ -1714,6 +1824,7 @@ func _volume_for(event_id: StringName) -> float:
 		&"book_draw": return -12.0
 		&"metal_door_kick": return -8.8
 		&"forklift_board": return -11.2
+		&"taxi_boarding": return -17.0
 		&"pistol_holster": return -9.0
 		&"helmet_fasten": return -8.5
 		&"kick_miss": return -9.5

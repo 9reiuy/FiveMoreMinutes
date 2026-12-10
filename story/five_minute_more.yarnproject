@@ -1,0 +1,8 @@
+{
+  "projectFileVersion": 5,
+  "sourceFiles": [
+    "*.yarn"
+  ],
+  "baseLanguage": "zh-Hans",
+  "definitions": ""
+}

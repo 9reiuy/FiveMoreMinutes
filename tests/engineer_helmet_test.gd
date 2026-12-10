@@ -62,6 +62,9 @@ func validate_enemy(label: String) -> void:
 	await capture(label + "-engineer-after-protection")
 	var drops_before: int = world.pickup_root.get_child_count()
 	enemy.take_damage(1.0, Vector2.LEFT, 1.0, &"player_projectile")
+	if enemy.death_stagger != null:
+		check(not enemy.helmet_drop_checked, label + " disarming does not roll helmet loot")
+		enemy.take_damage(1.0, Vector2.LEFT, 1.0, &"player_projectile")
 	await frames(3)
 	check(enemy.dead and enemy.helmet_drop_checked and world.pickup_root.get_child_count() == drops_before + 1,
 		label + " actual defeat performs the successful rare-drop roll")
@@ -75,6 +78,7 @@ func validate_enemy(label: String) -> void:
 	no_drop.loot_random.seed = drop_seed(false)
 	no_drop.take_damage(10000.0)
 	no_drop.take_damage(10000.0)
+	if no_drop.death_stagger != null: no_drop.take_damage(1.0)
 	await frames(2)
 	check(no_drop.dead and world.pickup_root.get_child_count() == drops_before + 1, label + " failed roll produces no helmet")
 	for source: StringName in [&"lucille", &"scientist_poison", &"player_vehicle_impact"]:
@@ -170,7 +174,7 @@ func validate_pickup(label: String) -> void:
 
 
 func chapter_camera() -> void:
-	lab = load(LAB).instantiate()
+	lab = load(LAB).create()
 	root.add_child(lab)
 	current_scene = lab
 	for i in 1200:
@@ -197,7 +201,7 @@ func chapter_camera() -> void:
 	await scene_changed
 	await frames(8)
 	verify_audio()
-	world = current_scene.presentation.world
+	world = current_scene.world
 	root.get_node("DreamTimeController").slow_time_enabled = false
 	Engine.time_scale = 1.0
 	for actor in world.members:
@@ -247,7 +251,7 @@ func run() -> void:
 		await chapter_camera()
 		return
 	check(is_equal_approx(HELMET.DROP_CHANCE, 0.02), "helmet drop chance is exactly two percent")
-	lab = load(LAB).instantiate()
+	lab = load(LAB).create()
 	root.add_child(lab)
 	current_scene = lab
 	for i in 1200:
@@ -299,26 +303,36 @@ func run() -> void:
 	await scene_changed
 	await frames(6)
 	verify_audio()
-	world = current_scene.presentation.world
+	world = current_scene.world
 	check(PLAN.WAVES.guard[0][2] == &"engineer" and PLAN.WAVES.pump[1][2] == &"engineer",
 		"two existing 1-2 enemy slots use the Engineer without adding enemy count")
+	world.enemy_wounded_crawl_chance = 0.0
 	var worker: EmployeeEnemy = world.members[0]
 	check(worker.enemy_archetype == &"engineer" and worker.helmet_equipped, "normal chapter wave creates a helmeted Engineer")
-	world.resolve_player_hit(world.members[1], 10000.0, world.player.global_position)
+	var guard: EmployeeEnemy = world.members[1]
+	world.resolve_player_hit(guard, 10000.0, world.player.global_position)
+	if guard.death_stagger != null:
+		world.resolve_player_hit(guard, 1.0, world.player.global_position)
 	world.resolve_player_hit(worker, 10000.0, world.player.global_position)
 	await frames(3)
 	check(not worker.dead and worker.current_health == 1.0 and world.wave == "guard",
 		"a protected last Engineer keeps the encounter active")
 	world.resolve_player_hit(worker, 10000.0, world.player.global_position)
+	if worker.death_stagger != null:
+		check(not world.warehouse_cleared.has("guard"), "a staggering Engineer still holds the encounter open")
+		world.resolve_player_hit(worker, 1.0, world.player.global_position)
 	await frames(3)
-	check(worker.dead and world.warehouse_cleared.has("guard"), "only the actual Engineer defeat clears the encounter")
+	check(worker.dead and guard.dead and world.warehouse_squads.guard.all(func(unit: EmployeeEnemy) -> bool: return unit.dead),
+		"the guard squad is eliminated only after the final Engineer defeat")
+	check(world.west_shutter_encounter.has_pending_batches() and not world.warehouse_cleared.has("guard"),
+		"remaining shutter reinforcements still hold the warehouse encounter open")
 	world.player.equip_safety_helmet()
 	world.player.force_hazard_death(&"equipment_retry")
 	check(world.restart_current_floor_after_death(), "normal checkpoint retry accepts the equipped player")
 	await scene_changed
 	await frames(6)
 	verify_audio()
-	world = current_scene.presentation.world
+	world = current_scene.world
 	check(world.player.helmet_equipped and world.player.safety_helmet.sprite.visible, "chapter retry restores helmet equipment")
 	current_scene.queue_free()
 	await frames(4)

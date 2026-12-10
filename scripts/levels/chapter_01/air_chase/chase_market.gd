@@ -6,14 +6,12 @@ const CITY_ROUTE := preload("res://scripts/levels/chapter_01/air_chase/chase_run
 const SET := preload("res://scripts/preview/rooftop_diner/set_dressing.gd")
 const TRADE_SIGNS := preload("res://scripts/levels/chapter_01/air_chase/chase_trade_signs.gd")
 const LIGHTING := preload("res://scripts/preview/prologue_08_taxi/taxi_lighting.gd")
-const WORKERS := preload("res://art/characters/workers/performance.png")
 const PATRONS := preload("res://scripts/levels/chapter_01/air_chase/chase_street_patrons.gd")
 const MARKET_CROSSINGS := preload("res://scripts/levels/chapter_01/air_chase/chase_market_crossings.gd")
 const MARKET_LANDINGS := preload("res://scripts/levels/chapter_01/air_chase/chase_market_landings.gd")
 const FLOOR_Y := -27.9
 const BAY_LENGTH := 9.0
 const BAYS_PER_SECTION := 8
-const HALF_WIDTH := 6.35
 const SHAFT_HALF_WIDTH := 4.58
 const BANK_OUTER_WIDTH := 8.98
 const BANK_DECK_DEPTH := 1.46
@@ -69,12 +67,11 @@ var _tarp: ArrayMesh
 var _parasol: ArrayMesh
 var patrons: PATRONS
 
-func _init(materials: Dictionary, corrugated: ArrayMesh, inhabited := false) -> void:
+func _init(materials: Dictionary, corrugated: ArrayMesh) -> void:
 	_tin = corrugated
 	_tarp = _canvas_roof(materials.canvas_wheat)
 	_parasol = _parasol_roof(materials.canvas_russet)
-	if inhabited:
-		patrons = PATRONS.new()
+	patrons = PATRONS.new()
 
 static func add_wear_finishes(g: SET) -> void:
 	var bank := (g.surfaces.market_paving as ShaderMaterial).duplicate() as ShaderMaterial
@@ -94,62 +91,6 @@ static func add_wear_finishes(g: SET) -> void:
 			metal.set_shader_parameter(&"oxidation",.91)
 			metal.set_shader_parameter(&"dampness",.34)
 			g.surfaces[finish+"_worn"] = metal
-
-func build(g: SET, start: float, section: int, zone: int) -> void:
-	var walk := SET.BUILDER.MeshBuilder.new()
-	var stone: Material = g.surfaces.market_paving
-	var sidewall: Material = g.surfaces.chase_steel
-	for bay in BAYS_PER_SECTION:
-		var from := start+float(bay)*BAY_LENGTH
-		var to := from+BAY_LENGTH
-		var left := Vector3(CITY_ROUTE.market_axis(from)-HALF_WIDTH,FLOOR_Y,-from)
-		var right := left+Vector3.RIGHT*(2.0*HALF_WIDTH)
-		var next_left := Vector3(CITY_ROUTE.market_axis(to)-HALF_WIDTH,FLOOR_Y,-to)
-		var next_right := next_left+Vector3.RIGHT*(2.0*HALF_WIDTH)
-		walk.quad(stone,left,right,next_right,next_left,Vector3.UP)
-		for side: float in [-1.0,1.0]:
-			var a := left if side<0.0 else right
-			var b := next_left if side<0.0 else next_right
-			walk.quad(sidewall,a,b,b+Vector3.DOWN*.63,a+Vector3.DOWN*.63,Vector3.RIGHT*side)
-			if bay in [1,4,6]:
-				var drain := a.lerp(b,.73 if side<0.0 else .34) + Vector3(-side*.26,.016,0)
-				for bar in 5:
-					var edge := drain + Vector3.BACK*(float(bar)-2.0)*.155
-					walk.quad(sidewall,edge,edge+Vector3.RIGHT*.22,edge+Vector3(.22,0,-.105),
-						edge+Vector3.FORWARD*.105,Vector3.UP)
-		var crossing := bay==3
-		var along := from+(5.85 if crossing else 4.5)
-		var phase := section*BAYS_PER_SECTION+bay
-		var axis := CITY_ROUTE.market_axis(along)
-		var aisle := 1.04*sin(along*.13)
-		var walk_yaw := atan2(CITY_ROUTE.market_axis(along-1.0)-CITY_ROUTE.market_axis(along+1.0),2.0)
-		var walk_frame := Transform3D(Basis(Vector3.UP,walk_yaw),Vector3(axis+aisle,FLOOR_Y,-along))
-		for side: float in [-1.0,1.0]:
-			var shift := .69*sin(float(phase)*1.64+side)
-			var at := walk_frame*Vector3(side*1.43,0,shift if not crossing else -.68)
-			var yaw := walk_yaw-side*PI*.5 + .074*sin(float(phase)+side)
-			var counter := Transform3D(Basis(Vector3.UP,yaw),at)
-			var width := 4.3+1.61*fposmod(float(phase)*.613+side,.98)
-			var depth := 2.42+.89*fposmod(float(phase)*.357-side,.96)
-			var variety := posmod(phase*3+(0 if side<0.0 else 2),5)
-			if crossing:
-				# Low produce benches keep the route under the iron bridge clear.
-				_produce(g,counter,Vector2(2.8,2.1),phase)
-			else:
-				stall(g,counter,Vector2(width,depth),variety,phase)
-		if bay%2==0:
-			_light_court(g,walk_frame,zone,phase)
-		if bay in [0,2,5,7]:
-			_shade_passage(g,walk_frame,zone,phase)
-			_passersby(g,walk_frame*Vector3(.23,0,1.8),phase)
-		if bay%3==1:
-			var support := walk_frame*Vector3(-HALF_WIDTH+.23,-2.08,0)
-			g.box("plant_cast",support,Vector3(.47,3.37,3.7))
-			g.box("plant_cast",support+Vector3.RIGHT*(HALF_WIDTH*2.0-.46),Vector3(.47,3.37,3.7))
-	var floor_node := MeshInstance3D.new()
-	floor_node.name = "PedestrianMarketDeck"
-	floor_node.mesh = walk.bake()
-	g.root.add_child(floor_node)
 
 func build_banks(g: SET, start: float, section: int) -> void:
 	var deck := SET.BUILDER.MeshBuilder.new()
@@ -277,7 +218,7 @@ static func bank_point(along: float, side: float, offset: float) -> Vector3:
 
 static func bank_axis(along: float) -> float:
 	var from := floorf(along/BAY_LENGTH)*BAY_LENGTH
-	return lerpf(CITY_ROUTE.market_axis(from,true),CITY_ROUTE.market_axis(from+BAY_LENGTH,true),
+	return lerpf(CITY_ROUTE.market_axis(from),CITY_ROUTE.market_axis(from+BAY_LENGTH),
 		(along-from)/BAY_LENGTH)
 
 static func _bank_stall_light(g: SET, frame: Transform3D, width: float, kind: int, seed: int) -> void:
@@ -428,7 +369,7 @@ static func _bank_lantern_wire(g: SET, from: float, to: float, side: float, seed
 func stall(g: SET, frame: Transform3D, size: Vector2, style: int, seed: int, under_canopy := false) -> void:
 	var width := size.x
 	var depth := size.y
-	var worn := patrons!=null and frame.origin.y<FLOOR_Y+1.0 and _show_wear(seed)
+	var worn := frame.origin.y<FLOOR_Y+1.0 and _show_wear(seed)
 	var cloth := _worn(CLOTH[posmod(seed+style,4)],worn)
 	var tin := ["tin_teal","tin_red","tin_gray","tin_ochre"][posmod(seed+3,4)] as String
 	var height := 2.36+.23*fposmod(float(seed)*.381,1.0)
@@ -478,7 +419,7 @@ func stall(g: SET, frame: Transform3D, size: Vector2, style: int, seed: int, und
 			_box(g,frame,"plant_oxide",kickplate,Vector3(width*.32,.267,.049))
 			for edge: float in [-.142,.142]:
 				_box(g,frame,"plant_sill",kickplate+Vector3(width*edge,.083,.032),Vector3(.043,.051,.019))
-	if patrons!=null and frame.origin.y<FLOOR_Y+1.0 and style!=3 and seed%3==1:
+	if frame.origin.y<FLOOR_Y+1.0 and style!=3 and seed%3==1:
 		var counter_space := maxf(.96,depth*.58) if style==1 else depth*.53
 		var feet := Vector3(width*(.09 if seed%2==0 else -.13),.139,-counter_space)
 		patrons.idle(g.root,frame*feet,seed+1283,frame.basis.z)
@@ -572,79 +513,8 @@ func _fish_counter(g: SET, frame: Transform3D, width: float, seed: int) -> void:
 			var finish := "zinc" if (seed+i+j)%3!=0 else "plant_oxide"
 			g.piece(g.globe_mesh,finish,frame*at,Vector3(tray_width*.19,.074,.28),frame.basis)
 
-func _light_court(g: SET, frame: Transform3D, zone: int, seed: int) -> void:
-	var a := frame*Vector3(-4.55,5.09,1.27)
-	var b := frame*Vector3(4.55,4.92,.42)
-	g.rod("plant_oxide",a,a-Vector3.UP*5.13,.138)
-	g.rod("plant_oxide",b,b-Vector3.UP*4.96,.138)
-	var last := a
-	for i in range(1,9):
-		var weight := float(i)/8.0
-		var cord := a.lerp(b,weight)-Vector3.UP*(sin(weight*PI)*.52)
-		g.rod("black",last,cord,.035)
-		if i%2==1:
-			g.drum("black",cord-Vector3.UP*.065,Vector3(.21,.13,.21))
-			g.globe("service_lens",cord-Vector3.UP*.171,Vector3(.155,.178,.158))
-		last=cord
-	for side: float in [-1.0,1.0]:
-		var post := a if side<0.0 else b
-		var head := post+frame.basis.x*(-side*1.09)-Vector3.UP*.55
-		g.rod("chase_steel",post-Vector3.UP*.55,head,.10)
-		g.box("chase_steel",head,Vector3(.45,.21,.62))
-		g.box("service_lens",head-Vector3.UP*.115,Vector3(.34,.05,.49))
-		var tint := Color("ffbd84") if zone==1 or side<0.0 else Color("c6dbcf")
-		LIGHTING._wash(g.root,"MarketCanopyLight",head-Vector3.UP*.17,frame*Vector3(side*2.72,2.36,-.70),
-			tint,10.2,9.2,57.5,.40)
-	if seed%7 in [0,1]:
-		var sign_frame := frame.translated_local(Vector3(-.19,3.39,.68))
-		for x: float in [-.82,.82]:
-			g.rod("iron",sign_frame*Vector3(x,.22,0),sign_frame*Vector3(x,1.16,0),.042)
-		_sign(g,sign_frame,3.19,seed)
-
-func _shade_passage(g: SET, frame: Transform3D, zone: int, seed: int) -> void:
-	var depth := 3.34+2.0*fposmod(float(seed)*.81,1.0)
-	var width := 4.48+.60*fposmod(float(seed)*.45,1.0)
-	var height := 3.46
-	var cloth := CLOTH[posmod(seed+zone,4)] as String
-	var back := -.68
-	for side: float in [-1.0,1.0]:
-		var x := side*(width*.5-.15)
-		for end: float in [-1.0,1.0]:
-			var z := back+end*(depth*.5-.16)
-			_box(g,frame,"plant_sill",Vector3(x,height*.5,z),Vector3(.103,height,.10))
-		_box(g,frame,"plant_sill",Vector3(x,height-.057,back),Vector3(.09,.134,depth+.033))
-	_box(g,frame,"chase_steel",Vector3(0,height-.06,back+depth*.5-.17),Vector3(width,.13,.118))
-	g.piece(_tarp,cloth,frame*Vector3(0,height,back),Vector3(width,1.13,depth),frame.basis)
-	_box(g,frame,cloth,Vector3(0,height-.125,back+depth*.5-.023),Vector3(width-.02,.263,.06))
-	if posmod(seed,4)==0:
-		_sign(g,frame.translated_local(Vector3(0,height-.49,back+depth*.5-.12)),2.18,seed)
-		_box(g,frame,"plant_sill",Vector3(0,height-.21,back+depth*.5-.12),Vector3(1.9,.15,.075))
-
 func _passersby(g: SET, at: Vector3, seed: int) -> void:
-	if patrons!=null:
-		patrons.idle(g.root,at,seed)
-		return
-	var figure := Sprite3D.new()
-	figure.name = "MarketPatron"
-	figure.texture = WORKERS
-	figure.region_enabled = true
-	figure.region_rect = Rect2(0,48*posmod(seed,3),48,48)
-	figure.pixel_size = .034
-	figure.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	figure.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	figure.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	figure.shaded = true
-	figure.modulate = Color("c0a99b") if seed%2==0 else Color("a9bcc0")
-	figure.flip_h = seed%3!=0
-	figure.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	figure.position = at+Vector3.UP*.78
-	g.root.add_child(figure)
-
-static func _sign(g: SET, mount: Transform3D, width: float, seed: int) -> void:
-	_box(g,mount,"plant_sill",Vector3.ZERO,Vector3(width,.53,.153))
-	_box(g,mount,"tin_red" if seed%2==0 else "plant_oxide",Vector3(0,0,.089),Vector3(width-.097,.423,.044))
-	_box(g,mount,"neon_amber" if seed%2==0 else "neon_jade",Vector3(0,-.174,.123),Vector3(width-.23,.027,.026))
-	TRADE_SIGNS.place(g,mount,Vector3(0,.015,.120),Vector2(width-.14,.37),TRADE_SIGNS.MARKET,seed)
+	patrons.idle(g.root,at,seed)
 
 static func _trade_plate(g: SET, frame: Transform3D, at: Vector3, size: Vector2, style: int, seed: int) -> void:
 	var finish := "tin_red" if style==0 else "plant_oxide"

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/dream3d/occlusion_cutout.gdshaderinc"
 #include "res://shaders/dream3d/surface_relief.gdshaderinc"
+#include "res://shaders/dream3d/surface_bevel_wear.gdshaderinc"
 
 uniform vec4 face_colour : source_color = vec4(.64, .60, .53, 1.0);
 uniform vec4 joint_colour : source_color = vec4(.25, .23, .20, 1.0);
@@ -11,6 +12,7 @@ uniform float joint_width = .014;
 uniform float finish_roughness = .58;
 uniform float wear = .25;
 uniform float terrazzo = 0.0;
+uniform float drip_strength : hint_range(0.0, 1.0) = 0.0;
 uniform bool wall_surface = false;
 uniform bool occlusion_cutout_enabled = false;
 uniform vec2 west_fade = vec2(0.0);
@@ -36,7 +38,7 @@ float stain(vec2 point) {
 
 void vertex() {
 	surface_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	surface_normal = MODEL_NORMAL_MATRIX * NORMAL;
+	surface_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	cutout_camera_pass = float(all(equal(INV_VIEW_MATRIX[3], MAIN_CAM_INV_VIEW_MATRIX[3])));
 }
 
@@ -54,28 +56,57 @@ void fragment() {
 	vec2 half_pixel = max(fwidth(uv) * .5, vec2(.001));
 	vec2 edges = 1.0 - smoothstep(vec2(joint_width) - half_pixel, vec2(joint_width) + half_pixel, inset);
 	float joint = max(edges.x, edges.y);
+
+	// Analytical anti-aliased ceramic/stone tile bevel shoulders!
+	float bevel_w = clamp(min(tile_span.x, tile_span.y) * 0.085, 0.012, 0.032);
+	vec3 bv = sbw_grid_bevel(uv, tile_span, joint_width, bevel_w, 0.40);
+
 	vec2 texel = floor(uv * 32.0);
 	float grain = hash_cell(texel);
+	float micro = sbw_fbm(uv * 7.2 + vec2(6.3, 14.1));
 	float patches = stain(texel * .036 + vec2(11, 29));
 	float tracked = stain(texel * .012 + vec2(2, 37));
 	float edge_wear = (1.0 - smoothstep(.015, .10, min(inset.x, inset.y))) * patches;
-	float dirt = mix(tracked, edge_wear, .27) * wear;
-	float shade = 1.0 + (hash_cell(floor(tile)) - .5) * .18 + (grain - .5) * .095 - dirt;
+	float dirt = mix(tracked, edge_wear, .32) * wear;
+	float low_damp = wall_surface ? (1.0 - smoothstep(0.18, 0.85, max(0.0, surface_world.y))) * patches * wear : 0.0;
+	float shade = 1.0 + (hash_cell(floor(tile)) - .5) * .18 + (grain - .5) * .095 - dirt - low_damp * 0.20;
 	vec3 colour = face_colour.rgb * shade;
 	colour *= 1.0 + terrazzo * (step(.93, grain) * .73 - (1.0 - step(.08, grain)) * .25);
-	ALBEDO = mix(colour, joint_colour.rgb * (.84 + patches * .23), joint);
-	ROUGHNESS = mix(clamp(finish_roughness + dirt * .33 + grain * .07, .14, .93), .93, joint);
-	SPECULAR = mix(.34, .12, joint);
-	// The tile shoulder has a fixed width in metres, independent of colour AA.
-	vec2 shoulder = 1.0 - smoothstep(vec2(joint_width) - half_pixel,
-		vec2(joint_width + .012) + half_pixel, inset);
-	float relief = -.006 * max(shoulder.x, shoulder.y) + mix(.001, .003, terrazzo) * patches;
-	if (wall_surface && surface_world.y < .19) {
+	colour = mix(colour, colour * 1.10, bv.z * 0.30 * (1.0 - dirt));
+	ALBEDO = mix(colour, joint_colour.rgb * (.80 + patches * .23), joint);
+
+	float glazed = smoothstep(0.56, 0.24, finish_roughness);
+	float face_r = clamp(finish_roughness * mix(0.84, 0.94, terrazzo) + dirt * .32 + (micro - .5) * .12, .14, .92);
+	ROUGHNESS = mix(face_r, .95, joint);
+	SPECULAR = mix(mix(0.38, 0.56, glazed), .10, joint);
+	CLEARCOAT = (1.0 - joint) * clamp((0.18 + 0.50 * glazed) * (1.0 - dirt * 0.72), 0.0, 0.68);
+	CLEARCOAT_ROUGHNESS = mix(0.32, 0.14, glazed);
+
+	float relief = -.008 * joint + mix(.0035, .0065, terrazzo) * (micro - .5);
+	bool in_skirting = wall_surface && surface_world.y < .19;
+	if (in_skirting) {
 		ALBEDO = skirting_colour.rgb * (.83 + patches * .23);
-		ROUGHNESS = .61 + dirt * .21;
-		relief = .001 * patches;
+		ROUGHNESS = .56 + dirt * .20;
+		SPECULAR = .30;
+		CLEARCOAT = .14;
+		float lip = 1.0 - smoothstep(0.004, 0.020, abs(surface_world.y - 0.19));
+		relief = .003 * (micro - .5) + lip * 0.008;
 	}
 	NORMAL = surface_relief_normal(NORMAL, VERTEX, relief);
+	if (!in_skirting) {
+		vec3 world_bv = wall_surface
+			? (direction.x > direction.z ? vec3(0.0, bv.y, bv.x) : vec3(bv.x, bv.y, 0.0))
+			: vec3(bv.x, 0.0, bv.y);
+		NORMAL = sbw_apply_world_slope(NORMAL, world_bv, mat3(VIEW_MATRIX));
+	}
+	if (!wall_surface && drip_strength > 0.001) {
+		float wet_spot = smoothstep(0.28, 0.72, patches);
+		if (wet_spot > 0.06) {
+			vec2 drip = sbw_rain_ripples(surface_world.xz, TIME, 0.65, 0.90, 0.70, drip_strength * 0.42 * wet_spot);
+			NORMAL = sbw_apply_world_slope(NORMAL, vec3(drip.x, 0.0, drip.y), mat3(VIEW_MATRIX));
+		}
+	}
+	ROUGHNESS = sbw_aa_roughness(NORMAL, ROUGHNESS);
 
 	float fade = 1.0;
 	if (west_fade.x < west_fade.y) {
@@ -90,4 +121,5 @@ void fragment() {
 	ALBEDO *= fade;
 	ROUGHNESS = mix(1.0, ROUGHNESS, fade);
 	SPECULAR *= fade;
+	CLEARCOAT *= fade;
 }

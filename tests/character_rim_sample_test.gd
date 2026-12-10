@@ -39,7 +39,8 @@ func run() -> void:
 	if controller != null:
 		controller.end_tactical_planning(); controller.clear_reaction_time(); controller.set_slow_time_enabled(false)
 	Engine.time_scale = 1
-	lab = load("res://scenes/testing/CharacterRimLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
+	lab.presentation = load("res://scripts/testing/character_rim_sample.gd").new()
 	root.add_child(lab)
 	await frames(2)
 	sample = lab.presentation

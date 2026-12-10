@@ -9,6 +9,9 @@ const SHUTTER := preload("res://scripts/levels/chapter_01/facility_shutter.gdsha
 const CONCRETE := "res://art/Dream/CC0/PolyHavenResearch/concrete_floor_worn_001_"
 const TILES := "res://art/Dream/CC0/AtriumLoop11/polyhaven/large_grey_tiles_"
 const PRECAST := "res://art/Dream/CC0/AtriumLoop11/polyhaven/precast_concrete_wall_diff_1k.jpg"
+const PRECAST_NOR := "res://art/Dream/CC0/AtriumLoop11/polyhaven/precast_concrete_wall_nor_gl_1k.jpg"
+const PRECAST_ROUGH := "res://art/Dream/CC0/AtriumLoop11/polyhaven/precast_concrete_wall_rough_1k.jpg"
+const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 const EXTRA_MODELS := ["Prop_Barrel_Large","Prop_PipeHolder","Prop_Computer","Door_Frame_Square"]
 const CARTON := "res://art/Dream/office_lowpoly/kenney/cardboardBoxClosed.glb"
 enum Deck { LAB, STAFF, FREIGHT, GRAPHITE }
@@ -43,15 +46,30 @@ func _init(materials: KIT) -> void:
 	kit = materials
 	wall.shader = WALL
 	wall.set_shader_parameter("precast",load(PRECAST))
+	wall.set_shader_parameter("surface_normal",load(PRECAST_NOR))
+	wall.set_shader_parameter("roughness_map",load(PRECAST_ROUGH))
+	wall.set_shader_parameter("normal_depth",0.48)
 	graphite_wall = wall.duplicate() as ShaderMaterial
 	graphite_wall.set_shader_parameter("enamel",Color("62655f"))
 	shutter.shader = SHUTTER
 	paint.albedo_color = Color("ddbc37")
-	paint.roughness = .80
+	paint.roughness = .62
+	paint.metallic = .22
+	paint.metallic_specular = .36
+	paint.clearcoat_enabled = true
+	paint.clearcoat = .16
+	paint.clearcoat_roughness = .42
+	NORMALS.apply_plain(paint, NORMALS.PAINTED_METAL, .48, true)
 	graphite.albedo_color = Color("444843")
-	graphite.roughness = .77
+	graphite.roughness = .52
+	graphite.metallic = .46
+	graphite.metallic_specular = .46
+	NORMALS.apply_plain(graphite, NORMALS.BRUSHED_STEEL, .54, true)
 	timber.albedo_color = Color("836c53")
-	timber.roughness = .94
+	timber.roughness = .84
+	timber.metallic = 0.0
+	timber.metallic_specular = .14
+	NORMALS.apply_plain(timber, NORMALS.WOOD, .52, true)
 	lamp.albedo_color = Color("e8e5d7")
 	lamp.emission_enabled = true
 	lamp.emission = Color("f5efd8")
@@ -223,6 +241,7 @@ func service_canopy(parent: Node3D, center: Vector3, length: float, width: float
 		fit(tray,"Prop_Light_Wide",fixture,Vector3(span*.64,.12,.18),Vector3(0,90,0))
 		diffusers.append(kit.box(tray,"Diffuser",Vector3(.057,.046,span*.55),fixture+Vector3(.09,0,0),lamp))
 	kit.cutout.register_tree(tray)
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(tray)
 	return diffusers
 
 func stencil(parent: Node3D, number: String, at: Vector3, height: float) -> void:

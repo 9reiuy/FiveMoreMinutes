@@ -482,7 +482,10 @@ func run() -> void:
 	var completion := [0]
 	world.set_meta(&"chapter_one",true)
 	world.chapter_completed.connect(func():completion[0]+=1)
+	world.enemy_death_stagger_chance = 1.0
 	world.boss.take_damage(10000)
+	check(world.boss.death_stagger != null and world.stage == CHAPTER.Stage.BOSS, "Disabling H06 keeps the lift in combat until the actual defeat")
+	world.crawler_motion.take_damage(1.0)
 	await frames(5)
 	check(world.stage==CHAPTER.Stage.EXIT and effects_ref.get_ref()==null and world.boss.attacks.rockets.is_empty()
 		and platform.travel==platform.Travel.ARRIVING,"defeating H06 clears the missiles and begins the upper approach")

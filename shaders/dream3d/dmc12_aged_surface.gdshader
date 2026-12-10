@@ -42,34 +42,41 @@ void fragment(){
 	vec3 colour = finish_colour.rgb;
 	float roughness = base_roughness;
 	float metallic = base_metallic;
+	float spec = 0.5;
 	if(finish_kind==0){
 		vec2 brushed_uv = UV*vec2(.65,1.8);
 		vec3 brushed = texture(steel_colour,brushed_uv).rgb;
 		colour *= mix(vec3(.84),brushed*1.4,.38);
 		NORMAL_MAP = texture(steel_normal,brushed_uv).rgb;
-		NORMAL_MAP_DEPTH = .16;
-		roughness = .25 + texture(steel_roughness,brushed_uv).r*.26;
+		NORMAL_MAP_DEPTH = .42;
+		roughness = .22 + texture(steel_roughness,brushed_uv).r*.26;
 		float finger = (1.-smoothstep(.09,.27,length((p.xy-vec2(-.47,.755))*vec2(1.,1.6))))*n.z;
 		float dirt = clamp(road*.48+soot*.36+finger*.35+smoothstep(.6,.83,broad)*.13,0.,.64)*age;
 		colour = mix(colour,vec3(.19,.18,.155),dirt);
 		colour += vec3(.12)*scuff*age;
-		roughness = clamp(roughness+dirt*.32+scuff*.10*age,.25,.9);
+		roughness = clamp(roughness+dirt*.32+scuff*.10*age,.20,.9);
 		metallic *= 1.-dirt*.38;
+		spec = .62;
 	}else if(finish_kind==1){
 		float fade = (.05+.10*broad)*age;
 		colour += vec3(.10,.105,.10)*fade;
 		colour = mix(colour,vec3(.105,.094,.075),road*.42*age);
 		colour += scuff*.035*age;
-		roughness += broad*.10*age;
+		roughness = clamp(roughness + .12 + broad*.10*age, .55, .95);
+		spec = .18;
 	}else if(finish_kind==2){
 		colour += vec3(.028,.026,.021)*age*(.25+.75*broad);
 		colour = mix(colour,vec3(.085,.073,.055),road*.30*age);
-		roughness = .94;
+		roughness = .92;
+		spec = .12;
 	}else if(finish_kind==3){
 		float edge = smoothstep(.45,.72,broad)*.25;
 		colour = mix(colour,vec3(.12,.135,.13),edge*age);
 		colour += step(.975,grit)*.025*age;
-		roughness += edge*.27*age;
+		roughness = clamp(.09 + edge*.24*age, .07, .48);
+		spec = .72;
+		CLEARCOAT = clamp(.85 - edge*age*.5, .20, .88);
+		CLEARCOAT_ROUGHNESS = .08;
 	}else if(finish_kind==4){
 		float axle = abs(p.x-1.05)<abs(p.x+1.36) ? 1.05 : -1.36;
 		float wheel_y = axle>0.0 ? .302 : .332;
@@ -78,12 +85,14 @@ void fragment(){
 		colour = mix(colour,vec3(.11,.105,.085),dust);
 		roughness += dust*.28;
 		metallic *= 1.-dust*.38;
+		spec = .58;
 	}else{
 		colour *= 1.-age*(.09+.18*road);
 		roughness += .08*broad*age;
+		spec = .54;
 	}
 	ALBEDO = max(colour,vec3(.005));
 	ROUGHNESS = clamp(roughness,.08,1.);
 	METALLIC = metallic;
-	SPECULAR = .5;
+	SPECULAR = spec;
 }

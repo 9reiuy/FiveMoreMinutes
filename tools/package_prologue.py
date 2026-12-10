@@ -9,14 +9,16 @@ root = Path(__file__).resolve().parents[1]
 folder = root / "build/Prologue_0-1_0-6_Windows"
 evidence = root / ".runtime/prologue_export_20261111"
 assert (folder / "FiveMinuteMore_Prologue.exe").is_file()
-assert (folder / "FiveMinuteMore_Prologue.pck").is_file()
+assert (folder / "FiveMinuteMore_Prologue.engine.exe").is_file()
+assert (folder / "FiveMinuteMore_Prologue.engine.pck").is_file()
 readme = """再多五分钟 · 序章试玩（Windows 64 位）
 2026-11-11 光效修正版
 
 开始游玩
 1. 把整个压缩包解压到一个文件夹。
 2. 双击 FiveMinuteMore_Prologue.exe。
-3. EXE 和 PCK 必须放在同一文件夹；无需安装 Godot 或下载工程。
+3. 请将启动程序、FiveMinuteMore_Prologue.engine.exe 和 FiveMinuteMore_Prologue.engine.pck 放在同一文件夹。
+   遇到错误时，可以把中文提示及最近日志一起截图给开发者。
 
 包含的关卡
 0-1 维修通道 → 0-2 地下车库 → 0-3 仓储区 → 0-4 地下通道

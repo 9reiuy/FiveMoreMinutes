@@ -3,7 +3,8 @@ vec2 lo;
 vec2 hi;
 vec4 weights;
 float outline;
-vec4 body = character_coverage(UV, texture_size, lo, hi, weights, outline);
+float rear_coverage;
+vec4 body = character_coverage(UV, texture_size, lo, hi, weights, outline, rear_coverage);
 float coverage = clamp(body.a + outline, 0.0, 1.0);
 #ifdef CHARACTER_PIXEL_EDGE_PASS
 if (coverage <= 0.001 || coverage >= 0.999) { discard; }
@@ -15,7 +16,7 @@ if (coverage < 0.999) { discard; }
 // plane, and blends only in uncovered parts of the current screen pixel.
 vec3 spatial_position = reference_view_position(VERTEX, INV_VIEW_MATRIX, VIEW_MATRIX);
 vec3 draw_position = spatial_position;
-if (body.a > 0.05) { draw_position = held_weapon_draw_position(spatial_position, VERTEX, UV, INV_VIEW_MATRIX); }
+if (body.a - rear_coverage > 0.05) { draw_position = held_weapon_draw_position(spatial_position, VERTEX, UV, INV_VIEW_MATRIX); }
 DEPTH = reference_fragment_depth(draw_position, FRAGCOORD.z, PROJECTION_MATRIX);
 ALBEDO = capture_albedo(body.rgb / max(body.a, 0.0001));
 ALPHA = coverage;

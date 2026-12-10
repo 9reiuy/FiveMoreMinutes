@@ -209,11 +209,11 @@ func run() -> void:
 	else:
 		world.queue_free()
 	await frames(4)
-	var tutorial = load("res://scenes/levels/tutorial/TutorialWorld.tscn").instantiate()
+	var tutorial = load("res://scenes/levels/prologue/PrologueWorld.tscn").instantiate()
 	tutorial.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(tutorial)
 	await frames(2)
-	var talk_text: Label = tutorial.interaction_prompt.dialogue_label
+	var talk_text: Label = tutorial._tutorial_stage.talk_prompt.dialogue_label
 	check(talk_text.get_theme_font(&"font").resource_path.ends_with("BoutiqueBitmap9x9_Bold_1.9.ttf"), "tutorial interaction bubble uses bold pixel font")
 	check(talk_text.get_theme_font_size(&"font_size") == 14 and talk_text.vertical_alignment == VERTICAL_ALIGNMENT_CENTER, "tutorial bubble text is enlarged and centered")
 	tutorial.queue_free()

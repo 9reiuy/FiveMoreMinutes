@@ -198,17 +198,13 @@ func _draw_controls() -> void:
 		draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 1), Vector2(rect.size.x, 1)), palette.rule)
 		_text(rect.position + Vector2(6, 15), str(item[1]), palette.ink)
 		if _page == &"sounds" or (_page == &"music" and index == 1):
-			var value := clampi(int(_get_setting(id, 100)), 0, 100)
+			var value := clampi(int(_get_setting(id)), 0, 100)
 			_text(rect.position + Vector2(91, 15), "%d%%" % value, palette.accent, 39, HORIZONTAL_ALIGNMENT_RIGHT)
 			var slot := _slider_rect(index)
 			draw_rect(slot, palette.rule)
 			draw_rect(Rect2(slot.position, Vector2(slot.size.x * value / 100.0, slot.size.y)), palette.accent)
 		elif _page in [&"graphics", &"assistance"]:
-			var value: String
-			match id:
-				&"shadow_quality": value = QUALITY_LABELS[maxi(0, QUALITIES.find(_get_setting(id, "standard")))]
-				&"antialiasing": value = SETTINGS.ANTIALIASING_LABELS[maxi(0, SETTINGS.ANTIALIASING_MODES.find(_get_setting(id, SETTINGS.ANTIALIASING_MODES[0])))]
-				_: value = "开" if _get_setting(id, true) else "关"
+			var value := CATALOG.display_value(id, _get_setting(id))
 			_text(rect.position + Vector2(7, 31), value, palette.accent, 123, HORIZONTAL_ALIGNMENT_RIGHT)
 		elif _page == &"music":
 			_text(rect.position + Vector2(6, 33), "已暂停" if apps_model.get_music_info(get_tree()).paused else "播放中", palette.on_paper)

@@ -36,7 +36,7 @@ static func build(g: SET, first: TOWERS.Parcel, second: TOWERS.Parcel, sector: i
 	var gap := second.start-address-.81
 	var envelope := -INF
 	for i in range(ceili(gap)+1):
-		envelope = maxf(envelope,ROUTE.axis(minf(address+float(i),second.start),true)*bank)
+		envelope = maxf(envelope,ROUTE.axis(minf(address+float(i),second.start))*bank)
 	var near_wall := maxf(envelope+13.9,minf(first.edge*bank,second.edge*bank)-1.05)
 	var core_wall := maxf(near_wall+4.2,maxf(first.edge*bank,second.edge*bank)+1.46)
 	var back_wall := maxf(core_wall+11.8,near_wall+23.0)

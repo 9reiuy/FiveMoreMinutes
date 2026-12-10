@@ -340,7 +340,7 @@ func _lights(parent: Node3D) -> void:
 			lamp.light_volumetric_fog_energy = 1.30
 			lamp.light_energy = BAY_FLOOD_ENERGY if lamp.shadow_enabled else REAR_FLOOD_ENERGY
 			var lens := M.box(parent,"OverheadDiffuser",Vector3(1.63,.071,.54),Vector3(side*12.77,15.422,z),light_panel)
-			OPTICS.mark_fixture(lens, lamp, [lens], -INF, Vector3.DOWN)
+			OPTICS.mark_ceiling_fixture(lens, lamp, [lens], -INF, Vector3.DOWN)
 			floods.append(lamp)
 		_add_wall_spot(parent,side)
 

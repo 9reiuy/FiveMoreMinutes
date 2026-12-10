@@ -96,7 +96,7 @@ func run() -> void:
 	current_scene = formal
 	formal.regenerate(31113)
 	formal._finish_opening_time()
-	formal._arrive_in_garage()
+	formal._arrive_in_garage(false)
 	formal._arrive_in_storage()
 	formal.player.position = (Vector2(formal.STORAGE_OFFSET)+Vector2(8.2,2.8))*32.0-formal.player.body_collision.position
 	formal.set_current_room_id(formal.STORAGE_ROOM_ID)

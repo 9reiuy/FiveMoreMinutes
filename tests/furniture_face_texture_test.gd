@@ -1,5 +1,5 @@
 extends SceneTree
-const WORLD = preload("res://scenes/dream/preview/FurnitureTextureReview.tscn")
+const FIXTURE := preload("res://tests/support/office_render_fixture.gd")
 var checks := 0
 var failures := 0
 func _initialize() -> void: call_deferred("run")
@@ -12,7 +12,7 @@ func run() -> void:
 	AudioServer.set_bus_mute(0,true)
 	var settings = root.get_node("SettingsManager")
 	var saved: Dictionary=settings.values.duplicate(true)
-	var world= WORLD.instantiate()
+	var world= FIXTURE.create(true)
 	world.generate_on_ready=false
 	root.add_child(world)
 	check(world.regenerate(120),"Sample generation failed")

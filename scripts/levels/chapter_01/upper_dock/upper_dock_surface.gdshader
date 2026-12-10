@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/dream3d/surface_relief.gdshaderinc"
+#include "res://shaders/dream3d/surface_bevel_wear.gdshaderinc"
 
 const float TEXELS_PER_METRE = 32.0;
 const int CONCRETE_WALL = 1;
@@ -88,14 +89,28 @@ void fragment() {
 	vec4 patina = textureGrad(surface_patina, p / 12.0, dx / 12.0, dy / 12.0);
 	float aggregate = patina.r - .49;
 	vec3 finish = paint.rgb * (1.0 + .57 * tone + aggregate * .28);
-	float gloss = roughness + (pits - .52) * .13;
-	float normal_depth = relief;
-	float material_metal = .09;
-	float specular = .21;
+	float gloss = roughness + (pits - .52) * .16;
+	float normal_depth = relief * 1.75;
+	float material_metal = .44;
+	float specular = .42;
 	float aa = clamp(footprint * .62, .012, .10);
 	float joint = 0.0;
 	float dirt = 0.0;
 	float recess = 0.0;
+	float wet_pool = 0.0;
+	vec3 steel_bevel = vec3(0.0);
+	if (surface_layout == 0) {
+		// Structural steel trusses, rails, containers & breach doors: chamfered panel edges + bare-steel edge wear.
+		steel_bevel = sbw_grid_bevel(metres, vec2(1.15, 0.95), 0.008, 0.024, 0.34);
+		float edge_wear_n = smoothstep(0.38, 0.78, patina.b * 0.65 + pits * 0.35);
+		float steel_chip = steel_bevel.z * edge_wear_n;
+		float low_grime = (1.0 - smoothstep(0.04, 0.45, max(0.0, local_metres.y))) * patina.a * 0.45;
+		finish *= 1.0 - low_grime * 0.40;
+		finish = mix(finish, max(finish * 1.48, vec3(0.28, 0.31, 0.34)), steel_chip * 0.72);
+		material_metal = clamp(mix(0.46, 0.86, steel_chip) * (1.0 - low_grime * 0.55), 0.16, 0.88);
+		gloss = clamp(roughness * 0.68 + (pits - 0.5) * 0.24 + low_grime * 0.22 - steel_chip * 0.24, 0.24, 0.92);
+		specular = clamp(mix(0.46, 0.70, steel_chip) * (1.0 - low_grime * 0.30), 0.18, 0.76);
+	}
 
 	if (surface_layout == CONCRETE_WALL) {
 		float bay = floor((p.x + .86) / panel_span.x);
@@ -171,6 +186,7 @@ void fragment() {
 		finish *= 1.0 - marks.a * .72;
 		gloss -= .23 * marks.r + .08 * marks.g;
 		specular += .12 * marks.r;
+		wet_pool = clamp(marks.r * 0.95 + 0.14, 0.0, 1.0);
 		if (surface_layout == CAR_DECK) {
 			material_metal += .23 * marks.g;
 		}
@@ -194,10 +210,20 @@ void fragment() {
 	// Shape the recess in metres, then let the original scan supply the fine grain.
 	if (surface_layout != 0) {
 		NORMAL = surface_relief_normal(NORMAL, VERTEX, -recess);
+	} else if (steel_bevel.z > 0.001) {
+		vec3 ax = abs(n);
+		vec3 wbv = ax.y > max(ax.x, ax.z)
+			? vec3(steel_bevel.x, 0.0, steel_bevel.y)
+			: (ax.x >= ax.z ? vec3(0.0, steel_bevel.y, steel_bevel.x) : vec3(steel_bevel.x, steel_bevel.y, 0.0));
+		NORMAL = sbw_apply_world_slope(NORMAL, wbv, mat3(VIEW_MATRIX));
+	}
+	if (wet_pool > 0.05 && (surface_layout == HALL_FLOOR || surface_layout == CAR_DECK) && n.y > .66) {
+		vec2 dock_rip = sbw_rain_ripples(metres, TIME, 0.72, 0.78, 0.56, 0.22 * wet_pool);
+		NORMAL = sbw_apply_world_slope(NORMAL, vec3(dock_rip.x, 0.0, dock_rip.y), mat3(VIEW_MATRIX));
 	}
 	NORMAL_MAP = textureGrad(surface_normal, uv, uv_dx, uv_dy).rgb;
 	NORMAL_MAP_DEPTH = normal_depth;
-	ROUGHNESS = clamp(gloss + dirt * .055, .55, .98);
+	ROUGHNESS = sbw_aa_roughness(NORMAL, clamp(gloss + dirt * .055, surface_layout == 0 ? .24 : .34, .96));
 	METALLIC = material_metal;
 	SPECULAR = specular;
 }

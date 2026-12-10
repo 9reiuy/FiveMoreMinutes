@@ -5,7 +5,7 @@ func _initialize() -> void: call_deferred("run")
 func run() -> void:
 	AudioServer.set_bus_mute(0,true)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps=0
-	var world: Node3D=load("res://scenes/dream/preview/FurnitureTextureReview.tscn").instantiate()
+	var world: Node3D=preload("res://tests/support/office_render_fixture.gd").create(true)
 	world.generate_on_ready=false; world.persist_profile=false; world.enable_game_start_cab_exit=false
 	var display: Control=load("res://scenes/dream/preview/SelectivePixelPreview.tscn").instantiate()
 	display.world=world; display.preview_mode=false; root.add_child(display)

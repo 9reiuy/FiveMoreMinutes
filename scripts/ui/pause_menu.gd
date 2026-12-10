@@ -207,26 +207,14 @@ func _tween_page_swap(to_settings: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not root.visible:
 		return
+	if settings_open and event is InputEventJoypadButton and event.is_action_pressed(&"ui_cancel"):
+		handle_escape()
+		get_viewport().set_input_as_handled()
+		return
+	var group := option_group
+	var footer: PixelOptionGroup = null
 	if settings_open and settings_panel is UnifiedSettingsPanel:
-		var settings := settings_panel as UnifiedSettingsPanel
-		if event.is_action_pressed("ui_down") or event.is_action_pressed("move_down"):
-			settings.activate_row_delta(1)
-			get_viewport().set_input_as_handled()
-			return
-		if event.is_action_pressed("ui_up") or event.is_action_pressed("move_up"):
-			settings.activate_row_delta(-1)
-			get_viewport().set_input_as_handled()
-			return
-		if event.is_action_pressed("ui_accept") or event.is_action_pressed("confirm"):
-			if settings.trigger_active_row() or option_group.trigger_active():
-				get_viewport().set_input_as_handled()
-			return
-	if event.is_action_pressed("ui_down") or event.is_action_pressed("move_down"):
-		option_group.activate_delta(1)
+		footer = option_group
+		group = (settings_panel as UnifiedSettingsPanel).row_select
+	if group.handle_vertical_input(event, footer):
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_up") or event.is_action_pressed("move_up"):
-		option_group.activate_delta(-1)
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("confirm"):
-		if option_group.trigger_active():
-			get_viewport().set_input_as_handled()

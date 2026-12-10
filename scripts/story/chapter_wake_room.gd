@@ -97,8 +97,95 @@ func _ready() -> void:
 	computer_overlay.state_changed.connect(func(): save_requested.emit())
 	medicine_ui.completed.connect(_medicine_completed); medicine_ui.cancelled.connect(func(): player.movement_enabled=true)
 	var dither:=preload("res://scripts/dream/office_dither_lighting.gd").new(); dither.name="OfficeDitherLighting"; add_child(dither)
+	_configure_bedroom_atmosphere()
 	preload("res://scripts/audio/sfx_manager.gd").play_bedroom_music(false,get_instance_id())
 	_update_projection()
+
+func _configure_bedroom_atmosphere() -> void:
+	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env != null and world_env.environment != null:
+		var env := world_env.environment.duplicate() as Environment
+		env.ambient_light_color = Color(0.28, 0.36, 0.50, 1.0)
+		env.ambient_light_energy = 0.14
+		env.ssao_radius = 0.62
+		env.ssao_intensity = 1.05
+		env.glow_intensity = 0.28
+		env.glow_bloom = 0.08
+		preload("res://scripts/dream/surface_reflection_env.gd").apply(env, "bedroom")
+		ATMO.enable_local_volumetric_fog(env, 0.50, 32.0)
+		ATMO.enable_ssil(env, 1.65, 0.62, 0.88)
+		world_env.environment = env
+
+	# Deepen ambient fill slightly so the angled moonlight shaft & warm accents lead the frame.
+	var moon_fill := get_node_or_null("MoonFill") as DirectionalLight3D
+	if moon_fill != null:
+		moon_fill.light_color = Color(0.56, 0.68, 0.86, 1.0)
+		moon_fill.light_energy = 0.28
+		moon_fill.light_volumetric_fog_energy = 0.0
+
+	# Crisp cyan-blue laptop glow on the desk.
+	var desk_light := get_node_or_null("DeskLight") as OmniLight3D
+	if desk_light != null:
+		desk_light.position = Vector3(-4.05, 1.38, -1.0)
+		desk_light.light_color = Color(0.56, 0.80, 1.0, 1.0)
+		desk_light.light_energy = 1.18
+		desk_light.omni_range = 4.3
+		desk_light.light_volumetric_fog_energy = 1.45
+
+	# Warm hallway amber spilling through the open doorway (25% warm counterpoint).
+	var entry_light := get_node_or_null("Vestibule/EntryLight") as OmniLight3D
+	if entry_light != null:
+		entry_light.light_color = Color(1.0, 0.74, 0.44, 1.0)
+		entry_light.light_energy = 0.88
+		entry_light.omni_range = 4.0
+		entry_light.omni_attenuation = 1.35
+		entry_light.light_volumetric_fog_energy = 1.4
+
+	# Let the window glass pass the moonlight beam cleanly through the Venetian blind slats.
+	var dark_glass := get_node_or_null("Window/DarkGlass") as MeshInstance3D
+	if dark_glass != null:
+		dark_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var atmo_root := Node3D.new()
+	atmo_root.name = "BedroomAtmosphere"
+	add_child(atmo_root)
+
+	# Angled moonlight SpotLight3D projecting Venetian blind slats across bed & floorboards.
+	var moon_shaft := SpotLight3D.new()
+	moon_shaft.name = "WindowMoonShaft"
+	var shaft_from := Vector3(-2.55, 2.26, -4.33)
+	var shaft_to := Vector3(-2.05, 0.0, -0.85)
+	moon_shaft.transform = Transform3D(Basis.looking_at(shaft_to - shaft_from, Vector3.UP), shaft_from)
+	moon_shaft.light_color = Color(0.62, 0.79, 1.0, 1.0)
+	moon_shaft.light_energy = 2.85
+	moon_shaft.light_specular = 0.50
+	moon_shaft.spot_range = 8.6
+	moon_shaft.spot_angle = 44.0
+	moon_shaft.spot_attenuation = 1.12
+	moon_shaft.spot_angle_attenuation = 0.82
+	moon_shaft.light_volumetric_fog_energy = 3.2
+	moon_shaft.shadow_enabled = true
+	moon_shaft.shadow_bias = 0.02
+	moon_shaft.shadow_normal_bias = 0.14
+	moon_shaft.shadow_blur = 0.75
+	atmo_root.add_child(moon_shaft)
+
+	# Subtle warm nightstand accent glow near bed/medicine bottle.
+	ATMO.add_accent_light(atmo_root, &"NightstandWarmAccent", Vector3(-1.95, 0.88, -3.55),
+		Color(1.0, 0.74, 0.44), 0.44, 2.6, 1.75, 0.45)
+
+	# Local zero-emission volumetric air boxes catching moonlight & doorway spill.
+	ATMO.add_fog_volume(atmo_root, &"WindowMoonMist", Vector3(-2.25, 1.25, -2.05),
+		Vector3(4.8, 2.45, 4.9), 0.056, Color(0.78, 0.90, 1.0), 1, 0.10, Vector3.ZERO,
+		Vector3(0.26, 0.20, 0.24), 0.08)
+	ATMO.add_fog_volume(atmo_root, &"DoorwayWarmMist", Vector3(2.8, 1.15, 4.15),
+		Vector3(2.4, 2.2, 2.4), 0.040, Color(1.0, 0.86, 0.68), 1, -0.15, Vector3.ZERO,
+		Vector3(0.30, 0.24, 0.30), 0.07)
+
+	# Slow purely-lit dust motes dancing inside the moonlight beam.
+	ATMO.add_lit_dust_volume(atmo_root, &"BedroomMoonDust", Vector3(-2.35, 1.15, -2.0),
+		Vector3(4.4, 1.9, 4.4), 48, Color(0.84, 0.92, 1.0), 307, 0.95, 0.18)
 func _setup_collisions() -> void:
 	var root: Node=$GameplayCanvas/GameplayWorld
 	for entry in [[Vector2(0,-4.5),Vector2(11.2,.2)],[Vector2(-1.775,4.5),Vector2(7.45,.2)],[Vector2(4.575,4.5),Vector2(1.85,.2)],[Vector2(-5.5,0),Vector2(.2,9.)],[Vector2(5.5,0),Vector2(.2,9.)],[Vector2(2.8,5.7),Vector2(1.9,.2)],[Vector2(1.9,5.1),Vector2(.15,1.2)],[Vector2(3.7,5.1),Vector2(.15,1.2)]]:

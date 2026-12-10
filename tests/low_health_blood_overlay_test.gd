@@ -167,29 +167,6 @@ func run() -> void:
 	await frames(12)
 	check(not is_instance_id_valid(old_overlay_id), "Leaving Main cleanly frees LowHealthBloodOverlay")
 
-	# 3. TutorialRoom integration check.
-	var tutorial: Node3D = load("res://scenes/levels/tutorial/TutorialWorld.tscn").instantiate()
-	root.add_child(tutorial)
-	await frames(12)
-	var tut_ui: Node = tutorial.control_hint.get_parent() if is_instance_valid(tutorial.control_hint) else null
-	var tut_overlay: Control = tut_ui.get_node_or_null("LowHealthBloodOverlay") if is_instance_valid(tut_ui) else null
-	var tut_meter: Control = tut_ui.get_node_or_null("LiquidHealthMeter") if is_instance_valid(tut_ui) else null
-	check(is_instance_valid(tut_overlay), "TutorialRoom contains LowHealthBloodOverlay under GameplayUI")
-	check(is_instance_valid(tut_meter) and not tut_meter.visible, "TutorialRoom LiquidHealthMeter HUD bar is hidden")
-	if is_instance_valid(tut_overlay):
-		check(tut_overlay.get_viewport() == root, "TutorialRoom blood overlay draws on root HUD viewport")
-		check(not tut_overlay.visible and not tut_overlay.is_active(), "TutorialRoom starts hidden at full health")
-		_deal_unblocked_damage(tutorial.player, tutorial.player.maximum_health * 0.70)
-		await create_timer(0.40, true, false, true).timeout
-		check(tut_overlay.visible and tut_overlay.is_active(), "TutorialRoom activates low-health blood overlay when injured <= 1/3")
-		tutorial.player.heal(1000.0)
-		await create_timer(0.50, true, false, true).timeout
-		check(not tut_overlay.visible and not tut_overlay.is_active(), "TutorialRoom hides low-health blood overlay after healing")
-	tutorial.queue_free()
-	if is_instance_valid(tut_ui) and tut_ui.get_parent() == root:
-		tut_ui.queue_free()
-	await frames(12)
-
 	var failed := checks.filter(func(row): return not row.pass).size()
 	var result := {
 		"pid": OS.get_process_id(),

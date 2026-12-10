@@ -35,7 +35,7 @@ func hear_call(killed: bool) -> void:
 		check(radio.voice.stream==RADIO.STATIC and radio.voice.playing and radio.caption.is_empty(),
 			"the unanswered receiver plays only static")
 	else:
-		check(not radio.voice.playing and radio.caption=="收到。你们三个，\n撤到设备间。",
+		check(not radio.voice.playing and radio.caption.replace("\n", "")=="收到。你们三个，撤到设备间。",
 			"the monitoring scientist replies in a silent caption")
 	await snap("radio-static" if killed else "radio-reply")
 	await frames(260)

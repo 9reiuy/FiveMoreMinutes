@@ -7,15 +7,16 @@ const STOCK := preload("res://shaders/dream3d/storage_stock.gdshader")
 const FURNITURE := preload("res://scripts/dream/office_furniture_catalog.gd")
 const NORMALS := preload("res://scripts/dream/surface_normals.gd")
 
-var _steel := M.metal(Color("a5aca8"), .43)
-var _dark := M.metal(Color("353b3c"), .74)
-var _porcelain := M.metal(Color("d4dfd9"), .25, false)
+var _steel := M.metal(Color("a5aca8"), .38)
+var _dark := M.metal(Color("353b3c"), .68)
+var _porcelain := M.porcelain(Color("d4dfd9"), .22)
+var _linen := M.fabric(Color("cfd7d0"), .94)
 var _washer := _washer_enamel()
-var _washer_controls := M.metal(Color("a1adb0"), .72, false)
+var _washer_controls := M.metal(Color("a1adb0"), .56)
 var _washer_rim := _washer_steel()
-var _dryer := _paint(Color("537271"), .61, .49)
-var _partition := _paint(Color("365357"), .49, .30)
-var _seat := _paint(Color("597b80"), .61, .36)
+var _dryer := _paint(Color("537271"), .52, .49, .32)
+var _partition := _paint(Color("365357"), .46, .34, .28)
+var _seat := _paint(Color("597b80"), .58, .36, .12)
 
 
 func machine(parent: Node3D, title: String, at: Vector2, dryer: bool) -> void:
@@ -66,7 +67,7 @@ func folding_table(parent: Node3D, at: Vector2) -> void:
 	var root := tube_frame_table(parent, "FoldingTable", at, Vector3(3.15, .862, .83), Color("bec6bf"), .65, .22)
 	for index in 2:
 		M.box(root, "FoldedLinen", Vector3(.47 - index * .041, .047, .31),
-			Vector3(-1.06 + index * .02, .886 + index * .048, -.08), _porcelain)
+			Vector3(-1.06 + index * .02, .886 + index * .048, -.08), _linen)
 
 ## Reuse the concourse frame at its actual tube gauge, including on narrower benches.
 func tube_frame_table(parent: Node3D, title: String, at: Vector2, size: Vector3, finish: Color,
@@ -201,12 +202,16 @@ static func _washer_steel() -> StandardMaterial3D:
 	return rim
 
 
-static func _paint(colour: Color, roughness: float, wear: float) -> ShaderMaterial:
+static func _paint(colour: Color, roughness: float, wear: float, metallic := .22) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = STOCK
 	material.set_shader_parameter("finish_colour", colour)
 	material.set_shader_parameter("finish_roughness", roughness)
+	material.set_shader_parameter("finish_specular", .38 if metallic > .15 else .24)
+	material.set_shader_parameter("finish_metallic", metallic)
 	material.set_shader_parameter("surface_wear", wear)
+	material.set_shader_parameter("use_stock_normal", true)
+	material.set_shader_parameter("stock_normal", NORMALS.pixels(NORMALS.PAINTED_METAL))
 	return material
 
 

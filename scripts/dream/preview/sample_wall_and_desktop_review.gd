@@ -359,7 +359,7 @@ static func _glass_material(size: Vector2,use_cache: bool=false,generate_pixels:
 static func _glass_shader(use_cache: bool) -> Shader:
 	if use_cache and shared_glass_shader!=null: return shared_glass_shader
 	var shader := Shader.new()
-	shader.code="shader_type spatial;\nrender_mode diffuse_lambert,cull_disabled;\n#include \"res://shaders/dream3d/architecture_cutaway.gdshaderinc\"\n#include \"res://shaders/dream3d/occlusion_cutout.gdshaderinc\"\nuniform sampler2D glass_pixels : source_color, filter_nearest, repeat_disable;\nvoid vertex(){architecture_world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}\nvoid fragment(){if(architecture_cutaway && architecture_visibility(architecture_world)<0.5){discard;} if(combined_cutout(SCREEN_UV)<0.35){discard;} vec4 tex=texture(glass_pixels,UV); ALBEDO=tex.rgb; ALPHA=tex.a; ROUGHNESS=1.0; SPECULAR=0.0;}"
+	shader.code="shader_type spatial;\nrender_mode diffuse_burley,specular_schlick_ggx,cull_disabled;\n#include \"res://shaders/dream3d/architecture_cutaway.gdshaderinc\"\n#include \"res://shaders/dream3d/occlusion_cutout.gdshaderinc\"\nuniform sampler2D glass_pixels : source_color, filter_nearest, repeat_disable;\nvoid vertex(){architecture_world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}\nvoid fragment(){if(architecture_cutaway && architecture_visibility(architecture_world)<0.5){discard;} if(combined_cutout(SCREEN_UV)<0.35){discard;} vec4 tex=texture(glass_pixels,UV); float fr=pow(1.0-max(dot(normalize(NORMAL),VIEW),0.0),4.0); ALBEDO=tex.rgb; ALPHA=clamp(tex.a+fr*0.24,0.0,0.85); ROUGHNESS=0.11; METALLIC=0.14; SPECULAR=0.70; CLEARCOAT=0.78; CLEARCOAT_ROUGHNESS=0.08;}"
 	if use_cache: shared_glass_shader=shader
 	return shader
 

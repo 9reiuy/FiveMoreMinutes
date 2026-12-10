@@ -28,6 +28,32 @@ const FLOOR_COLOR := Color("c8cdd5")
 const WALL_COLOR := Color("4c596c")
 const WHITE_LIGHT := Color("f1f5ff")
 
+## The packed ceiling joins lighting and structural surfaces. Extract the
+## dedicated diffuser surface so the fixture switch can leave the cutaway intact.
+static func separate_ceiling_diffusers(station: Node3D) -> MeshInstance3D:
+	var ceiling := station.get_node(^"StationCeiling_Cutaway/CeilingBeamsAndLuminaires") as MeshInstance3D
+	var structure := ArrayMesh.new()
+	var diffusers := ArrayMesh.new()
+	for index in ceiling.mesh.get_surface_count():
+		var material := ceiling.get_active_material(index)
+		var target := diffusers if material != null and material.resource_name == &"CeilingLightDiffuser" else structure
+		target.add_surface_from_arrays(ceiling.mesh.surface_get_primitive_type(index), ceiling.mesh.surface_get_arrays(index))
+		target.surface_set_material(target.get_surface_count() - 1, material)
+	if diffusers.get_surface_count() == 0:
+		return null
+	ceiling.mesh = structure
+	var lamps := MeshInstance3D.new()
+	lamps.name = &"PlatformCeilingDiffusers"
+	lamps.mesh = diffusers
+	lamps.transform = ceiling.transform
+	lamps.layers = ceiling.layers
+	lamps.cast_shadow = ceiling.cast_shadow
+	lamps.set_meta(&"surface_blood_excluded", true)
+	ceiling.get_parent().add_child(lamps)
+	preload("res://scripts/dream/ceiling_fixture_visibility.gd").register_visuals(lamps)
+	return lamps
+
+
 static func apply(station: Node3D) -> void:
 	var finishes: Dictionary = {}
 	for visual: MeshInstance3D in station.find_children("*", "MeshInstance3D", true, false):
@@ -72,24 +98,37 @@ static func _station_material(original: StandardMaterial3D) -> StandardMaterial3
 	var finish := original.duplicate() as StandardMaterial3D
 	match original.resource_name:
 		&"PBR_GlazedCeramicFloor":
-			_set_maps(finish, FLOOR_MAPS, FLOOR_COLOR, FLOOR_PERIOD, .36)
+			_set_maps(finish, FLOOR_MAPS, FLOOR_COLOR, FLOOR_PERIOD, .62)
+			finish.clearcoat_enabled = true
+			finish.clearcoat = .26
+			finish.clearcoat_roughness = .24
 		&"PBR_GlazedCeramicWall":
-			_set_maps(finish, CERAMIC_MAPS, WALL_COLOR, WALL_PERIOD, .32)
+			_set_maps(finish, CERAMIC_MAPS, WALL_COLOR, WALL_PERIOD, .58)
+			finish.clearcoat_enabled = true
+			finish.clearcoat = .34
+			finish.clearcoat_roughness = .20
 		&"PBR_DarkTunnelConcrete", &"PBR_TrackBedConcrete", &"PBR_ConcretePlatformEdging":
 			var color := Color("626e7d") if original.resource_name == &"PBR_ConcretePlatformEdging" else Color("475363")
-			_set_maps(finish, CONCRETE_MAPS, color, Vector2(2.8, 2.8), .52)
-			finish.metallic_specular = .19
+			_set_maps(finish, CONCRETE_MAPS, color, Vector2(2.8, 2.8), .68)
+			finish.metallic_specular = .22
 		&"PBR_CoatedWallServicePanels":
-			_set_maps(finish, STEEL_MAPS, Color("556275"), Vector2(2.25, 1.6), .24)
-			finish.roughness = .77
-		&"PBR_PaintedStructuralSteel":
-			_set_maps(finish, STEEL_MAPS, Color("343d4c"), Vector2(2.2, 2.2), .22)
-		&"PBR_PaintedMetalBenchShells":
-			_set_maps(finish, STEEL_MAPS, Color("9ba6b4"), Vector2(1.6, 1.6), .26)
+			_set_maps(finish, STEEL_MAPS, Color("556275"), Vector2(2.25, 1.6), .48)
+			finish.roughness = .62
 			finish.metallic = .36
+			finish.metallic_specular = .44
+		&"PBR_PaintedStructuralSteel":
+			_set_maps(finish, STEEL_MAPS, Color("343d4c"), Vector2(2.2, 2.2), .48)
+			finish.roughness = .56
+			finish.metallic = .48
+			finish.metallic_specular = .48
+		&"PBR_PaintedMetalBenchShells":
+			_set_maps(finish, STEEL_MAPS, Color("9ba6b4"), Vector2(1.6, 1.6), .46)
+			finish.metallic = .52
+			finish.roughness = .52
 		&"PBR_BrushedRailSteel":
-			_set_maps(finish, STEEL_MAPS, Color("8e9cae"), Vector2(2.1, 1.2), .25)
-			finish.metallic = .78
+			_set_maps(finish, STEEL_MAPS, Color("8e9cae"), Vector2(2.1, 1.2), .48)
+			finish.metallic = .84
+			finish.roughness = .36
 		&"PBR_OchrePlatformSafetyBand":
 			finish.albedo_color = Color("d8ba63")
 			finish.normal_scale = .38

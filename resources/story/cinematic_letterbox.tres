@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="CinematicLetterboxStyle" format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/dialogue/cinematic_letterbox_style.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+bar_height = 72.0
+bar_color = Color(0.012, 0.015, 0.02, 1)
+enter_seconds = 0.6
+exit_seconds = 0.8
+quick_seconds = 0.28

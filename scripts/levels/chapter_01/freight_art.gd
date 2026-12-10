@@ -74,22 +74,24 @@ static func materials() -> Dictionary:
 	var buttress_red := StandardMaterial3D.new()
 	buttress_red.albedo_texture = _buttress_red_tex()
 	buttress_red.albedo_color = Color.WHITE
-	buttress_red.metallic = 0.28
-	buttress_red.roughness = 0.62
+	buttress_red.metallic = 0.36
+	buttress_red.metallic_specular = 0.42
+	buttress_red.roughness = 0.54
 	buttress_red.normal_enabled = true
 	buttress_red.normal_texture = met_nor
-	buttress_red.normal_scale = 0.38
+	buttress_red.normal_scale = 0.56
 	buttress_red.roughness_texture = met_rough
 	buttress_red.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	var pipe_rusted := StandardMaterial3D.new()
 	pipe_rusted.albedo_texture = _rusted_pipe_tex()
 	pipe_rusted.albedo_color = Color("9a928a")
-	pipe_rusted.metallic = 0.48
-	pipe_rusted.roughness = 0.64
+	pipe_rusted.metallic = 0.56
+	pipe_rusted.metallic_specular = 0.46
+	pipe_rusted.roughness = 0.56
 	pipe_rusted.normal_enabled = true
 	pipe_rusted.normal_texture = iron_nor
-	pipe_rusted.normal_scale = 0.42
+	pipe_rusted.normal_scale = 0.58
 	pipe_rusted.roughness_texture = iron_rough
 	pipe_rusted.uv1_triplanar = true
 	pipe_rusted.uv1_scale = Vector3(0.42, 0.42, 0.42)
@@ -98,33 +100,38 @@ static func materials() -> Dictionary:
 	var trench_steel := StandardMaterial3D.new()
 	trench_steel.albedo_texture = iron_diff
 	trench_steel.albedo_color = Color("262d33")
-	trench_steel.metallic = 0.58
-	trench_steel.roughness = 0.48
+	trench_steel.metallic = 0.68
+	trench_steel.metallic_specular = 0.52
+	trench_steel.roughness = 0.44
 	trench_steel.normal_enabled = true
 	trench_steel.normal_texture = iron_nor
-	trench_steel.normal_scale = 0.40
+	trench_steel.normal_scale = 0.56
 	trench_steel.roughness_texture = iron_rough
 	trench_steel.uv1_triplanar = true
 	trench_steel.uv1_scale = Vector3(0.60, 0.60, 0.60)
 
 	var trench_rib_dark := StandardMaterial3D.new()
 	trench_rib_dark.albedo_color = Color("131619")
-	trench_rib_dark.metallic = 0.36
-	trench_rib_dark.roughness = 0.72
+	trench_rib_dark.albedo_texture = iron_diff
+	trench_rib_dark.metallic = 0.52
+	trench_rib_dark.metallic_specular = 0.44
+	trench_rib_dark.roughness = 0.58
+	trench_rib_dark.roughness_texture = iron_rough
 	trench_rib_dark.normal_enabled = true
 	trench_rib_dark.normal_texture = met_nor
-	trench_rib_dark.normal_scale = 0.30
+	trench_rib_dark.normal_scale = 0.48
 	trench_rib_dark.uv1_triplanar = true
 	trench_rib_dark.uv1_scale = Vector3(0.50, 0.50, 0.50)
 
 	var track_trim := StandardMaterial3D.new()
 	track_trim.albedo_texture = iron_diff
 	track_trim.albedo_color = Color("465056")
-	track_trim.metallic = 0.50
-	track_trim.roughness = 0.52
+	track_trim.metallic = 0.64
+	track_trim.metallic_specular = 0.52
+	track_trim.roughness = 0.46
 	track_trim.normal_enabled = true
 	track_trim.normal_texture = iron_nor
-	track_trim.normal_scale = 0.34
+	track_trim.normal_scale = 0.52
 	track_trim.roughness_texture = met_rough
 	track_trim.uv1_triplanar = true
 	track_trim.uv1_scale = Vector3(0.75, 0.75, 0.75)
@@ -132,11 +139,13 @@ static func materials() -> Dictionary:
 	var belt_tread := StandardMaterial3D.new()
 	belt_tread.albedo_texture = _belt_tread_tex()
 	belt_tread.albedo_color = Color.WHITE
-	belt_tread.metallic = 0.14
-	belt_tread.roughness = 0.74
+	belt_tread.metallic = 0.0
+	belt_tread.metallic_specular = 0.16
+	belt_tread.roughness = 0.86
+	belt_tread.roughness_texture = met_rough
 	belt_tread.normal_enabled = true
 	belt_tread.normal_texture = met_nor
-	belt_tread.normal_scale = 0.32
+	belt_tread.normal_scale = 0.52
 	belt_tread.uv1_triplanar = true
 	belt_tread.uv1_scale = Vector3(1.1, 1.1, 1.1)
 	belt_tread.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -146,23 +155,26 @@ static func materials() -> Dictionary:
 	cage_panel.albedo_texture = cage_textures[0]
 	cage_panel.normal_texture = cage_textures[1]
 	cage_panel.normal_enabled = true
-	cage_panel.normal_scale = 0.62
+	cage_panel.normal_scale = 0.68
 	cage_panel.albedo_color = Color("7b8389")
 	cage_panel.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	cage_panel.alpha_scissor_threshold = 0.45
 	cage_panel.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cage_panel.metallic = 0.52
-	cage_panel.roughness = 0.52
+	cage_panel.metallic = 0.64
+	cage_panel.metallic_specular = 0.52
+	cage_panel.roughness = 0.44
 	cage_panel.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	var rail_metal := StandardMaterial3D.new()
 	rail_metal.albedo_texture = iron_diff
 	rail_metal.albedo_color = Color("8c9690")
-	rail_metal.metallic = 0.52
-	rail_metal.roughness = 0.44
+	rail_metal.metallic = 0.76
+	rail_metal.metallic_specular = 0.58
+	rail_metal.roughness = 0.36
+	rail_metal.roughness_texture = iron_rough
 	rail_metal.normal_enabled = true
 	rail_metal.normal_texture = iron_nor
-	rail_metal.normal_scale = 0.30
+	rail_metal.normal_scale = 0.50
 	rail_metal.uv1_triplanar = true
 	rail_metal.uv1_scale = Vector3(0.8, 0.8, 0.8)
 
@@ -989,11 +1001,11 @@ static func spawn_cc0_container(parent: Node3D, _fittings: RefCounted, variant: 
 	var length := maxf(sx, sz)
 	var width := minf(sx, sz)
 	var mats := materials()
-	var weathered := variant=="arena_container"
-	_container_fragments(tint_key,weathered)
-	var body_mat: Material = _weathered_container_material(tint_key,world_size) if weathered else _container_body_material(tint_key)
-	var frame_mat: Material = _weathered_container_material(tint_key,world_size,true) if weathered else mats.trench_steel
-	var latch_mat: Material = frame_mat if weathered else mats.steel_mid
+	var weathered := true
+	_container_fragments(tint_key,variant=="arena_container")
+	var body_mat: Material = _weathered_container_material(tint_key,world_size)
+	var frame_mat: Material = _weathered_container_material(tint_key,world_size,true)
+	var latch_mat: Material = frame_mat if variant=="arena_container" else mats.steel_mid
 	var m := WAREHOUSE.MeshBuilder.new()
 
 	# Core corrugated steel box & top roof panel

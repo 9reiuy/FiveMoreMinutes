@@ -22,6 +22,8 @@ run/main_scene.prologue_demo="res://scenes/levels/prologue/PrologueStandalone.ts
 
 [autoload]
 
+LocalErrorFeedback="*res://scripts/app/local_error_feedback.gd"
+LocalRunDiagnostics="*res://scripts/app/local_run_diagnostics.gd"
 SettingsManager="*res://scripts/app/settings_manager.gd"
 FrameBudget="*res://scripts/app/frame_budget.gd"
 DreamDisplayBootstrap="*res://scripts/app/dream_display_bootstrap.gd"
@@ -38,6 +40,10 @@ window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/vsync/vsync_mode=0
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/windows_error_feedback/plugin.cfg", "res://addons/story_export/plugin.cfg")
 
 [gui]
 

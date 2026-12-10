@@ -16,6 +16,7 @@ const ROLL_SPEED_TRAIL_SCRIPT := preload("res://scripts/entities/roll_speed_trai
 const DIVE_ROLL_POSE := preload("res://scripts/entities/player_dive_roll_pose.gd")
 const HAIR_SPRING := preload("res://scripts/entities/player_side_bangs.gd")
 const WALK_RUN := preload("res://scripts/entities/player_pixel_stride.gd")
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 const DEATH_RAGDOLL := preload("res://scripts/entities/player_death_ragdoll.gd")
 const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
 const CONFIG := preload("res://resources/demo_config.tres")
@@ -313,6 +314,8 @@ var _twintail_textures: Dictionary = {}
 var _twintail_facing := -1
 var _twintail_rolling := false
 var idle_animation_time := 0.0
+var idle_breath_lift := 0.0
+var breath_presenter: WeakRef
 var walk_animation_time := 0.0
 var walk_visual_bounce := 0.0
 var walk_run_pose := WALK_RUN.new()
@@ -350,6 +353,7 @@ var body_base_rotation := 0.0
 
 ## 空手拳击与其它视觉动作共用同一Player主攻击输入。
 var punch_active := false
+var staged_punch_motion := true
 var punch_elapsed := 0.0
 var punch_contact_time := 0.0
 var punch_end_time := 0.0
@@ -1833,7 +1837,7 @@ func _update_punch_visual(screen_direction: Vector2) -> void:
 		frame = PUNCH.CONTACT[punch_move] * punch_elapsed / punch_contact_time
 	else:
 		frame = remap(punch_elapsed, punch_contact_time, punch_end_time, PUNCH.CONTACT[punch_move], PUNCH.END[punch_move])
-	PUNCH.sample(punch_move, frame, punch_pose)
+	PUNCH.sample(punch_move, frame, punch_pose, staged_punch_motion)
 	var extension := clampf(maxf(punch_pose.fist.x / 6.0, punch_pose.fist.z / 9.0), 0.0, 1.0)
 	var guard := Vector3(0, 0, extension * 2.0)
 	var left_strikes: bool = PUNCH.HAND[punch_move] == PUNCH.LEAD
@@ -1841,10 +1845,10 @@ func _update_punch_visual(screen_direction: Vector2) -> void:
 	punch_right_hand_offset = PUNCH.hand_travel(PUNCH.REAR, screen_direction, guard if left_strikes else punch_pose.fist)
 
 
-func play_character_expression(row: int, loop := true) -> void:
+func play_character_expression(row: int, loop := true, fx_override: int = -2) -> void:
 	if expression_effect == null or dead:
 		return
-	expression_effect.select(row, loop)
+	expression_effect.select(row, loop, fx_override)
 	_set_player_head_frame(player_head_frame_index)
 
 
@@ -2696,6 +2700,14 @@ func character_screen_direction(map_direction: Vector2, from_fist_guard := false
 	var projected := camera.unproject_position(point+world_direction)-camera.unproject_position(point)
 	return projected.normalized() if projected.length_squared()>.000001 else map_direction.normalized()
 
+func get_idle_breath_lift() -> float:
+	if dead or dashing or kick_active or vault_active or airborne_knockback or punch_active or is_instance_valid(mounted_vehicle):
+		return 0.0
+	if m24_prone_pose != null and m24_prone_pose.progress > 0.0:
+		return 0.0
+	return idle_breath_lift
+
+
 func supports_walk_run_pose() -> bool:
 	if (not has_meta(&"depth_visual_bridge") or dead or dashing or vault_active or airborne_knockback
 			or kick_active or punch_active or throw_aim_active or phone_input_locked or is_instance_valid(mounted_vehicle)
@@ -2750,6 +2762,7 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 	_update_punch_visual(screen_direction)
 
 	var suppress_idle_motion := dead or dashing or airborne_knockback or kick_active
+	idle_breath_lift = 0.0
 	var shared_stride := stride_motion != Vector2.INF and supports_walk_run_pose()
 	if shared_stride:
 		walk_run_pose.advance(stride_motion, movement_speed, delta)
@@ -2827,6 +2840,7 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 		)
 
 	elif suppress_idle_motion:
+		idle_animation_time = 0.0
 		## Launch / Roll / Kick视觉优先于Walk Bob与Idle Breathing；
 		## 真正的地面位移和CharacterVisual假高度仍由各自系统处理。
 		walk_animation_time = 0.0
@@ -2853,18 +2867,6 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 				maxf(runtime_config.player_idle_breath_period, 0.1)
 			)
 
-		var breath_phase := (
-			1.0
-			- cos(
-				TAU
-				* idle_animation_time
-				/ maxf(
-					runtime_config.player_idle_breath_period,
-					0.1
-				)
-			)
-		) * 0.5
-
 		_set_part_position(
 			left_leg,
 			left_leg_base_position + standing_foot_adjustment(true)
@@ -2875,26 +2877,11 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 			right_leg_base_position + standing_foot_adjustment(false)
 		)
 
-		var body_breath := roundf(
-			breath_phase
-			* runtime_config.player_idle_body_breath_pixels
-		)
-
-		_set_part_position(
-			body_pivot,
-			body_base_position + Vector2(
-				0,
-				-body_breath
-			)
-		)
-
-		_set_part_position(
-			head_part,
-			head_base_position + Vector2(
-				0,
-			0.0
-			)
-		)
+		var period := maxf(runtime_config.player_idle_breath_period, 0.1)
+		idle_breath_lift = BREATH.sample(idle_animation_time, period) * runtime_config.player_idle_body_breath_pixels
+		var capture_lift := get_idle_breath_lift() if breath_presenter == null or breath_presenter.get_ref() == null else 0.0
+		_set_part_position(body_pivot, body_base_position + Vector2.UP * capture_lift)
+		_set_part_position(head_part, head_base_position)
 
 	_update_hands_visibility()
 
@@ -2907,6 +2894,7 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 		if punch_active:
 			var forward := Vector2(screen_direction.x, screen_direction.y * 0.56)
 			body_pivot.position += (forward * punch_pose.body.x + Vector2(0, punch_pose.body.y)).round()
+			body_pivot.rotation += punch_pose.lean * screen_direction.x
 			left_leg.position += (forward * punch_pose.feet.x).round()
 			right_leg.position.y -= roundf(punch_pose.feet.y)
 

@@ -5,7 +5,7 @@ const ROUTE := preload("res://scripts/levels/chapter_01/air_chase/chase_run.gd")
 const FLEET := preload("res://scripts/levels/chapter_01/air_chase/chase_fleet.gd")
 const RAIL := preload("res://scripts/levels/chapter_01/air_chase/chase_guideways.gd")
 const UPPER := preload("res://scripts/levels/chapter_01/air_chase/chase_upper_traffic.gd")
-const STREET := preload("res://sfx/h06/city_rooftops.res")
+const STREET_AMBIENCE := preload("res://scripts/levels/chapter_01/air_chase/chase_street_ambience.gd")
 const CROWD := preload("res://sfx/chapter18/market.res")
 const WIND := preload("res://sfx/chapter18/slipstream.res")
 const HOVER_LIFT := preload("res://sfx/chapter18/hover_lift.res")
@@ -47,10 +47,10 @@ class PassVoice:
 
 
 var _camera: Camera3D
-var _street: AudioStreamPlayer
-var _wind: AudioStreamPlayer
-var _motor: AudioStreamPlayer
-var _thrust: AudioStreamPlayer
+var _street: STREET_AMBIENCE
+var _wind: AudioStreamPlayer3D
+var _motor: AudioStreamPlayer3D
+var _thrust: AudioStreamPlayer3D
 var _boost_burst: AudioStreamPlayer
 var _thrust_load := 0.0
 var _markets: Array[AudioStreamPlayer3D] = []
@@ -58,40 +58,32 @@ var _rail_services: Array[RAIL.Run] = []
 var _rail_voices: Array[AudioStreamPlayer3D] = []
 var _vehicles: Array[Vehicle] = []
 var _passes: Array[PassVoice] = []
-var _district_study: bool
 var _market_height: float
 var _pass_delay := 0.0
 var _next_clip := 0
 
 
-func configure(camera: Camera3D, street: AudioStreamPlayer, motor: AudioStreamPlayer, fleet: FLEET, upper: UPPER,
-		services: Array[RAIL.Run], district_study: bool, market_height: float) -> void:
+func configure(camera: Camera3D, cab: Node3D, rear_outlet: Vector3, fleet: FLEET, upper: UPPER,
+		services: Array[RAIL.Run], market_height: float) -> void:
 	_camera = camera
-	_street = street
-	_district_study = district_study
 	_market_height = market_height
-	_street.stream = STREET
-	_street.play()
+	_street = STREET_AMBIENCE.new()
+	_street.name = "StreetNoise"
+	add_child(_street)
 
-	_wind = _add_voice("Slipstream", WIND, -58.0)
-	_wind.play()
-	_motor = motor
-	_motor.stream = HOVER_LIFT
-	_motor.volume_db = HOVER_DB
-	_motor.pitch_scale = HOVER_PITCH
-	_motor.play()
-	_thrust = _add_voice("TaxiThrust", HOVER_THRUST, THRUST_IDLE_DB)
-	_thrust.pitch_scale = THRUST_IDLE_PITCH
-	_thrust.play()
-	_boost_burst = _add_voice("TaxiBoostBurst", BOOST_BURST, -8.5)
+	_wind = _cab_loop(cab, "Slipstream", WIND, Vector3(0.59, 0.78, 0.90), -58.0)
+	_motor = _cab_loop(cab, "HoverMotor", HOVER_LIFT, Vector3(0.0, 0.22, -0.16), HOVER_DB)
+	_thrust = _cab_loop(cab, "TaxiThrust", HOVER_THRUST, rear_outlet, THRUST_IDLE_DB)
+	_boost_burst = AudioStreamPlayer.new()
+	_boost_burst.name = "TaxiBoostBurst"
+	_boost_burst.bus = &"SFX"
+	_boost_burst.stream = BOOST_BURST
+	_boost_burst.volume_db = -8.5
+	add_child(_boost_burst)
 
-	# The regular chase camera hears the market from above the flight lane.
-	var market_unit := 24.0 if _district_study else 37.0
-	var market_range := 72.0 if _district_study else 84.0
 	for i in 2:
-		var market := _spatial_voice(self, "MarketBank%d" % i, market_unit, market_range)
+		var market := _spatial_voice(self, "MarketBank%d" % i, 24.0, 72.0)
 		market.stream = CROWD
-		market.play(9.7 * i)
 		_markets.append(market)
 
 	var train_loop := TRAIN.duplicate() as AudioStreamWAV
@@ -124,9 +116,9 @@ func present(delta: float, origin_at: float, started: bool, run: ROUTE, throttle
 	var listener := _camera.global_position
 	var camera_address := origin_at - _camera.position.z
 	var momentum := smoothstep(7.0, ROUTE.BOOST_SPEED, run.speed)
-	var moving := started and run.outcome == ROUTE.Outcome.RUNNING
+	var moving := started and run.outcome != ROUTE.Outcome.CAUGHT
 	var duck := 4.0 * smoothstep(0.20, 0.94, run.impact_time)
-	_street.volume_db = -19.0 - 3.0 * momentum * float(moving) - duck
+	_street.present(camera_address, origin_at, -19.0 - 3.0 * momentum * float(moving) - duck)
 	var wind_db := lerpf(-44.0, -17.0, momentum) + (2.0 if run.boosting else 0.0)
 	if not moving:
 		wind_db = -58.0
@@ -163,8 +155,27 @@ func reset() -> void:
 	_motor.pitch_scale = HOVER_PITCH
 	_thrust.volume_db = THRUST_IDLE_DB
 	_thrust.pitch_scale = THRUST_IDLE_PITCH
+	for voice in [_wind, _motor, _thrust]:
+		if not voice.playing:
+			voice.play()
+	for i in _markets.size():
+		if not _markets[i].playing:
+			_markets[i].play(9.7 * i)
 	_pass_delay = 0.0
 	_next_clip = 0
+
+
+func stop() -> void:
+	_street.stop()
+	_boost_burst.stop()
+	for voice in [_wind, _motor, _thrust]:
+		voice.stop()
+	for voice in _markets:
+		voice.stop()
+	for voice in _rail_voices:
+		voice.stop()
+	for voice in _passes:
+		voice.player.stop()
 
 
 func _mix_propulsion(delta: float, speed: float, load: float, duck: float) -> void:
@@ -179,13 +190,13 @@ func _mix_propulsion(delta: float, speed: float, load: float, duck: float) -> vo
 
 
 func _mix_market(camera_address: float, origin_at: float, duck: float) -> void:
-	var level := -8.0 if _district_study else -4.0
+	var level := -8.0
 	for i in _markets.size():
 		var offset := 0.25 + 0.5 * float(i)
 		var address := (roundf(camera_address / ROUTE.SECTOR_LENGTH - offset) + offset) * ROUTE.SECTOR_LENGTH
 		var bank := -1.0 if i == 0 else 1.0
 		var voice := _markets[i]
-		voice.position = Vector3(ROUTE.market_axis(address, _district_study) + 15.6 * bank,
+		voice.position = Vector3(ROUTE.market_axis(address) + 15.6 * bank,
 			_market_height + 1.3, origin_at - address)
 		# Fade below the street bed before moving to the adjacent section.
 		var proximity := 1.0 - smoothstep(6.0, ROUTE.SECTOR_LENGTH * 0.5, absf(address - camera_address))
@@ -288,13 +299,12 @@ static func _pass_level(vehicle: Vehicle) -> float:
 	return -12.5 if vehicle.heavy else -14.0
 
 
-func _add_voice(title: String, stream: AudioStream, db: float) -> AudioStreamPlayer:
-	var voice := AudioStreamPlayer.new()
-	voice.name = title
-	voice.bus = &"SFX"
+static func _cab_loop(cab: Node3D, title: String, stream: AudioStream, at: Vector3, db: float) -> AudioStreamPlayer3D:
+	var voice := _spatial_voice(cab, title, 36.0, 90.0)
+	voice.position = at
+	voice.attenuation_filter_cutoff_hz = 6800.0
 	voice.stream = stream
 	voice.volume_db = db
-	add_child(voice)
 	return voice
 
 

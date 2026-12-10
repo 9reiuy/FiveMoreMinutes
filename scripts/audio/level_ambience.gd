@@ -1,4 +1,7 @@
-extends Node
+extends Node3D
+
+class Emitter extends AudioStreamPlayer3D:
+	var gain_db := 0.0
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const STREAMS := {
@@ -18,7 +21,8 @@ const DUCK_DB := -8.0
 const CROSSFADE_SECONDS := 0.45
 
 var active_level := &""
-var _players: Array[AudioStreamPlayer] = []
+var _sources: Array = []
+var _emitters: Array[Array] = [[], []]
 var _fades: Array[float] = [0.0, 0.0]
 var _slot := 0
 var _transition: Tween
@@ -27,36 +31,38 @@ var _duck_gain := 0.0
 
 func _ready() -> void:
 	name = "LevelAmbience"
-	for index in 2:
-		var voice := AudioStreamPlayer.new()
-		voice.name = "Ambience%d" % index
-		# A room bed keeps its tone during gameplay slow motion.
-		voice.bus = &"SFX"
-		voice.max_polyphony = 1
-		voice.volume_db = -80.0
-		add_child(voice)
-		_players.append(voice)
 	var manager := get_tree().root.get_node_or_null("SFXManager")
 	if manager != null:
 		manager.sfx_played.connect(_on_sfx_played)
 	set_process(false)
 
-func play_level(level: StringName) -> void:
-	if level == active_level:
+func _exit_tree() -> void:
+	stop_immediately()
+
+func play_fixed_level(level: StringName, sources: Array, offset := Vector2i.ZERO) -> void:
+	var layout := sources.duplicate(true)
+	var region_origin := Vector3(offset.x, 0.0, offset.y)
+	for source: Dictionary in layout:
+		source["position"] = to_global(region_origin + (source["position"] as Vector3))
+	play_level(level, layout)
+
+# Positions are world coordinates unless an anchor is supplied.
+func play_level(level: StringName, sources: Array = []) -> void:
+	if level == active_level and sources == _sources:
 		return
 	active_level = level
+	_sources = sources.duplicate(true)
 	if _transition != null and _transition.is_valid():
 		_transition.kill()
 	var outgoing := _slot
 	_slot = 1 - _slot
 	var incoming := _slot
-	var next := _players[incoming]
-	next.stop()
-	next.stream = STREAMS.get(level) as AudioStream
-	next.volume_db = -80.0
+	_clear_emitters(incoming)
 	_fades[incoming] = 0.0
-	if next.stream != null:
-		next.play()
+	var stream := STREAMS.get(level) as AudioStream
+	if stream != null:
+		for index in sources.size():
+			_add_emitter(incoming, sources[index], stream, index)
 	var outgoing_gain := _fades[outgoing]
 	_transition = create_tween().set_ignore_time_scale(true)
 	_transition.tween_method(func(blend: float) -> void:
@@ -64,20 +70,50 @@ func play_level(level: StringName) -> void:
 		_fades[outgoing] = outgoing_gain * (1.0 - blend)
 		_apply_mix()
 	, 0.0, 1.0, CROSSFADE_SECONDS)
-	_transition.tween_callback(func() -> void:
-		_players[outgoing].stop()
-		_players[outgoing].stream = null
-	)
+	_transition.tween_callback(_clear_emitters.bind(outgoing))
+
+func _add_emitter(slot: int, source: Dictionary, stream: AudioStream, index: int) -> void:
+	var emitter := Emitter.new()
+	emitter.name = source["label"]
+	emitter.bus = &"SFX"
+	emitter.area_mask = 0
+	emitter.stream = stream
+	emitter.gain_db = source.get("gain_db", 0.0)
+	emitter.unit_size = source["unit_size"]
+	emitter.max_distance = source["radius"]
+	emitter.panning_strength = 1.45
+	emitter.attenuation_filter_cutoff_hz = 4600.0
+	emitter.attenuation_filter_db = -6.0
+	emitter.volume_db = -100.0
+	emitter.max_db = emitter.volume_db
+	var anchor := source.get("anchor") as Node3D
+	if is_instance_valid(anchor):
+		anchor.add_child(emitter, true)
+		emitter.position = source["position"]
+	else:
+		add_child(emitter, true)
+		emitter.global_position = source["position"]
+	_emitters[slot].append(emitter)
+	# Stagger nearby copies of the same loop to avoid phase-locked playback.
+	emitter.play(stream.get_length() * fposmod(index * 0.381966, 1.0))
+
+func _clear_emitters(slot: int) -> void:
+	for candidate in _emitters[slot]:
+		if is_instance_valid(candidate):
+			var emitter: Emitter = candidate
+			emitter.stop()
+			emitter.queue_free()
+	_emitters[slot].clear()
 
 func stop_immediately() -> void:
 	if _transition != null and _transition.is_valid():
 		_transition.kill()
-	for voice in _players:
-		voice.stop()
-		voice.stream = null
+	_clear_emitters(0)
+	_clear_emitters(1)
 	_fades[0] = 0.0
 	_fades[1] = 0.0
 	active_level = &""
+	_sources.clear()
 	_duck_hold = 0.0
 	_duck_gain = 0.0
 	set_process(false)
@@ -107,6 +143,10 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 func _apply_mix() -> void:
-	for index in _players.size():
-		if _players[index].playing:
-			_players[index].volume_db = BED_DB + _duck_gain + linear_to_db(maxf(_fades[index], 0.0001))
+	for index in _emitters.size():
+		var level_db := BED_DB + _duck_gain + linear_to_db(maxf(_fades[index], 0.0001))
+		for candidate in _emitters[index]:
+			if is_instance_valid(candidate):
+				var emitter: Emitter = candidate
+				emitter.volume_db = level_db + emitter.gain_db
+				emitter.max_db = emitter.volume_db

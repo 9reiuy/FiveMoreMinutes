@@ -71,6 +71,11 @@ var smoked_glass: Material
 var room_scuff_decal: Material
 var _white_tex: Texture2D
 var blind_pattern: Texture2D
+var _cctv_turret: Node3D
+var _cctv_led_mat: StandardMaterial3D
+var _cctv_led_light: OmniLight3D
+var _garage_feed_mat: StandardMaterial3D
+var _room206_fx_clock := 0.0
 
 
 func furnish(facility: FITTINGS, service: SERVICE) -> void:
@@ -323,6 +328,8 @@ func _build_west_monitoring() -> void:
 	# North-center CameraDesk monitors (2 feeds) + keyboards + tidy lab items.
 	_screen(Vector3(-2.36, 0.80, -21.74), 0, 8.0)
 	_screen(Vector3(-0.98, 0.80, -21.78), 1, -9.0)
+	_build_garage_aftermath_monitor(Vector3(-0.24, 0.80, -21.70), -18.0)
+	_build_tracking_cctv(Vector3(1.22, 2.28, -22.28))
 	fittings.fit(self, KENNEY + "computerKeyboard.scn", Vector3(-1.66, 0.84, -21.26), Vector3(0.57, 0.065, 0.21))
 	kit.box(self, "ConsoleNotePad", Vector3(0.24, 0.014, 0.30), Vector3(-2.98, 0.81, -21.40), manual_teal)
 	kit.box(self, "ConsoleOpenSheet", Vector3(0.20, 0.010, 0.26), Vector3(-2.72, 0.81, -21.34), paper)
@@ -645,14 +652,18 @@ func _case_board() -> void:
 
 
 func _build_overhead_strips() -> void:
+	const CEILING_FIXTURES := preload("res://scripts/dream/ceiling_fixture_visibility.gd")
 	for mount: Vector3 in [CONSOLE_STRIP, FILE_STRIP]:
 		var housing := kit.box(self, "StripHousing", Vector3(2.10, 0.10, 0.28), mount, slate_light)
 		var lens := kit.box(self, "StripDiffuser", Vector3(1.92, 0.04, 0.14), mount + Vector3(0.0, -0.055, 0.06), fittings.lamp)
 		housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		CEILING_FIXTURES.register_visuals(housing)
+		CEILING_FIXTURES.register_visuals(lens)
 		overhead_diffusers.append(lens)
 	for x: float in [-0.71, 0.71]:
-		kit.pipe(self, FILE_STRIP + Vector3(x, 0.0, -0.35), FILE_STRIP + Vector3(x, 0.0, 0.0), 0.026, enamel)
+		var conduit := kit.pipe(self, FILE_STRIP + Vector3(x, 0.0, -0.35), FILE_STRIP + Vector3(x, 0.0, 0.0), 0.026, enamel)
+		CEILING_FIXTURES.register_visuals(conduit)
 
 
 func _build_stationery_decals() -> void:
@@ -704,6 +715,137 @@ func _screen(base: Vector3, channel: int, yaw: float) -> void:
 	video.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var screen := kit.quad(station, "CameraPicture", Vector2(0.84, 0.35), Vector3(0.0, 0.42, 0.178), video)
 	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _build_tracking_cctv(at: Vector3) -> void:
+	var mount := Node3D.new()
+	mount.name = "Room206TrackingCCTV"
+	mount.position = at
+	add_child(mount)
+	# Wall flange & support arm mounted cleanly in NE monitoring corner above UtilityFridge
+	kit.box(mount, "CctvWallPlate", Vector3(0.14, 0.18, 0.04), Vector3(0.0, 0.0, 0.02), charcoal)
+	kit.box(mount, "CctvArm", Vector3(0.06, 0.06, 0.26), Vector3(0.0, -0.02, 0.15), slate_mid)
+
+	_cctv_turret = Node3D.new()
+	_cctv_turret.name = "CctvTurretHead"
+	_cctv_turret.position = Vector3(0.0, -0.08, 0.28)
+	mount.add_child(_cctv_turret)
+	# Camera housing oriented along -Z so look_at() aims lens directly at Rei
+	kit.box(_cctv_turret, "CctvBody", Vector3(0.16, 0.12, 0.28), Vector3(0.0, 0.0, 0.0), slate_light)
+	kit.box(_cctv_turret, "CctvHood", Vector3(0.18, 0.04, 0.14), Vector3(0.0, 0.065, -0.10), charcoal)
+	kit.cylinder(_cctv_turret, "CctvLens", 0.045, 0.06, Vector3(0.0, -0.005, -0.155), charcoal, Vector3.FORWARD)
+
+	_cctv_led_mat = StandardMaterial3D.new()
+	_cctv_led_mat.albedo_color = Color("ff2824")
+	_cctv_led_mat.emission_enabled = true
+	_cctv_led_mat.emission = Color("ff2420")
+	_cctv_led_mat.emission_energy_multiplier = 4.2
+	_cctv_led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	kit.box(_cctv_turret, "CctvRedLed", Vector3(0.036, 0.036, 0.024), Vector3(0.055, 0.034, -0.146), _cctv_led_mat)
+
+	_cctv_led_light = OmniLight3D.new()
+	_cctv_led_light.name = "CctvTallyGlow"
+	_cctv_led_light.position = Vector3(0.055, 0.034, -0.19)
+	_cctv_led_light.light_color = Color("ff2824")
+	_cctv_led_light.light_energy = 0.85
+	_cctv_led_light.omni_range = 1.65
+	_cctv_led_light.omni_attenuation = 1.6
+	_cctv_led_light.shadow_enabled = false
+	_cctv_turret.add_child(_cctv_led_light)
+	set_process(true)
+
+
+func _build_garage_aftermath_monitor(base: Vector3, yaw: float) -> void:
+	# Small auxiliary monitor showing flickering 0-2 B2 garage aftermath silhouette.
+	# Intentionally named GarageAftermathFeed (NOT CameraPicture) to preserve CameraPicture count = 3.
+	var station := Node3D.new()
+	station.name = "GarageAftermathMonitor"
+	station.position = base
+	station.rotation.y = deg_to_rad(yaw)
+	add_child(station)
+	kit.box(station, "AuxFoot", Vector3(0.38, 0.04, 0.26), Vector3(0.0, 0.02, 0.0), charcoal)
+	kit.box(station, "AuxCase", Vector3(0.46, 0.30, 0.24), Vector3(0.0, 0.20, -0.01), slate_mid)
+	kit.box(station, "AuxBezel", Vector3(0.42, 0.26, 0.03), Vector3(0.0, 0.20, 0.11), charcoal)
+
+	var feed_tex := _build_garage_feed_texture()
+	_garage_feed_mat = StandardMaterial3D.new()
+	_garage_feed_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_garage_feed_mat.albedo_texture = feed_tex
+	_garage_feed_mat.albedo_color = Color("9be0ff")
+	_garage_feed_mat.emission_enabled = true
+	_garage_feed_mat.emission_texture = feed_tex
+	_garage_feed_mat.emission = Color("6bc2ea")
+	_garage_feed_mat.emission_energy_multiplier = 1.25
+	_garage_feed_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var quad := kit.quad(station, "GarageAftermathFeed", Vector2(0.37, 0.22), Vector3(0.0, 0.20, 0.128), _garage_feed_mat)
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	set_process(true)
+
+
+func _build_garage_feed_texture() -> ImageTexture:
+	var w := 64
+	var h := 40
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		var scan := 0.80 if (y % 2 == 0) else 1.0
+		for x in w:
+			# Cold concrete underground garage CCTV floor & depth gradient
+			var c := Color(0.06, 0.11, 0.15) * (0.75 + 0.35 * float(y) / float(h))
+			# Top shutter slats (B2 vehicle gate)
+			if y < 8:
+				c = Color(0.11, 0.16, 0.20) if (y % 2 == 0) else Color(0.05, 0.08, 0.10)
+			# Concrete pillar silhouette on right (Column_10_02)
+			if x >= 44 and x <= 53 and y >= 10 and y <= 31:
+				c = Color(0.16, 0.22, 0.26)
+			# Crashed cargo van dark silhouette wedged against pillar
+			if x >= 22 and x <= 44 and y >= 14 and y <= 26:
+				c = Color(0.03, 0.05, 0.07)
+			# Skid marks / debris streak across concrete
+			if y >= 26 and y <= 33 and absi((x - 16) - (y - 26) * 2) <= 2:
+				c = Color(0.04, 0.06, 0.08)
+			# Faint orange aftermath smudge on concrete
+			if (x - 29) * (x - 29) + (y - 30) * (y - 30) <= 10:
+				c = c.lerp(Color(0.45, 0.22, 0.12), 0.55)
+			# Tiny cold-blue glowing pixel beside pillar (Rei's dropped phone!)
+			if x >= 41 and x <= 42 and y >= 27 and y <= 28:
+				c = Color(0.65, 0.94, 1.0)
+			# Red REC indicator top-left
+			if x >= 4 and x <= 6 and y >= 3 and y <= 5:
+				c = Color(1.0, 0.22, 0.20)
+			img.set_pixel(x, y, Color(c.r * scan, c.g * scan, c.b * scan, 1.0))
+	return ImageTexture.create_from_image(img)
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	_room206_fx_clock += delta
+	# Red-LED tracking CCTV smoothly swivels toward player inside Room 206
+	if is_instance_valid(_cctv_turret):
+		var players := get_tree().get_nodes_in_group(&"dream_player")
+		if not players.is_empty():
+			var p: Node2D = players[0] as Node2D
+			if is_instance_valid(p):
+				var feet := p.global_position / 32.0
+				var target_world := Vector3(feet.x, position.y + 0.95, feet.y)
+				var desired_dir := target_world - _cctv_turret.global_position
+				if desired_dir.length_squared() > 0.12:
+					var target_xform := _cctv_turret.global_transform.looking_at(target_world, Vector3.UP)
+					_cctv_turret.global_basis = _cctv_turret.global_basis.slerp(target_xform.basis, clampf(delta * 4.5, 0.0, 1.0))
+		var pulse := 0.35 + 0.65 * float(fmod(_room206_fx_clock, 1.1) < 0.62)
+		if _cctv_led_mat != null:
+			_cctv_led_mat.emission_energy_multiplier = 4.6 * pulse
+		if is_instance_valid(_cctv_led_light):
+			_cctv_led_light.light_energy = 0.90 * pulse
+	# Auxiliary 0-2 garage aftermath monitor subtle CCTV static flicker
+	if _garage_feed_mat != null:
+		var glitch := 1.0
+		var phase := fmod(_room206_fx_clock, 3.4)
+		if phase > 3.12 and phase < 3.24:
+			glitch = 0.28
+		elif phase > 1.65 and phase < 1.71:
+			glitch = 1.68
+		_garage_feed_mat.emission_energy_multiplier = (1.18 + 0.14 * sin(_room206_fx_clock * 19.0)) * glitch
 
 
 func _wall_clock(at: Vector3) -> void:

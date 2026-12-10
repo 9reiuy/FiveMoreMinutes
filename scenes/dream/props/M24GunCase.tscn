@@ -5,20 +5,27 @@
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ficar"]
 resource_name = "Moulded shell"
 albedo_color = Color(0.25490198, 0.28627452, 0.26666668, 1)
-roughness = 0.82
+metallic = 0.08
+metallic_specular = 0.26
+roughness = 0.64
+clearcoat_enabled = true
+clearcoat = 0.14
+clearcoat_roughness = 0.44
 texture_filter = 2
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sfiev"]
 resource_name = "Rubber gasket and feet"
 albedo_color = Color(0.14117648, 0.16470589, 0.1764706, 1)
-roughness = 0.91
+metallic_specular = 0.14
+roughness = 0.90
 texture_filter = 2
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5sknm"]
 resource_name = "Bead-blasted latch"
-albedo_color = Color(0.42352942, 0.44705883, 0.4627451, 1)
-metallic = 0.29
-roughness = 0.56
+albedo_color = Color(0.48, 0.51, 0.54, 1)
+metallic = 0.78
+metallic_specular = 0.60
+roughness = 0.34
 texture_filter = 2
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_8sjql"]
@@ -74,26 +81,32 @@ seamless = true
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2tmxa"]
 resource_name = "Charcoal foam"
 albedo_texture = SubResource("NoiseTexture2D_qe174")
-roughness = 0.95
+metallic_specular = 0.08
+roughness = 0.96
 uv1_scale = Vector3(2.5, 3.5, 1)
 texture_filter = 2
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_eoi66"]
 resource_name = "Recessed foam"
 albedo_color = Color(0.25882354, 0.27450982, 0.30588236, 1)
-roughness = 0.93
+metallic_specular = 0.08
+roughness = 0.95
 texture_filter = 2
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5n67s"]
 resource_name = "Original M24 artwork"
 albedo_texture = ExtResource("1_2jlnu")
-roughness = 0.73
+metallic = 0.42
+metallic_specular = 0.48
+roughness = 0.46
 texture_filter = 2
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qi4uu"]
 resource_name = "M24 display model sides"
 albedo_color = Color(0.14901961, 0.15686275, 0.1882353, 1)
-roughness = 0.87
+metallic = 0.56
+metallic_specular = 0.46
+roughness = 0.48
 texture_filter = 2
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_fgf3y"]

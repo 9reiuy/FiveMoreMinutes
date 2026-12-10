@@ -46,6 +46,7 @@ mouse_filter = 2
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
+metadata/setting_key = &"master_volume"
 
 [node name="Desc" type="Button" parent="Rows/Master"]
 layout_mode = 2
@@ -53,7 +54,6 @@ custom_minimum_size = Vector2(128, 0)
 size_flags_horizontal = 0
 flat = true
 alignment = 0
-text = "总音量"
 
 [node name="Slider" type="HSlider" parent="Rows/Master"]
 custom_minimum_size = Vector2(120, 16)
@@ -72,6 +72,7 @@ horizontal_alignment = 2
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
+metadata/setting_key = &"music_volume"
 
 [node name="Desc" type="Button" parent="Rows/Music"]
 layout_mode = 2
@@ -79,7 +80,6 @@ custom_minimum_size = Vector2(128, 0)
 size_flags_horizontal = 0
 flat = true
 alignment = 0
-text = "音乐"
 
 [node name="Slider" type="HSlider" parent="Rows/Music"]
 custom_minimum_size = Vector2(120, 16)
@@ -98,6 +98,7 @@ horizontal_alignment = 2
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
+metadata/setting_key = &"sfx_volume"
 
 [node name="Desc" type="Button" parent="Rows/SFX"]
 layout_mode = 2
@@ -105,7 +106,6 @@ custom_minimum_size = Vector2(128, 0)
 size_flags_horizontal = 0
 flat = true
 alignment = 0
-text = "音效"
 
 [node name="Slider" type="HSlider" parent="Rows/SFX"]
 custom_minimum_size = Vector2(120, 16)
@@ -125,6 +125,7 @@ layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
 tooltip_text = "仅影响 3D 办公楼阴影：低 2 盏、默认 4 盏、高 6 盏室内投影灯。"
+metadata/setting_key = &"shadow_quality"
 
 [node name="Desc" type="Button" parent="Rows/ShadowQuality"]
 layout_mode = 2
@@ -132,7 +133,6 @@ custom_minimum_size = Vector2(128, 0)
 size_flags_horizontal = 0
 flat = true
 alignment = 0
-text = "阴影品质"
 
 [node name="Option" type="OptionButton" parent="Rows/ShadowQuality"]
 custom_minimum_size = Vector2(120, 20)
@@ -143,6 +143,7 @@ size_flags_vertical = 4
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
+metadata/setting_key = &"antialiasing"
 
 [node name="Desc" type="Button" parent="Rows/Antialiasing"]
 layout_mode = 2
@@ -150,13 +151,30 @@ custom_minimum_size = Vector2(128, 0)
 size_flags_horizontal = 0
 flat = true
 alignment = 0
-text = "3D 抗锯齿"
 
 [node name="Option" type="OptionButton" parent="Rows/Antialiasing"]
 custom_minimum_size = Vector2(120, 20)
 layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = "随场景使用关卡预设。SMAA 开销较低。2× 和 4× MSAA 平滑车身、栏杆等几何边缘。"
+
+[node name="ShowCeilingLights" type="HBoxContainer" parent="Rows"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 12
+metadata/setting_key = &"show_ceiling_lights"
+
+[node name="Desc" type="Button" parent="Rows/ShowCeilingLights"]
+custom_minimum_size = Vector2(128, 0)
+layout_mode = 2
+flat = true
+alignment = 0
+
+[node name="Check" type="CheckBox" parent="Rows/ShowCeilingLights"]
+custom_minimum_size = Vector2(120, 20)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "控制天花板和吊装灯具的外观，保留场景照明。"
 
 [node name="AssistanceButton" type="Button" parent="Rows"]
 custom_minimum_size = Vector2(0, 16)
@@ -180,6 +198,7 @@ theme_override_constants/separation = 6
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
+metadata/setting_key = &"auto_vault_enabled"
 
 [node name="Desc" type="Button" parent="Rows/AssistanceOptions/AutoVault"]
 layout_mode = 2
@@ -187,7 +206,6 @@ custom_minimum_size = Vector2(128, 0)
 size_flags_horizontal = 0
 flat = true
 alignment = 0
-text = "自动跳跃"
 tooltip_text = "朝低矮家具移动并贴近时自动翻越；落点必须安全。"
 
 [node name="Check" type="CheckBox" parent="Rows/AssistanceOptions/AutoVault"]
@@ -200,6 +218,7 @@ text = ""
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
+metadata/setting_key = &"screen_shake_enabled"
 
 [node name="Desc" type="Button" parent="Rows/AssistanceOptions/ScreenShake"]
 layout_mode = 2
@@ -207,7 +226,6 @@ custom_minimum_size = Vector2(128, 0)
 size_flags_horizontal = 0
 flat = true
 alignment = 0
-text = "屏幕抖动"
 tooltip_text = "控制战斗和电梯镜头震动，不影响镜头跟随与武器动作。"
 
 [node name="Check" type="CheckBox" parent="Rows/AssistanceOptions/ScreenShake"]
@@ -220,6 +238,7 @@ text = ""
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
+metadata/setting_key = &"canned_laughter_enabled"
 
 [node name="Desc" type="Button" parent="Rows/AssistanceOptions/CannedLaughter"]
 layout_mode = 2
@@ -227,7 +246,6 @@ custom_minimum_size = Vector2(128, 0)
 size_flags_horizontal = 0
 flat = true
 alignment = 0
-text = "罐头笑声和掌声"
 tooltip_text = "同时控制连杀时播放的罐头笑声和掌声，关闭后立即停止这两类声音。"
 
 [node name="Check" type="CheckBox" parent="Rows/AssistanceOptions/CannedLaughter"]

@@ -24,6 +24,8 @@ const STORY_LOADOUT := preload("res://scripts/story/chapter_loadout.gd")
 const RETRY_KEY := &"chapter1_pending_retry"
 const CARGO_BOARDING := preload("res://scripts/levels/chapter_01/cargo_boarding.gd")
 const UPPER_DOCK := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock_presentation.gd")
+const HANGAR_H06_INTRO := preload("res://scripts/levels/chapter_01/hangar_h06_intro.gd")
+const FREIGHT_KIND_WORKER_INTRO := preload("res://scripts/levels/chapter_01/freight_kind_worker_intro.gd")
 const FREIGHT_PLATE_CHAIN_SECONDS := 3.25
 const FREIGHT_EXPLOSION_GAIN_DB := CRAWLER_FX.EXPLOSION_GAIN_DB
 const FREIGHT_INTRO_TRIGGER_Z := 16.35
@@ -114,6 +116,9 @@ var chapter_staged_regions: Dictionary = {}
 var level_ambience: LEVEL_AMBIENCE
 var upper_dock: UPPER_DOCK
 var _ride_process_mode: ProcessMode
+var _h06_intro: HANGAR_H06_INTRO
+var _kind_worker_intro: FREIGHT_KIND_WORKER_INTRO
+var _kind_worker_intro_seen := false
 
 func prepare_chapter_streaming(progress:Callable=Callable()) -> Dictionary:
 	if chapter_stream_ready:return chapter_stream_receipt
@@ -134,6 +139,8 @@ func prepare_chapter_streaming(progress:Callable=Callable()) -> Dictionary:
 	return chapter_stream_receipt
 
 func _clear_generated_building() -> void:
+	_cancel_hangar_h06_intro()
+	_cancel_kind_worker_intro()
 	if is_instance_valid(upper_dock):
 		if upper_dock.visible:
 			process_mode = _ride_process_mode
@@ -212,6 +219,18 @@ func _setup_chapter_session() -> void:
 	STORY_LOADOUT.restore(player, config, permanent_upgrades, saved_loadout)
 	if has_meta("has_tarot_card") and bool(get_meta("has_tarot_card",false)):
 		TAROT.apply(player,str(get_meta("selected_tarot_card_id","")),bool(get_meta("selected_tarot_reversed",false)))
+	if resume.has("time_reserve_seconds"):
+		player.time_reserve.reset(float(resume.time_reserve_seconds))
+	if OS.is_debug_build() and bool(resume.get("debug_lift_ride", false)) and blockout.visit == PLAN.Visit.ARENA:
+		stage = Stage.EXIT
+		_place_feet(PLAN.ARENA_DECK.get_center() + Vector2(0, 6.0))
+		blockout.set_gate("boarding", true)
+		blockout.set_gate("arena", true)
+		_secure_platform_rider()
+		var lift := blockout.inclined_lift
+		lift.finish_ascent()
+		# Start at the pillar transition that leads into the exterior shot.
+		lift.travel_age = lift.SHAFT_RUNOUT_SECONDS
 
 func _get_skeleton_source() -> Dictionary:
 	return PLAN.skeleton()
@@ -320,6 +339,8 @@ func _add_landing_cells(id: int) -> void:
 				room_cells[cell] = 0
 
 func _enter_prepared() -> void:
+	_cancel_hangar_h06_intro()
+	_cancel_kind_worker_intro()
 	while not prepared.build_steps.is_empty(): prepared.prepare_step()
 	var previous := blockout
 	var travelling: Variant = previous.forklift
@@ -534,7 +555,7 @@ func _set_lower(enabled: bool) -> void:
 	blockout.set_lower(enabled)
 
 func _update_region_ambience() -> void:
-	level_ambience.play_level(StringName(REGION_AMBIENCE.get(blockout.visit, &"")))
+	level_ambience.play_level(StringName(REGION_AMBIENCE.get(blockout.visit, &"")), blockout.ambience_sources())
 
 func _update_room_light(p: Vector2) -> void:
 	# The roofed rooms lose the open hangar's sky fill across their doorways.
@@ -569,6 +590,8 @@ func _physics_process(delta: float) -> void:
 		return
 	super._physics_process(delta)
 	if not _session_initialized or blockout == null or not is_instance_valid(player) or player.dead or restart_queued:
+		_cancel_hangar_h06_intro()
+		_cancel_kind_worker_intro()
 		if is_instance_valid(boarding) and boarding.active:
 			boarding.restore()
 			boarding.motor.stop()
@@ -585,6 +608,16 @@ func _physics_process(delta: float) -> void:
 		_tick_ladder(delta)
 		return
 	var p := _feet()
+	if is_instance_valid(_h06_intro) and _h06_intro.active:
+		if blockout.visit != PLAN.Visit.GALLERY or PLAN.UPPER.observation.has_point(p):
+			_cancel_hangar_h06_intro()
+		else:
+			_h06_intro.advance(delta)
+	if is_instance_valid(_kind_worker_intro) and _kind_worker_intro.active:
+		if blockout.visit != PLAN.Visit.STAFF or (stage != Stage.STAFF and _kind_worker_intro.is_locking_controls()):
+			_cancel_kind_worker_intro()
+		else:
+			_kind_worker_intro.advance(delta)
 	if blockout.region==PLAN.Region.GALLERY:
 		blockout.service_view(on_lower_floor,p)
 	_update_passage(p)
@@ -659,9 +692,12 @@ func _physics_process(delta: float) -> void:
 					if is_instance_valid(sl_root): sl_root.visible = false
 				blockout.set_gate("refuge",true)
 				_stock_armory()
+				_maybe_start_kind_worker_intro()
 			else:
 				_advance_chase(delta,p)
 		Stage.STAFF:
+			if not _kind_worker_intro_seen and blockout.visit == PLAN.Visit.STAFF and p.x >= 40.5 and PLAN.LOWER.lockers.has_point(p):
+				_maybe_start_kind_worker_intro()
 			if checkpoint==Save.STAFF and PLAN.LOWER.clinic.has_point(p):
 				checkpoint = Save.ARMORY
 				_remember_weapons()
@@ -771,9 +807,19 @@ func _swap_world_weapon(pickup: Node2D) -> bool:
 func _remember_weapons() -> void:
 	saved_loadout = STORY_LOADOUT.capture(player, has_meta(&"story_checkpoint"))
 
+func _update_camera_aim_offset(ground: Vector2, delta: float) -> Vector3:
+	if is_intro_input_locked():
+		return camera_aim_offset.lerp(Vector3.ZERO, 1.0 - exp(-delta * 10.0))
+	return super._update_camera_aim_offset(ground, delta)
+
+
 func _frame_encounter(feet: Vector2,delta: float,viewing: OBSERVATION) -> void:
 	# Hold the last combat framing as the shaft goes by, up to the covered cut.
 	if stage == Stage.EXIT and blockout.inclined_lift != null and blockout.inclined_lift.travel == BLOCKOUT.INCLINED_LIFT.Travel.ARRIVING:
+		return
+	if is_instance_valid(_h06_intro) and _h06_intro.active:
+		camera_lead = _h06_intro.get_camera_lead(feet, _camera_elevation)
+		authoritative_camera_fov = _h06_intro.get_camera_fov(GAMEPLAY_CAMERA_FOV)
 		return
 	if blockout.visit==PLAN.Visit.FREIGHT:
 		var watching: bool = freight_entry!=null and freight_entry.active() and not player.dead
@@ -2169,6 +2215,8 @@ func _update_boss_approach(feet: Vector2, _delta: float) -> void:
 	if not blockout.inclined_lift.is_docked or not PLAN.ARENA_DECK.grow(-1.30).has_point(feet): return
 	blockout.set_gate("boarding",true)
 	blockout.set_gate("arena",true)
+	if is_instance_valid(level_ambience):
+		level_ambience.stop_immediately()
 	_remember_weapons()
 	boarding = CARGO_BOARDING.new()
 	add_child(boarding)
@@ -2313,6 +2361,81 @@ func _finish_upper_dock() -> void:
 	stage = Stage.DONE
 	if not is_queued_for_deletion() and bool(get_meta(&"chapter_one", false)):
 		chapter_completed.emit()
+
+func _check_spotlight_reveal_trigger() -> void:
+	if _spotlight_triggered or _art == null or blockout == null:
+		return
+	if blockout.visit != PLAN.Visit.GALLERY or on_lower_floor:
+		super._check_spotlight_reveal_trigger()
+		return
+	var xz := _player_world_xz()
+	if PLAN.UPPER.observation.has_point(xz):
+		_spotlight_triggered = true
+		blockout.play_spotlight_reveal(false)
+		return
+	if checkpoint == Save.ENTRANCE and (xz.x <= 8.15 or xz.y <= 4.30):
+		_spotlight_triggered = true
+		_start_hangar_h06_intro()
+
+
+func is_intro_input_locked() -> bool:
+	if is_instance_valid(_h06_intro) and _h06_intro.active:
+		return true
+	if is_instance_valid(_kind_worker_intro) and _kind_worker_intro.is_locking_controls():
+		return true
+	return false
+
+
+func _start_hangar_h06_intro() -> void:
+	_cancel_hangar_h06_intro()
+	_h06_intro = HANGAR_H06_INTRO.new()
+	_h06_intro.name = "HangarH06Intro"
+	add_child(_h06_intro)
+	_h06_intro.finished.connect(func() -> void:
+		if is_instance_valid(_h06_intro):
+			_h06_intro.queue_free()
+		_h06_intro = null
+	, CONNECT_ONE_SHOT)
+	_h06_intro.start(self)
+
+
+func _cancel_hangar_h06_intro() -> void:
+	if is_instance_valid(_h06_intro):
+		_h06_intro.cancel()
+		_h06_intro.queue_free()
+	_h06_intro = null
+
+
+func _maybe_start_kind_worker_intro() -> void:
+	if _kind_worker_intro_seen or blockout == null or blockout.visit != PLAN.Visit.STAFF:
+		return
+	_kind_worker_intro_seen = true
+	_cancel_kind_worker_intro()
+	if is_instance_valid(blockout.evacuation) and not blockout.evacuation.on_lift:
+		blockout.evacuation.set_crowd_paused(true)
+	_kind_worker_intro = FREIGHT_KIND_WORKER_INTRO.new()
+	_kind_worker_intro.name = "FreightKindWorkerIntro"
+	blockout.floor_root.add_child(_kind_worker_intro)
+	_kind_worker_intro.controls_unlocked.connect(func() -> void:
+		if blockout != null and is_instance_valid(blockout.evacuation) and not blockout.evacuation.on_lift:
+			blockout.evacuation.set_crowd_paused(false)
+	, CONNECT_ONE_SHOT)
+	_kind_worker_intro.finished.connect(func() -> void:
+		if is_instance_valid(_kind_worker_intro):
+			_kind_worker_intro.queue_free()
+		_kind_worker_intro = null
+	, CONNECT_ONE_SHOT)
+	_kind_worker_intro.start(self)
+
+
+func _cancel_kind_worker_intro() -> void:
+	if is_instance_valid(_kind_worker_intro):
+		_kind_worker_intro.cancel()
+		_kind_worker_intro.queue_free()
+	_kind_worker_intro = null
+	if blockout != null and is_instance_valid(blockout.evacuation) and not blockout.evacuation.on_lift:
+		blockout.evacuation.set_crowd_paused(false)
+
 
 func _finish_platform_ride() -> void:
 	stage = Stage.DONE

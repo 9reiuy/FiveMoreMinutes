@@ -33,7 +33,7 @@ func run()->void:
 	await settle(main)
 	main.persistent_day_state=main._create_initial_state()
 	main.persistent_day_state.tutorial_completed=true
-	main._show_tutorial("basic")
+	main._show_prologue()
 	await settle(main)
 	check(not main.current_screen.selective_enabled and main.current_screen.world_viewport.size==Vector2i(1280,720),"actual app tutorial renders natively after an obsolete enable request")
 	seed(42001)

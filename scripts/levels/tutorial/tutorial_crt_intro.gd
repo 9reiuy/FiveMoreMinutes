@@ -67,7 +67,7 @@ var _hover_blip: AudioStreamPlayer
 var _mouse_click: AudioStreamPlayer
 var _confirm_ding: AudioStreamPlayer
 var _crt_hum_2d: AudioStreamPlayer
-var _vent_ambience: AudioStreamPlayer
+var _vents: Array[AudioStreamPlayer3D] = []
 var _crt_hum_3d: AudioStreamPlayer3D
 var _right_chime_3d: AudioStreamPlayer3D
 
@@ -137,8 +137,21 @@ func _setup_audio() -> void:
 
 	var hum_stream := _make_looping_wav(SFX_CRT_HUM)
 	_crt_hum_2d = _make_player_2d("IntroCRTHum2D", hum_stream, &"SFX", -17.0, 1.0)
-	_vent_ambience = _make_player_2d("IntroVentAmbience", SFX_VENT_AMBIENCE, &"SFX", -80.0)
-	_vent_ambience.process_mode = Node.PROCESS_MODE_PAUSABLE
+	for x: float in [-13.5, -5.5, 2.0]:
+		var vent := AudioStreamPlayer3D.new()
+		vent.name = "TutorialOverheadReturn%d" % (_vents.size() + 1)
+		vent.stream = SFX_VENT_AMBIENCE
+		vent.bus = &"SFX"
+		vent.volume_db = -80.0
+		vent.max_db = -80.0
+		vent.unit_size = 4.2
+		vent.max_distance = 12.0
+		vent.panning_strength = 1.45
+		vent.attenuation_filter_db = -6.0
+		vent.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(vent)
+		vent.global_position = world.to_global(Vector3(x, 2.86, 8.15))
+		_vents.append(vent)
 
 	var tv_node := tv_station.call("get_television_node") as Node3D if is_instance_valid(tv_station) else null
 	if is_instance_valid(tv_node):
@@ -224,9 +237,10 @@ func _enter_phase(next_phase: int) -> void:
 			if is_instance_valid(_crt_hum_3d) and not _crt_hum_3d.playing:
 				_crt_hum_3d.volume_db = -80.0
 				_crt_hum_3d.play()
-			if is_instance_valid(_vent_ambience) and not _vent_ambience.playing:
-				_vent_ambience.volume_db = -80.0
-				_vent_ambience.play()
+			for index in _vents.size():
+				var vent := _vents[index]
+				if not vent.playing:
+					vent.play(SFX_VENT_AMBIENCE.get_length() * index / _vents.size())
 		Phase.S4_HANDOFF:
 			tv_station.call("set_terminal_feed", null)
 			_apply_glass_reflection(S3_GLASS_REFLECTION_TARGET)
@@ -235,8 +249,7 @@ func _enter_phase(next_phase: int) -> void:
 				_crt_hum_2d.stop()
 			if is_instance_valid(_crt_hum_3d):
 				_crt_hum_3d.volume_db = -12.0
-			if is_instance_valid(_vent_ambience):
-				_vent_ambience.volume_db = VENT_VOLUME_DB
+			_set_vent_gain(VENT_VOLUME_DB)
 			pullback_landed.emit()
 		Phase.DONE:
 			handoff_ready.emit()
@@ -294,8 +307,12 @@ func _update_pullback_audio(u: float) -> void:
 		_crt_hum_2d.volume_db = -80.0 if t >= 0.99 else lerpf(-17.0, -78.0, smoothstep(0.0, 0.95, t))
 	if is_instance_valid(_crt_hum_3d):
 		_crt_hum_3d.volume_db = lerpf(-76.0, -12.0, smoothstep(0.05, 0.95, t))
-	if is_instance_valid(_vent_ambience):
-		_vent_ambience.volume_db = lerpf(-78.0, VENT_VOLUME_DB, smoothstep(0.10, 0.95, t))
+	_set_vent_gain(lerpf(-78.0, VENT_VOLUME_DB, smoothstep(0.10, 0.95, t)))
+
+func _set_vent_gain(gain_db: float) -> void:
+	for vent in _vents:
+		vent.volume_db = gain_db
+		vent.max_db = gain_db
 
 
 func _apply_glass_reflection(w: float) -> void:
@@ -464,12 +481,13 @@ func cleanup() -> void:
 				ch.modulate.a = 1.0
 	for p in [
 		_boot_beep, _hdd_click, _logo_tone, _hover_blip,
-		_mouse_click, _confirm_ding, _crt_hum_2d, _vent_ambience,
+		_mouse_click, _confirm_ding, _crt_hum_2d,
 		_crt_hum_3d, _right_chime_3d
-	]:
+	] + _vents:
 		if is_instance_valid(p):
 			p.stop()
 			p.queue_free()
+	_vents.clear()
 	if is_instance_valid(terminal):
 		terminal.queue_free()
 

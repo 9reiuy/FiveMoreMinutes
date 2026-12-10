@@ -163,7 +163,7 @@ class SwimmingKoi extends Node3D:
 		var reach := address-course.x
 		var side := .83*sin(reach*.11)
 		var lift := .51*sin(reach*.139)
-		return Vector3(ROUTE.axis(address,true)+side,elevation+lift,-address)
+		return Vector3(ROUTE.axis(address)+side,elevation+lift,-address)
 
 
 static func catalog_count() -> Dictionary:
@@ -202,15 +202,24 @@ static func add_finishes(g: SET) -> void:
 	var metal_mat := StandardMaterial3D.new()
 	metal_mat.albedo_color = Color(1.0, 1.0, 1.0)
 	metal_mat.vertex_color_use_as_albedo = true
-	metal_mat.metallic = 0.78
+	metal_mat.metallic = 0.80
+	metal_mat.metallic_specular = 0.58
 	metal_mat.roughness = 0.38
+	metal_mat.normal_enabled = true
+	metal_mat.normal_texture = preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Normal.png")
+	metal_mat.normal_scale = 0.48
+	metal_mat.roughness_texture = preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png")
+	metal_mat.uv1_triplanar = true
+	metal_mat.uv1_world_triplanar = true
+	metal_mat.uv1_scale = Vector3.ONE * 0.65
 	metal_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	g.surfaces["ps_frame_metal"] = metal_mat
 
 	var wire_mat := StandardMaterial3D.new()
 	wire_mat.albedo_color = Color(0.035, 0.04, 0.05)
-	wire_mat.metallic = 0.15
-	wire_mat.roughness = 0.75
+	wire_mat.metallic = 0.0
+	wire_mat.metallic_specular = 0.16
+	wire_mat.roughness = 0.84
 	g.surfaces["ps_wire_dark"] = wire_mat
 
 	# Cache dictionary on g.root for Procedural Signs ArrayMeshes and curved primitives
@@ -794,7 +803,7 @@ static func place_brand_emblem(g: SET, wall_frame: Transform3D, idx: int, target
 
 
 # ---------------------------------------------------------------------------
-# Sector Integrations for Level 1-8 (Both District Study & Air Chase Loop)
+# Street district integration
 # ---------------------------------------------------------------------------
 
 static func build_district_study_sector(g: SET, sector: int, west: Array[HIGHRISES.Parcel],
@@ -894,61 +903,6 @@ static func _commercial_pier(lot: HIGHRISES.Parcel, widest: bool) -> Vector2:
 
 static func _gallery_end_wall(lot: HIGHRISES.Parcel, height: float) -> Transform3D:
 	return Transform3D(Basis.IDENTITY,Vector3(lot.edge+lot.bank*lot.depth*.61,height,-lot.start))
-
-
-static func build_air_chase_sector(g: SET, sector: int, anchors: Array[Dictionary], _plots_unused := []) -> void:
-	var n_offset := sector * 3
-	var b_offset := sector * 3
-
-	for i in anchors.size():
-		var p: Dictionary = anchors[i]
-		var along: float = p.along
-		var inner: float = p.inner_x
-		var ptop: float = p.podium_top
-		var side: float = p.side
-		var width: float = p.width
-		var frontage: float = p.frontage
-		var yaw := -side * PI * 0.5
-
-		if i % 2 == 0:
-			var bb_idx := posmod(b_offset + i, BILLBOARD_ITEMS.size())
-			var end_at := Vector3(inner + side * maxf(5.2, width * 0.34), ptop - 6.8, -along + frontage * 0.5 + 0.12)
-			place_billboard(g, Transform3D(Basis.IDENTITY, end_at), bb_idx, Vector2(6.6, 5.8), 0.44, 0.0, i == 0)
-
-		if i % 2 == (sector % 2):
-			var n_idx := posmod(n_offset + i, NEON_ITEMS.size())
-			var sign_pos := Vector3(inner, minf(ptop - 1.6, 1.4), -along + frontage * 0.18)
-			place_neon_sign(g, Transform3D(Basis(Vector3.UP, yaw), sign_pos), n_idx, 1.02, false, 0.36, i < 2)
-
-		if i == 1 or i == 4:
-			var n2_idx := posmod(n_offset + i + 5, NEON_ITEMS.size())
-			var bx := inner - side * 1.85
-			var blade_pos := Vector3(bx, ptop + 2.4, -along - 2.0)
-			place_neon_sign(g, Transform3D(Basis.IDENTITY, blade_pos), n2_idx, 1.0, true, 0.18, false)
-			g.rod("chase_steel", Vector3(inner + side * 0.4, ptop + 0.2, -along - 2.0), blade_pos - Vector3(0.0, 1.2, 0.0), 0.14)
-
-		if i == 0:
-			var h_idx := posmod(sector * 2, HOLOGRAM_ITEMS.size())
-			var ped := Vector3(inner + side * 4.4, ptop + 0.26, -along - 1.5)
-			place_hologram(g, Transform3D(Basis(Vector3.UP, yaw * 0.4), ped), h_idx, 2.25, Mount.PEDESTAL, true)
-		elif i == 1 or i == 4:
-			var b_idx := posmod(sector * 2 + (0 if i == 1 else 1), BRAND_ITEMS.size())
-			var mount := Vector3(inner + side * 4.2, ptop + 3.1, -along + frontage * 0.44)
-			place_brand_emblem(g, Transform3D(Basis.IDENTITY, mount), b_idx, 5.6, 0.42, i == 1)
-			g.rod("signal_steel", Vector3(mount.x, ptop, mount.z), mount - Vector3(0.0, 2.2, 0.0), 0.24)
-		elif i == 3:
-			var h2_idx := posmod(sector * 2 + 3, HOLOGRAM_ITEMS.size())
-			var ped2 := Vector3(inner + side * 4.2, ptop + 0.26, -along + 1.2)
-			place_hologram(g, Transform3D(Basis(Vector3.UP, yaw * 0.4), ped2), h2_idx, 2.05, Mount.PEDESTAL, true)
-
-		if i % 2 == 1:
-			var n_extra := posmod(n_offset + i + 6, NEON_ITEMS.size())
-			var pos_extra := Vector3(inner, minf(ptop - 1.8, 0.6), -along - frontage * 0.16)
-			place_neon_sign(g, Transform3D(Basis(Vector3.UP, yaw), pos_extra), n_extra, 0.95, false, 0.36, false)
-		else:
-			var bb_extra := posmod(b_offset + i + 6, BILLBOARD_ITEMS.size())
-			var pos_bb := Vector3(inner, ptop - 5.2, -along - frontage * 0.10)
-			place_billboard(g, Transform3D(Basis(Vector3.UP, yaw), pos_bb), bb_extra, Vector2(7.0, 5.6), 0.48, 0.0, false)
 
 
 static func _box(g: SET, frame: Transform3D, finish: String, local_pos: Vector3, extent: Vector3) -> void:

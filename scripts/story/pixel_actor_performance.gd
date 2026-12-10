@@ -7,6 +7,7 @@ enum Style { STEADY, BRISK, GUIDE, LEFT_HANDED, ALERT, MEASURED }
 enum Pose { WAIT, SIGNAL, RIDE, RELIEF, FLINCH, CONTACT, REST, REAR, STAND, IDLE, WALK, RUN, SIT_DOWN, SIT, STAND_UP, STOMP, SHIVER, COVER_HEAD, COVER_HOLD, UNCOVER, MOCK, JUMP, WAVE, GUN_BREATHE, GUN_READY_UP }
 enum Eyes { AUTO = -1, OPEN, HALF, CLOSED }
 const SEATING := preload("res://scripts/story/pixel_actor_seating.gd")
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 
 const ACTIONS := preload("res://resources/animation/pixel_actor_actions.tres")
 const OUTLINE := preload("res://scripts/story/worker_contours.gd")
@@ -83,6 +84,7 @@ var _sampled_style := -1
 var _mirrored := false
 var _turn_blink := 0.0
 var _clock := 0.0
+var _breath_weight := 0.0
 var _falling := false
 var _fall_age := 0.0
 var _fall_duration := 0.36
@@ -366,6 +368,10 @@ func _sample(delta: float) -> void:
 		eye_cell = -1
 		_step_row = -1
 	var first := _sampled_pose < 0
+	var resting := action in [&"stand", &"idle", &"wait", &"rear", &"sit", &"bench_doze"]
+	var breath_target := 1.0 if resting and not _falling else 0.0
+	_breath_weight = breath_target if first or _falling else move_toward(_breath_weight, breath_target, delta * 6.0)
+	var breath := _breath_weight * BREATH.sample(_clock + 0.43 * style)
 	var turned := face_right != _mirrored
 	if turned and not first:
 		_turn_blink = 0.094
@@ -406,10 +412,14 @@ func _sample(delta: float) -> void:
 			_seated_origin=origin
 			material.set_shader_parameter("seat_origin",origin)
 		glove_centres = _seat_data.GRIPS[tick] + _socket_offset
+		var seated_lift := breath * 0.8
+		glove_centres.y -= seated_lift * maxf(SEATING.CONTACT.y - glove_centres.y, 0.0) / BREATH.CHEST_HEIGHT
+		glove_centres.w -= seated_lift * maxf(SEATING.CONTACT.y - glove_centres.w, 0.0) / BREATH.CHEST_HEIGHT
 		material.set_shader_parameter("glove_centres",glove_centres)
 		if stage_motion.active:
 			stage_motion.clear()
 			stage_motion.bind_prop(material,glove_centres)
+		material.set_shader_parameter("stage_posture",Vector3(-seated_lift, 0.0, 0.0))
 		living_lean=0.0
 		card_roll=0.0
 		air_pixels=0.0
@@ -522,6 +532,8 @@ func _sample(delta: float) -> void:
 		glove_centres = _base_gloves
 	if sample_stage:
 		stage_motion.bind_prop(material, glove_centres)
+	if not stage_motion.active:
+		material.set_shader_parameter("stage_posture", Vector3(-breath * 1.05, 0.0, 0.0))
 	material.set_shader_parameter("glove_centres", glove_centres)
 	living_lean = lerpf(living_lean, tilt, follow) * alive
 	if pose_index in [Pose.SIT_DOWN, Pose.SIT, Pose.STAND_UP]:

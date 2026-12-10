@@ -3,7 +3,7 @@ extends SceneTree
 const ART = preload("res://scripts/dream/office_room_low_pixel_art.gd")
 const SAMPLE = preload("res://scripts/dream/office_sample_floor.gd")
 const CATALOG = preload("res://scripts/dream/office_furniture_catalog.gd")
-const WORLD = preload("res://scenes/dream/Dream3D_OfficeSample.tscn")
+const FIXTURE := preload("res://tests/support/office_render_fixture.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -47,7 +47,7 @@ func run() -> void:
 	assert(float(lounge_sofa[1]) - _half_width(lounge_sofa) - .5 >= 3.0)
 	var restroom_partition: Array = SAMPLE.furniture_specs("restroom")[0]
 	assert(float(restroom_partition[1]) - _half_width(restroom_partition) - .5 >= 3.0)
-	var world = WORLD.instantiate()
+	var world = FIXTURE.create(false)
 	world.generate_on_ready = false
 	world.persist_profile = false
 	root.add_child(world)

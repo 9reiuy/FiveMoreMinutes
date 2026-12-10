@@ -2,9 +2,12 @@ extends RefCounted
 ## 0-6 progression. The linked world keeps the same player, weapons and camera.
 
 const ART := preload("res://scripts/levels/prologue/metro/train_chapter_art.gd")
+const CONTROL_LOCK := preload("res://scripts/story/story_player_control_lock.gd")
 const BOSS_ART := preload("res://scripts/levels/prologue/metro/metro_boss_art.gd")
+const BOSS_ARMAMENT := preload("res://scripts/levels/prologue/metro/train_boss_armament.gd")
+const BOSS_ROCKET := preload("res://scripts/levels/prologue/metro/train_boss_rocket.gd")
 const BOSS_HEALTH_UI := preload("res://scripts/levels/prologue/metro/metro_boss_health.gd")
-const BOSS_BUBBLE := preload("res://scenes/ui/dialogue/growing_dialogue_bubble.tscn")
+const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const ADAPTER := preload("res://scripts/dream/office_skeleton_layout_adapter.gd")
 const METRO_AUDIO := preload("res://scripts/levels/prologue/metro/metro_train_audio.gd")
 const CONSIST := ART.CONSIST
@@ -40,14 +43,27 @@ const DOCK_SECONDS := 3.2
 const DOCK_RUN := ROLL_SPEED * DOCK_SECONDS * .5
 const APPROACH_SECONDS := 3.4
 const APPROACH_RUN := 22.0
-const TAUNTS := ["我以为你已经被处理了", "真是没用"]
-const TAUNT_SECONDS := [1.9, 1.3]
+const TAUNTS := [
+	"我以为你已经被[color=#ff6464]处理[/color]了。",
+	"连这批药都能扛过去[pause=0.4/]……真是麻烦的[b]次品[/b]。",
+]
+const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
+const RICH_MARKUP := preload("res://scripts/ui/dialogue/dialogue_rich_markup.gd")
+const TAUNT_IDS := [&"train_boss_1", &"train_boss_1b"]
+const TAUNT_SECONDS := [1.9, 2.3]
+const COMBAT_TAUNT_IDS := [&"train_boss_1c", &"train_boss_2"]
+const COMBAT_TAUNT_FALLBACKS := [
+	"上面已经有人替你[color=#8ed0b1]打卡[/color]了，你拼命往回跑干嘛？",
+	"真是没用。",
+]
 const TAUNT_CAMERA_OFFSET := Vector3(0.0, 0.0, 1.05)
 const TAUNT_ZOOM := .74
 const TAUNT_ENTER_SECONDS := .38
 const TAUNT_EXIT_SECONDS := .28
 const DODGE_CUE := "快躲开"
 const BOSS_WEAPON := "mp5"
+const LAUNCHER_DRAW_SECONDS := .16
+const LAUNCHER_RECOVER_SECONDS := .23
 const SPLIT_SECONDS := 2.85
 const SWITCH_SCROLL_SPEED := 12.6
 const RIVAL_PULL_AHEAD_SPEED := 5.4
@@ -81,8 +97,11 @@ var _phase_elapsed := 0.0
 var _rival_intro_offset := 0.0
 var _roll: AudioStreamPlayer
 var _boss_bar: BOSS_HEALTH_UI
-var _boss_speech_canvas: Node2D
-var _boss_bubble: DreamDialogueBubble
+var _boss_speech: SPEECH
+var _combat_bark_speech: SPEECH
+var _combat_bark_stage := 0
+var _combat_bark_left := 0.0
+var _boss_fight_elapsed := 0.0
 var _taunt_line := -1
 var _taunt_left := 0.0
 var _taunt_camera_started := false
@@ -92,6 +111,11 @@ var _slow_owner: Node
 var _intro_roll := false
 var _boss_carriage: Node3D
 var _boss_seat := Vector3.ZERO
+var _boss_armament: BOSS_ARMAMENT
+var _boss_rocket: BOSS_ROCKET
+var _launcher_target_car := -1
+var _launcher_fired := false
+var _launcher_pose_left := 0.0
 var _turn_x := 0.0
 var _split_reference := 0.0
 var _exit_car := FRONT
@@ -101,10 +125,7 @@ var _dock_shift := 0.0
 var _dock_layout: Dictionary = {}
 var _walk_shape_offset := Vector2.ZERO
 var _saved_aim: Variant
-var _stage_controls := Vector3i.ONE
-var _controls_held := false
-var _saved_combat_dialogue := false
-var _aim_ray := PhysicsRayQueryParameters2D.new()
+var _control_lock: CONTROL_LOCK
 var _glass_worker: DEBRIS
 var _glass_sources: Array[MeshInstance3D] = []
 var _glass_cells: Array[Dictionary] = []
@@ -159,10 +180,10 @@ func activate(whitebox: bool) -> void:
 
 func reset() -> void:
 	world.level_msaa_3d = Viewport.MSAA_DISABLED
+	_clear_boss_attacks()
 	_finish_dodge_intro()
 	_clear_taunt_presentation()
-	if is_instance_valid(world.player):
-		_release_controls()
+	_release_controls()
 	if is_instance_valid(derailment): derailment.queue_free()
 	world.camera_rig.rotation.y = _yaw
 	if is_instance_valid(world.player):
@@ -176,6 +197,9 @@ func reset() -> void:
 
 func advance(delta: float) -> void:
 	if world.player.dead:
+		var real_delta := delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		derailment.advance_wrecks_after_death(real_delta)
+		_clear_boss_attacks()
 		_finish_dodge_intro()
 		_clear_taunt_presentation()
 		if is_instance_valid(_roll) and _roll.playing:
@@ -202,6 +226,8 @@ func advance(delta: float) -> void:
 		Phase.FALL:
 			travel += ROLL_SPEED * delta
 			_sync_boss_carriage()
+			_advance_boss_rocket(delta)
+			if world.player.dead: return
 			boss.death_ground_velocity = Vector2.ZERO
 			boss.death_presentation_left = maxf(boss.death_presentation_left,2.0)
 			if _phase_elapsed >= BOSS_DEFEAT_DELAY and Time.get_ticks_usec()-_boss_defeated_usec >= int(BOSS_DEFEAT_DELAY*1000000.0):
@@ -212,8 +238,6 @@ func advance(delta: float) -> void:
 			travel += ROLL_SPEED * delta
 			_advance_cars(local,delta)
 			if _ready_for_station(local):
-				_hold_controls(true)
-				_freeze_intro_combat(false)
 				_begin_coast()
 		Phase.COAST:
 			_scroll_past_turnout(ROLL_SPEED * delta)
@@ -309,19 +333,14 @@ func _queue_glass(windows: Array[BreakableGlassWindow3D], preferred_x: float) ->
 
 
 func update_speech_anchor() -> void:
-	if phase == Phase.APPROACH and is_instance_valid(_boss_bubble) and is_instance_valid(boss):
-		var camera: Camera3D = world.camera_3d
-		_boss_speech_canvas.scale = _speech_canvas_scale(camera)
-		_boss_bubble.set_speaker_hud_position(camera.unproject_position(_speech_world_anchor()) / _boss_speech_canvas.scale)
+	if phase == Phase.APPROACH and is_instance_valid(_boss_speech) and is_instance_valid(boss):
+		_boss_speech.follow(world.camera_3d, _speech_world_anchor())
+	if phase == Phase.BOSS and _combat_bark_left > 0.0 and is_instance_valid(_combat_bark_speech) and is_instance_valid(boss) and not boss.dead:
+		_combat_bark_speech.follow(world.camera_3d, _speech_world_anchor())
 
 
 func _speech_world_anchor() -> Vector3:
 	return world.get_gameplay_world_position(boss.global_position, 1.04)
-
-
-func _speech_canvas_scale(camera: Camera3D) -> Vector2:
-	# The bubble lays out in 640x360 UI units, even when the world is native size.
-	return camera.get_viewport().get_visible_rect().size / DreamDialogueBubble.SCREEN_SIZE
 
 
 func _advance_cars(local: Vector2, delta: float) -> void:
@@ -436,6 +455,10 @@ func _start_approach() -> void:
 	# and window wall; the actor's sprite origin has a different local offset.
 	_boss_seat = Vector3(BOSS_START_X-CONSIST.center(FRONT),-CONSIST.DECK_OFFSET,BOSS_WINDOW_Z-CONSIST.TRACK_GAP)
 	_sync_boss_carriage()
+	_boss_armament = BOSS_ARMAMENT.new(world, boss)
+	_boss_rocket = BOSS_ROCKET.new()
+	_boss_rocket.name = "TrainBossRocket"
+	art.root.add_child(_boss_rocket)
 	boss.defeated.connect(_on_boss_defeated, CONNECT_ONE_SHOT)
 	world.boss_enemy = boss
 	world.boss_room_id = RIVAL_ROOM
@@ -453,10 +476,6 @@ func _advance_approach(delta: float) -> void:
 			_begin_boss()
 		return
 	_sync_boss_carriage()
-	var camera: Camera3D = world.camera_3d
-	var head := _speech_world_anchor()
-	var canvas_scale := _speech_canvas_scale(camera)
-	var at := camera.unproject_position(head) / canvas_scale
 	var dialogue_camera: Dream3DDialogueCamera = world.dialogue_camera
 	if _taunt_line < 0:
 		if not _taunt_camera_started:
@@ -464,13 +483,13 @@ func _advance_approach(delta: float) -> void:
 				_focus_taunt_camera(dialogue_camera)
 			return
 		if dialogue_camera.state == Dream3DDialogueCamera.FocusState.ACTIVE:
-			_show_taunt_bubble(canvas_scale, at)
+			_show_taunt_bubble()
 		return
 	_taunt_left -= delta
 	if _taunt_left > 0.0:
 		return
 	if _taunt_line < TAUNTS.size():
-		_next_taunt(at)
+		_next_taunt()
 	elif aligned and dialogue_camera.state == Dream3DDialogueCamera.FocusState.INACTIVE:
 		_begin_boss()
 
@@ -484,26 +503,19 @@ func _focus_taunt_camera(camera: Dream3DDialogueCamera) -> void:
 	world.begin_dialogue_focus(boss, Dream3DDialogueCamera.FocusMode.SPEAKER_FOCUS)
 
 
-func _show_taunt_bubble(canvas_scale: Vector2, at: Vector2) -> void:
+func _show_taunt_bubble() -> void:
 	_show_boss_bar()
-	_boss_speech_canvas = Node2D.new()
-	_boss_speech_canvas.name = "BossSpeech"
-	_boss_speech_canvas.scale = canvas_scale
-	_boss_bar.get_parent().add_child(_boss_speech_canvas)
-	_boss_bubble = BOSS_BUBBLE.instantiate() as DreamDialogueBubble
-	_boss_speech_canvas.add_child(_boss_bubble)
-	_boss_bubble.background.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_boss_bubble.margin_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_boss_bubble.scale = Vector2.ONE * 1.22
-	_next_taunt(at)
+	_boss_speech = SPEECH.new()
+	_boss_speech.name = "BossSpeech"
+	_boss_bar.get_parent().add_child(_boss_speech)
+	_next_taunt()
 
 
 func _clear_taunt_presentation() -> void:
 	_restore_intro_combat()
-	if is_instance_valid(_boss_speech_canvas):
-		_boss_speech_canvas.queue_free()
-		_boss_speech_canvas = null
-		_boss_bubble = null
+	if is_instance_valid(_boss_speech):
+		_boss_speech.queue_free()
+		_boss_speech = null
 	if _taunt_camera_started:
 		var camera: Dream3DDialogueCamera = world.dialogue_camera
 		if is_instance_valid(camera):
@@ -534,15 +546,15 @@ func _restore_intro_combat() -> void:
 	_intro_frozen.clear()
 
 
-func _next_taunt(at: Vector2) -> void:
+func _next_taunt() -> void:
 	_taunt_line += 1
 	if _taunt_line == TAUNTS.size():
 		world.dialogue_camera.end_dialogue_focus(TAUNT_EXIT_SECONDS)
-		_boss_bubble.dismiss(TAUNT_EXIT_SECONDS)
+		_boss_speech.bubble.dismiss(TAUNT_EXIT_SECONDS)
 		_taunt_left = TAUNT_EXIT_SECONDS
 		return
-	_boss_bubble.call("present_employee_line", at, TAUNTS[_taunt_line])
-	_boss_bubble.pivot_offset = Vector2(_boss_bubble.size.x * .5, _boss_bubble.size.y)
+	var taunt_text := YARN.get_line_text(YARN.REI_PROLOGUE, &"Prologue_06_Train", TAUNT_IDS[_taunt_line], TAUNTS[_taunt_line])
+	_boss_speech.present_employee_line(world.camera_3d, _speech_world_anchor(), taunt_text, 1.22)
 	_taunt_left = TAUNT_SECONDS[_taunt_line]
 
 
@@ -555,6 +567,9 @@ func _begin_boss() -> void:
 		return
 	phase = Phase.BOSS
 	_phase_elapsed = 0.0
+	_combat_bark_stage = 0
+	_combat_bark_left = 0.0
+	_boss_fight_elapsed = 0.0
 	world._update_camera_and_actor_projection(0.0)
 	var collision_started := PERF.begin(world)
 	art.rival_train.activate_collision()
@@ -563,13 +578,9 @@ func _begin_boss() -> void:
 	boss.collision_mask |= CONSIST.ACTOR_EDGE
 	boss.set_physics_process(false)
 	_release_controls()
-	_aim_ray.collision_mask = world.WORLD_WALL_LAYER
-	_aim_ray.collide_with_bodies = true
 	_show_boss_bar()
 	_start_dodge_intro()
-	var target: Vector2 = world.player.body_collision.global_position
-	_aim_boss(target)
-	_fire_boss_round(target)
+	_boss_armament.advance(0.0, world.player.body_collision.global_position)
 	PERF.end(world, "train_boss_start", started)
 
 
@@ -583,6 +594,7 @@ func _show_boss_bar() -> void:
 	art.root.add_child(layer)
 	_boss_bar = BOSS_HEALTH_UI.new()
 	_boss_bar.hud_player = world.player
+	_boss_bar.vertical_anchor = 0.10
 	layer.add_child(_boss_bar)
 
 
@@ -593,12 +605,108 @@ func _advance_boss(delta: float) -> void:
 	_sync_boss_carriage()
 	boss.velocity = Vector2.ZERO
 	if boss.dead:
+		_clear_combat_bark()
 		return
-	if boss.state in [EmployeeEnemy.State.KNOCKED_DOWN,EmployeeEnemy.State.GETTING_UP]: return
+	var unscaled_dt := delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+	_boss_fight_elapsed += unscaled_dt
+	_advance_boss_combat_barks(unscaled_dt)
+	if _boss_armament == null or not is_instance_valid(_boss_rocket):
+		return
 	var target: Vector2 = world.player.body_collision.global_position
-	_aim_boss(target)
-	if boss.attack_cooldown_left <= 0.0 and boss.reload_left <= 0.0 and _shot_path_clear(target):
-		_fire_boss_round(target)
+	var player_car: int = world._room_id_at_position(target)
+	_advance_boss_rocket(delta)
+	if world.player.dead:
+		return
+	_advance_boss_weapons(delta, target, player_car)
+
+
+func _advance_boss_rocket(delta: float) -> void:
+	if is_instance_valid(_boss_rocket) and _boss_rocket.advance(delta):
+		derailment.derail_through(_launcher_target_car)
+
+
+func _advance_boss_weapons(delta: float, player_target: Vector2, player_car: int) -> void:
+	var ready := boss.state not in [EmployeeEnemy.State.KNOCKED_DOWN, EmployeeEnemy.State.GETTING_UP] \
+		and not boss.sky_drop_active and not boss.burning_panic and not boss.is_bleeding_out()
+	if not _launcher_fired and _launcher_target_car >= 0 and _launcher_target_car < derailment.next_car:
+		_launcher_target_car = -1
+		_launcher_pose_left = 0.0
+	if _launcher_pose_left <= 0.0 and not _boss_rocket.active:
+		var candidate := _find_launcher_target(player_car)
+		if candidate >= 0:
+			_launcher_target_car = candidate
+			_launcher_fired = false
+			_launcher_pose_left = LAUNCHER_DRAW_SECONDS
+
+	var using_launcher := ready and _launcher_pose_left > 0.0
+	_boss_armament.set_launcher_active(using_launcher)
+	var aim := player_target
+	if using_launcher:
+		var joint := world.to_local(derailment.coupling_position(_launcher_target_car))
+		aim = Vector2(joint.x, joint.z) * world.CELL_PIXELS
+	_boss_armament.advance(delta, aim, ready and not using_launcher)
+	if not using_launcher:
+		return
+	_launcher_pose_left = maxf(0.0, _launcher_pose_left - delta)
+	if not _launcher_fired and _launcher_pose_left <= 0.0:
+		_boss_rocket.launch(_boss_armament.launcher_muzzle_world(),
+				derailment.coupling_position(_launcher_target_car), derailment.effects)
+		_launcher_fired = true
+		_launcher_pose_left = LAUNCHER_RECOVER_SECONDS
+
+
+func _find_launcher_target(player_car: int) -> int:
+	if player_car < derailment.next_car or player_car > FRONT:
+		return -1
+	var boss_contact: Vector3 = world.get_gameplay_world_position(boss.body_collision.global_position, 0.0)
+	var boss_x := art.player_train.root.to_local(boss_contact).x
+	var car_front_x := CONSIST.center(player_car) + CONSIST.D.HALF_CAR
+	return player_car if boss_x > car_front_x else -1
+
+
+func _clear_boss_attacks(keep_launched_rocket := false) -> void:
+	if _boss_armament != null:
+		_boss_armament.clear()
+		_boss_armament = null
+	if is_instance_valid(_boss_rocket):
+		if keep_launched_rocket and _boss_rocket.active:
+			return
+		_boss_rocket.cancel()
+		_boss_rocket.queue_free()
+	_boss_rocket = null
+
+
+func _advance_boss_combat_barks(unscaled_dt: float) -> void:
+	if _combat_bark_left > 0.0:
+		_combat_bark_left -= unscaled_dt
+		if _combat_bark_left <= 0.0 and is_instance_valid(_combat_bark_speech):
+			_combat_bark_speech.bubble.dismiss(0.18)
+	var hp_ratio := boss.current_health / maxf(boss.maximum_health, 1.0)
+	if _combat_bark_stage == 0 and (hp_ratio <= 0.68 or _boss_fight_elapsed >= 4.8):
+		_combat_bark_stage = 1
+		_show_combat_bark(0, 2.7)
+	elif _combat_bark_stage == 1 and _combat_bark_left <= 0.0 and (hp_ratio <= 0.34 or _boss_fight_elapsed >= 9.6):
+		_combat_bark_stage = 2
+		_show_combat_bark(1, 2.2)
+
+
+func _show_combat_bark(idx: int, duration: float) -> void:
+	if not is_instance_valid(_boss_bar):
+		return
+	if not is_instance_valid(_combat_bark_speech):
+		_combat_bark_speech = SPEECH.new()
+		_combat_bark_speech.name = "BossCombatBark"
+		_boss_bar.get_parent().add_child(_combat_bark_speech)
+	var line := YARN.get_line_text(YARN.REI_PROLOGUE, &"Prologue_06_Train", COMBAT_TAUNT_IDS[idx], COMBAT_TAUNT_FALLBACKS[idx])
+	_combat_bark_speech.present_employee_line(world.camera_3d, _speech_world_anchor(), line, 1.15)
+	_combat_bark_left = duration
+
+
+func _clear_combat_bark() -> void:
+	_combat_bark_left = 0.0
+	if is_instance_valid(_combat_bark_speech):
+		_combat_bark_speech.queue_free()
+		_combat_bark_speech = null
 
 
 func _sync_boss_carriage() -> void:
@@ -617,26 +725,6 @@ func _ready_for_station(local: Vector2) -> bool:
 	return true
 
 
-func _aim_boss(target: Vector2) -> void:
-	boss._remember_target_position(target, world.get_current_room_id())
-	boss.state = EmployeeEnemy.State.ATTACK_PLAYER
-	boss._update_weapon_aim()
-
-
-func _fire_boss_round(target: Vector2) -> void:
-	boss.can_see_target = true
-	boss.ranged_attack_target_snapshot = target
-	boss.ranged_attack_fire_locked = true
-	boss._fire_held_weapon()
-	boss.ranged_attack_fire_locked = false
-
-
-func _shot_path_clear(target: Vector2) -> bool:
-	_aim_ray.from = boss.get_projectile_origin()
-	_aim_ray.to = target
-	return boss.get_world_2d().direct_space_state.intersect_ray(_aim_ray).is_empty()
-
-
 func _start_dodge_intro() -> void:
 	var clock: Node = world._get_dream_time_controller()
 	if clock == null:
@@ -648,7 +736,9 @@ func _start_dodge_intro() -> void:
 		_slow_owner.queue_free()
 		_slow_owner = null
 		return
-	world.run_interface.play_player_cue(DODGE_CUE, .72)
+	var raw_dodge := YARN.get_line_text(YARN.REI_PROLOGUE, &"Prologue_06_Train", &"train_warn", DODGE_CUE)
+	var dodge_text := str(RICH_MARKUP.parse(raw_dodge, 14, false).get("plain", DODGE_CUE))
+	world.run_interface.play_player_cue(dodge_text, .72)
 	world.player.projectile_hit.connect(_finish_dodge_intro, CONNECT_DEFERRED)
 	world.player.dash_state_changed.connect(_on_intro_roll_state)
 
@@ -673,7 +763,9 @@ func _finish_dodge_intro() -> void:
 		return
 	if is_instance_valid(world.run_interface):
 		var cue: CanvasLayer = world.run_interface.player_cue
-		if is_instance_valid(cue) and cue.current_message == DODGE_CUE:
+		var raw_dodge := YARN.get_line_text(YARN.REI_PROLOGUE, &"Prologue_06_Train", &"train_warn", DODGE_CUE)
+		var dodge_text := str(RICH_MARKUP.parse(raw_dodge, 14, false).get("plain", DODGE_CUE))
+		if is_instance_valid(cue) and (cue.current_message == DODGE_CUE or cue.current_message == dodge_text):
 			world.run_interface.cancel_player_cue()
 	var clock: Node = world._get_dream_time_controller()
 	if is_instance_valid(clock):
@@ -691,10 +783,9 @@ func _finish_dodge_intro() -> void:
 func _on_boss_defeated(_at: Vector2, _legacy: int) -> void:
 	_boss_defeated_pending = true
 	_boss_defeated_usec = Time.get_ticks_usec()
-	var clock: Node = world._get_dream_time_controller()
-	if is_instance_valid(clock):
-		clock.clear_reaction_time()
-		clock.reset_hit_stop()
+	_clear_boss_attacks(true)
+	_clear_combat_bark()
+	_clear_combat_time()
 	_finish_dodge_intro()
 	if is_instance_valid(_boss_bar):
 		_boss_bar.dismiss()
@@ -712,6 +803,7 @@ func _begin_boss_fall() -> void:
 
 
 func _start_split() -> void:
+	_clear_boss_attacks()
 	phase = Phase.SPLIT
 	_phase_elapsed = 0.0
 	boss.set_physics_process(false)
@@ -759,10 +851,21 @@ func _scroll_past_turnout(distance: float) -> void:
 
 
 func _begin_coast() -> void:
+	# All guards are down. Hold the player's input but let shots and bodies finish.
+	_hold_controls(true)
+	_restore_intro_combat()
+	_clear_combat_time()
 	derailment.cancel_warning()
 	phase = Phase.COAST
 	_phase_elapsed = 0.0
 	_prepare_station()
+
+
+func _clear_combat_time() -> void:
+	var clock: Node = world._get_dream_time_controller()
+	if is_instance_valid(clock):
+		clock.clear_reaction_time()
+		clock.reset_hit_stop()
 
 
 func _prepare_station() -> void:
@@ -795,26 +898,18 @@ func _start_docking() -> void:
 
 func _hold_controls(keep_weapon_pose := false) -> void:
 	var player: CharacterBody2D = world.player
-	if not _controls_held:
-		_stage_controls = Vector3i(int(player.movement_enabled), int(player.attacking_enabled), int(player.dash_enabled))
-		_saved_combat_dialogue = player.combat_dialogue_active
-		_controls_held = true
+	if _control_lock == null or _control_lock.actor != player:
+		_release_controls()
+		_control_lock = CONTROL_LOCK.new(player, CONTROL_LOCK.Mode.COMBAT_DIALOGUE)
 	# Existing shots can complete their flight while controls are held.
-	player.combat_dialogue_active = true
-	player.movement_enabled = false
-	player.set_attacking_enabled(false, keep_weapon_pose)
-	player.set_dash_enabled(false)
+	_control_lock.hold(keep_weapon_pose)
 	player.velocity = Vector2.ZERO
 
 
 func _release_controls() -> void:
-	if not _controls_held:
-		return
-	world.player.movement_enabled = bool(_stage_controls.x)
-	world.player.set_attacking_enabled(bool(_stage_controls.y))
-	world.player.set_dash_enabled(bool(_stage_controls.z))
-	world.player.combat_dialogue_active = _saved_combat_dialogue
-	_controls_held = false
+	if _control_lock != null:
+		_control_lock.release()
+		_control_lock = null
 
 
 func _begin_stairs() -> void:

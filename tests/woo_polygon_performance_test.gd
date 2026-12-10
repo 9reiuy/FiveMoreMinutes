@@ -1,7 +1,7 @@
 extends SceneTree
 ## Real production-art Camera, original actors/collision/combat. Every sampled
 ## interval is retained, including first FX and synchronous door/breach work.
-const SCENE := "res://scenes/preview/hellkind_purple_sample.tscn"
+const WOO_FIXTURE = preload("res://tests/support/woo_visibility_fixture.gd")
 const OUT := "res://.runtime/hellkind_purple_sample_20261103/revision_woo_polygon/performance"
 const RECORDER = preload("res://scripts/testing/lab_recorder.gd")
 const BREACH = preload("res://scripts/dream/shared_wall_breach.gd")
@@ -67,7 +67,7 @@ func _fresh() -> void:
 		await lab.retire_drawing()
 		lab.free()
 		await frames(4)
-	lab = load(SCENE).instantiate()
+	lab = WOO_FIXTURE.create()
 	root.add_child(lab)
 	while not lab.sample_ready or lab.busy: await process_frame
 	lab.apply_style(3)

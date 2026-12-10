@@ -12,13 +12,14 @@ signal button_hover_changed(hovered: bool)
 signal sign_in_clicked
 
 const STYLE := preload("res://scripts/ui/ohi_terminal_style.gd")
+const TEXT_PHOSPHOR := preload("res://shaders/ui/tutorial_bios_phosphor.gdshader")
 
 const VIEWPORT_SIZE := STYLE.SIZE
 const COLOR_BG := Color(0.0, 0.0, 0.0, 1.0)
-const COLOR_GREEN_CORE := STYLE.CORE
-const COLOR_GREEN_BRIGHT := STYLE.BRIGHT
-const COLOR_GREEN_FILL := STYLE.FILL
-const COLOR_GREEN_DIM := STYLE.DIM
+const COLOR_GREEN_CORE := Color("#28d855")
+const COLOR_GREEN_BRIGHT := Color("#37ec60")
+const COLOR_GREEN_FILL := Color("#1db746")
+const COLOR_GREEN_DIM := Color("#117637")
 const COLOR_BLACK := Color(0.0, 0.0, 0.0, 1.0)
 
 const OHI_BLOCK_LOGO := STYLE.LOGO
@@ -40,7 +41,14 @@ const SYNC_STEPS: Array = [
 	[100, 0.35, false],
 ]
 
-const CHAR_INTERVAL := 0.008
+const FIRST_KEY_AT := 3.14
+const LEAD_KEY_INTERVAL := 0.20
+const CHAR_INTERVAL := 0.040
+const GREET_CHAR_INTERVAL := 0.075
+const GREET_SPACE_INTERVAL := 0.040
+const GREET_LINE_GAP := 0.23
+const PRINT_FONT_SIZE := 12
+const PHOSPHOR_DECAY := 0.15
 const BLINK_PERIOD := 1.0
 const CURSOR_TRAIL_COUNT := 5
 const MOUSE_SENSITIVITY := 0.58
@@ -76,6 +84,7 @@ enum SeqState {
 	BOOT_SYNC,
 	BOOT_CLEAR,
 	MAIN_LOGO_WAIT,
+	MAIN_GREET_TYPE,
 	MAIN_GREET_WAIT,
 	MAIN_BTN_WAIT,
 	MAIN_INTERACTIVE,
@@ -93,12 +102,17 @@ var _bottom_right_lbl: Label
 
 var _boot_log: RichTextLabel
 var _boot_log_raw := ""
+var _boot_phosphor := ShaderMaterial.new()
+var _key_age := 1.0
+var _printing_row := 0
 var _main_screen: VBoxContainer
 var _logo_group: HBoxContainer
 var _logo_label: Label
 var _logo_meta_labels: Array[Label] = []
 var _data_box: PanelContainer
 var _greet_labels: Array[Label] = []
+var _greet_phosphor := ShaderMaterial.new()
+var _greet_phosphor_layer: BackBufferCopy
 var _action_row: HBoxContainer
 var _status_labels: Array[Label] = []
 var _checkin_btn: PanelContainer
@@ -120,9 +134,8 @@ var _has_signed_in := false
 var _freeze_viewport_frames := -1
 
 var _seq_state: int = SeqState.BOOT_TYPE
-var _seq_timer := 0.0
+var _seq_timer := FIRST_KEY_AT
 var _blink_clock := 0.0
-var _last_blink_on := true
 var _boot_segments: Array[Dictionary] = []
 var _boot_seg_idx := 0
 var _boot_char_idx := 0
@@ -266,7 +279,7 @@ func _build_viewport_ui() -> void:
 	_boot_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_boot_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boot_log.add_theme_font_override("normal_font", _pixel_font)
-	_boot_log.add_theme_font_size_override("normal_font_size", 12)
+	_boot_log.add_theme_font_size_override("normal_font_size", PRINT_FONT_SIZE)
 	_boot_log.add_theme_color_override("default_color", COLOR_GREEN_CORE)
 	_boot_log.add_theme_constant_override("line_separation", 2)
 	_boot_log.text = ""
@@ -335,9 +348,9 @@ func _build_viewport_ui() -> void:
 
 	_greet_labels.clear()
 	for i in GREET_TEXTS.size():
-		var lbl := _make_label(GREET_TEXTS[i], 12, COLOR_GREEN_CORE)
+		var lbl := _make_label(GREET_TEXTS[i], PRINT_FONT_SIZE, COLOR_GREEN_CORE)
 		lbl.name = "Line%d" % (i + 1)
-		lbl.modulate.a = 0.0
+		lbl.visible_characters = 0
 		_greet_labels.append(lbl)
 		greet_vbox.add_child(lbl)
 
@@ -463,6 +476,83 @@ func _build_viewport_ui() -> void:
 	_cursor_layer.add_child(green_cursor)
 
 	_setup_cursor_trails()
+	_install_boot_phosphor()
+	_greet_phosphor_layer = _add_text_phosphor("GreetingPhosphor", _greet_phosphor)
+	_greet_phosphor.set_shader_parameter("shade_chrome", false)
+	_greet_phosphor_layer.hide()
+
+
+func _add_text_phosphor(layer_name: String, material: ShaderMaterial) -> BackBufferCopy:
+	var copy := BackBufferCopy.new()
+	copy.name = layer_name
+	copy.copy_mode = BackBufferCopy.COPY_MODE_RECT
+	_root.add_child(copy)
+	var effect := ColorRect.new()
+	effect.name = "LetterEdges"
+	effect.size = Vector2(VIEWPORT_SIZE)
+	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	material.shader = TEXT_PHOSPHOR
+	effect.material = material
+	copy.add_child(effect)
+	return copy
+
+
+func _install_boot_phosphor() -> void:
+	var copy := _add_text_phosphor("BootPhosphor", _boot_phosphor)
+	_boot_log.visibility_changed.connect(func(): copy.visible = _boot_log.visible)
+	var align_regions := func():
+		var log_rect := _boot_log.get_global_rect()
+		var header := _top_left_lbl.get_global_rect()
+		var footer := _bottom_left_lbl.get_global_rect()
+		var font_size := _boot_log.get_theme_font_size("normal_font_size")
+		var pitch := ceilf(_pixel_font.get_height(font_size)) + _boot_log.get_theme_constant("line_separation")
+		_boot_phosphor.set_shader_parameter("text_bounds", Vector4(log_rect.position.x, log_rect.end.x, log_rect.position.y, pitch))
+		_boot_phosphor.set_shader_parameter("chrome_rows", Vector2(header.position.y, footer.position.y))
+		if _boot_log_raw.is_empty():
+			_boot_phosphor.set_shader_parameter("glyph_span", Vector2(log_rect.position.x, log_rect.position.x))
+			_boot_phosphor.set_shader_parameter("caret_x", log_rect.position.x)
+		copy.rect = Rect2(log_rect.position.x, header.position.y, log_rect.size.x, footer.end.y - header.position.y).grow(8.0)
+	_boot_log.resized.connect(align_regions)
+	align_regions.call_deferred()
+
+
+func _update_boot_strike(previous_text: String) -> void:
+	if _boot_log_raw == previous_text:
+		return
+	var row := _boot_log_raw.count("\n")
+	var line := _boot_log_raw.substr(_boot_log_raw.rfind("\n") + 1)
+	var previous_line := previous_text.get_slice("\n", row) if row == _printing_row else ""
+	# A sync percentage rewrites the bar in place. Strike just its trailing value.
+	var syncing := _seq_state == SeqState.BOOT_SYNC
+	if syncing:
+		previous_line = line.left(line.rfind(" ") + 1)
+	var strong_strike := (row == 0 and line.length() == 3) or line.ends_with(".") or line.ends_with(" OK") or syncing
+	var catchup := 0.018
+	if line.length() == 1:
+		catchup = 0.083
+	elif line.length() == 2 or syncing:
+		catchup = 0.0
+	_printing_row = row
+	_strike(_boot_phosphor, row, _boot_log.global_position.x, previous_line, line, catchup, 1.0 if strong_strike else 0.42)
+
+
+func _strike(material: ShaderMaterial, row: int, origin: float, previous: String, line: String, delay: float, weight: float) -> void:
+	var start_x := origin + _pixel_font.get_string_size(previous, HORIZONTAL_ALIGNMENT_LEFT, -1, PRINT_FONT_SIZE).x
+	var end_x := origin + _pixel_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, PRINT_FONT_SIZE).x
+	var gap := 0.0 if line.is_empty() else _pixel_font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, PRINT_FONT_SIZE).x
+	_key_age = 0.0
+	material.set_shader_parameter("active_row", float(row))
+	material.set_shader_parameter("glyph_span", Vector2(start_x, end_x))
+	material.set_shader_parameter("caret_x", end_x + gap)
+	material.set_shader_parameter("caret_delay", delay)
+	material.set_shader_parameter("strike_weight", weight)
+
+
+func _update_phosphor(material: ShaderMaterial, keep_caret_on: bool) -> void:
+	var idle_blink := _blink_clock >= 0.14 and fmod(_blink_clock - 0.14, BLINK_PERIOD) < 0.5
+	material.set_shader_parameter("key_age", _key_age)
+	material.set_shader_parameter("caret_lit", keep_caret_on or idle_blink)
+	material.set_shader_parameter("pulse", maxf(1.0 - _key_age / PHOSPHOR_DECAY, 0.0))
 
 
 func _setup_cursor_trails() -> void:
@@ -501,26 +591,19 @@ func _update_button_visual(hovered: bool) -> void:
 func _process(delta: float) -> void:
 	var real_delta := maxf(delta / maxf(Engine.time_scale, 0.001), 0.0)
 	_blink_clock += real_delta
-	var blink_on := fmod(_blink_clock, BLINK_PERIOD) < (BLINK_PERIOD * 0.5)
+	_key_age = minf(_key_age + real_delta, 1.0)
+	var previous_text := _boot_log_raw
 	_step_sequence(real_delta)
-	if blink_on != _last_blink_on:
-		_last_blink_on = blink_on
-		_refresh_blinking_cursors(blink_on)
+	if _boot_log.visible:
+		_update_boot_strike(previous_text)
+		_update_phosphor(_boot_phosphor, _key_age < 0.14 and not _boot_log_raw.is_empty())
+	elif _greet_phosphor_layer.visible:
+		_update_phosphor(_greet_phosphor, _seq_state == SeqState.MAIN_GREET_TYPE or _key_age < 0.14)
 	_update_cursor_trails()
 	if _freeze_viewport_frames > 0:
 		_freeze_viewport_frames -= 1
 		if _freeze_viewport_frames == 0 and is_instance_valid(viewport):
 			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-
-
-func _refresh_blinking_cursors(blink_on: bool) -> void:
-	if is_instance_valid(_boot_log) and _boot_log.visible:
-		_boot_log.text = _boot_log_raw + (" █" if blink_on else "")
-	if is_instance_valid(_main_screen) and _main_screen.visible and _greet_idx >= 0:
-		var active_idx := mini(_greet_idx, _greet_labels.size() - 1)
-		for i in _greet_labels.size():
-			var base: String = GREET_TEXTS[i]
-			_greet_labels[i].text = base + (" █" if i == active_idx and blink_on else "")
 
 
 func _step_sequence(dt: float) -> void:
@@ -538,10 +621,10 @@ func _step_sequence(dt: float) -> void:
 				if _boot_char_idx < txt.length():
 					var ch: String = txt.substr(_boot_char_idx, 1)
 					_boot_log_raw += ch
-					_boot_log.text = _boot_log_raw + (" █" if _last_blink_on else "")
+					_boot_log.text = _boot_log_raw
 					_boot_char_idx += 1
 					_voice.reveal(_boot_char_idx)
-					_seq_timer += CHAR_INTERVAL
+					_seq_timer += LEAD_KEY_INTERVAL if _boot_seg_idx == 0 and _boot_char_idx <= 2 else CHAR_INTERVAL
 				else:
 					if bool(seg.get("append_ok", false)):
 						_seq_state = SeqState.BOOT_OK_WAIT
@@ -554,7 +637,7 @@ func _step_sequence(dt: float) -> void:
 			if _seq_timer <= 0.0:
 				var seg := _boot_segments[_boot_seg_idx]
 				_boot_log_raw += " OK"
-				_boot_log.text = _boot_log_raw + (" █" if _last_blink_on else "")
+				_boot_log.text = _boot_log_raw
 				_voice.begin_line(BLIPS.TERMINAL, "OK", true)
 				_seq_state = SeqState.BOOT_WAIT
 				_seq_timer = float(seg.get("ok_pause", 0.45))
@@ -587,16 +670,14 @@ func _step_sequence(dt: float) -> void:
 			_seq_timer -= dt
 			if _seq_timer <= 0.0:
 				_greet_idx = 0
-				_reveal_next_greet_line()
+				_start_greet_line()
+		SeqState.MAIN_GREET_TYPE:
+			_type_greet_line(dt)
 		SeqState.MAIN_GREET_WAIT:
 			_seq_timer -= dt
 			if _seq_timer <= 0.0:
-				if _greet_idx + 1 < _greet_labels.size():
-					_greet_idx += 1
-					_reveal_next_greet_line()
-				else:
-					_seq_state = SeqState.MAIN_BTN_WAIT
-					_seq_timer = 0.35
+				_greet_idx += 1
+				_start_greet_line()
 		SeqState.MAIN_BTN_WAIT:
 			_seq_timer -= dt
 			if _seq_timer <= 0.0:
@@ -620,7 +701,7 @@ func _apply_sync_step(idx: int) -> void:
 	var filled := clampi(pct / 5, 0, 20)
 	var bar := "[%s%s] %d%%" % ["█".repeat(filled), "░".repeat(20 - filled), pct]
 	_boot_log_raw = _boot_base_text + bar
-	_boot_log.text = _boot_log_raw + (" █" if _last_blink_on else "")
+	_boot_log.text = _boot_log_raw
 	if click_sfx:
 		hdd_tick_requested.emit()
 	_seq_timer += hold
@@ -635,22 +716,51 @@ func _enter_main_logo() -> void:
 	_seq_timer = 0.55
 
 
-func _reveal_next_greet_line() -> void:
-	if _greet_idx >= 0 and _greet_idx < _greet_labels.size():
-		_greet_labels[_greet_idx].modulate.a = 1.0
-		_refresh_blinking_cursors(_last_blink_on)
-		_voice.begin_line(BLIPS.TERMINAL, GREET_TEXTS[_greet_idx], true)
+func _start_greet_line() -> void:
+	if _greet_idx == 0:
+		# The dashboard containers have finished laying out by the first keystroke.
+		var first := _greet_labels[0].get_global_rect()
+		var pitch := _greet_labels[1].global_position.y - first.position.y
+		_greet_phosphor.set_shader_parameter("text_bounds", Vector4(first.position.x, first.end.x, first.position.y, pitch))
+		_greet_phosphor_layer.rect = first.merge(_greet_labels.back().get_global_rect()).grow(8.0)
+		_greet_phosphor_layer.show()
+	var label := _greet_labels[_greet_idx]
+	_voice.begin_line(BLIPS.TERMINAL, label.text)
+	_strike(_greet_phosphor, _greet_idx, label.global_position.x, "", "", 0.0, 0.0)
+	_seq_state = SeqState.MAIN_GREET_TYPE
+	_seq_timer = 0.13
+
+
+func _type_greet_line(dt: float) -> void:
+	_seq_timer -= dt
+	if _seq_timer > 0.0:
+		return
+	var label := _greet_labels[_greet_idx]
+	var line := label.text
+	var previous := label.visible_characters
+	var count := previous
+	while _seq_timer <= 0.0 and count < line.length():
+		_seq_timer += GREET_SPACE_INTERVAL if line[count] == " " else GREET_CHAR_INTERVAL
+		if line[count] == "，":
+			_seq_timer += 0.07
+		count += 1
+	label.visible_characters = count
+	_voice.reveal(count)
+	var complete := count == line.length()
+	var catchup := 0.045 if count == 3 else 0.018
+	var sweep := 1.0 if complete or line[count - 1] == "，" else 0.62
+	_strike(_greet_phosphor, _greet_idx, label.global_position.x, line.left(previous), line.left(count), catchup, sweep)
+	if complete:
+		var final_line := _greet_idx == _greet_labels.size() - 1
+		_seq_state = SeqState.MAIN_BTN_WAIT if final_line else SeqState.MAIN_GREET_WAIT
+		_seq_timer = 0.35 if final_line else GREET_LINE_GAP
 		greet_line_revealed.emit(_greet_idx)
-	_seq_state = SeqState.MAIN_GREET_WAIT
-	_seq_timer = 0.55
 
 
 func _activate_checkin_button_and_cursor() -> void:
 	_action_row.modulate.a = 1.0
 	_update_button_visual(false)
-	_blink_clock = 0.0
-	_last_blink_on = true
-	_refresh_blinking_cursors(true)
+	_blink_clock = 0.14
 	_cursor_pos = CURSOR_SPAWN_POS
 	_pos_history.clear()
 	for _i in CURSOR_TRAIL_COUNT + 1:
@@ -720,6 +830,7 @@ func trigger_sign_in() -> void:
 	_seq_state = SeqState.DONE_OK
 	_boot_log.visible = false
 	_main_screen.visible = false
+	_greet_phosphor_layer.hide()
 	_ok_screen.visible = true
 	if is_instance_valid(_status_labels[0]):
 		_status_labels[0].text = "STATUS: [ 已签到 ]"
@@ -777,8 +888,8 @@ func get_rendered_text_snapshot() -> String:
 			for ml in _logo_meta_labels:
 				parts.append(ml.text)
 		for lbl in _greet_labels:
-			if lbl.modulate.a > 0.5:
-				parts.append(lbl.text)
+			if lbl.visible_characters > 0:
+				parts.append(lbl.text.left(lbl.visible_characters))
 		if _action_row.modulate.a > 0.5:
 			for sl in _status_labels:
 				parts.append(sl.text)

@@ -279,9 +279,13 @@ func chase_and_derailment() -> void:
 	check(train.art.rival_train.root.position.x > x_before and train.art.rival_train.root.position.x <= 0.0,"Rival train overtakes toward the front alignment")
 	check(absf(train.art.rival_train._solids.position.x-(TRAIN.ART.OFFSET.x+train.art.rival_train.root.position.x)*32.0) < .01,"The moving rival train keeps glass and walls aligned with the visual")
 	await capture("02_window_shooter")
+	# Keep the cars parallel while measuring the independent destruction clock.
+	var parallel_alignment: float = train.art.rival_train.root.position.x
 	var clock_start := Time.get_ticks_msec()
 	var elapsed_before: float = train.derailment.elapsed_real
-	while train.derailment.next_car == 0 and Time.get_ticks_msec()-clock_start < 23000: await process_frame
+	while train.derailment.next_car == 0 and Time.get_ticks_msec()-clock_start < 23000:
+		await process_frame
+		train.art.rival_train.set_relative_x(parallel_alignment)
 	var active_wait := (Time.get_ticks_msec()-clock_start)/1000.0
 	check(train.derailment.next_car == 1 and absf(active_wait-(20.0-elapsed_before)) < .8,"The first real 20-second deadline explodes exactly the last car")
 	check(not world.player.dead and not train.derailment.wrecks.is_empty(),"A player in a live frontward car survives and the original rear model derails")

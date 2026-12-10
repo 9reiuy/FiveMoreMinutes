@@ -179,6 +179,7 @@ func exercise(mode: int) -> void:
 	check(hud.status_marks.is_empty() and not hud.layer.visible, "expired marks leave no overlay")
 	world.resolve_player_hit(alert, 1, world.player.global_position, &"player_punch")
 	check(mark_for(alert).get("mark") == EmployeeEnemy.StatusMark.ALERT, "a surviving hit raises an alert")
+	world.enemy_death_stagger_chance = 0.0
 	world.resolve_player_hit(alert, 1000, world.player.global_position, &"player_punch")
 	hud._process(.01)
 	check(alert.dead and mark_for(alert).is_empty(), "death clears the live status")
@@ -203,7 +204,7 @@ func run() -> void:
 	if DisplayServer.get_name() != "headless": preload("res://tests/support/background_gpu.gd").start(self)
 	root.size = Vector2i(1280, 720)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
-	lab = load("res://scenes/testing/GameTestLab.tscn").instantiate()
+	lab = load("res://scripts/testing/game_test_lab.gd").create()
 	root.add_child(lab)
 	lab.enemies.value = 0
 	lab.checks.ai.button_pressed = false

@@ -1,0 +1,22 @@
+title: Batch
+---
+<<first>>
+<<set $batch_test = "applied">>
+<<last>>
+p2: First line #id:original #voice:none
+===
+title: FinishBatch
+---
+p2: Depart #id:depart #voice:none
+<<on_finish first>>
+<<on_finish set $batch_test = "applied">>
+<<on_finish last>>
+===
+title: ChoiceBatch
+---
+p2: Continue? #id:choose #voice:none
+-> Go
+    <<first>>
+    <<set $batch_test = "applied">>
+    <<last>>
+===

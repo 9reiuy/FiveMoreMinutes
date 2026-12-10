@@ -118,7 +118,7 @@ static func _spill(g: SET, pose: Transform3D, length: float, sector: int, use: i
 	_part(g,pose,"waymark",bracket+Vector3(0,-.149,-.082),Vector3(.58,.083,.66))
 	var at := pose*(bracket+Vector3(0,-.25,-.324))
 	var downstream := -at.z+24.0
-	var target := Vector3(ROUTE.market_axis(downstream,true),at.y-10.2,-downstream)
+	var target := Vector3(ROUTE.market_axis(downstream),at.y-10.2,-downstream)
 	var colors := DISTRICT_LIGHT.look(sector)
 	var tint: Color = colors["structure_tint"]
 	var lamp := LIGHTING._wash(g.root,"UtilityCrossingLamp",at,target,tint,27.5,37.0,34.0,1.12)

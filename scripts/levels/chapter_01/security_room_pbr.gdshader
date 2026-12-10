@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/dream3d/occlusion_cutout.gdshaderinc"
+#include "res://shaders/dream3d/surface_bevel_wear.gdshaderinc"
 
 uniform sampler2D finish_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D finish_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -29,6 +30,9 @@ varying vec3 world_n;
 varying vec3 local_metres;
 varying vec3 normal_local;
 varying vec3 box_size;
+varying vec3 obj_axis_x;
+varying vec3 obj_axis_y;
+varying vec3 obj_axis_z;
 varying vec2 instance_seed;
 varying flat float camera_pass;
 
@@ -72,6 +76,9 @@ void vertex() {
 	world_n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	local_metres = VERTEX * box_size;
 	normal_local = normalize(NORMAL);
+	obj_axis_x = normalize(MODEL_NORMAL_MATRIX[0]);
+	obj_axis_y = normalize(MODEL_NORMAL_MATRIX[1]);
+	obj_axis_z = normalize(MODEL_NORMAL_MATRIX[2]);
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	instance_seed = fract(vec2(dot(origin.xz, vec2(0.37, 0.71)), dot(origin.xy, vec2(0.53, 0.29))));
 	camera_pass = float(all(equal(INV_VIEW_MATRIX[3], MAIN_CAM_INV_VIEW_MATRIX[3])));
@@ -86,7 +93,9 @@ void fragment() {
 	vec3 raw_albedo = triplanar_tex(finish_albedo, local_metres, w, repeat_metres, instance_seed).rgb;
 	float raw_rough = triplanar_tex(finish_roughness, local_metres, w, repeat_metres, instance_seed).r;
 	float raw_metal = triplanar_tex(finish_metalness, local_metres, w, repeat_metres, instance_seed).r;
-	vec3 raw_normal = triplanar_tex(finish_normal, local_metres, w, repeat_metres, instance_seed).rgb;
+
+	// True world-space triplanar normal mapping (fixes tangent-space misalignment on box sides).
+	NORMAL = sbw_triplanar_normal(NORMAL, world_n, local_metres, finish_normal, vec2(1.0 / repeat_metres), instance_seed, normal_strength * 0.75, mat3(VIEW_MATRIX));
 
 	vec3 mid = max(tex_midpoint, vec3(0.04));
 	if (luma_only > 0.5) {
@@ -100,6 +109,14 @@ void fragment() {
 	vec3 albedo = finish_colour.rgb * detail;
 	float rough = mix(roughness_range.x, roughness_range.y, raw_rough);
 	float met = metallic_level * raw_metal;
+	float spec = specular_level;
+
+	// Analytical anti-aliased chamfer bevels along every console, desk, cabinet, and locker edge!
+	mat3 basis_mat = mat3(obj_axis_x, obj_axis_y, obj_axis_z);
+	vec4 bevel = sbw_box_bevel(local_metres, normal_local, vec3(0.0), box_size * 0.5, basis_mat, max(edge_band * 0.65, 0.022), 0.36);
+	if (bevel.w > 0.001) {
+		NORMAL = sbw_apply_world_slope(NORMAL, bevel.xyz, mat3(VIEW_MATRIX));
+	}
 
 	if (wear_amount > 0.001) {
 		vec3 half_m = box_size * 0.5;
@@ -108,10 +125,11 @@ void fragment() {
 		vec2 face_edge = ln.y > 0.65 ? edge_d.xz : (ln.x > ln.z ? edge_d.zy : edge_d.xy);
 		float min_span = min(box_size.x, min(box_size.y, box_size.z));
 		float valid_edge = smoothstep(0.035, 0.095, min_span);
+		float eff_edge = max(edge_wear, 0.35);
 
 		float macro = sr_fbm(world_pos.xz * 1.45 + world_pos.xy * 0.95 + instance_seed * 17.0);
 		float chip_n = sr_fbm(local_metres.xz * 7.8 + local_metres.xy * 5.6 + instance_seed * 29.0);
-		float edge_mask = (1.0 - smoothstep(edge_band * 0.22, edge_band * (0.55 + 1.05 * chip_n), min(face_edge.x, face_edge.y))) * valid_edge * edge_wear;
+		float edge_mask = (1.0 - smoothstep(edge_band * 0.22, edge_band * (0.55 + 1.05 * chip_n), min(face_edge.x, face_edge.y))) * valid_edge * eff_edge;
 
 		float streak = sr_noise(local_metres.xz * vec2(16.0, 2.2) + local_metres.xy * vec2(2.4, 12.0));
 		float scratch_mask = smoothstep(0.68, 0.88, streak * 0.68 + chip_n * 0.42);
@@ -121,22 +139,21 @@ void fragment() {
 		float top_stain = top_face * smoothstep(0.56, 0.84, macro);
 		float rust_n = smoothstep(0.54, 0.82, sr_fbm(world_pos.xz * 3.9 + world_pos.xy * 4.3 + vec2(12.7, 5.1)));
 
-		float chip_total = clamp((edge_mask * 0.82 + scratch_mask * 0.46) * wear_amount, 0.0, 0.92);
+		float chip_total = clamp((edge_mask * 0.85 + scratch_mask * 0.46) * wear_amount, 0.0, 0.94);
 		float patina = clamp((low_kick * 0.68 + top_stain * 0.48) * wear_amount, 0.0, 0.78);
 		float rust = clamp((edge_mask * 0.78 + low_kick * 0.88) * rust_n * rust_amount, 0.0, 0.84);
 
 		albedo *= mix(0.84, 1.14, macro);
-		albedo = mix(albedo, exposed_substrate.rgb * mix(0.82, 1.18, chip_n), chip_total);
+		albedo = mix(albedo, exposed_substrate.rgb * mix(0.85, 1.24, chip_n), chip_total);
 		albedo = mix(albedo, grime_colour.rgb, patina);
 		albedo = mix(albedo, vec3(0.24, 0.115, 0.052), rust);
-		rough = clamp(rough - top_face * 0.08 * macro + patina * 0.14 - chip_total * 0.10, 0.16, 0.96);
-		met = mix(met, clamp(met + 0.34, 0.0, 0.88), chip_total * smoothstep(0.15, 0.55, 1.0 - rust));
+		rough = clamp(rough - top_face * 0.08 * macro + patina * 0.14 - chip_total * 0.18 - bevel.w * 0.08, 0.16, 0.96);
+		met = mix(met, clamp(met + 0.48, 0.0, 0.90), chip_total * smoothstep(0.15, 0.55, 1.0 - rust));
+		spec = clamp(spec + chip_total * 0.22 + bevel.w * 0.10 - patina * 0.12, 0.10, 0.78);
 	}
 
 	ALBEDO = albedo;
-	NORMAL_MAP = raw_normal;
-	NORMAL_MAP_DEPTH = normal_strength;
-	ROUGHNESS = rough;
+	ROUGHNESS = sbw_aa_roughness(NORMAL, rough);
 	METALLIC = met;
-	SPECULAR = specular_level;
+	SPECULAR = spec;
 }
