@@ -9,29 +9,30 @@ const ACTOR := preload("res://scripts/levels/chapter_01/hangar_crew_actor.gd")
 const ACTOR_SCENE := preload("res://scenes/entities/employee_enemy.tscn")
 const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const TORCH := preload("res://scripts/levels/chapter_01/evacuation_flashlight.gd")
+const TRANSFER := preload("res://scripts/levels/chapter_01/staff_transfer.gd")
+const HELPER := 0
 const GUIDE := 2
+const CLINIC_START := {1:Vector2(33.1,33.1),4:Vector2(31.72,32.85),5:Vector2(30.34,32.8)}
 const OPTIONAL_STAFF_SLOTS := [4, 5, 6]
 const OPTIONAL_LIFT_SLOTS := [3, 4, 5]
 const ENGINEER := preload("res://art/Dream/enemy/Engineer.png")
 const SCIENTIST_A := preload("res://art/Dream/enemy/Scientist.png")
 const SCIENTIST_B := preload("res://art/Dream/enemy/Scientist2.png")
 const SKINS := {ENGINEER: PERFORMER.Costume.ENGINEER, SCIENTIST_A: PERFORMER.Costume.SCIENTIST_A, SCIENTIST_B: PERFORMER.Costume.SCIENTIST_B}
-const PORTRAITS := [ENGINEER,SCIENTIST_A,SCIENTIST_B,ENGINEER,SCIENTIST_A,SCIENTIST_B,ENGINEER]
-const UNIFORM_COLOURS := [Color.WHITE,Color.WHITE,Color.WHITE,Color(.72,.89,1.),
+const PORTRAITS := [ENGINEER,SCIENTIST_A,ENGINEER,ENGINEER,SCIENTIST_A,SCIENTIST_B,ENGINEER]
+const UNIFORM_COLOURS := [Color.WHITE,Color.WHITE,Color(1.,.94,.48),Color(.72,.89,1.),
 	Color(.72,.90,.86),Color(.82,.89,1.),Color(.94,.74,.65)]
 const STAFF_ROUTES := [
-	# Receiving: take the east aisle around the reactor.
-	[Vector2(44.4,31.1),Vector2(44.6,26.7),Vector2(44.55,24.5),Vector2(40.8,22.4),Vector2(39.2,19.7)],
-	# Clinic: leave along the west side of the mezzanine posts.
-	[Vector2(28.35,34.35),Vector2(27.34,32.25),Vector2(27.34,26.72),Vector2(36.7,26.72),Vector2(36.7,20.7)],
-	# Dispatch console and north armory each have their own way out.
-	[Vector2(33.75,26.86),Vector2(37.12,26.86),Vector2(37.16,19.5)],
+	# The helper clears the lane. Clinic staff leave from their actual queue.
+	[TRANSFER.SUPPORT,Vector2(41.82,34.8),Vector2(41.82,29.25),Vector2(40.8,22.4),Vector2(39.2,19.7)],
+	[Vector2(37.0,33.15),Vector2(39.85,33.75),Vector2(40.16,29.4),Vector2(36.7,26.72),Vector2(36.7,20.7)],
+	[TRANSFER.START_SPOT,Vector2(40.25,31.1),Vector2(40.25,29.36),Vector2(37.12,26.86),Vector2(37.16,19.5)],
 	[Vector2(41.32,19.62),Vector2(41.22,16.8),Vector2(39.35,15.45)],
-	[Vector2(30.34,31.25),Vector2(35.98,31.05),Vector2(36.62,26.2),Vector2(36.79,21.2)],
-	[Vector2(37.16,36.78),Vector2(37.02,32.75),Vector2(37.65,29.66),Vector2(37.74,21.7)],
+	[Vector2(35.65,32.85),Vector2(37.0,33.15),Vector2(39.76,33.75),Vector2(40.06,29.37),Vector2(36.62,26.2),Vector2(36.79,21.2)],
+	[Vector2(34.30,32.8),Vector2(37.0,33.15),Vector2(40.27,33.75),Vector2(40.32,29.),Vector2(37.74,21.7)],
 	[Vector2(33.12,18.35),Vector2(35.4,17.95),Vector2(36.87,15.35)],
 ]
-const RUN_DELAYS := [0.,.86,1.72,2.58,.24,.47,1.16]
+const RUN_DELAYS := [0.,.36,.15,2.58,.63,.92,1.16]
 const EXIT_APPROACH := [Vector2(38.10,15.3),Vector2(38.,11.7)]
 const DECK_OFFSETS := [Vector2(-1.83,1.22),Vector2(1.73,.88),Vector2(.68,2.52),
 	Vector2(-.84,-.14),Vector2(1.13,-.80),Vector2(-2.80,-1.68)]
@@ -54,7 +55,7 @@ const STAFF_IDS := [&"evac_1",&"evac_2",&"evac_3",&"evac_4"]
 const LIFT_IDS := [&"lift_1",&"lift_2",&"lift_3"]
 const RUN_SPEED := 5.75
 const RUN_PACE := [1.0,.94,1.04,.97,1.02,.91,1.08]
-const STRIDE_RATE := [3.42,3.98,3.62,3.31,3.76,3.53,4.05]
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 const GLANCE_INTERVAL := [2.49,2.73,2.27,2.36,2.54,2.18,2.84]
 var world: Node3D
 var on_lift := false
@@ -65,6 +66,8 @@ var performances: Array[PERFORMER] = []
 var active_slots: Array[bool] = []
 var active_headcount := 0
 var crowd_paused := false
+var guide_held := false
+var helper_pose := preload("res://scripts/levels/chapter_01/guide_shutter_pose.gd").new()
 var fall_starts := PackedVector2Array()
 var aftermath_settled := false
 var paths: Array[Curve2D] = []
@@ -198,6 +201,9 @@ func apply_scientist_headcount(scientist_alive: bool) -> void:
 		if keep:
 			active_headcount += 1
 			if not on_lift:
+				if i==GUIDE and guide_held:
+					hold_guide(true)
+					continue
 				if not actors[i].visible and elapsed <= 0.0:
 					actors[i].show()
 					bridges[i].show()
@@ -221,10 +227,43 @@ func get_active_headcount() -> int:
 	return active_headcount
 
 
+func hold_guide(held: bool) -> void:
+	if on_lift or actors.size()<=GUIDE: return
+	guide_held = held
+	actors[GUIDE].visible = not held
+	bridges[GUIDE].visible = not held
+	bridges[GUIDE].set_room_presentation_active(not held)
+
 func set_crowd_paused(paused: bool) -> void:
 	crowd_paused = paused
 	if paused:
 		hide_speech()
+		if not on_lift and not world.blockout.transfer.crossed:
+			for i: int in CLINIC_START:
+				if _is_slot_active(i): actors[i].position = CLINIC_START[i]*world.CELL_PIXELS
+	elif helper_pose.applied:
+		helper_pose.release(actors[HELPER])
+
+func _wait_for_release(delta: float) -> void:
+	var bay: TRANSFER = world.blockout.transfer
+	var helper := actors[HELPER]
+	helper.pose_escape_run(Vector2.LEFT,0.,false)
+	if not bay.returning:
+		helper_pose.sample(helper,bridges[HELPER],world.camera_3d,bay,1.,bay.support_grips)
+	else:
+		helper_pose.release(helper)
+	for i: int in CLINIC_START:
+		if not _is_slot_active(i): continue
+		var actor := actors[i]
+		var spot: Vector2 = STAFF_ROUTES[i][0]
+		var feet: Vector2 = actor.position/world.CELL_PIXELS
+		var toward := feet.direction_to(spot)
+		feet = feet.move_toward(spot,GAIT.WORLD_WALK_SPEED*delta)
+		actor.position = feet*world.CELL_PIXELS
+		var walking := feet.distance_to(spot)>.01
+		var distance: float = feet.distance_to(CLINIC_START[i])
+		var facing := toward if walking else feet.direction_to(Vector2(38.04,34.))
+		actor.pose_escape_run(facing,distance*TAU/GAIT.route_distance(false),walking,toward,false)
 
 
 func activate() -> void:
@@ -255,7 +294,12 @@ func _process(delta: float) -> void:
 	if crushed:
 		_present_aftermath(delta)
 		return
+	if not on_lift:
+		for actor in actors:
+			if is_instance_valid(actor) and actor.visible:
+				actor.rest_clock += delta
 	if crowd_paused and not on_lift:
+		_wait_for_release(delta)
 		for i in actors.size():
 			if _is_slot_active(i) and is_instance_valid(actors[i]) and actors[i].visible:
 				actors[i]._update_enemy_blink(delta)
@@ -276,7 +320,11 @@ func _process(delta: float) -> void:
 		if on_lift and guide_turn_at >= 0.0:
 			var towards_rei := feet.direction_to(world._feet())
 			direction = direction.slerp(towards_rei,smoothstep(0.,.34,elapsed-guide_turn_at))
+		if not on_lift and feet.y<16. and world._feet().y>16.2:
+			direction = feet.direction_to(world._feet())
 		var grip: Vector3 = performances[GUIDE].right_grip_world() if on_lift else bridges[GUIDE].get_attached_part_world_position(guide.right_hand)
+		if on_lift and guide_turn_at>=0.:
+			grip.y -= .28*smoothstep(.2,.85,elapsed-guide_turn_at)
 		torch.carry(grip,direction,bridges[GUIDE]._character_ground().y)
 		torch.show()
 	else:
@@ -299,7 +347,7 @@ func _run_to_exit(delta: float) -> void:
 		if i==GUIDE:
 			var wait_at := path.get_baked_length()-4.8
 			if running_age>0.: guide_distance += delta*RUN_SPEED*RUN_PACE[i]
-			if not has_guided and guide_distance>=wait_at:
+			if world._feet().y>16.2 and guide_distance>=wait_at:
 				guide_distance = wait_at
 				holding = true
 			distance = guide_distance
@@ -316,11 +364,9 @@ func _run_to_exit(delta: float) -> void:
 		var shoulder := signf(toward.x) if absf(toward.x)>.18 else float(1-2*(i%2))
 		var glance := fposmod(running_age,GLANCE_INTERVAL[i])<.47
 		var facing := Vector2(shoulder*.63,.81) if glance or holding else toward
-		var phase: float = distance*STRIDE_RATE[i]+i*1.73
-		actor.pose_escape_run(facing,phase,distance>0. and not holding)
+		var phase: float = distance * world.CELL_PIXELS * TAU / GAIT.RUN_DISTANCE + i * 1.73
+		actor.pose_escape_run(facing,phase,distance>0. and not holding,toward)
 		var pumping := sin(phase) if distance>0. and not holding else 0.
-		actor.left_leg.position.y += pumping*(float(i%3)*.46)
-		actor.right_leg.position.y -= pumping*(float(i%3)*.46)
 		actor.body_pivot.position.y = actor.body_pivot_base_position.y+float(i%3)*.35
 		actor.body_pivot.rotation = -.075+float(i%4)*.030+pumping*.023
 		actor.left_hand.rotation = pumping*.20
@@ -457,6 +503,10 @@ func _keep_caption_clear(camera: Camera3D) -> void:
 	# Keep the same side of the speaker until it would place text across a face.
 	var targets := [Vector2(offset.x,2),Vector2(-offset.x,2),Vector2(0,-offset.y),Vector2(0,offset.y),
 		Vector2(offset.x,-offset.y),Vector2(-offset.x,-offset.y),Vector2(offset.x,offset.y),Vector2(-offset.x,offset.y)]
+	# The neighbouring workers also wear yellow hats. Keep the relief line
+	# under the torch carrier, then move sideways only if it would cover a face.
+	if speaker==GUIDE:
+		targets.push_front(Vector2(0,offset.y+8.))
 	var best_area := INF
 	var winner := Vector2.ZERO
 	var viewport_size := DreamDialogueBubble.SCREEN_SIZE

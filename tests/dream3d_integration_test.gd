@@ -46,35 +46,17 @@ func _run() -> void:
 		check(world.find_floor_path(world.spawn_cell,world.get_room_center_cell(world.boss_room_id),false).is_empty(), "Boss blocked without key")
 		world.collect_boss_key(null)
 		check(not world.find_floor_path(world.spawn_cell,world.get_room_center_cell(world.boss_room_id),false).is_empty(), "Key -> Boss route")
-	# Formal UI: fast Tab reversals and the non-progression character card.
 	var ui: Node = world.run_interface
 	anchor = Vector2(world.rooms[world.spawn_room_id].center_cell)*32
 	player.global_position = anchor
 	var tab := InputEventKey.new()
 	tab.physical_keycode = KEY_TAB
 	tab.pressed = true
-	check(InputMap.has_action("skill_menu") and tab.is_action_pressed("skill_menu"),"standalone uses formal Tab binding")
-	for i in 10:
-		ui._unhandled_input(tab)
-		await frames(1)
-		ui._unhandled_input(tab)
-		await frames(1)
-	await frames(30)
-	check(not ui.card.visible and not paused, "rapid Tab fully closes and unpauses")
-	ui._open_card()
-	await frames(30)
-	check(paused and not ui.crosshair.visible, "card pauses without combat input")
-	check(ui.card.find_child("HealthPlus", true, false) == null, "XP stat-point health button was removed from the card")
-	check(ui.card.find_child("ExperienceValue", true, false) == null, "EXP display was removed from the card")
-	check(ui.card.find_child("PointsValue", true, false) == null, "upgrade-point display was removed from the card")
-	# Speed and progression controls are not part of the formal card anymore.
-	var card_root: Node = ui.card
-	check(card_root.find_child("SpeedPlus", true, false) == null, "Speed upgrade button was removed from the card")
-	check(card_root.find_child("SpeedCells", true, false) == null, "Speed segments were removed from the card")
+	check(tab.is_action_pressed("toggle_phone") and not InputMap.has_action("skill_menu"), "Tab is bound to the phone")
+	ui._unhandled_input(tab)
+	check(ui.ui_layer.find_child("CharacterCard", true, false) == null, "no retired status screen in the gameplay HUD")
+	check(ui.crosshair.visible and not paused, "standalone HUD does not intercept Tab")
 	check(is_equal_approx(float(player.movement_speed), 224.0), "normal movement speed is 7 world units/s")
-	ui._close_card()
-	await frames(30)
-	check(ui.crosshair.visible and not paused, "crosshair resumes in UI")
 	check(ui.upgrade_panel == null, "formal Dream does not instantiate the upgrade slot panel")
 	# All ranged and melee options use the same first-hit target ray.
 	var prop := prop_at(anchor)

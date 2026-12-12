@@ -1,5 +1,6 @@
 extends Node3D
 ## Room 206 (Monitoring & Records). Positions match the chapter plan; Y is relative to the upper deck.
+const SIGNAL := preload("res://scripts/levels/chapter_01/equipment_signal.gd")
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const FITTINGS := preload("res://scripts/levels/chapter_01/facility_fittings.gd")
 const SERVICE := preload("res://scripts/levels/chapter_01/service_and_loading_art.gd")
@@ -149,13 +150,7 @@ func _prepare_finishes() -> void:
 	can_red = _make_cc0_pbr(RL_IRON_DIFF, RL_IRON_NOR, RL_IRON_ROUGH, RL_IRON_MET, Vector3(0.544, 0.562, 0.562), Color("96322f"), 0.30, 2.4, true, Vector2(0.32, 0.58), 0.40, 0.35, 0.14, 0.0, Color("b9c2c7"), Color("351715"), 0.015, 0.0)
 	cable_black = _make_cc0_pbr(RL_CABAN_DIFF, RL_CABAN_NOR, RL_CABAN_ROUGH, "", caban_mid, Color("202527"), 0.30, 2.0, true, Vector2(0.64, 0.88), 0.48, 0.06, 0.16, 0.0, Color("31373c"), Color("0f1113"), 0.015, 0.0)
 
-	var led := StandardMaterial3D.new()
-	led.albedo_color = Color("76f28e")
-	led.emission_enabled = true
-	led.emission = Color("5ce67a")
-	led.emission_energy_multiplier = 2.4
-	led.roughness = 0.22
-	green_led = led
+	green_led = SIGNAL.lens(SIGNAL.READY,.62)
 
 	caution_yellow = kit.endfield_yellow
 	glass = kit.glass_corridor_rail
@@ -369,7 +364,11 @@ func _build_utility_fridge(r: Rect2) -> void:
 
 func _build_hero_operator_island() -> void:
 	# Security Monitor #3 (keeps exact total CameraPicture count = 3) in sloped cream Sevastopol casing.
-	_screen(Vector3(-2.30, 0.80, -16.12), 0, -4.0)
+	var terminal := _screen(Vector3(-2.30, 0.80, -16.12), 0, -4.0)
+	var archive := preload("res://scripts/levels/chapter_01/h06_finance_archive.gd").new()
+	archive.name = "H06FinanceArchive"
+	archive.setup(self, terminal)
+	add_child(archive)
 	fittings.fit(self, KENNEY + "computerKeyboard.scn", Vector3(-2.30, 0.84, -15.58), Vector3(0.57, 0.065, 0.21))
 
 	# Clean left field telemetry console + tidy archival binder stack on west wing of OperatorDesk.
@@ -692,7 +691,7 @@ func _build_stationery_decals() -> void:
 			stack.rotation.y = -0.10 + i * 0.075
 
 
-func _screen(base: Vector3, channel: int, yaw: float) -> void:
+func _screen(base: Vector3, channel: int, yaw: float) -> Node3D:
 	var station := Node3D.new()
 	station.name = "SecurityMonitor"
 	add_child(station)
@@ -715,6 +714,7 @@ func _screen(base: Vector3, channel: int, yaw: float) -> void:
 	video.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var screen := kit.quad(station, "CameraPicture", Vector2(0.84, 0.35), Vector3(0.0, 0.42, 0.178), video)
 	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return station
 
 
 func _build_tracking_cctv(at: Vector3) -> void:

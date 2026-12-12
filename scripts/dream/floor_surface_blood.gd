@@ -6,6 +6,10 @@ var accepted_blood_events := 0
 var _added_meshes: Dictionary[int, WeakRef] = {}
 var _sync_pending := false
 
+func ground_blood_sources() -> Array:
+	if not is_instance_valid(world) or get_parent() != world.office_art_root: return []
+	return world._owned_black_blood_stains
+
 static func install(target: Node3D, restore_layers := false) -> Node3D:
 	if not target.surface_blood_enabled or not is_instance_valid(target.office_art_root): return null
 	var existing := target.office_art_root.get_node_or_null("SurfaceBlood") as Node3D
@@ -15,6 +19,8 @@ static func install(target: Node3D, restore_layers := false) -> Node3D:
 	var system: Node3D = load("res://scripts/dream/floor_surface_blood.gd").new()
 	system.name = "SurfaceBlood"; system.world = target; system.camera = target.camera_3d
 	target.office_art_root.add_child(system)
+	system.enable_wall_flow()
+	system.enable_actor_splashes(target.actor_depth_bridges_root, target.player_depth_bridge)
 	system.sync_scene()
 	return system
 
@@ -123,6 +129,10 @@ func emit_spray(origin: Vector3, direction: Vector3, lethal := false, strength :
 func emit_wound_spray(origin: Vector3, direction: Vector3) -> void:
 	if not _added_meshes.is_empty(): _flush_added_meshes()
 	super.emit_wound_spray(origin, direction)
+
+func emit_death_spray(origin: Vector3, direction: Vector3, floor_trace: Callable = Callable()) -> void:
+	if not _added_meshes.is_empty(): _flush_added_meshes()
+	super.emit_death_spray(origin, direction, floor_trace)
 
 func trace(from: Vector3, to: Vector3) -> Dictionary:
 	if not _added_meshes.is_empty(): _flush_added_meshes()

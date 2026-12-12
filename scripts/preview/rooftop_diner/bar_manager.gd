@@ -1,6 +1,8 @@
 extends Node3D
 
 const ATLAS := preload("res://art/Dream/enemy/Manager.png")
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
+const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 const PIXEL_SHADOW := preload("res://scripts/dream/staged_sprite_shadow.gd")
 const FX_3D := preload("res://scripts/story/world_expression_fx_3d.gd")
 const FX_LOOKUP := preload("res://scripts/entities/player_expression_effect.gd")
@@ -21,7 +23,7 @@ var _body_shadow: Sprite3D
 var _planted_boot: Sprite3D
 var _stomp_boot: Sprite3D
 var _wipe_hand: Sprite3D
-var _wipe_audio: AudioStreamPlayer
+var _wipe_audio: AudioStreamPlayer3D
 var _faces: Array[AtlasTexture] = []
 var _fx: FX_3D
 var _shadow_parts: Dictionary[Sprite3D, Sprite3D] = {}
@@ -53,11 +55,15 @@ func _ready() -> void:
 	_part(_cup_pivot, "Cup", _atlas_region(Rect2(107, 15, 7, 5)), Vector3(0, 0, 0.17))
 	_part(_cup_pivot, "SupportHand", _atlas_region(Rect2(102, 79, 5, 4)), Vector3(-2.60, -2.02, 0))
 	_wipe_hand = _part(_cup_pivot, "WipeHand", _atlas_region(Rect2(117, 79, 5, 4)), Vector3.ZERO)
-	_wipe_audio = AudioStreamPlayer.new()
+	# Keep the approved 2–4.4 m fade below. Another distance law would attenuate it twice.
+	_wipe_audio = AudioStreamPlayer3D.new()
 	_wipe_audio.name = &"CupWipe"
 	_wipe_audio.stream = CUP_WIPE
 	_wipe_audio.bus = &"Environment"
-	add_child(_wipe_audio)
+	_wipe_audio.panning_strength = 1.2
+	_wipe_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	_wipe_audio.attenuation_filter_db = 0.0
+	_cup_pivot.add_child(_wipe_audio)
 	_process(0.0)
 
 
@@ -76,20 +82,16 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	var phase := fposmod(_elapsed, WIPE_PERIOD)
 	_play_wipe_foley(previous_phase if previous_phase <= phase else 0.0, phase)
-	var raised := smoothstep(0.0, 0.29, phase) * (1.0 - smoothstep(2.25, WIPE_PERIOD, phase))
-	var passes := clampf((phase - WIPE_START) / WIPE_SPAN, 0.0, 1.0)
-	var stroke := (1.0 - cos(passes * TAU * 2.0)) * 0.5
-	var check_cup := smoothstep(1.72, 1.94, phase) * (1.0 - smoothstep(2.20, 2.51, phase))
-
-	# Both hands share the cup pivot. The lower hand stays under the cup as the
-	# other makes two passes across its rim, then the manager tips it to inspect.
-	var cup_height := 9.85 + raised * 0.95 + check_cup * 0.65
-	_cup_pivot.position = Vector3(4.35 + raised * 0.85, cup_height, 0.55) * PIXEL_SIZE
-	_cup_pivot.rotation.z = sin(passes * TAU * 2.0) * 0.09 - check_cup * 0.17
-	var wipe_x := -3.30 + stroke * 5.10 - check_cup * 0.40
-	var wipe_y := 2.68 + stroke * 0.62 - (1.0 - raised) * 0.40
-	_wipe_hand.position = Vector3(wipe_x, wipe_y, 0.36) * PIXEL_SIZE
-	_body.position.x = (-0.28 * raised + 0.35 * check_cup) * PIXEL_SIZE
+	RIG.sample(&"wipe_glass", phase)
+	var cup := RIG.joint(&"weapon")
+	var hand := RIG.joint(&"hand_r")
+	var check_cup := RIG.joint(&"gesture").x
+	var lift := BREATH.pose(_elapsed + .57) * .8
+	_cup_pivot.position = Vector3(4.35 + cup.x, 9.85 - cup.y + lift.z, 0.55) * PIXEL_SIZE
+	_cup_pivot.rotation.z = -cup.z
+	_wipe_hand.position = Vector3(-3.30 + hand.x, 2.68 - hand.y, 0.36) * PIXEL_SIZE
+	_body.position.x = RIG.joint(&"chest").x * PIXEL_SIZE
+	_body.position.y = (20.0 + lift.y) * PIXEL_SIZE
 	if _speech_elapsed >= 0.0:
 		_body.rotation.z = sin(_speech_elapsed * 21.0) * 0.042
 	else:

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
+#include "res://shaders/ui/crt_fault_lines.gdshaderinc"
 
 uniform sampler2D camera_feed : source_color, filter_nearest, repeat_disable;
 uniform sampler2D terminal_feed : source_color, filter_nearest, repeat_disable;
@@ -125,7 +126,7 @@ void fragment() {
 			float r2 = dot(d, d);
 			vec3 col;
 			if (checkin_terminal) {
-				// The terminal has already separated the colours at the foot of its text.
+				// Typed text already carries its own RGB separation.
 				col = texture(terminal_feed, cuv).rgb;
 			} else {
 				vec2 ca_shift = vec2(d.x * r2 * aberration * 2.5, 0.0);
@@ -137,10 +138,18 @@ void fragment() {
 			float scan = sin(cuv.y * scanline_count * PI) * 0.5 + 0.5;
 			col *= mix(1.0, 0.62 + 0.38 * scan, scanline_opacity);
 
-			// 3. Whisper-subtle downward rolling refresh wave
-			float roll_pos = fract(TIME * roll_speed);
-			float roll_band = smoothstep(0.12, 0.0, abs(cuv.y - roll_pos));
-			col += vec3(0.06, 0.45, 0.20) * roll_band * roll_intensity;
+			if (checkin_terminal) {
+				vec2 fault = crt_line_dropout(floor(cuv * vec2(640.0, 360.0)), floor(TIME * 7.0), 0.965);
+				float break_in_signal = fault.x * (1.0 - smoothstep(-0.16, 0.20, fault.y));
+				float distance_to_beam = crt_roll_distance(cuv.y, TIME);
+				float sweep_glow = 1.0 - smoothstep(0.0, 0.052, distance_to_beam);
+				col = (col + vec3(0.00005, 0.0015, 0.00036)) * (1.0 - 0.49 * break_in_signal);
+				col += vec3(0.0032, 0.0115, 0.0055) * sweep_glow * sweep_glow * (1.0 - 0.33 * break_in_signal);
+			} else {
+				float roll_pos = fract(TIME * roll_speed);
+				float roll_band = 1.0 - smoothstep(0.0, 0.12, abs(cuv.y - roll_pos));
+				col += vec3(0.06, 0.45, 0.20) * roll_band * roll_intensity;
+			}
 
 			// 4. Clean grain (weighted so unlit glass stays velvet-black) + 55 Hz flicker
 			float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));

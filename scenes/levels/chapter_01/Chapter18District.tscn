@@ -26,9 +26,13 @@ current = true
 attributes = SubResource("HarborFocus")
 near = 0.25
 
-[node name="Collision" type="AudioStreamPlayer" parent="."]
+[node name="Collision" type="AudioStreamPlayer3D" parent="Taxi"]
 bus = &"SFX"
-volume_db = -12.0
+volume_db = -15.0
+max_db = -15.0
+unit_size = 64.0
+max_distance = 110.0
+panning_strength = 3.0
 
 [node name="DriveHUD" type="CanvasLayer" parent="."]
 layer = 10

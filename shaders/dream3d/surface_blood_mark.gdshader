@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_disabled;
+render_mode fog_disabled, diffuse_lambert, specular_disabled;
+#include "res://shaders/dream3d/blood_pigment.gdshaderinc"
 #include "res://shaders/dream3d/occlusion_cutout.gdshaderinc"
 
 uniform sampler2D blood_texture : source_color, filter_nearest, repeat_disable;
@@ -15,10 +16,8 @@ void fragment() {
 	if (blood.a < 0.5 || (occlusion_cutout_enabled && main_camera_cutout(SCREEN_UV, cutout_camera_pass))) {
 		discard;
 	}
-	ALBEDO = blood.rgb;
-	ROUGHNESS = 1.0;
+	ALBEDO = blood_albedo.rgb;
+	ROUGHNESS = 0.9;
 	METALLIC = 0.0;
-	// The mixed atlas reserves alpha 1 for the original hit paint. Wound paint
-	// passes the same cutout but receives light without a self-lit contribution.
-	EMISSION = blood.a > 0.96 ? blood.rgb * 0.42 : vec3(0.0);
+	EMISSION = blood_albedo.rgb * dark_glow_strength;
 }

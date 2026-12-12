@@ -29,8 +29,31 @@ const CONTAINER_TINTS := {
 
 const COLLAPSE_DELAY := 1.15
 const BAY_HALF_W := 0.82
+const CONTAINER_SKID_HEIGHT := 0.12
 static var _container_mat_cache: Dictionary = {}
 static var _fracture_meshes: Dictionary = {}
+
+## Give long sheets and channels enough vertices to hold folds at an impact.
+class SegmentedSteel extends WAREHOUSE.MeshBuilder:
+	func quad(mat: Material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, outward: Vector3,
+			uva := Vector2.INF, uvb := Vector2.INF, uvc := Vector2.INF, uvd := Vector2.INF) -> void:
+		if uva.is_finite():
+			super.quad(mat, a, b, c, d, outward, uva, uvb, uvc, uvd)
+			return
+		var columns := maxi(1, ceili(a.distance_to(b) / 0.58))
+		var rows := maxi(1, ceili(a.distance_to(d) / 0.58))
+		for column in columns:
+			var u0 := float(column) / columns
+			var u1 := float(column + 1) / columns
+			var bottom_left := a.lerp(b, u0)
+			var bottom_right := a.lerp(b, u1)
+			var top_left := d.lerp(c, u0)
+			var top_right := d.lerp(c, u1)
+			for row in rows:
+				var v0 := float(row) / rows
+				var v1 := float(row + 1) / rows
+				super.quad(mat, bottom_left.lerp(top_left, v0), bottom_right.lerp(top_right, v0),
+					bottom_right.lerp(top_right, v1), bottom_left.lerp(top_left, v1), outward)
 
 ## North shaft backdrop ribs (confined strictly to North wall backdrops behind entrances/windows/ramp).
 const BUTTRESS_BAYS: Array[Array] = [
@@ -38,8 +61,8 @@ const BUTTRESS_BAYS: Array[Array] = [
 	[Vector3(19.8, 0.0, 55.0), Vector2.UP],
 	[Vector3(25.4, 0.0, 86.0), Vector2.UP],
 	[Vector3(30.8, 0.0, 86.0), Vector2.UP],
-	[Vector3(53.0, 0.0, 86.0), Vector2.UP],
-	[Vector3(58.6, 0.0, 86.0), Vector2.UP],
+	[Vector3(45.6, 0.0, 86.0), Vector2.UP],
+	[Vector3(38.1, 0.0, 86.0), Vector2.UP],
 	[Vector3(72.5, 0.0, 55.0), Vector2.UP],
 	[Vector3(77.2, 0.0, 55.0), Vector2.UP],
 	[Vector3(50.0, 0.0, 26.5), Vector2.UP],
@@ -548,6 +571,7 @@ static func build_freight_deck_bays(floor_root: Node3D, grate_mat: Material) -> 
 
 	# Room specs: [key, rect, axis ("x"|"z"), slices, off_start, off_end, reverse, retain_at_end]
 	var specs: Array[Array] = [
+		["service_entry", areas["service_entry"], "x", 2, 3., 7., true, false],
 		["rear_dock", PLAN.REAR_DOCK, "z", 2, 1.5, 4.5, false, false],
 		["west_bank", areas["west_bank"], "z", 2, 6.5, 9.8, false, false],
 		["east_bank", areas["east_bank"], "z", 2, 14.5, 20.5, false, false],
@@ -868,7 +892,7 @@ static func _build_chasm_depths(floor_root: Node3D, wall_root: Node3D, mats: Dic
 		[Vector3(36.0, -3.4, 92.5), Vector3(90, 0, 0), 4.2],
 		[Vector3(64.5, -3.2, 54.0), Vector3(90, 0, 0), 3.4],
 		[Vector3(28.1, 2.75, 86.10), Vector3.ZERO, 1.9],
-		[Vector3(55.8, 2.75, 86.10), Vector3.ZERO, 1.9],
+		[Vector3(41.4, 2.75, 86.10), Vector3.ZERO, 1.9],
 	]:
 		var fan := _build_exhaust_fan(wall_root, spec[0], spec[1], float(spec[2]), mats)
 		turbines.append(fan)
@@ -920,7 +944,7 @@ static func dress_freight_hall(floor_root: Node3D, wall_root: Node3D, fittings: 
 	for seg: Array in [
 		[Vector3(11.6, 1.65, 55.08), Vector3(21.8, 1.65, 55.08)],
 		[Vector3(22.1, 1.65, 86.08), Vector3(34.8, 1.65, 86.08)],
-		[Vector3(49.2, 1.65, 86.08), Vector3(62.8, 1.65, 86.08)],
+		[Vector3(46.2, 1.65, 86.08), Vector3(50.4, 1.65, 86.08)],
 		[Vector3(69.2, 1.65, 55.08), Vector3(79.6, 1.65, 55.08)],
 	]:
 		_add_horizontal_pipe_run(m_arch, mats, seg[0], seg[1])
@@ -1001,12 +1025,20 @@ static func spawn_cc0_container(parent: Node3D, _fittings: RefCounted, variant: 
 	var length := maxf(sx, sz)
 	var width := minf(sx, sz)
 	var mats := materials()
-	var weathered := true
-	_container_fragments(tint_key,variant=="arena_container")
+	var vertical_drop := variant == "arena_container"
+	var arena := vertical_drop or variant == "rolling_container"
+	_container_fragments(tint_key, arena)
 	var body_mat: Material = _weathered_container_material(tint_key,world_size)
 	var frame_mat: Material = _weathered_container_material(tint_key,world_size,true)
-	var latch_mat: Material = frame_mat if variant=="arena_container" else mats.steel_mid
-	var m := WAREHOUSE.MeshBuilder.new()
+	var latch_mat: Material = frame_mat if arena else mats.steel_mid
+	var m := SegmentedSteel.new() if arena else WAREHOUSE.MeshBuilder.new()
+	if vertical_drop:
+		# Keep the two runners in the same mesh as the hull so its impact shape bends them together.
+		var skid_y := -(sy + CONTAINER_SKID_HEIGHT) * .5
+		for offset: float in [-.36, .36]:
+			var position := Vector3(0., skid_y, offset * sz) if long_x else Vector3(offset * sx, skid_y, 0.)
+			var size := Vector3(sx * .94, CONTAINER_SKID_HEIGHT, .16) if long_x else Vector3(.16, CONTAINER_SKID_HEIGHT, sz * .94)
+			m.box(mats.trench_steel, position, size)
 
 	# Core corrugated steel box & top roof panel
 	m.box(body_mat, Vector3.ZERO, Vector3(sx - 0.12, sy - 0.14, sz - 0.12))
@@ -1080,7 +1112,8 @@ static func _add_warning_label(parent: Node3D, text_str: String, pos: Vector3, r
 	parent.add_child(lbl)
 
 
-static func build_holographic_warning_zone(parent: Node3D, rect: Rect2, include_shadow := false) -> Node3D:
+static func build_holographic_warning_zone(parent: Node3D, rect: Rect2, include_shadow := false,
+		rolling_lane := false) -> Node3D:
 	var mats := materials()
 	var c := rect.get_center()
 	var sx := rect.size.x
@@ -1099,6 +1132,7 @@ static func build_holographic_warning_zone(parent: Node3D, rect: Rect2, include_
 	var hx := sx * 0.5
 	var hz := sz * 0.5
 	var pad_mat := _make_hazard_material(rect.size, false)
+	pad_mat.set_shader_parameter(&"rolling_lane", rolling_lane)
 	m_pad.quad(pad_mat, Vector3(-hx, 0.0, -hz), Vector3(hx, 0.0, -hz), Vector3(hx, 0.0, hz), Vector3(-hx, 0.0, hz),
 		Vector3.UP, Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0))
 	var pad_mesh := MeshInstance3D.new()
@@ -1106,6 +1140,9 @@ static func build_holographic_warning_zone(parent: Node3D, rect: Rect2, include_
 	pad_mesh.mesh = m_pad.bake()
 	pad_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	zone.add_child(pad_mesh)
+	zone.set_meta("pad_mat", pad_mat)
+	if rolling_lane:
+		return zone
 
 	# Flared translucent red projection curtain walls matching the angled beam rays in ref art (UV.y=0 bottom -> 1 top)
 	var m_curt := WAREHOUSE.MeshBuilder.new()
@@ -1139,7 +1176,6 @@ static func build_holographic_warning_zone(parent: Node3D, rect: Rect2, include_
 		_add_warning_label(zone, strap, Vector3(-hx + edge_in, 0.014, 0.0), Vector3(-90.0, -90.0, 0.0), sz, 0.24)
 
 	zone.set_meta("curtain_mat", curt_mat)
-	zone.set_meta("pad_mat", pad_mat)
 	return zone
 
 
@@ -1171,14 +1207,15 @@ static func spawn_functional_cargo_module(parent: Node3D, fittings: RefCounted, 
 	var sy := world_size.y
 	var sz := world_size.z
 	var long_x := sx >= sz
-	var skids_h := 0.12
+	var skids_h := CONTAINER_SKID_HEIGHT
 
 	# Industrial steel dunnage skids under every port module so it rests structurally on decking
-	for s_off: float in [-0.36, 0.36]:
-		if long_x:
-			KIT.M.box(holder, "Skid", Vector3(sx * 0.94, skids_h, 0.16), Vector3(0.0, -sy * 0.5 + skids_h * 0.5, s_off * sz), mats.trench_steel)
-		else:
-			KIT.M.box(holder, "Skid", Vector3(0.16, skids_h, sz * 0.94), Vector3(s_off * sx, -sy * 0.5 + skids_h * 0.5, 0.0), mats.trench_steel)
+	if style != "arena_container":
+		for s_off: float in [-0.36, 0.36]:
+			if long_x:
+				KIT.M.box(holder, "Skid", Vector3(sx * 0.94, skids_h, 0.16), Vector3(0.0, -sy * 0.5 + skids_h * 0.5, s_off * sz), mats.trench_steel)
+			else:
+				KIT.M.box(holder, "Skid", Vector3(0.16, skids_h, sz * 0.94), Vector3(s_off * sx, -sy * 0.5 + skids_h * 0.5, 0.0), mats.trench_steel)
 
 	if style == "equipment_skid":
 		var deck_h := 0.16
@@ -1631,7 +1668,7 @@ static func _build_freight_stencils(wall_root: Node3D, fittings: RefCounted) -> 
 	placard.roughness = 0.80
 	for st: Array in [
 		["01", Vector3(23.2, 2.95, 86.14)],
-		["02", Vector3(50.8, 2.95, 86.14)],
+		["02", Vector3(49.8, 2.95, 86.14)],
 		["03", Vector3(64.7, 2.95, 26.64)],
 	]:
 		var at: Vector3 = st[1]
@@ -1812,7 +1849,8 @@ static func throw_deck_grating(parent: Node3D, center: Vector3, size: Vector2, d
 
 static func spawn_container_debris(floor_root: Node3D, origin: Vector3, push_dir: Vector2,
 		container_size: Vector3, tint_key: String, active_debris: Array[Dictionary], weathered := false,
-		contact := Vector3.INF, crushed_from_above := false, strength := 1.) -> void:
+		contact := Vector3.INF, crushed_from_above := false, strength := 1.,
+		attitude := Basis.IDENTITY, fold := Callable()) -> void:
 	if not is_instance_valid(floor_root):
 		return
 	var meshes := _container_fragments(tint_key,weathered)
@@ -1843,6 +1881,15 @@ static func spawn_container_debris(floor_root: Node3D, origin: Vector3, push_dir
 			shard.rotation = Vector3(-PI*.5,0.,0.)
 			shape_scale = Vector3(clampf(half.x*.73,.75,2.),clampf(half.z*1.56,.75,2.7),1.)
 		shard.scale = shape_scale
+		if attitude != Basis.IDENTITY or fold.is_valid():
+			var center := origin + Vector3.UP * half.y
+			var local := shard.position - center
+			if fold.is_valid():
+				local = fold.call(local)
+			shard.position = center + attitude * local
+			shard.basis = attitude * shard.basis
+			normal = attitude * normal
+			tangent = attitude * tangent
 		floor_root.add_child(shard)
 		var coupling := 1.-smoothstep(0.,maxf(container_size.x,container_size.z),shard.position.distance_to(contact))
 		var thrust := normal*.8 if crushed_from_above else forward*(.65+.78*coupling)

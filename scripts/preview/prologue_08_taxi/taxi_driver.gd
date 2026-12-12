@@ -3,6 +3,10 @@ extends Node3D
 const ATLAS := preload("res://scripts/data/player_character_atlas.gd")
 const ART := preload("res://art/Dream/dream_chr2_32x32.png")
 const CABIN_SHADER := preload("res://shaders/dream3d/taxi_seated_driver.gdshader")
+const WORLD_STRAND := preload("res://scripts/story/world_hair_strand.gd")
+# Vehicle motion arrives normalized. Use a smaller drive inside the cab than
+# the 224 px/s of a full run on foot.
+const CABIN_HAIR_DRIVE := 85.0
 const EXPRESSIONS := preload("res://scripts/entities/player_expression_effect.gd")
 const FX_3D := preload("res://scripts/story/world_expression_fx_3d.gd")
 const PIXEL_SIZE := 1.0 / 32.0
@@ -25,7 +29,7 @@ var wheel_turn := 0.0
 var seat_hip := HIP
 var _body_sway := Vector2.ZERO
 var _pedal_press := Vector2.ZERO
-var _hair_sway := 0.0
+
 var _blink_clock := 0.0
 var _breath_clock := 0.0
 var _facing := -1
@@ -38,8 +42,7 @@ var _expr_row := -1
 var _expr_bounce := 0.0
 var _speech_elapsed := -1.0
 var _tail_parts: Array[Array] = []
-var _tail_textures := {}
-var _strands: Array[Sprite3D] = []
+var _strands: Array[WORLD_STRAND] = []
 var _boots_front: Array[Texture2D] = []
 var _boots_back: Array[Texture2D] = []
 var _cabin_material: ShaderMaterial
@@ -49,11 +52,7 @@ func _ready() -> void:
 	for facing in 8:
 		_faces.append(ATLAS.frames(facing, ART))
 		_speech_faces[facing] = ATLAS.texture(ATLAS.speech_region(facing), ART)
-		var parts := ATLAS.twintail_parts(facing)
-		_tail_parts.append(parts)
-		for part in parts:
-			if not _tail_textures.has(part.region):
-				_tail_textures[part.region] = ATLAS.texture(part.region, ART)
+		_tail_parts.append(ATLAS.twintail_parts(facing))
 	for expr_row in EXPRESSIONS.TWINTAIL_EFFECT_ROWS.size():
 		_expr_faces.append(EXPRESSIONS.face_texture_for(expr_row, true, ART))
 	_body = Node3D.new()
@@ -65,12 +64,19 @@ func _ready() -> void:
 	_fx.name = "DriverExpressionFX"
 	_body.add_child(_fx)
 	_fx.configure(Vector3(0.0, (HIP_PIXEL.y - 16.5) * PIXEL_SIZE, 0.095), 0.78, 8, 1)
+	_cabin_material = ShaderMaterial.new()
+	_cabin_material.shader = CABIN_SHADER
+	_cabin_material.set_shader_parameter(&"player_atlas", ART)
 	for index in 2:
 		var pivot := Node3D.new()
 		pivot.name = "Twintail%d" % index
 		_body.add_child(pivot)
 		twintails.append(pivot)
-		_strands.append(_make_part(pivot, "Strand"))
+		var strand := WORLD_STRAND.new()
+		strand.name = "Strand"
+		strand.material_override = _cabin_material
+		pivot.add_child(strand)
+		_strands.append(strand)
 		var hand := _make_part(self, "WheelHand%d" % index)
 		hand.texture = ATLAS.texture(ATLAS.LEFT_HAND_REGION if index == 0 else ATLAS.RIGHT_HAND_REGION, ART)
 		hands.append(hand)
@@ -103,7 +109,8 @@ func reset_pose(camera: Camera3D) -> void:
 	wheel_turn = 0.0
 	_body_sway = Vector2.ZERO
 	_pedal_press = Vector2.ZERO
-	_hair_sway = 0.0
+	for strand in _strands:
+		strand.reset_motion()
 	_blink_clock = 0.0
 	_breath_clock = 0.0
 	_expr_row = -1
@@ -147,20 +154,17 @@ func configure_story_seat(hips: Vector3) -> void:
 
 
 func constrain_to_cabin(cabin_from_world: Transform3D) -> void:
-	if _cabin_material == null:
-		_cabin_material = ShaderMaterial.new()
-		_cabin_material.shader = CABIN_SHADER
-		_cabin_material.set_shader_parameter(&"player_atlas", ART)
-		_cabin_material.set_shader_parameter(&"taxi_cabin_clip_enabled", true)
+	if torso.material_override != _cabin_material:
 		torso.material_override = _cabin_material
-		for strand in _strands:
-			strand.material_override = _cabin_material
+		_cabin_material.set_shader_parameter(&"taxi_cabin_clip_enabled", true)
 	_cabin_material.set_shader_parameter(&"taxi_cabin_from_world", cabin_from_world)
 
 
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
+
 func present(camera: Camera3D, delta: float, steering: float, vehicle_motion: Vector2, pedals: Vector2) -> void:
-	# X is lateral travel, Y is signed acceleration. Pedal input only poses the boots.
-	wheel_turn = lerpf(wheel_turn, steering * 0.76, 1.0 - exp(-13.0 * delta))
+	RIG.sample(&"drive_turn", clampf(steering*.5+.5,0,1))
+	wheel_turn = lerpf(wheel_turn, RIG.joint(&"gesture").z, 1.0 - exp(-13.0 * delta))
 	_body_sway = _body_sway.lerp(vehicle_motion, 1.0 - exp(-8.0 * delta))
 	_pedal_press = _pedal_press.lerp(pedals, 1.0 - exp(-15.0 * delta))
 	_blink_clock = fposmod(_blink_clock + delta, 3.8)
@@ -180,11 +184,11 @@ func present(camera: Camera3D, delta: float, steering: float, vehicle_motion: Ve
 	if _expr_row >= 0 and _expr_row < _expr_faces.size():
 		face = _expr_faces[_expr_row]
 	elif _speech_elapsed >= 0.0:
-		var mouth_open := floori(_speech_elapsed / 0.12) % 2 == 0
+		var mouth_open := RIG.face_cell(&"talk",RIG.local_time(&"talk",_speech_elapsed,true)) > 0
 		face = _speech_faces.get(_facing, _faces[_facing][0]) if mouth_open else _faces[_facing][0]
 	else:
 		var cels := _faces[_facing]
-		var blink := 2 if _blink_clock > 3.69 else 0
+		var blink := RIG.face_cell(&"blink",maxf(0,_blink_clock - 3.57))
 		face = cels[mini(blink, cels.size() - 1)]
 	if torso.texture != face:
 		torso.texture = face
@@ -204,19 +208,24 @@ func present(camera: Camera3D, delta: float, steering: float, vehicle_motion: Ve
 			expr_tilt = -0.04
 	_body.position = seat_hip + Vector3(-0.052 * _body_sway.x, pop_y + talk_y, -0.058 * _body_sway.y)
 	var lean := -0.09 * _body_sway.x - 0.027 * wheel_turn + 0.09 * _body_sway.y * signf(direction.x) + expr_tilt
-	var torso_axes := view * Basis(Vector3.BACK, lean)
-	torso_axes.y *= 1.0 + 0.8 * BREATH.sample(_breath_clock) / BREATH.CHEST_HEIGHT
-	_body.global_basis = torso_axes
-	_hair_sway = lerpf(_hair_sway, -lean * 1.18, 1.0 - exp(-4.4 * delta))
+	# The wheel, pedals and seat remain fixed. The upper sprite and its
+	# hair share the same respiration transform without a scale change.
+	var breath := BREATH.pose(_breath_clock) * .80
+	_body.global_basis = view * Basis(Vector3.BACK, lean + .009 * breath.x)
+	_body.global_position += _body.global_basis.y * (breath.y * PIXEL_SIZE)
+	var cab_motion := global_basis.orthonormalized() * Vector3(vehicle_motion.x, 0.0, vehicle_motion.y)
+	var hair_motion := Vector2(cab_motion.dot(view.x), cab_motion.dot(view.z)) * CABIN_HAIR_DRIVE
 	var wheel := Basis(WHEEL_NORMAL, wheel_turn)
 	for index in 2:
 		var side := -1.0 if index == 0 else 1.0
 		var grip := Vector3.RIGHT * 0.138 * side + WHEEL_UP * 0.056
 		hands[index].position = WHEEL_CENTER + wheel * grip + WHEEL_NORMAL * 0.029
 		hands[index].global_basis = view * Basis(Vector3.BACK, wheel_turn * 0.44 + side * 0.18)
-		feet[index].position = PEDAL_HEELS[index] + Vector3(0.0, 0.045, 0.108) * _pedal_press[index]
-		feet[index].global_basis = view * Basis(Vector3.BACK, side * 0.24 - 0.19 * _pedal_press[index])
-		twintails[index].rotation.z = _hair_sway * (1.0 + 0.15 * side)
+		RIG.sample(&"drive_pedals",_pedal_press[index])
+		var boot := RIG.joint(&"foot_l" if index == 0 else &"foot_r")
+		feet[index].position = PEDAL_HEELS[index] + Vector3(0.0,-boot.y,RIG.joint(&"view_depth").y)/32.0
+		feet[index].global_basis = view * Basis(Vector3.BACK, side*.24 + boot.z)
+		_strands[index].advance(delta, hair_motion, wheel_turn * .32)
 
 
 func _set_facing(facing: int) -> void:
@@ -230,7 +239,5 @@ func _set_facing(facing: int) -> void:
 		var tail := _strands[index]
 		var size: Vector2 = part.region.size
 		var top_left: Vector2 = part.offset - HIP_PIXEL
-		tail.texture = _tail_textures[part.region]
-		tail.position = Vector3.DOWN * size.y * 0.5 * PIXEL_SIZE
-		tail.flip_h = part.mirrored
+		tail.set_art(part.region, ART.get_size(), part.mirrored, PIXEL_SIZE)
 		twintails[index].position = Vector3(top_left.x + size.x * 0.5, -top_left.y, 0.34 * part.layer) * PIXEL_SIZE

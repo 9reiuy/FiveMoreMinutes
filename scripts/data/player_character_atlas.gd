@@ -11,6 +11,17 @@ const UPPER_ORIGIN := Vector2(-16,-17)
 const FRINGE_LEFT_ROOT := Vector2(20,14)
 const FRINGE_RIGHT_ROOT := Vector2(12,14) # Legacy whole-card fallback only.
 const TORSO_CENTER := Vector2(16,25)
+# Top-left pixel of the two 5 x 4 palms on the corresponding 32 px upper cell.
+# Down-left is the assembled sprite in column zero. At the side, the nearer
+# palm hangs lower and the far palm overlaps the torso.
+const RESTING_HANDS := [
+	Vector4(15,24,17,26), Vector4(8,25,23,25), Vector4(6,25,20,25), Vector4(4,25,19,25),
+	Vector4(10,26,12,24), Vector4(10,25,21,26), Vector4(8,25,20,25), Vector4(6,26,17,25),
+]
+const TWIN_RESTING_HANDS := [
+	Vector4(8,24,23,24), Vector4(8,24,23,24), Vector4(6,24,21,24), Vector4(4,24,19,24),
+	Vector4(4,24,19,24), Vector4(6,25,20,26), Vector4(7,25,20,25), Vector4(7,26,21,25),
+]
 
 ## Second atlas: [source rect, top-left on the upper body, relative draw order].
 const TWINTAIL_DOWN_LEFT := [
@@ -29,6 +40,15 @@ const TWINTAIL_UP := [
 	[Rect2(34, 138, 5, 20), Vector2(2, 10), 1],
 	[Rect2(57, 138, 5, 21), Vector2(25, 10), 1],
 ]
+
+static func resting_hands(index: int, twintails: bool) -> Vector4:
+	return TWIN_RESTING_HANDS[index] if twintails else RESTING_HANDS[index]
+
+static func palm_behind_coat(index: int, left: bool) -> bool:
+	if index == Facing.UP: return true
+	if index in [Facing.RIGHT, Facing.UP_RIGHT]: return left
+	if index in [Facing.LEFT, Facing.UP_LEFT]: return not left
+	return false
 
 static func facing(direction: Vector2) -> int:
 	return posmod(roundi(direction.angle()/(PI*.25)),8)

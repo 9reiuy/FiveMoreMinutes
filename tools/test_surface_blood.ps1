@@ -20,14 +20,21 @@ New-Item -ItemType Directory -Force -Path $bloodOut | Out-Null
 $env:APPDATA=$bloodProfile; $env:LOCALAPPDATA=$bloodProfile
 Initialize-SurfaceBloodQuietProfile -Project $bloodProject -TestAppData $bloodProfile | Out-Null
 if($CheckOnly){Write-Output "Private muted profile ready: $bloodProfile";exit 0}
-$bloodRun=Start-Process -FilePath 'E:\Godot\Godot_v4.7.1-stable_win64.exe' -WorkingDirectory $bloodProject -ArgumentList @('--path',$bloodProject,'--resolution','640x360','--position','-3000,-3000','--script',$Script) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $bloodOut ($Tag+'.log')) -RedirectStandardError (Join-Path $bloodOut ($Tag+'.stderr.log'))
-@{pid=$bloodRun.Id;entry=$Script;started=(Get-Date).ToString('o');profile=$bloodProfile;audio='private master muted; native audio driver'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bloodOut ($Tag+'.process.json'))
-$bloodHandle=$bloodRun.Handle
-$bloodRun.WaitForExit()
-$bloodRun.Refresh()
-if($null -eq $bloodRun.ExitCode){throw 'Godot exit status was unavailable; this run cannot be accepted.'}
-@{pid=$bloodRun.Id;exit_code=$bloodRun.ExitCode;finished=(Get-Date).ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bloodOut ($Tag+'.result.json'))
-Write-Output "PID=$($bloodRun.Id) Exit=$($bloodRun.ExitCode)"
-Get-Content -LiteralPath (Join-Path $bloodOut ($Tag+'.stderr.log')) -Tail 20
-Get-Content -LiteralPath (Join-Path $bloodOut ($Tag+'.log')) -Tail 6
-exit $bloodRun.ExitCode
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$bloodRun = $null
+$renderCache = Start-FmmTestCache
+try {
+    $bloodRun=Start-Process -FilePath 'E:\Godot\Godot_v4.7.1-stable_win64.exe' -WorkingDirectory $bloodProject -ArgumentList @('--path',$bloodProject,'--resolution','640x360','--position','-3000,-3000','--script',$Script) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $bloodOut ($Tag+'.log')) -RedirectStandardError (Join-Path $bloodOut ($Tag+'.stderr.log'))
+    @{pid=$bloodRun.Id;entry=$Script;started=(Get-Date).ToString('o');profile=$bloodProfile;audio='private master muted; native audio driver'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bloodOut ($Tag+'.process.json'))
+    $bloodHandle=$bloodRun.Handle
+    $bloodRun.WaitForExit()
+    $bloodRun.Refresh()
+    if($null -eq $bloodRun.ExitCode){throw 'Godot exit status was unavailable; this run cannot be accepted.'}
+    @{pid=$bloodRun.Id;exit_code=$bloodRun.ExitCode;finished=(Get-Date).ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bloodOut ($Tag+'.result.json'))
+    Write-Output "PID=$($bloodRun.Id) Exit=$($bloodRun.ExitCode)"
+    Get-Content -LiteralPath (Join-Path $bloodOut ($Tag+'.stderr.log')) -Tail 20
+    Get-Content -LiteralPath (Join-Path $bloodOut ($Tag+'.log')) -Tail 6
+    exit $bloodRun.ExitCode
+} finally {
+    Complete-FmmTestCache $renderCache $bloodRun
+}

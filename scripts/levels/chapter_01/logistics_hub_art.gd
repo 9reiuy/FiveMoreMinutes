@@ -2,6 +2,7 @@ extends RefCounted
 ## Unified 1-4 Logistics Hub & North-East Exit-Corner Armory Workshop matching the Chapter 1-1 / 1-2 / 1-3 industrial art direction.
 ## Uses security_room_pbr.gdshader, warehouse_art.gd, facility_fittings.gd, MiniForklift3D, workbench.obj, and calibrated Quaternius/Office props.
 
+const SIGNAL := preload("res://scripts/levels/chapter_01/equipment_signal.gd")
 const LOGISTICS_DECK_SHADER := preload("res://scripts/levels/chapter_01/logistics_deck.gdshader")
 const ARMORY_BRICK_SHADER := preload("res://scripts/levels/chapter_01/armory_brick.gdshader")
 const SECURITY_PBR_SHADER := preload("res://scripts/levels/chapter_01/security_room_pbr.gdshader")
@@ -121,12 +122,7 @@ static func materials() -> Dictionary:
 		_brick_counter_mat = ShaderMaterial.new()
 		_brick_counter_mat.shader = ARMORY_BRICK_SHADER
 
-	var green_led := StandardMaterial3D.new()
-	green_led.albedo_color = Color("76f28e")
-	green_led.emission_enabled = true
-	green_led.emission = Color("5ce67a")
-	green_led.emission_energy_multiplier = 2.4
-	green_led.roughness = 0.22
+	var green_led := SIGNAL.lens(SIGNAL.READY,.62)
 
 	var amber_led := StandardMaterial3D.new()
 	amber_led.albedo_color = Color("f0b446")
@@ -479,13 +475,26 @@ static func _build_portals_and_windows(host, parent: Node3D, m: Dictionary) -> v
 		[EXT_W, 24.92, 12.92, 39.08, -0.50, 4.20],
 		[47.08, EXT_E, 12.92, 39.08, -0.50, 4.20],
 		# South cutaway exterior (z >= 39.08) at 0.65m front cutaway height
-		[EXT_W, EXT_E, 39.08, EXT_S, -0.50, 0.65],
+		[EXT_W, 27.92, 39.08, 54.08, -0.50, 0.65],
+		[43.08, EXT_E, 39.08, 54.08, -0.50, 0.65],
+		[EXT_W, EXT_E, 54.08, EXT_S, -0.50, 0.65],
 	]:
 		var x0 := float(box_def[0]); var x1 := float(box_def[1])
 		var z0 := float(box_def[2]); var z1 := float(box_def[3])
 		var yb := float(box_def[4]); var yt := float(box_def[5])
-		m_shroud.box(top_black, Vector3((x0 + x1) * 0.5, (yb + yt) * 0.5, (z0 + z1) * 0.5),
-			Vector3(x1 - x0, yt - yb, z1 - z0))
+		# The garage cuts the tall west cap. The transfer bay and yard also
+		# cross the original south cutaway, including its last metre.
+		var pieces: Array[Rect2] = [Rect2(x0,z0,x1-x0,z1-z0)]
+		if z0>=12.92:
+			for key: String in host.PLAN.VISIT_ROOMS[host.visit]:
+				if not key.begins_with("salvage_") and key!="transfer_bay": continue
+				var next: Array[Rect2] = []
+				for piece in pieces:
+					next.append_array(host.GALLERY_TOP_BLACK._subtract(piece,host.PLAN.LOWER[key].grow(.08)))
+				pieces = next
+		for piece in pieces:
+			var center := piece.get_center()
+			m_shroud.box(top_black,Vector3(center.x,(yb+yt)*.5,center.y),Vector3(piece.size.x,yt-yb,piece.size.y))
 	var shroud_mi := _commit_mb(host, grp, "LogisticsExteriorShroud", m_shroud, Vector3.ZERO, false)
 	shroud_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -561,7 +570,7 @@ static func _build_portals_and_windows(host, parent: Node3D, m: Dictionary) -> v
 			var off := Vector3(0.0, 0.45, s * (pw * 0.5 + 0.14)) if along_z else Vector3(s * (pw * 0.5 + 0.14), 0.45, 0.0)
 			p_mb.box(m.safety_yellow, ppos + off, Vector3(0.42, 0.90, 0.18) if along_z else Vector3(0.18, 0.90, 0.42))
 		var h_sz := Vector3(0.44, 0.07, pw * 0.55) if along_z else Vector3(pw * 0.55, 0.07, 0.44)
-		p_mb.box(lmat, ppos + Vector3(0.0, 2.38, 0.0), h_sz)
+		WAREHOUSE.fixed_indicator(p_mb, ppos + Vector3(0,2.395,0), h_sz, lmat)
 		if along_z:
 			p_mb.quad(m.hazard,
 				ppos + Vector3(-0.36, 0.009, -pw * 0.46), ppos + Vector3(0.36, 0.009, -pw * 0.46),
@@ -601,7 +610,7 @@ static func _build_octagonal_bay_doors(host, parent: Node3D, m: Dictionary) -> v
 			FREIGHT._emit_local_box(mb, m.safety_yellow, Transform3D(xf.basis, jpos), Vector3(0.0, 0.45, 0.04), Vector3(0.30, 0.90, 0.32))
 		FREIGHT._emit_local_box(mb, m.steel_dark, xf, Vector3(0.0, 2.34, 0.06), Vector3(w + 0.48, 0.36, 0.34))
 		FREIGHT._emit_local_box(mb, m.safety_yellow, xf, Vector3(0.0, 2.46, 0.24), Vector3(w + 0.36, 0.10, 0.04))
-		FREIGHT._emit_local_box(mb, lamp_m, xf, Vector3(0.0, 2.32, 0.24), Vector3(0.46, 0.12, 0.06))
+		WAREHOUSE.fixed_indicator(mb, xf * Vector3(0,2.32,.26), Vector3(.075,.14,.51), lamp_m, Vector3.LEFT)
 		# Corrugated curtain face + bottom safety bumper
 		var c_bl: Vector3 = b_pos.call(Vector3(-w * 0.5, 0.08, 0.06))
 		var c_br: Vector3 = b_pos.call(Vector3(w * 0.5, 0.08, 0.06))
@@ -862,9 +871,9 @@ static func _build_medbay_wing(host, parent: Node3D, m: Dictionary) -> void:
 
 
 static func _build_south_cargo_vault(host, parent: Node3D, m: Dictionary) -> void:
-	# SE Perimeter Wall Storage Rack (38.0..43.4 x 36.8..38.45) — 1-2 Giant Steel Warehouse Rack
+	# The former south rack now anchors the far end of the transfer bay.
 	var grp := _group(parent, "SouthCargoVault")
-	var rack_rect := Rect2(38.0, 36.8, 5.4, 1.65)
+	var rack_rect := Rect2(32.8, 51.9, 5.4, 1.65)
 	WAREHOUSE.build_giant_rack(grp, rack_rect, 0.0, 2.65, 494, host.cutout)
 	host._fixture_body("VaultRack_38", rack_rect)
 
@@ -1119,8 +1128,8 @@ static func build_hub_lights(host, root: Node3D) -> void:
 	const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
 	var omnis := [
 		["ArmoryCounterBounce", Vector3(43.5, 2.15, 15.25), Color("ffd8a8"), 1.35, 5.4, 1.20, 2.6],
-		["ReactorCoreGlow", Vector3(42.2, 2.10, 26.8), Color("ff3824"), 1.15, 7.2, 1.18, 3.8],
-		["CommandPitScreenGlow", Vector3(33.2, 2.10, 25.5), Color("68b888"), 0.75, 7.5, 1.20, 2.8],
+		["ReactorCoreGlow", Vector3(42.2, 2.10, 26.8), SIGNAL.STOP, .47, 3.65, 1.18, .24],
+		["CommandPitScreenGlow", Vector3(33.2, 2.10, 25.5), SIGNAL.READY, .42, 4.25, 1.20, .38],
 		["MedBayIndicator", Vector3(28.0, 2.50, 35.2), Color("68a8d8"), 0.70, 6.8, 1.20, 2.2],
 		["SouthForkliftRim", Vector3(36.5, 2.80, 34.5), Color("788c98"), 0.55, 7.5, 1.22, 1.2],
 		["MezzanineCatwalkRim", Vector3(28.5, 3.40, 19.5), Color("8c7e68"), 0.52, 7.5, 1.22, 1.2],
@@ -1138,6 +1147,8 @@ static func build_hub_lights(host, root: Node3D) -> void:
 		if is_instance_valid(lamp):
 			lamp.light_specular = 0.25 if String(spec[0]) == "ArmoryCounterBounce" else 0.14
 			lamp.light_volumetric_fog_energy = float(spec[6])
+			if spec[0] in ["ReactorCoreGlow","CommandPitScreenGlow"]:
+				SIGNAL.local_spill(lamp)
 			match String(spec[0]):
 				"ReactorCoreGlow":
 					breath_specs.append({"light": lamp, "amp": 0.085, "freq": 0.56, "phase": 0.4})

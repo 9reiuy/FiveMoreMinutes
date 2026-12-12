@@ -10,6 +10,7 @@ const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
 const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
 const RICH_MARKUP := preload("res://scripts/ui/dialogue/dialogue_rich_markup.gd")
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
 const BREAKER_SFX := preload("res://sfx/tutorial/arm_lower_latch.res")
 const RELAY_SFX := preload("res://sfx/action_foley/flashlight_on.res")
 const HUM_SFX := preload("res://sfx/preview/screen_wall_ambience.res")
@@ -34,9 +35,9 @@ var _hud_was_visible := true
 var _bubble_layer: CanvasLayer
 var _bubble: SPEECH.BUBBLE
 var _voice: BLIPS
-var _breaker_player: AudioStreamPlayer
-var _hum_player: AudioStreamPlayer
-var _hiss_player: AudioStreamPlayer
+var _breaker_player: AudioStreamPlayer3D
+var _hum_player: AudioStreamPlayer3D
+var _hiss_player: AudioStreamPlayer3D
 var _optic_light: OmniLight3D
 var _optic_mesh: MeshInstance3D
 var _spotlights_fired := false
@@ -84,23 +85,16 @@ func start(world: Node3D) -> void:
 	_voice = BLIPS.new()
 	add_child(_voice)
 
-	_breaker_player = AudioStreamPlayer.new()
-	_breaker_player.bus = &"SFX"
-	_breaker_player.volume_db = -3.0
-	add_child(_breaker_player)
-
-	_hum_player = AudioStreamPlayer.new()
-	_hum_player.bus = &"Environment"
-	_hum_player.stream = HUM_SFX
-	_hum_player.volume_db = -26.0
-	add_child(_hum_player)
-
-	_hiss_player = AudioStreamPlayer.new()
-	_hiss_player.bus = &"SFX"
-	_hiss_player.stream = HISS_SFX
-	_hiss_player.pitch_scale = 0.78
-	_hiss_player.volume_db = -14.5
-	add_child(_hiss_player)
+	# This director is a plain Node. Keep the cues owned by it and use world coordinates.
+	var rig: Node3D = world.blockout._spot_key
+	var machine: Node3D = world.blockout.mech
+	var power_at := rig.global_position if is_instance_valid(rig) else machine.global_position + Vector3.UP * 6.0
+	_breaker_player = MECHANICS.voice(self, &"SpotlightBreaker", BREAKER_SFX, power_at, -9.0, 38.0)
+	_hum_player = MECHANICS.voice(self, &"StandbyHum", HUM_SFX, machine.global_position + Vector3.UP, -26.0, 34.0, &"Environment")
+	_hum_player.max_db = -19.0
+	_hiss_player = MECHANICS.voice(self, &"PressureRelief", HISS_SFX,
+			machine.global_position + Vector3(1.3, 1.35, .2), -17.5, 30.0)
+	_hiss_player.pitch_scale = .78
 
 	_begin_line(0, _line1_text)
 
@@ -133,7 +127,7 @@ func advance(delta: float) -> void:
 		if is_instance_valid(_hum_player):
 			_hum_player.play()
 			var hum_tw := create_tween()
-			hum_tw.tween_property(_hum_player, "volume_db", -17.5, 0.55)
+			hum_tw.tween_property(_hum_player, "volume_db", -19.0, 0.55)
 
 	# Phase 3 (2.65s): H06 crimson sensor blink + subtle hydraulic hiss
 	if not _blink_fired and elapsed >= T_BLINK_AT:

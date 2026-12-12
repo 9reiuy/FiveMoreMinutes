@@ -113,11 +113,11 @@ func emit_smoke(at: Vector3, count: int=12, strength: float=1.0, drift: Vector3=
 	for index in clampi(count,0,64):
 		_spawn(1,at+_disk(.18*strength),Vector3(rng.randf_range(-.25,.25),rng.randf_range(.5,1.1),rng.randf_range(-.25,.25))+drift,rng.randf_range(.25,.45)*strength,rng.randf_range(1.6,2.4),false)
 
-func explode(at: Vector3, strength: float=1.0) -> void:
+func explode(at: Vector3, strength: float=1.0, priority: bool=false) -> void:
 	if not at.is_finite() or not is_finite(strength): return
 	preload("res://scripts/app/performance_markers.gd").event(self,"explosion",{"x":at.x,"y":at.y,"z":at.z,"strength":strength})
 	strength=clampf(strength,.25,3.0)
-	if not explosion.emit(at,strength,rng.randi()): return
+	if not explosion.emit(at,strength,rng.randi(),priority): return
 	# The pooled burst owns its fireball, smoke, rings and sparks.
 	_upload()
 

@@ -17,6 +17,7 @@ const DIVE_ROLL_POSE := preload("res://scripts/entities/player_dive_roll_pose.gd
 const HAIR_SPRING := preload("res://scripts/entities/player_side_bangs.gd")
 const WALK_RUN := preload("res://scripts/entities/player_pixel_stride.gd")
 const BREATH := preload("res://scripts/story/humanoid_breath.gd")
+const HUMANOID_RIG := preload("res://scripts/story/humanoid_spine.gd")
 const DEATH_RAGDOLL := preload("res://scripts/entities/player_death_ragdoll.gd")
 const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
 const CONFIG := preload("res://resources/demo_config.tres")
@@ -27,6 +28,9 @@ const HAND_PRESENTATION := preload("res://scripts/entities/player_hand_presentat
 const PUNCH := preload("res://scripts/entities/player_punch_motion.gd")
 var hand_presentation: RefCounted
 var death_ragdoll: DEATH_RAGDOLL
+var crt_death_presentation := false
+var death_hit_direction := Vector2.ZERO
+var _hold_death_motion := false
 const WORLD_WEAPON_PICKUP_SCRIPT := preload("res://scripts/dream/world_weapon_pickup.gd")
 const TACTICAL_GHOST_PREVIEW_SCRIPT := preload("res://scripts/entities/tactical_ghost_preview.gd")
 
@@ -71,7 +75,7 @@ const PLAYER_RIGHT_FOOT_REGION := PLAYER_RIGHT_FOOT_FRONT_REGION
 const AMMO_WEAPON_IDS: Array[String] = ["basic", "shotgun", "assault_rifle", "mp5", M24_ID]
 
 signal health_changed(current: float, maximum: float)
-## Restore the source pose before the ragdoll samples it.
+## Let presentation capture or restore the current pose before death changes it.
 signal dying
 signal died
 signal dash_state_changed(remaining: float, total: float, active: bool, charges: int, maximum_charges: int)
@@ -110,9 +114,7 @@ enum DashInputState {
 	TACTICAL_PLAN,
 }
 
-## 普通移动速度的唯一正式来源。Tab 角色卡 Speed 已停用：它不再进入移动计算，
-## 也不再被任何乘算读取。Roll/翻滚、击退、发射、门撞击各自走独立参数。
-
+## 普通移动速度。翻滚、击退和门撞击各自使用独立参数。
 @export var movement_speed := DemoConfig.DEFAULT_PLAYER_MOVE_SPEED
 @export var maximum_health := 80.0
 ## Optional sheet with the six views and separate strands of the second player.
@@ -162,11 +164,14 @@ var _back_m24: Sprite2D
 var suppress_local_weapon_name_label := false
 
 var current_health := 80.0
-## Persistent TAB-card attributes.  These are applied from the profile at the
-## start of a Dream and are kept separate from the temporary card upgrades.
+## Base health cells from the player's saved profile.
 var profile_hp_cells := 4
 var movement_enabled := true
 var phone_input_locked := false
+const HIT_REACTION := preload("res://scripts/entities/employee_impact_pose.gd")
+var _living_hit := HIT_REACTION.new()
+var _in_living_hit := false
+var _throw_pose_time := -1.0
 var combat_dialogue_active := false
 var mounted_vehicle: CharacterBody2D
 var scripted_locomotion_active := false
@@ -314,7 +319,7 @@ var _twintail_textures: Dictionary = {}
 var _twintail_facing := -1
 var _twintail_rolling := false
 var idle_animation_time := 0.0
-var idle_breath_lift := 0.0
+var idle_breath := Vector3.ZERO
 var breath_presenter: WeakRef
 var walk_animation_time := 0.0
 var walk_visual_bounce := 0.0
@@ -324,6 +329,9 @@ var walk_run_pose := WALK_RUN.new()
 ## 清零，那时必须同步清回 -1，否则重新起步会丢掉第一声脚步。
 var last_footstep_phase_index := -1
 var _footstep_surface_at: Callable
+## Cinematics supply the actual 3D foot position. They may silence a stride during boarding.
+var staged_footstep: Callable
+var _landing_quiet_until := 0
 var front_part_textures: Dictionary = {}
 var back_part_textures: Dictionary = {}
 var player_head_left_frames: Array[Texture2D] = []
@@ -560,11 +568,8 @@ func equip_safety_helmet() -> bool:
 	return true
 
 
-## Applies persistent CharacterCard levels without changing the Player's
-## collision size.  A new Dream starts full; upgrades made from the card keep
-## the current HP and add only the newly gained capacity.
-## The Speed stat was removed from the card: movement is a fixed 200 and no
-## speed cell value is read, stored or multiplied into locomotion any more.
+## At run start, fill the saved health capacity. When capacity changes mid-run,
+## preserve the amount of health already missing.
 func configure_profile_stats(hp_cells: int, preserve_current: bool = false) -> void:
 	profile_hp_cells = clampi(
 		hp_cells,
@@ -601,25 +606,7 @@ func _apply_profile_stats(preserve_current: bool) -> void:
 		current_health = clampf(old_current + maximum_health - old_maximum, 0.0, maximum_health)
 	else:
 		current_health = maximum_health
-	# Character-card stats affect health. Locomotion takes the shared run config.
 	movement_speed = runtime_config.player_movement_speed
-
-
-func get_character_card_hp_cells() -> int:
-	if runtime_config == null:
-		return profile_hp_cells
-	return clampi(
-		profile_hp_cells + int(runtime_permanent_upgrades.get("hippocampus", 0)),
-		1,
-		runtime_config.character_card_max_stat_cells
-	)
-
-
-func get_character_card_attack_value() -> float:
-	if selected_weapon_id.is_empty():
-		return runtime_config.player_punch_damage
-	var weapon := get_active_weapon()
-	return float(weapon.get("damage")) if weapon != null else runtime_config.player_punch_damage
 
 
 ## 剧情局内换武器：只改变未来攻击源，已发射Projectile保持独立生命周期。
@@ -887,6 +874,7 @@ func _throw_active_weapon() -> bool:
 		remove_meta(&"no_reload_weapon_lock")
 	if has_meta(&"tutorial_manual_reload"):
 		remove_meta(&"tutorial_manual_reload")
+	_throw_pose_time = 0.0
 	weapon_drop_requested.emit(throw_data)
 	return true
 
@@ -1643,7 +1631,7 @@ func _start_punch() -> bool:
 	_acquire_punch_target()
 	punch_cooldown_left = maxf(runtime_config.player_punch_interval, 0.01)
 
-	SFX.play_event(&"melee_swing")
+	SFX.play_at_contact(_dream_world(), &"melee_swing", global_position)
 	_request_combat_camera_impulse(&"small", punch_direction)
 	return true
 
@@ -1809,7 +1797,7 @@ func _apply_punch_hits() -> bool:
 		prop.take_damage(runtime_config.player_punch_damage, punch_direction, 1.0)
 		hit_something = true
 		hit_furniture = true
-		SFX.play_melee_furniture_hit()
+		SFX.play_at_contact(world, &"melee_hit_furniture", prop.global_position)
 	if hit_furniture:
 		apply_movement_impulse(
 			-punch_direction,
@@ -1864,7 +1852,7 @@ func set_dialogue_speech_time(elapsed: float) -> void:
 		return
 	var frame := -1
 	if elapsed >= 0.0 and not dead:
-		frame = 1 - floori(elapsed / SPEECH_FRAME_SECONDS) % 2
+		frame = HUMANOID_RIG.face_cell(&"talk", HUMANOID_RIG.local_time(&"talk",elapsed+.10,true))
 	if frame == _speech_frame:
 		return
 	_speech_frame = frame
@@ -1931,28 +1919,17 @@ func _update_player_blink(delta: float, simulation_delta: float) -> void:
 		player_blink_time_left = maxf(player_blink_time_left, 0.25)
 		return
 
+	var length := HUMANOID_RIG.duration(&"blink")
 	if player_blink_phase == 0:
 		player_blink_time_left -= delta
-		if player_blink_time_left > 0.0:
-			return
+		if player_blink_time_left > 0: return
 		player_blink_phase = 1
-		player_blink_phase_left = maxf(runtime_config.player_blink_frame_seconds, 0.02)
-		_set_player_head_frame(1)
-		return
-
-	player_blink_phase_left -= delta
-	if player_blink_phase_left > 0.0:
-		return
-
-	if player_blink_phase == 1:
-		player_blink_phase = 2
-		player_blink_phase_left = maxf(runtime_config.player_blink_frame_seconds, 0.02)
-		_set_player_head_frame(HEAD_FRAME_EYES_CLOSED)
-	else:
+		player_blink_phase_left = length-.075
+	player_blink_phase_left = maxf(0.0, player_blink_phase_left - delta * .06 / maxf(.02,runtime_config.player_blink_frame_seconds))
+	_set_player_head_frame(HUMANOID_RIG.face_cell(&"blink",length-player_blink_phase_left))
+	if player_blink_phase_left<=0:
 		player_blink_phase = 0
-		_set_player_head_frame(0)
 		player_blink_time_left = _get_next_blink_delay()
-
 
 ## Resolve the active 3D camera's screen axes at the Player's current point
 ## onto the gameplay ground plane.  Sampling rays (rather than only camera yaw)
@@ -2027,7 +2004,7 @@ func _physics_process_profiled(delta:float)->void:
 		velocity = Vector2.ZERO
 		_time_locomotion_velocity = Vector2.ZERO
 		_time_locomotion_speed = 0.0
-		if death_ragdoll != null:
+		if death_ragdoll != null and not _hold_death_motion:
 			death_ragdoll.step(delta)
 			knockback_height = death_ragdoll.height
 		return
@@ -2353,8 +2330,10 @@ func _physics_process_profiled(delta:float)->void:
 	_update_sleep_spindle(delta)
 
 	var position_before := global_position
-	var walk_held := allow_manual_input and Input.is_action_pressed(&"walk_modifier")
-	var movement_speed_multiplier := WALK_RUN.WALK_SPEED_RATIO if block_active or walk_held else 1.0
+	var walk_held := allow_manual_input and not scripted_locomotion_active and Input.is_action_pressed(&"walk_modifier")
+	var movement_speed_multiplier := WALK_RUN.BLOCK_SPEED_RATIO if block_active else 1.0
+	if walk_held:
+		movement_speed_multiplier = WALK_RUN.WALK_SPEED_RATIO
 	var carrying_m24 := selected_weapon_id == M24_ID and not scripted_locomotion_active
 	var speed_limit := movement_speed * M24_MOVEMENT_SCALE if carrying_m24 else movement_speed
 	var effective_speed := scripted_locomotion_speed if scripted_locomotion_active else speed_limit * movement_speed_multiplier
@@ -2402,7 +2381,7 @@ func _physics_process_profiled(delta:float)->void:
 		_time_locomotion_velocity = resolve_ground_velocity(locomotion_step / delta, desired_velocity, velocity_limit)
 		stride_motion = locomotion_step.normalized() * _time_locomotion_velocity.length()
 	_time_locomotion_speed = _time_locomotion_velocity.length()
-	_update_direction_animation(facing_motion, delta, stride_motion)
+	_update_direction_animation(facing_motion, delta, stride_motion, walk_held)
 
 	_push_rigid_props(input_vector)
 	_update_sleep_paralysis(delta, global_position - position_before)
@@ -2631,7 +2610,7 @@ func _apply_kick_hits() -> void:
 					global_position
 				))
 				if took_kick and not carton_sounded and preload("res://scripts/dream/office_furniture_catalog.gd").resolved_kind(target_node) == "box":
-					SFX.play_event(&"carton_kick")
+					SFX.play_at_contact(world, &"carton_kick", (target_node as Node2D).global_position, .22, SFX.ACTION_FOLEY_DISTANCE)
 					carton_sounded = true
 			elif target_node.has_method("apply_combat_impulse"):
 				target_node.apply_combat_impulse(
@@ -2669,13 +2648,26 @@ func _play_footsteps_for_gait() -> void:
 	if phase_index == last_footstep_phase_index:
 		return
 	last_footstep_phase_index = phase_index
-	if vault_active:
+	if vault_active or Time.get_ticks_msec() < _landing_quiet_until:
+		return
+	if staged_footstep.is_valid():
+		staged_footstep.call()
 		return
 	var event := &"footstep"
 	if _footstep_surface_at.is_valid() and is_instance_valid(body_collision):
 		event = _footstep_surface_at.call(body_collision.global_position)
 	if event != &"":
 		SFX.play_event(event)
+
+
+## Don't immediately double an authored contact with a restarted walk cycle.
+func planted_after_traversal() -> void:
+	_landing_quiet_until = Time.get_ticks_msec() + 120
+
+
+func _play_vault_contact() -> void:
+	SFX.play_at_contact(_dream_world(), &"vault_land", body_collision.global_position, .05, SFX.ACTION_FOLEY_DISTANCE)
+	planted_after_traversal()
 
 
 ## Presentation axes only. Gameplay aim, hit rays and weapon markers stay in
@@ -2693,7 +2685,7 @@ func character_screen_direction(map_direction: Vector2, from_fist_guard := false
 	var map_root := bridge.get_parent_node_3d()
 	var point := actor_sprite.global_position
 	if from_fist_guard and bridge.has_method("get_fist_guard_world_position"):
-		var guard: Vector3 = bridge.get_fist_guard_world_position(PUNCH.HAND_POSE.GUARD_CENTER)
+		var guard: Vector3 = bridge.get_fist_guard_world_position(hand_presentation.guard_center())
 		if guard.is_finite():
 			point = guard
 	var world_direction := map_root.global_basis*Vector3(map_direction.x,0,map_direction.y)/32.
@@ -2701,11 +2693,15 @@ func character_screen_direction(map_direction: Vector2, from_fist_guard := false
 	return projected.normalized() if projected.length_squared()>.000001 else map_direction.normalized()
 
 func get_idle_breath_lift() -> float:
-	if dead or dashing or kick_active or vault_active or airborne_knockback or punch_active or is_instance_valid(mounted_vehicle):
-		return 0.0
+	return get_idle_breath_pose().x
+
+
+func get_idle_breath_pose() -> Vector3:
+	if dead or dashing or kick_active or vault_active or airborne_knockback or punch_active or _in_living_hit:
+		return Vector3.ZERO
 	if m24_prone_pose != null and m24_prone_pose.progress > 0.0:
-		return 0.0
-	return idle_breath_lift
+		return Vector3.ZERO
+	return idle_breath * (0.65 if is_instance_valid(mounted_vehicle) else 1.0)
 
 
 func supports_walk_run_pose() -> bool:
@@ -2718,7 +2714,7 @@ func supports_walk_run_pose() -> bool:
 	return not is_instance_valid(melee) or not melee.melee_action_active
 
 
-func _update_direction_animation(motion: Vector2, delta: float, stride_motion := Vector2.INF) -> void:
+func _update_direction_animation(motion: Vector2, delta: float, stride_motion := Vector2.INF, manual_walk := false) -> void:
 	if visual == null:
 		return
 
@@ -2762,10 +2758,10 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 	_update_punch_visual(screen_direction)
 
 	var suppress_idle_motion := dead or dashing or airborne_knockback or kick_active
-	idle_breath_lift = 0.0
+	idle_breath = Vector3.ZERO
 	var shared_stride := stride_motion != Vector2.INF and supports_walk_run_pose()
 	if shared_stride:
-		walk_run_pose.advance(stride_motion, movement_speed, delta)
+		walk_run_pose.advance(stride_motion, movement_speed, delta, manual_walk)
 	elif not walk_run_pose.action.is_empty():
 		walk_run_pose.reset()
 
@@ -2788,56 +2784,18 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 
 		_play_footsteps_for_gait()
 
-		var left_phase := sin(walk_animation_time)
-		var right_phase := sin(walk_animation_time + PI)
-
-		_set_part_position(
-			left_leg,
-			left_leg_base_position + Vector2(
-				roundf(
-					left_phase
-					* runtime_config.player_walk_leg_swing_pixels
-				),
-				-roundf(
-					maxf(left_phase, 0.0)
-					* runtime_config.player_walk_leg_lift_pixels
-				)
-			)
-		)
-
-		_set_part_position(
-			right_leg,
-			right_leg_base_position + Vector2(
-				roundf(
-					right_phase
-					* runtime_config.player_walk_leg_swing_pixels
-				),
-				-roundf(
-					maxf(right_phase, 0.0)
-					* runtime_config.player_walk_leg_lift_pixels
-				)
-			)
-		)
-
-		var bob := roundf(
-			absf(sin(walk_animation_time))
-			* runtime_config.player_walk_body_bob_pixels
-		)
-
-		walk_visual_bounce = -roundf(
-			absf(sin(walk_animation_time))
-			* runtime_config.player_walk_visual_bounce_pixels
-		)
-
-		_set_part_position(
-			body_pivot,
-			body_base_position + Vector2(0, -bob)
-		)
-
-		_set_part_position(
-			head_part,
-			head_base_position
-		)
+		var phase := fposmod(walk_animation_time / TAU, 1.0)
+		HUMANOID_RIG.sample(&"walk", phase * HUMANOID_RIG.duration(&"walk"))
+		var left := HUMANOID_RIG.foot_axes(&"foot_l")
+		var right := HUMANOID_RIG.foot_axes(&"foot_r")
+		var swing := runtime_config.player_walk_leg_swing_pixels
+		var lift := runtime_config.player_walk_leg_lift_pixels
+		_set_part_position(left_leg, left_leg_base_position + Vector2(left.z*swing, -(1.0-left.w)*lift))
+		_set_part_position(right_leg, right_leg_base_position + Vector2(right.z*swing, -(1.0-right.w)*lift))
+		var weight := minf(1.0,absf(left.z-right.z))
+		walk_visual_bounce = -weight * runtime_config.player_walk_visual_bounce_pixels
+		_set_part_position(body_pivot,body_base_position + Vector2.UP*weight*runtime_config.player_walk_body_bob_pixels)
+		_set_part_position(head_part,head_base_position)
 
 	elif suppress_idle_motion:
 		idle_animation_time = 0.0
@@ -2878,7 +2836,7 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 		)
 
 		var period := maxf(runtime_config.player_idle_breath_period, 0.1)
-		idle_breath_lift = BREATH.sample(idle_animation_time, period) * runtime_config.player_idle_body_breath_pixels
+		idle_breath = BREATH.pose(idle_animation_time, period) * runtime_config.player_idle_body_breath_pixels
 		var capture_lift := get_idle_breath_lift() if breath_presenter == null or breath_presenter.get_ref() == null else 0.0
 		_set_part_position(body_pivot, body_base_position + Vector2.UP * capture_lift)
 		_set_part_position(head_part, head_base_position)
@@ -2898,17 +2856,41 @@ func _update_direction_animation(motion: Vector2, delta: float, stride_motion :=
 			left_leg.position += (forward * punch_pose.feet.x).round()
 			right_leg.position.y -= roundf(punch_pose.feet.y)
 
+	if _throw_pose_time >= 0.0:
+		var length := HUMANOID_RIG.duration(&"throw")
+		_throw_pose_time = minf(_throw_pose_time + delta,length)
+		if not dead and not dashing and not kick_active:
+			HUMANOID_RIG.sample(&"throw",_throw_pose_time)
+			var torso := HUMANOID_RIG.joint(&"chest")
+			var arm := HUMANOID_RIG.joint(&"hand_r")
+			var side := 1.0 if facing_right else -1.0
+			body_pivot.position += Vector2(torso.x*side,torso.y)
+			body_pivot.rotation += torso.z*side
+			right_hand_part.position += Vector2(arm.x*side,arm.y)
+		if _throw_pose_time >= length: _throw_pose_time = -1
+	if _in_living_hit:
+		_in_living_hit = not _living_hit.advance(delta)
+		if not dead and not dashing and not vault_active:
+			var chest := _living_hit.chest
+			body_pivot.position += Vector2(chest.x,chest.y)
+			body_pivot.rotation += chest.z
+			left_hand_part.position += Vector2(_living_hit.limbs.x,_living_hit.limbs.y)
+			right_leg.position += Vector2(_living_hit.limbs.z,_living_hit.limbs.w)
 	_sync_heal_part_positions()
-
 
 func _apply_driving_pose() -> void:
 	var facing := character_screen_direction(get_aim_direction())
-	# Fold the legs into the footwell and bring both hands to the steering wheel.
-	left_leg.position += Vector2(facing.x * 3.0, -2.0 + facing.y * 2.0)
-	right_leg.position += Vector2(facing.x * 3.0, -2.0 + facing.y * 2.0)
-	body_pivot.position += Vector2(0.0, 3.0)
-	left_hand_part.position = Vector2(facing.x * 4.0 - 2.0, 4.0 + facing.y * 2.0)
-	right_hand_part.position = Vector2(facing.x * 4.0 + 2.0, 4.0 + facing.y * 2.0)
+	HUMANOID_RIG.sample(&"drive",HUMANOID_RIG.duration(&"drive"))
+	var left_boot := HUMANOID_RIG.socket(&"foot_l").origin
+	var right_boot := HUMANOID_RIG.socket(&"foot_r").origin
+	left_leg.position = left_leg_base_position + Vector2((left_boot.x+3.0)*facing.x,left_boot.y+2.0+2.0*facing.y)
+	right_leg.position = right_leg_base_position + Vector2((right_boot.x-2.0)*facing.x,right_boot.y+2.0+2.0*facing.y)
+	var hips := HUMANOID_RIG.joint(&"hips")
+	body_pivot.position = body_base_position+Vector2(hips.x*facing.x,hips.y)
+	# Retarget the grips onto the wheel centre in the current view.
+	var wheel := Vector2(facing.x*4.0,4.0+facing.y*2.0)
+	left_hand_part.position = wheel + Vector2.LEFT*2
+	right_hand_part.position = wheel + Vector2.RIGHT*2
 	left_hand_part.show()
 	right_hand_part.show()
 	_sync_heal_part_positions()
@@ -2933,157 +2915,13 @@ func _apply_kick_visual_offsets() -> void:
 		1.0
 	)
 
-	## 第一阶段：25%时到达后撤蓄力峰值。
-	## 第二阶段：55%时到达踢击最远点。
-	var windup_end := 0.25
-	var strike_end := 0.55
-
-	## 复用原本Kick配置，不新增配置字段。
-	var back_distance := runtime_config.kick_body_lean_pixels
-	var forward_distance := runtime_config.kick_body_lean_pixels * 1.5
-
-	## 起跳高度从腿伸展幅度自动派生。
-	var hop_height := maxf(
-		runtime_config.kick_leg_extension_pixels * 0.22,
-		3.0
-	)
-
-	var back_offset := (
-		-kick_direction
-		* back_distance
-	)
-
-	back_offset.y -= hop_height
-
-	var forward_offset := (
-		kick_direction
-		* forward_distance
-	)
-
-	## 踢到最远处仍然稍微离地。
-	forward_offset.y -= hop_height * 0.30
-
-	var maximum_lean := deg_to_rad(
-		runtime_config.kick_body_max_lean_degrees
-	)
-
-	maximum_lean *= _get_kick_lean_sign(
-		kick_direction
-	)
-
-	var leg_extension := 0.0
-
-	if progress < windup_end:
-		## --------------------------
-		## 第一阶段
-		## 快速起跳 + 后撤 + 后仰
-		## --------------------------
-		var t := clampf(
-			progress / windup_end,
-			0.0,
-			1.0
-		)
-
-		var eased := sin(
-			t * PI * 0.5
-		)
-
-		kick_character_offset = Vector2.ZERO.lerp(
-			back_offset,
-			eased
-		)
-
-		kick_body_lean_rotation = (
-			maximum_lean
-			* eased
-		)
-
-		## 蓄力时腿稍微往回缩。
-		leg_extension = lerpf(
-			0.0,
-			-0.15,
-			eased
-		)
-
-	elif progress < strike_end:
-		## --------------------------
-		## 第二阶段
-		## 从后仰位置猛地向前踢
-		## --------------------------
-		var t := clampf(
-			(progress - windup_end)
-			/ maxf(
-				strike_end - windup_end,
-				0.001
-			),
-			0.0,
-			1.0
-		)
-
-		var eased := 1.0 - pow(
-			1.0 - t,
-			2.0
-		)
-
-		kick_character_offset = back_offset.lerp(
-			forward_offset,
-			eased
-		)
-
-		## 后仰 → 中心 → 略微前压。
-		kick_body_lean_rotation = lerpf(
-			maximum_lean,
-			-maximum_lean * 0.22,
-			eased
-		)
-
-		## 腿从收缩迅速伸到最大。
-		leg_extension = lerpf(
-			-0.15,
-			1.0,
-			eased
-		)
-
-	else:
-		## --------------------------
-		## 第三阶段
-		## 收腿 + 落地 + 回原位
-		## --------------------------
-		var t := clampf(
-			(progress - strike_end)
-			/ maxf(
-				1.0 - strike_end,
-				0.001
-			),
-			0.0,
-			1.0
-		)
-
-		var eased := 1.0 - pow(
-			1.0 - t,
-			2.0
-		)
-
-		kick_character_offset = forward_offset.lerp(
-			Vector2.ZERO,
-			eased
-		)
-
-		kick_body_lean_rotation = lerpf(
-			-maximum_lean * 0.22,
-			0.0,
-			eased
-		)
-
-		leg_extension = lerpf(
-			1.0,
-			0.0,
-			eased
-		)
-
-	## --------------------------
-	## 腿本身的四方向移动
-	## --------------------------
+	HUMANOID_RIG.sample(&"kick", progress * HUMANOID_RIG.duration(&"kick"))
+	var root_pose := HUMANOID_RIG.joint(&"root")
+	var hop_height := maxf(runtime_config.kick_leg_extension_pixels * 0.22, 3.0)
+	kick_character_offset = kick_direction * root_pose.x * runtime_config.kick_body_lean_pixels / 3.0
+	kick_character_offset.y += root_pose.y * hop_height / 3.0
+	kick_body_lean_rotation = HUMANOID_RIG.joint(&"chest").z * runtime_config.kick_body_max_lean_degrees / 45.0 * _get_kick_lean_sign(kick_direction)
+	var leg_extension := HUMANOID_RIG.joint(&"foot_l").x / 12.0
 	var local_direction := kick_direction
 
 	## 源角色素材水平朝左。
@@ -4323,16 +4161,24 @@ func _update_vault(delta: float) -> void:
 			_finish_vault()
 			return
 	velocity = Vector2.ZERO
-	knockback_height = sin(progress * PI) * 16.0
-	vault_height = knockback_height
-	vault_visual_rotation = deg_to_rad(45.0) * sin(progress * PI)
 	_update_direction_animation(vault_direction, delta)
+	HUMANOID_RIG.sample(&"vault",progress*HUMANOID_RIG.duration(&"vault"))
+	var chest := HUMANOID_RIG.joint(&"chest")
+	var left := HUMANOID_RIG.joint(&"foot_l")
+	var right := HUMANOID_RIG.joint(&"foot_r")
+	knockback_height = -HUMANOID_RIG.joint(&"root").y * (16.0/9.0)
+	vault_height = knockback_height
+	vault_visual_rotation = chest.z * (45.0/16.0)
+	body_pivot.position = body_base_position + Vector2(chest.x,chest.y)
+	left_leg.position = left_leg_base_position + Vector2(left.x,left.y)
+	right_leg.position = right_leg_base_position + Vector2(right.x,right.y)
+	_sync_heal_part_positions()
 	_apply_vault_visual_state()
 	visual.rotation = vault_visual_rotation
 	heal_overlay.rotation = vault_visual_rotation
 	if progress >= 1.0:
 		_finish_vault()
-		SFX.play_event(&"vault_land")
+		_play_vault_contact()
 
 
 func _apply_vault_visual_state() -> void:
@@ -4628,15 +4474,9 @@ func _update_dash_roll_visual(progress: float, entry_angle: float = 0.0) -> void
 			else -1.0
 		)
 
-	var roll_angle: float
-	if not is_zero_approx(entry_angle):
-		roll_angle = lerpf(entry_angle, TAU * roll_sign, safe_progress)
-	else:
-		roll_angle = (
-			TAU
-			* safe_progress
-			* roll_sign
-		)
+	HUMANOID_RIG.sample(&"dash_roll",safe_progress)
+	var root_pose := HUMANOID_RIG.joint(&"root")
+	var roll_angle := root_pose.z * roll_sign + entry_angle * (1.0-safe_progress)
 
 	# Keep the canonical visual scale throughout the roll.  The apparent lift is
 	# expressed by rotation and the existing visual offset, never by scaling the
@@ -4673,14 +4513,7 @@ func _update_dash_roll_visual(progress: float, entry_angle: float = 0.0) -> void
 	# ------------------------------------------------------------
 	# 翻滚时轻微离地
 	# ------------------------------------------------------------
-	var hop_height: float = 4.0
-
-	var hop_offset: Vector2 = Vector2(
-		0.0,
-		-sin(
-			safe_progress * PI
-		) * hop_height
-	)
+	var hop_offset := Vector2(0.0, root_pose.y)
 
 	var previous_roll_offset: Vector2 = (
 		dash_roll_visual_offset
@@ -4977,7 +4810,7 @@ func _update_dash(delta: float) -> void:
 	if progress >= 1.0:
 		if dash_vault_segment_obstacle != null and is_instance_valid(dash_vault_segment_obstacle):
 			if dash_vault_segment_obstacle.is_in_group(&"pushable_prop"):
-				SFX.play_event(&"vault_land")
+				_play_vault_contact()
 			remove_collision_exception_with(dash_vault_segment_obstacle)
 			dash_vault_exceptions.erase(dash_vault_segment_obstacle)
 		dash_vault_segment_obstacle = null
@@ -5231,6 +5064,10 @@ func receive_damage(
 		if actual_damage >= 25.0 or health_ratio <= 0.35 or current_health <= 0.0:
 			hurt_level = &"heavy"
 
+		if current_health > 0.0:
+			var reaction := HIT_REACTION.Reaction.REEL if hurt_level == &"heavy" else HIT_REACTION.Reaction.FOLD
+			_living_hit.begin(reaction,character_screen_direction(hurt_dir,false),character_screen_direction(get_aim_direction(),false))
+			_in_living_hit = true
 		_request_combat_camera_impulse(hurt_level, hurt_dir)
 
 	player_hp_bar.show_after_damage(
@@ -5242,6 +5079,7 @@ func receive_damage(
 	queue_redraw()
 
 	if current_health <= 0.0:
+		death_hit_direction = hurt_dir
 		_commit_death(hurt_dir)
 	else:
 		SFX.play_event(
@@ -5261,9 +5099,13 @@ func _commit_death(impact: Vector2, report_health: bool = false) -> void:
 	var world := _dream_world()
 	if last_damage_source != &"exterior_fall" and visible and is_instance_valid(visual):
 		death_ragdoll = DEATH_RAGDOLL.new()
-		if selected_weapon_id != M24_ID:
+		if not crt_death_presentation and selected_weapon_id != M24_ID:
 			death_ragdoll.detach_weapon(self, world, held_weapon_sprite, direction)
 	dead = true
+	if crt_death_presentation:
+		_hold_death_motion = true
+		velocity = Vector2.ZERO
+		movement_enabled = false
 	_refresh_m24_back_pose(character_facing_index)
 	knockback_recovery_left = 0.0
 	_cancel_vault()
@@ -5283,14 +5125,19 @@ func _commit_death(impact: Vector2, report_health: bool = false) -> void:
 		var parts: Array[Node2D] = [body_pivot, left_hand_part, right_hand_part, left_leg, right_leg]
 		death_ragdoll.begin(self, world, visual, visual_home_position, parts, direction, incoming_velocity, initial_height)
 		set_meta(&"player_death_ragdoll", true)
-		var clock := _get_dream_time_controller()
-		if clock != null:
-			clock.start_player_death_shot(self)
+		if not crt_death_presentation:
+			var clock := _get_dream_time_controller()
+			if clock != null:
+				clock.start_player_death_shot(self)
 	if report_health:
 		health_changed.emit(current_health, maximum_health)
 	if last_damage_source != &"exterior_fall" or not get_meta(&"exterior_fall_wilhelm", false):
 		SFX.play_event(&"death")
 	died.emit()
+
+
+func resume_crt_death_motion() -> void:
+	_hold_death_motion = false
 
 
 func is_death_shot_playing() -> bool:
@@ -5325,6 +5172,8 @@ func revive_for_floor_restart(
 	permanent_upgrades: Dictionary = runtime_permanent_upgrades
 ) -> void:
 	release_death_shot()
+	_hold_death_motion = false
+	death_hit_direction = Vector2.ZERO
 	if death_ragdoll != null:
 		death_ragdoll.restore()
 		death_ragdoll = null
@@ -6117,7 +5966,7 @@ func _start_reload(weapon_id: String) -> bool:
 	if weapon_id == selected_weapon_id:
 		_begin_reload_visual(state.reload_left)
 		_emit_ammo_state()
-		SFX.play_weapon_reload()
+		SFX.play_at_contact(_dream_world(), &"weapon_reload", global_position)
 
 	return true
 
@@ -6159,7 +6008,7 @@ func _begin_reload_visual(duration: float) -> void:
 	reload_visual_tween.tween_method(
 		_set_reload_visual_rotation,
 		0.0,
-		TAU,
+		HUMANOID_RIG.duration(&"reload"),
 		maxf(
 			duration,
 			0.01
@@ -6173,9 +6022,9 @@ func _begin_reload_visual(duration: float) -> void:
 	)
 
 
-func _set_reload_visual_rotation(value: float) -> void:
-	reload_visual_pivot.rotation = value
-
+func _set_reload_visual_rotation(seconds: float) -> void:
+	HUMANOID_RIG.sample(&"reload",seconds)
+	reload_visual_pivot.rotation = HUMANOID_RIG.joint(&"weapon").z
 
 func _finish_reload_visual() -> void:
 	reload_visual_pivot.rotation = 0.0
@@ -6408,27 +6257,14 @@ func _on_weapon_fired(multiplier: float) -> void:
 			)
 		)
 
-		weapon_visual_tween.tween_property(
-			weapon_motion,
-			"position:x",
-			recoil,
-			runtime_config.weapon_recoil_kick_seconds
-		)
+		weapon_visual_tween.tween_method(_apply_recoil_pose.bind(-recoil),0.0,.04,runtime_config.weapon_recoil_kick_seconds)
 		if selected_weapon_id == M24_ID:
-			# Give the full recoil pose one tick before easing back to aim.
 			weapon_visual_tween.tween_interval(1.0 / Engine.physics_ticks_per_second)
+		weapon_visual_tween.tween_method(_apply_recoil_pose.bind(-recoil),.04,HUMANOID_RIG.duration(&"fire"),runtime_config.weapon_recoil_return_seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
-		weapon_visual_tween.tween_property(
-			weapon_motion,
-			"position:x",
-			0.0,
-			runtime_config.weapon_recoil_return_seconds
-		).set_trans(
-			Tween.TRANS_QUAD
-		).set_ease(
-			Tween.EASE_OUT
-		)
-
+func _apply_recoil_pose(seconds: float, distance: float) -> void:
+	HUMANOID_RIG.sample(&"fire",seconds)
+	weapon_motion.position.x = HUMANOID_RIG.joint(&"weapon").x * distance
 
 func _on_melee_impact(hit_something: bool) -> void:
 	if not hit_something or dead:
@@ -6573,33 +6409,8 @@ func _finish_melee_swing_visual() -> void:
 
 
 func _set_melee_swing_progress(progress: float) -> void:
-	var normalized: float = clampf(progress, 0.0, 1.0)
-	var stage_value: float = normalized * 6.0
-	var stage_index: int = clampi(int(stage_value), 0, 5)
-	var local_t: float = clampf(
-		stage_value - float(stage_index),
-		0.0,
-		1.0
-	)
-	var eased_t: float = local_t
-	if stage_index == 0:
-		eased_t = local_t * local_t
-	elif stage_index >= 1 and stage_index <= 3:
-		# 中段快速加速，并把最大挥击速度集中在Impact附近。
-		eased_t = 1.0 - pow(1.0 - local_t, 2.0)
-	else:
-		eased_t = 1.0 - pow(1.0 - local_t, 2.0)
-
-	var angle_degrees: float
-	match stage_index:
-		0: angle_degrees = lerpf(-108.0, -96.0, eased_t)
-		1: angle_degrees = lerpf(-96.0, -60.0, eased_t)
-		2: angle_degrees = lerpf(-60.0, 20.0, eased_t)
-		3: angle_degrees = lerpf(20.0, 104.0, eased_t)
-		4: angle_degrees = lerpf(104.0, 72.0, eased_t)
-		_: angle_degrees = lerpf(72.0, 0.0, eased_t)
-	_set_melee_swing_angle(deg_to_rad(angle_degrees))
-
+	HUMANOID_RIG.sample(&"melee_swing",clampf(progress,0,1))
+	_set_melee_swing_angle(HUMANOID_RIG.joint(&"weapon").z)
 
 func _play_melee_character_visual() -> void:
 	# Body lean is sampled by apply_melee_swing_snapshot, never a second Tween.
@@ -6612,145 +6423,20 @@ func _play_melee_character_visual() -> void:
 
 
 func _set_lucille_character_animation_progress(progress: float) -> void:
-	var windup_seconds := maxf(
-		runtime_config.lucille_character_windup_seconds,
-		0.01
-	)
-
-	var strike_seconds := maxf(
-		runtime_config.lucille_character_strike_seconds,
-		0.01
-	)
-
-	var recover_seconds := maxf(
-		runtime_config.lucille_character_recover_seconds,
-		0.01
-	)
-
-	var total_seconds := maxf(
-		windup_seconds
-		+ strike_seconds
-		+ recover_seconds,
-		0.001
-	)
-
-	var windup_end := (
-		windup_seconds
-		/ total_seconds
-	)
-
-	var strike_end := (
-		(windup_seconds + strike_seconds)
-		/ total_seconds
-	)
-
-	var windup_offset := (
-		-lucille_attack_direction
-		* runtime_config.lucille_character_back_pixels
-	)
-
-	windup_offset.y -= (
-		runtime_config.lucille_character_hop_pixels
-	)
-
-	var strike_offset := (
-		lucille_attack_direction
-		* runtime_config.lucille_character_forward_pixels
-	)
-
-	strike_offset.y -= (
-		runtime_config.lucille_character_hop_pixels
-		* 0.35
-	)
-
-	var lean_sign := _get_lucille_lean_sign(
-		lucille_attack_direction
-	)
-
-	var maximum_back_lean := (
-		deg_to_rad(
-			runtime_config.lucille_character_back_lean_degrees
-		)
-		* lean_sign
-	)
-
-	if progress < windup_end:
-		var t := clampf(
-			progress / maxf(
-				windup_end,
-				0.001
-			),
-			0.0,
-			1.0
-		)
-
-		var eased := sin(
-			t * PI * 0.5
-		)
-
-		lucille_character_offset = Vector2.ZERO.lerp(
-			windup_offset,
-			eased
-		)
-
-		lucille_body_lean_rotation = (
-			maximum_back_lean
-			* eased
-		)
-
-	elif progress < strike_end:
-		var t := clampf(
-			(progress - windup_end)
-			/ maxf(
-				strike_end - windup_end,
-				0.001
-			),
-			0.0,
-			1.0
-		)
-
-		var eased := 1.0 - pow(
-			1.0 - t,
-			2.0
-		)
-
-		lucille_character_offset = windup_offset.lerp(
-			strike_offset,
-			eased
-		)
-
-		lucille_body_lean_rotation = lerpf(
-			maximum_back_lean,
-			-maximum_back_lean * 0.28,
-			eased
-		)
-
-	else:
-		var t := clampf(
-			(progress - strike_end)
-			/ maxf(
-				1.0 - strike_end,
-				0.001
-			),
-			0.0,
-			1.0
-		)
-
-		var eased := 1.0 - pow(
-			1.0 - t,
-			2.0
-		)
-
-		lucille_character_offset = strike_offset.lerp(
-			Vector2.ZERO,
-			eased
-		)
-
-		lucille_body_lean_rotation = lerpf(
-			-maximum_back_lean * 0.28,
-			0.0,
-			eased
-		)
+	var windup := maxf(.01,runtime_config.lucille_character_windup_seconds)
+	var strike := maxf(.01,runtime_config.lucille_character_strike_seconds)
+	var recover := maxf(.01,runtime_config.lucille_character_recover_seconds)
+	var elapsed := clampf(progress,0,1)*(windup+strike+recover)
+	var time := elapsed/windup
+	if elapsed >= windup+strike:
+		time = 2.0+(elapsed-windup-strike)/recover
+	elif elapsed >= windup:
+		time = 1.0+(elapsed-windup)/strike
+	HUMANOID_RIG.sample(&"swing_weight",time)
+	var weight := HUMANOID_RIG.joint(&"gesture")
+	var travel := -weight.x*runtime_config.lucille_character_back_pixels + weight.y*runtime_config.lucille_character_forward_pixels
+	lucille_character_offset = lucille_attack_direction * travel + Vector2.UP * runtime_config.lucille_character_hop_pixels * (weight.x+.35*weight.y)
+	lucille_body_lean_rotation = _get_lucille_lean_sign(lucille_attack_direction) * deg_to_rad(runtime_config.lucille_character_back_lean_degrees) * (weight.x-.28*weight.y)
 
 
 func _get_lucille_lean_sign(direction: Vector2) -> float:
@@ -7088,7 +6774,7 @@ func _camera_plane_aim_direction_at(mouse: Vector2, from_fist_guard: bool) -> Ve
 		return Vector2.ZERO
 	var aim_origin_world: Vector3
 	if from_fist_guard and bridge.has_method("get_fist_guard_world_position"):
-		aim_origin_world = bridge.get_fist_guard_world_position(PUNCH.HAND_POSE.GUARD_CENTER)
+		aim_origin_world = bridge.get_fist_guard_world_position(hand_presentation.guard_center())
 	elif projectile_origin != null and bridge.has_method("get_weapon_visual_snapshot"):
 		var origin_marker := aim_origin if selected_weapon_id == M24_ID else projectile_origin
 		var snapshot: Dictionary = bridge.get_weapon_visual_snapshot(origin_marker.global_position)

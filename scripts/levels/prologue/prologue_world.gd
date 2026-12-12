@@ -10,6 +10,8 @@ const METRO_AREA := preload("res://scripts/levels/prologue/metro/linked_metro_ar
 const TRAIN_CHAPTER := preload("res://scripts/levels/prologue/metro/train_chapter.gd")
 const VAN_AMBUSH := preload("res://scripts/levels/prologue/level_02/parking_van_ambush.gd")
 const GARAGE_EXIT_LINGER := preload("res://scripts/levels/prologue/level_02/garage_exit_phone_linger.gd")
+const PROLOGUE_MUSIC := preload("res://scripts/levels/prologue/prologue_music.gd")
+const MUSIC_CUE := PROLOGUE_MUSIC.Cue
 const COMBAT_BARKS := preload("res://scripts/story/combat_bark_director.gd")
 const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
 const TIMELINE_CARD := preload("res://scenes/story/twenty_minutes_earlier.tscn")
@@ -23,7 +25,7 @@ const GARAGE_ROOM_ID := 4
 const STORAGE_ROOM_ID := GARAGE_ROOM_ID + 1
 const STORAGE_OFFSET := GARAGE_OFFSET + Vector2i(GARAGE_AREA.EXIT.end.x, GARAGE_AREA.EXIT.position.y)
 const STORAGE_MOUTH_X := STORAGE_OFFSET.x + STORAGE_AREA.WEST_EDGE
-const STORAGE_REVEAL_X := STORAGE_MOUTH_X + .42
+const GARAGE_EXIT_WALK_X := STORAGE_MOUTH_X - .80
 const STORAGE_ENTRY_POSITION := Vector2(STORAGE_OFFSET) + Vector2(.92, .5)
 const TRANSIT_ROOM_ID := STORAGE_ROOM_ID + 1
 const STORAGE_EXIT_EDGE := STORAGE_OFFSET + Vector2i(STORAGE_AREA.EXIT.end.x, STORAGE_AREA.EXIT.position.y)
@@ -86,6 +88,7 @@ var _storage_backstop: CollisionShape2D
 var _storage_door: PhysicalDoor3D
 var _garage_boss: GARAGE_BOSS_CINEMATIC
 var _garage_exit_linger: GARAGE_EXIT_LINGER
+var _prologue_music: PROLOGUE_MUSIC
 var _combat_barks: COMBAT_BARKS
 var _transit_art: Node3D
 var _transit: TRANSIT_AREA
@@ -152,8 +155,6 @@ func _ready() -> void:
 	super._ready()
 	run_interface.hud.hide()
 	player.collision_mask |= METRO_AREA.PLAYER_EDGE_LAYER
-	if is_instance_valid(player) and not player.died.is_connected(_on_prologue_player_died):
-		player.died.connect(_on_prologue_player_died)
 	if is_instance_valid(player) and player.has_signal(&"empty_fire_attempted") and not player.empty_fire_attempted.is_connected(_on_player_empty_fire_attempted):
 		player.empty_fire_attempted.connect(_on_player_empty_fire_attempted)
 
@@ -407,6 +408,9 @@ func _spawn_elevator() -> bool:
 
 
 func _clear_generated_building() -> void:
+	if is_instance_valid(_prologue_music):
+		_prologue_music.queue_free()
+		_prologue_music = null
 	_cancel_garage_boss()
 	_cancel_garage_exit_linger()
 	if _entry_orders != null:
@@ -590,19 +594,11 @@ func _activate_tutorial_stage() -> void:
 	_update_camera_and_actor_projection(0.0)
 
 
-func _on_prologue_player_died() -> void:
-	if _tutorial_active and is_instance_valid(_tutorial_stage):
-		_tutorial_stage.handle_player_death()
-
-
 func restart_current_floor_after_death() -> bool:
 	if not is_instance_valid(player):
 		return false
 	if _tutorial_active and is_instance_valid(_tutorial_stage):
-		if is_instance_valid(run_interface):
-			run_interface._clear_death_presentation()
-		_tutorial_stage.handle_player_death()
-		return true
+		return _tutorial_stage.restart_from_tutorial_checkpoint()
 	if _had_tutorial_hard_cut:
 		_resume_maintenance_after_death = true
 		if is_instance_valid(run_interface):
@@ -972,10 +968,13 @@ func _physics_process(delta: float) -> void:
 		elif _entry_orders != null:
 			_entry_orders.advance(delta)
 		return
-	if _train_transfer:
-		return
-	if _train != null:
+	if not _train_transfer and _train != null:
 		_train.advance(delta)
+	# Start the downbeat in the same physics tick as the train phase change.
+	# The first combat frame can take longer to draw than the entire handoff.
+	if _prologue_music != null:
+		_prologue_music.set_cue(_prologue_music_cue())
+	if _train_transfer or _train != null:
 		return
 	if player.dead:
 		_cancel_garage_boss()
@@ -1020,7 +1019,7 @@ func _physics_process(delta: float) -> void:
 		var cleared := not spawn_content or (is_instance_valid(van_ambush) and van_ambush.stage == VAN_AMBUSH.Stage.COMPLETE
 			and _get_alive_employee_count() == 0)
 		_set_exit_access(_storage_backstop, cleared)
-		if cleared and x >= STORAGE_REVEAL_X and room_id == STORAGE_ROOM_ID:
+		if cleared and x >= GARAGE_EXIT_WALK_X and (GARAGE_AREA.EXIT.has_point(cell - GARAGE_OFFSET) or room_id == STORAGE_ROOM_ID):
 			_begin_garage_exit_linger()
 	else:
 		var cleared := not spawn_content or (opening_complete and not is_wounded_guard_dialogue_active()
@@ -1055,6 +1054,7 @@ func is_player_dash_landing_allowed(position: Vector2) -> bool:
 
 
 func _arrive_in_garage(play_intro := true) -> void:
+	_ensure_prologue_music()
 	garage_visible = true
 	_set_exit_access(_backstop, false)
 	_retire_region(_maintenance_nodes, 0, GARAGE_ROOM_ID)
@@ -1106,11 +1106,13 @@ func _begin_garage_exit_linger() -> void:
 	_garage_exit_linger.name = "GarageExitPhoneLinger"
 	add_child(_garage_exit_linger)
 	_garage_exit_linger.completed.connect(_on_garage_exit_linger_completed, CONNECT_ONE_SHOT)
-	_garage_exit_linger.start(self, GARAGE_OFFSET, phone, STORAGE_ENTRY_POSITION * CELL_PIXELS)
+	_garage_exit_linger.start(self, GARAGE_OFFSET, phone, STORAGE_ENTRY_POSITION * CELL_PIXELS, GARAGE_EXIT_WALK_X * CELL_PIXELS)
 
 
 func _on_garage_exit_linger_completed() -> void:
 	var cover: CanvasLayer = _garage_exit_linger.handoff_black_cover() if is_instance_valid(_garage_exit_linger) else null
+	if is_instance_valid(cover):
+		cover.reparent(self, false)
 	if is_instance_valid(_garage_exit_linger):
 		_garage_exit_linger.queue_free()
 	_garage_exit_linger = null
@@ -1271,6 +1273,7 @@ func _begin_train_preparation() -> void:
 func begin_train_chapter(start_black := false) -> void:
 	if _train_transfer or _train != null or player.dead:
 		return
+	_ensure_prologue_music()
 	if is_instance_valid(_combat_barks):
 		_combat_barks.clear_all()
 	_train_transfer = true
@@ -1529,6 +1532,12 @@ func get_projected_projectile_wall_layer() -> int:
 	return TRAIN_CHAPTER.CONSIST.PROJECTED_BALLISTIC_WALL if _train != null else 0
 
 
+func get_death_blood_floor_trace() -> Callable:
+	if _tutorial_active and is_instance_valid(_tutorial_stage):
+		return _tutorial_stage.facility.trace_death_blood_floor
+	return Callable()
+
+
 func _is_blood_ground_allowed(point: Vector2) -> bool:
 	return ((_train == null or _train.supports_blood_stamp(Rect2(point, Vector2.ZERO)))
 		and super._is_blood_ground_allowed(point))
@@ -1606,6 +1615,56 @@ func _update_camera_and_actor_projection(delta: float = 0.0) -> void:
 		_garage_boss.update_speech_anchor()
 	if _train != null:
 		_train.update_speech_anchor()
+
+
+func _ensure_prologue_music() -> void:
+	# Checkpoint 0-6 skips the garage. Normal boarding keeps the existing players.
+	if _prologue_music != null or not spawn_content or bool(get_meta(&"test_train_whitebox", false)):
+		return
+	var settings := get_node_or_null("/root/SettingsManager")
+	if settings != null and settings.is_music_suppressed():
+		return
+	_prologue_music = PROLOGUE_MUSIC.new()
+	_prologue_music.name = "PrologueMusic"
+	add_child(_prologue_music)
+
+
+func _prologue_music_cue() -> PROLOGUE_MUSIC.Cue:
+	if player.dead:
+		return MUSIC_CUE.DEAD
+	if _train_transfer:
+		return MUSIC_CUE.BOARD
+	if _train != null:
+		match _train.phase:
+			TRAIN_CHAPTER.Phase.APPROACH:
+				return MUSIC_CUE.TAUNT if _train._taunt_line >= 0 else MUSIC_CUE.APPROACH
+			TRAIN_CHAPTER.Phase.BOSS:
+				return MUSIC_CUE.BARK if _train._combat_bark_left > 0.0 else MUSIC_CUE.FIGHT
+			TRAIN_CHAPTER.Phase.COMPLETE:
+				return MUSIC_CUE.END
+		return MUSIC_CUE.RECOVER if boss_defeated else MUSIC_CUE.ROUTE
+	if is_instance_valid(_garage_boss):
+		return MUSIC_CUE.WAIT
+	if is_instance_valid(_garage_exit_linger):
+		var t := _garage_exit_linger.elapsed
+		if t >= GARAGE_EXIT_LINGER.BUZZ2_END:
+			return MUSIC_CUE.ROUTE
+		return MUSIC_CUE.BUZZ if t >= GARAGE_EXIT_LINGER.BUZZ1_START - .35 else MUSIC_CUE.PHONE
+	if not garage_exit_reached and is_instance_valid(van_ambush):
+		match van_ambush.stage:
+			VAN_AMBUSH.Stage.DRIVING:
+				return MUSIC_CUE.DRIVE
+			VAN_AMBUSH.Stage.CRASHED:
+				return MUSIC_CUE.CRASH
+	if garage_visible:
+		# Other input holds can outlast the camera's return to Rei.
+		if not player.movement_enabled or not player.attacking_enabled or not player.dash_enabled \
+				or player.scripted_locomotion_active or player.phone_input_locked or is_intro_input_locked():
+			return MUSIC_CUE.WAIT
+		return MUSIC_CUE.GARAGE
+	if _metro != null and _metro._service == METRO_AREA.Service.NEXT_TRAIN:
+		return MUSIC_CUE.PLATFORM
+	return MUSIC_CUE.ROUTE
 
 
 func duck_garage_bed() -> void:

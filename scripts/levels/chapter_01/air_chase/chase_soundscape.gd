@@ -10,7 +10,9 @@ const CROWD := preload("res://sfx/chapter18/market.res")
 const WIND := preload("res://sfx/chapter18/slipstream.res")
 const HOVER_LIFT := preload("res://sfx/chapter18/hover_lift.res")
 const HOVER_THRUST := preload("res://sfx/chapter18/hover_thrust.res")
-const BOOST_BURST := preload("res://sfx/chapter18/boost_burst.res")
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
+const CARGO := preload("res://scripts/levels/chapter_01/rescue_taxi_cargo.gd")
+const TAXI_AUDIO := preload("res://scripts/audio/hover_taxi_audio.gd")
 const TRAIN := preload("res://sfx/metro/metro_roll.wav")
 const PASS_CLIPS := [
 	preload("res://sfx/chapter18/car_pass_a.res"),
@@ -22,7 +24,7 @@ const PASS_RADIUS := 38.0
 const APPROACH_RADIUS := 27.0
 const PASS_SPACING := 0.45
 const TRAIN_DISTANCE := 83.0
-const HOVER_DB := -23.0
+const HOVER_DB := -26.0
 const HOVER_PITCH := 0.93
 const THRUST_IDLE_DB := -56.0
 const THRUST_IDLE_PITCH := 0.88
@@ -51,7 +53,16 @@ var _street: STREET_AMBIENCE
 var _wind: AudioStreamPlayer3D
 var _motor: AudioStreamPlayer3D
 var _thrust: AudioStreamPlayer3D
-var _boost_burst: AudioStreamPlayer
+var _boost_burst: AudioStreamPlayer3D
+var _counter_jet: AudioStreamPlayer3D
+var _lid: AudioStreamPlayer3D
+var _case_stop: AudioStreamPlayer3D
+var _braking := false
+var _brake_ready := 0.0
+var _lid_raised := false
+var _case_origin := 0.0
+var _last_case_time := -1.0
+var _pursuit: AudioStreamPlayer3D
 var _thrust_load := 0.0
 var _markets: Array[AudioStreamPlayer3D] = []
 var _rail_services: Array[RAIL.Run] = []
@@ -74,12 +85,15 @@ func configure(camera: Camera3D, cab: Node3D, rear_outlet: Vector3, fleet: FLEET
 	_wind = _cab_loop(cab, "Slipstream", WIND, Vector3(0.59, 0.78, 0.90), -58.0)
 	_motor = _cab_loop(cab, "HoverMotor", HOVER_LIFT, Vector3(0.0, 0.22, -0.16), HOVER_DB)
 	_thrust = _cab_loop(cab, "TaxiThrust", HOVER_THRUST, rear_outlet, THRUST_IDLE_DB)
-	_boost_burst = AudioStreamPlayer.new()
-	_boost_burst.name = "TaxiBoostBurst"
-	_boost_burst.bus = &"SFX"
-	_boost_burst.stream = BOOST_BURST
-	_boost_burst.volume_db = -8.5
-	add_child(_boost_burst)
+	# The chase listener rides 35 m behind the taxi, further back under boost.
+	_boost_burst = TAXI_AUDIO.mount(cab, &"TaxiBoostBurst", TAXI_AUDIO.BURST, rear_outlet, -11.5, 110.0, 64.0)
+	_counter_jet = TAXI_AUDIO.mount(cab, &"CounterJet", CONTACTS.COUNTER_JET, TAXI_AUDIO.FRONT, -17.5, 110.0, 64.0)
+	# The first patrol is the lead pursuer, also used by the chase proximity indicator.
+	if not fleet.patrols.is_empty():
+		_pursuit = TAXI_AUDIO.mount(fleet.patrols[0].rig, &"PursuitThrust", HOVER_THRUST,
+			TAXI_AUDIO.REAR, -24.0, 94.0, 48.0)
+		_pursuit.panning_strength = 1.65
+		_pursuit.pitch_scale = 1.12
 
 	for i in 2:
 		var market := _spatial_voice(self, "MarketBank%d" % i, 24.0, 72.0)
@@ -128,10 +142,59 @@ func present(delta: float, origin_at: float, started: bool, run: ROUTE, throttle
 	var load := clampf(0.53 * speed + 0.26 * throttle + (0.52 if run.boosting else 0.0), 0.0, 1.0)
 	_mix_propulsion(delta, speed, load if moving else 0.0, duck)
 
+	if _pursuit != null:
+		var proximity := 1.0 - smoothstep(5.0, 19.0, run.nearest_pursuer()) if moving else 0.0
+		if proximity > 0.0 and not _pursuit.playing:
+			_pursuit.play()
+		_pursuit.volume_db = move_toward(_pursuit.volume_db, lerpf(-64.0, -24.0, proximity) - duck, 75.0 * delta)
+		if proximity <= 0.0 and _pursuit.volume_db <= -63.0:
+			_pursuit.stop()
 	_mix_market(camera_address, origin_at, duck)
 	_mix_trains(listener, delta, duck)
 	if delta > 0.0:
 		_mix_passes(listener, delta, duck)
+
+
+func attach_cargo(cargo: CARGO.Tailgate) -> void:
+	_lid = TAXI_AUDIO.mount(cargo.lid_anchor(), &"TailgateStop", CONTACTS.LID, Vector3.ZERO, -18.5, 100.0, 60.0)
+	_case_stop = TAXI_AUDIO.mount(cargo.case_anchor(), &"CaseStop", CONTACTS.CASE_STOP, Vector3.ZERO, -20.0, 100.0, 60.0)
+
+
+func update_brake(pressure: float, before: float, run: ROUTE) -> void:
+	if pressure < .18:
+		_braking = false
+	elif not _braking and pressure >= .55:
+		_braking = true
+		if before >= 14.0 and run.speed < before and run.impact_time <= 0.0 and run.elapsed >= _brake_ready \
+				and run.outcome == ROUTE.Outcome.RUNNING:
+			_counter_jet.play()
+			_brake_ready = run.elapsed + .65
+
+
+func update_cargo(lift: float, slide: float, time: float) -> void:
+	# Only the first return from a full lift clicks. The two smaller rebounds stay quiet.
+	if lift >= .46:
+		_lid_raised = true
+	elif _lid_raised and lift <= .065:
+		_lid_raised = false
+		_lid.play()
+	if absf(slide) >= .999 and absf(slide - _case_origin) > .55:
+		_case_origin = slide
+		if time - _last_case_time >= .35:
+			_case_stop.play()
+			_last_case_time = time
+
+
+func _stop_contacts() -> void:
+	_counter_jet.stop()
+	if _lid != null:
+		_lid.stop()
+		_case_stop.stop()
+	_braking = false
+	_brake_ready = 0.0
+	_lid_raised = false
+	_case_origin = 0.0
+	_last_case_time = -1.0
 
 
 func play_boost_burst() -> void:
@@ -139,7 +202,11 @@ func play_boost_burst() -> void:
 
 
 func reset() -> void:
+	_stop_contacts()
 	_boost_burst.stop()
+	if _pursuit != null:
+		_pursuit.stop()
+		_pursuit.volume_db = -64.0
 	for voice in _passes:
 		voice.player.stop()
 		voice.vehicle = null
@@ -167,7 +234,11 @@ func reset() -> void:
 
 func stop() -> void:
 	_street.stop()
+	_stop_contacts()
 	_boost_burst.stop()
+	if _pursuit != null:
+		_pursuit.stop()
+		_pursuit.volume_db = -64.0
 	for voice in [_wind, _motor, _thrust]:
 		voice.stop()
 	for voice in _markets:
@@ -184,9 +255,9 @@ func _mix_propulsion(delta: float, speed: float, load: float, duck: float) -> vo
 	var blend := 1.0 - exp(-delta * 8.0)
 	var pitch := HOVER_PITCH + 0.18 * speed + 0.07 * _thrust_load
 	_motor.pitch_scale = lerpf(_motor.pitch_scale, pitch, blend)
-	_motor.volume_db = lerpf(_motor.volume_db, lerpf(HOVER_DB, -12.5, speed) - 0.5 * duck, blend)
+	_motor.volume_db = lerpf(_motor.volume_db, lerpf(HOVER_DB, -15.5, speed) - 0.5 * duck, blend)
 	_thrust.pitch_scale = lerpf(THRUST_IDLE_PITCH, 1.29, _thrust_load)
-	_thrust.volume_db = lerpf(THRUST_IDLE_DB, -14.0, smoothstep(0.05, 0.90, _thrust_load)) - duck
+	_thrust.volume_db = lerpf(THRUST_IDLE_DB, -17.0, smoothstep(0.05, 0.90, _thrust_load)) - duck
 
 
 func _mix_market(camera_address: float, origin_at: float, duck: float) -> void:

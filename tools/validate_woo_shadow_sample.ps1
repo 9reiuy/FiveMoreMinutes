@@ -38,9 +38,12 @@ $beforeHashes = @{}
 foreach ($sourceFile in $sourceFiles) { $beforeHashes[$sourceFile.FullName] = (Get-FileHash -LiteralPath $sourceFile.FullName).Hash }
 $originalAppData = $env:APPDATA
 $originalLocalData = $env:LOCALAPPDATA
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache = $process = $null
 try {
     $env:APPDATA = Join-Path $outputPath 'appdata'
     $env:LOCALAPPDATA = Join-Path $outputPath 'localappdata'
+    $renderCache = Start-FmmTestCache
     $arguments = @('--path', ('"' + $projectPath + '"'), '--rendering-method', 'forward_plus', '--audio-driver', 'Dummy', '--position', '50,50', '--resolution', '1280x720', '--script', $scriptPath)
     if ($Baseline) { $arguments += @('--', '--baseline') }
     if ($Profile -eq 'Surface' -and $Mode -eq 'Performance') { $arguments += @('--', '--surface-check') }
@@ -57,6 +60,7 @@ try {
     Write-Output "Exit: $($process.ExitCode)"
     exit $process.ExitCode
 } finally {
+    Complete-FmmTestCache $renderCache $process
     $env:APPDATA = $originalAppData
     $env:LOCALAPPDATA = $originalLocalData
 }

@@ -1,11 +1,8 @@
 extends RefCounted
 
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 const MATERIAL := preload("res://scripts/levels/chapter_01/air_chase/chase_street_patrons.gdshader")
-const BODIES := preload("res://art/characters/workers/performance.png")
-const STEPS := preload("res://art/characters/workers/steps.png")
-const SEATING := preload("res://scripts/story/pixel_actor_seating.gd")
-const TOURIST_LAVENDER := preload("res://art/Dream/enemy/Tourist.png")
-const TOURIST_RIBBONS := preload("res://art/Dream/enemy/Tourist2.png")
+const CROWD := preload("res://art/characters/humanoid_spine/crowd.png")
 
 enum Outfit { WORKER = -1, TOURIST = 3, TOURIST_2 = 4 }
 
@@ -47,7 +44,8 @@ class RouteWalker:
 		batch.set_instance_transform(index,Transform3D(turn,from.lerp(to,step)))
 		var look := costume
 		# -3 means a stationary route pose. Values at or below -4 encode the step frame.
-		look.b = -4.0-floorf(fposmod(walked/.91,1.0)*32.0) if time<travel_time else -3.0
+		var gait_cycle := walked / (GAIT.PLANTED_WALK_DISTANCE * costume.a)
+		look.b = -4.0 - floorf(fposmod(gait_cycle, 1.0) * 32.0) if time < travel_time else -3.0
 		batch.set_instance_custom_data(index,look)
 
 var _pending: Array[Patron] = []
@@ -61,22 +59,11 @@ func _init() -> void:
 
 func set_shader(shader: Shader) -> void:
 	material.shader = shader
-	material.set_shader_parameter(&"bodies",BODIES)
-	material.set_shader_parameter(&"steps",STEPS)
-	material.set_shader_parameter(&"seated",SEATING.ATLAS)
-	material.set_shader_parameter(&"seat_contact",SEATING.CONTACT)
-	var cells := PackedVector2Array()
-	for row in 3:
-		for view in 4:
-			cells.append(SEATING.frame_origin(SEATING.DATA,row,view,SEATING.DATA.SIT_END))
-	material.set_shader_parameter(&"seat_cells",cells)
-	if _tourists_enabled:
-		enable_tourists()
+	material.set_shader_parameter(&"crowd",CROWD)
+	material.set_shader_parameter(&"walk_pixels", GAIT.PLANTED_WALK_DISTANCE)
 
 func enable_tourists() -> void:
 	_tourists_enabled = true
-	material.set_shader_parameter(&"tourist_lavender",TOURIST_LAVENDER)
-	material.set_shader_parameter(&"tourist_ribbons",TOURIST_RIBBONS)
 
 func visitor_outfit(seed: int) -> Outfit:
 	if _tourists_enabled:
@@ -146,6 +133,9 @@ func flush(section: Node3D) -> void:
 		if _tourists_enabled and person.outfit != Outfit.WORKER:
 			row = person.outfit
 			scale = 1.0 / 32.0
+		# One frame atlas serves both straight streets and multi-stop routes.
+		# Keep shorter pedestrians from stepping faster than a regular walk.
+		pace = minf(pace, GAIT.PLANTED_WALK_SPEED * scale)
 		var costume := Color(phase,float(row),pace,scale)
 		batch.set_instance_custom_data(index,costume)
 		if index==0:

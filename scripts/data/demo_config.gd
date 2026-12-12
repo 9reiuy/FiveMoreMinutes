@@ -327,15 +327,10 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 @export var experience_requirement_cap: int = 32767
 @export var damage_upgrade_multiplier: float = 1.5
 
-@export_group("Character Card")
-## TAB角色卡的可分段属性。第1格就是当前默认游戏手感，不额外放大基础速度。
+@export_group("Player Health Cells")
 @export_range(1, 10, 1) var character_card_max_stat_cells: int = 10
 @export_range(1.0, 100.0, 1.0) var character_card_hp_per_cell: float = 20.0
-@export_range(0.0, 1.0, 0.01) var character_card_speed_bonus_per_cell: float = 0.20
 @export_range(1, 10, 1) var character_card_default_hp_cells: int = 4
-@export_range(1, 10, 1) var character_card_default_speed_cells: int = 1
-@export_range(0.15, 1.0, 0.01) var character_card_enter_seconds: float = 0.42
-@export_range(0.15, 1.0, 0.01) var character_card_exit_seconds: float = 0.32
 
 @export_group("Pixel Art and Effects")
 ## Pix_chr只在Visual/HealOverlay使用稳定绝对缩放；不得在进场时累乘。
@@ -1072,9 +1067,6 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 ## 临时程序化 buzz 占位音量（待人工替换 res://sfx/手机震动.wav）。
 @export_range(-60.0, 6.0, 1.0) var sfx_phone_buzz_volume_db: float = -18.0
 
-@export_group("Pause Menus")
-@export var tab_menu_pauses_tree: bool = true
-
 @export_group("Bedroom Time")
 @export var bedroom_start_minutes: float = 1260.0
 @export var bedroom_force_sleep_minutes: float = 1440.0
@@ -1092,7 +1084,7 @@ const DEFAULT_ENEMY_RUN_MULTIPLIER := 6.0 * GAMEPLAY_PIXELS_PER_WORLD_UNIT / DEF
 
 @export_group("Death CRT Effect")
 ## 角色死亡时报错与关机动画的总时长（秒）。
-@export_range(0.2, 5.0, 0.05) var death_crt_effect_seconds: float = 2.45
+@export_range(0.2, 5.0, 0.05) var death_crt_effect_seconds: float = 1.85
 ## 角色坠亡时触发威廉尖叫彩蛋的概率（默认 2% = 0.02）。
 @export_range(0.0, 1.0, 0.01) var wilhelm_scream_easter_egg_chance: float = 0.02
 

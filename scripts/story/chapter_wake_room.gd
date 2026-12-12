@@ -32,7 +32,9 @@ var panel: CanvasLayer
 var _panel_was_visible := true
 var selected: String=""
 var proximity_hint: Label
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
 var entry_open:=true
+var _listener := AudioListener3D.new()
 var entry_tween: Tween
 var entry_collision: StaticBody2D
 var wake_camera_weight := 0.
@@ -68,6 +70,9 @@ func _ready() -> void:
 		if mesh.name=="Floor": mesh.material_override=OfficePixelMaterials.make_floor(color,kind)
 		elif mesh.name!="LCD": mesh.material_override=OfficePixelMaterials.make(color,kind)
 	player.global_position=Vector2($PlayerSpawn.position.x,$PlayerSpawn.position.z)*32.
+	get_viewport().audio_listener_enable_3d = true
+	add_child(_listener)
+	_listener.make_current()
 	player.configure_weapon("basic",CONFIG,{})
 	player.set_attacking_enabled(false); player.set_dash_enabled(false)
 	player.movement_enabled=true
@@ -208,6 +213,8 @@ func _update_entry_collision() -> void:
 func _toggle_entry() -> void:
 	if is_instance_valid(entry_tween) and entry_tween.is_running(): return
 	entry_open=not entry_open
+	MECHANICS.cue($EntryDoor/Hinge, &"EntryHandle", MECHANICS.HANDLE_OPEN if entry_open else MECHANICS.HANDLE_CLOSE,
+			Vector3(-1.25, 1.0, 0.0), -17.5, 13.0)
 	entry_tween=create_tween(); entry_tween.tween_property($EntryDoor/Hinge,"rotation:y",PI/2. if entry_open else 0.,.38).set_trans(Tween.TRANS_SINE)
 func _build_sleeping_self() -> void:
 	var source: Node=preload("res://scenes/preview/night_coast.tscn").instantiate()
@@ -261,6 +268,7 @@ func _update_projection() -> void:
 	camera_3d.h_offset=0.0
 	camera_3d.v_offset=0.0
 	PHONE_CAMERA.frame_player(camera_3d, player_depth_bridge, phone_camera_weight)
+	_listener.global_transform = Transform3D(camera_3d.global_basis, ground + Vector3.UP * 1.32)
 	var projected:=camera_3d.unproject_position(ground)
 	gameplay_canvas.transform=Transform2D(Vector2.RIGHT,Vector2.DOWN,projected-player.global_position)
 func _unhandled_input(event: InputEvent) -> void:

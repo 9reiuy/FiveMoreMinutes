@@ -81,6 +81,8 @@ func ride(delta: float, lift_power := 0.0) -> void:
 	_sync_player_to_footwell()
 
 
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
+
 func _step_over_sill(t: float, stand: Vector3, delta: float) -> void:
 	var sill: Vector3 = _taxi.driver_sill_world()
 	var seat_world := _taxi.to_global(_seat)
@@ -94,15 +96,15 @@ func _step_over_sill(t: float, stand: Vector3, delta: float) -> void:
 	_player.global_position = feet
 	_room._present_actor(Vector2.ZERO, delta, _screen_facing(feet, facing))
 
-	var duck := smoothstep(0.18, 0.58, t)
-	var side := _screen_facing(feet, inward).x
-	_actor.body_pivot.position += Vector2(side * 2.0, 5.0) * duck
-	_actor.body_pivot.rotation += side * 0.11 * duck
-	var leading_step := sin(PI * smoothstep(0.0, 0.43, t))
-	var trailing_step := sin(PI * smoothstep(0.26, 0.72, t))
-	_actor.left_leg.position += Vector2(side * 2.5, -4.5) * leading_step
-	_actor.right_leg.position += Vector2(side * 2.0, -4.0) * trailing_step
-
+	RIG.sample(&"board_vehicle",t)
+	var side := _screen_facing(feet,inward).x
+	var chest := RIG.joint(&"chest")
+	var leading := RIG.joint(&"foot_l")
+	var trailing := RIG.joint(&"foot_r")
+	_actor.body_pivot.position += Vector2(side*chest.x,chest.y)
+	_actor.body_pivot.rotation += side*chest.z
+	_actor.left_leg.position += Vector2(side*leading.x,leading.y)
+	_actor.right_leg.position += Vector2(side*trailing.x,trailing.y)
 
 func _handoff() -> void:
 	# Match the same painted hip pixel on both sprites before the hands reach the wheel.

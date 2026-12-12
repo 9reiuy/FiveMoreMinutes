@@ -16,7 +16,7 @@ const TAXI_DRIVER_SCRIPT := preload("res://scripts/preview/prologue_08_taxi/taxi
 const RESCUE_TAXI := preload("res://scripts/levels/prologue/rescue_taxi.gd")
 const FX_3D := preload("res://scripts/story/world_expression_fx_3d.gd")
 const EXPRESSIONS := preload("res://scripts/entities/player_expression_effect.gd")
-const BOOST_SFX := preload("res://sfx/chapter18/boost_burst.res")
+const TAXI_AUDIO := preload("res://scripts/audio/hover_taxi_audio.gd")
 const DOOR_OPEN_SFX := preload("res://sfx/metro/door_air_open.wav")
 const DOOR_CLOSE_SFX := preload("res://sfx/metro/door_air_close.wav")
 const CAMERA_SHUTTER_SFX := preload("res://sfx/prologue_taxi/camera_shutter.res")
@@ -60,9 +60,9 @@ var _shutter: ColorRect
 var _shutter_tween: Tween
 var _flash_rect: ColorRect
 var _flash_tween: Tween
-var _boost_player: AudioStreamPlayer
-var _door_player: AudioStreamPlayer
-var _door_close_player: AudioStreamPlayer
+var _boost_player: AudioStreamPlayer3D
+var _door_player: AudioStreamPlayer3D
+var _door_close_player: AudioStreamPlayer3D
 var _shutter_player: AudioStreamPlayer
 
 var _seated_rider: PixelActorPerformance
@@ -553,24 +553,11 @@ func _ensure_cabin_light() -> void:
 
 func _ensure_audio() -> void:
 	var bus := &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
-	_boost_player = AudioStreamPlayer.new()
-	_boost_player.stream = BOOST_SFX
-	_boost_player.bus = bus
-	_boost_player.volume_db = -3.5
-	add_child(_boost_player)
-
-	_door_player = AudioStreamPlayer.new()
-	_door_player.stream = DOOR_OPEN_SFX
-	_door_player.bus = bus
-	_door_player.volume_db = -8.0
-	add_child(_door_player)
-
-	_door_close_player = AudioStreamPlayer.new()
-	_door_close_player.name = "FareDoorClose"
-	_door_close_player.stream = DOOR_CLOSE_SFX
-	_door_close_player.bus = bus
-	_door_close_player.volume_db = -22.5
-	add_child(_door_close_player)
+	var door := Vector3(-.85, .03, PASSENGER_SEAT_HIP.z)
+	_boost_player = TAXI_AUDIO.mount(_art, &"FareLaunch", TAXI_AUDIO.BURST,
+		Vector3(0, -.5, -1.71), -11.0)
+	_door_player = TAXI_AUDIO.mount(_art, &"FareDoorOpen", DOOR_OPEN_SFX, door, -13.0)
+	_door_close_player = TAXI_AUDIO.mount(_art, &"FareDoorClose", DOOR_CLOSE_SFX, door, -25.0)
 
 	_shutter_player = AudioStreamPlayer.new()
 	_shutter_player.name = "CameraShutter"

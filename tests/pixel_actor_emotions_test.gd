@@ -15,16 +15,11 @@ func check(ok: bool, label: String) -> void:
 		if failures <= 14: push_error(label)
 
 func extent(a: ACTOR) -> Vector2:
-	var lo := INF
-	var hi := -INF
-	var polygon: Array = a._outlines.CONTOURS[a._atlas_row][a.eye_cell]
-	if a._emotion_frame >= 0:
-		polygon = a._emotion_shapes.CONTACTS[2*a._atlas_row+int(a.eye_cell==3)][a._emotion_frame]
-	for pt: Vector2 in polygon:
-		var h := a.pixel_to_world(Vector2(24,24)+pt).y - a.global_position.y
-		lo = minf(lo,h)
-		hi = maxf(hi,h)
-	return Vector2(lo,hi)
+	var rig := a.spine_view.rig
+	var bounds := rig.transform * rig.ink_bounds()
+	var top := a.pixel_to_world(bounds.position-Vector2(24,24)).y
+	var bottom := a.pixel_to_world(bounds.end-Vector2(24,24)).y
+	return Vector2(bottom,top)-Vector2.ONE*a.global_position.y
 
 func reset(a: ACTOR, cam: Camera3D) -> void:
 	a.travel_direction = Vector3.ZERO
@@ -41,34 +36,34 @@ func advance(a: ACTOR, cam: Camera3D, dt: float) -> void:
 func shake(a: ACTOR, cam: Camera3D) -> void:
 	reset(a,cam)
 	a.play(&"shiver")
-	var facing := 1.0 if a.face_right else -1.0
 	var peak_recoil := 0.0
 	var floor_error := 0.0
 	var peaks := 0
 	var held := 0
 	for i in 400:
-		var previous := a.living_lean
+		var previous := a.spine_view.rig.socket(&"chest").get_rotation()
 		advance(a,cam,DT)
-		peak_recoil=maxf(peak_recoil,-facing*a.living_lean)
+		var angle := a.spine_view.rig.socket(&"chest").get_rotation()
+		peak_recoil=maxf(peak_recoil,absf(angle))
 		floor_error=maxf(floor_error,absf(extent(a).x-ACTOR.FLOOR_CLEARANCE))
 		if i>70:
-			if absf(previous-a.living_lean)<.00015: held+=1
-			if absf(previous-a.living_lean)>.0016: peaks+=1
+			if absf(previous-angle)<.00015: held+=1
+			if absf(previous-angle)>.0016: peaks+=1
 	check(a.action==&"shiver" and a.global_position.is_zero_approx() and floor_error<.0001,"fear stays on planted soles")
-	check(peak_recoil>.12 and peaks>35 and held>75 and a._emotion_frame==33,"backward recoil with uneven tremors and pauses "+str([a.style,peak_recoil,peaks,held]))
-	check(a.glove_centres.x>19.0 and a.glove_centres.z<26.2 and a.glove_centres.y>34 and a.eye_cell==(3 if a.face_away else 0),"wrists gather at the chest, gaze holds open")
+	check(peak_recoil>.12 and peaks>35 and held>75,"backward recoil with uneven tremors and pauses "+str([a.style,peak_recoil,peaks,held]))
+	check(a.glove_centres.z-a.glove_centres.x<10 and a.glove_centres.y>32 and a.eye_cell==(3 if a.face_away else 0),"wrists gather at the chest")
 	a.play(&"stand")
 	advance(a,cam,DT)
-	check(a._emotion_frame>=17,"releasing the tucked head follows the registered cells")
+	check(a.spine_view.rig.clip==&"shiver","the tucked pose releases gradually")
 	advance(a,cam,.22)
-	check(a._emotion_frame==-1,"fear releases into neutral")
+	check(a.spine_view.rig.clip==&"stand","fear releases into neutral")
 	reset(a,cam)
 	a.play(&"mock")
 	var mock_sum := 0.0
 	for i in 180:
 		advance(a,cam,DT)
-		if i>=60: mock_sum+=a.living_lean*facing
-	check(mock_sum/120.0>.045 and a._emotion_frame==-1 and a.glove_centres.y<31.5,"mock leans forward, hand at mouth, original face")
+		if i>=60: mock_sum+=a.spine_view.rig.socket(&"chest").get_rotation()
+	check(mock_sum/120.0<-.045 and a.glove_centres.y<32,"mock leans forward with hand raised")
 
 func cover(a: ACTOR, cam: Camera3D) -> void:
 	reset(a,cam)
@@ -81,16 +76,17 @@ func cover(a: ACTOR, cam: Camera3D) -> void:
 	check(left>1.15 and right < left*.32, "first glove leads the cover")
 	a.play(&"stand")
 	var frac := a.emotion_amount
-	var cell := a._emotion_frame
+	var wrist := a.spine_view.cell_socket(&"hand_l")
 	advance(a,cam,0.0)
-	check(absf(frac-a.emotion_amount)<.0002 and cell==a._emotion_frame,"shelter reversal popped a body frame")
+	check(absf(frac-a.emotion_amount)<.0002 and wrist.distance_to(a.spine_view.cell_socket(&"hand_l"))<.75,"reversing cover keeps the wrist continuous")
 	a.play(&"cover_head")
 	for i in 150: advance(a,cam,DT)
 	var full := extent(a)
-	var sockets: Vector4=a._emotion_shapes.SHELTER_GRIPS[a._atlas_row][int(a.face_away)] + Vector4(-1.6,4.2,-1.6,4.2)
-	check(a.action==&"cover_hold" and absf(full.x-ACTOR.FLOOR_CLEARANCE)<.0001 and standing-full.y>.115, "squat height and support " + str([a.skin,a.face_away,standing-full.y]))
-	check(a.glove_centres.distance_to(sockets)<.035 and a.eye_cell==(3 if a.face_away else 2),
-		"both gloves land at this costume's real head contour")
+	var head := a.spine_view.cell_socket(&"head")
+	var left_hand := a.spine_view.cell_socket(&"hand_l")
+	var right_hand := a.spine_view.cell_socket(&"hand_r")
+	check(a.action==&"cover_hold" and absf(full.x-ACTOR.FLOOR_CLEARANCE)<.0001 and standing-full.y>.10,"squat height and support "+str([a.skin,a.face_away,standing-full.y]))
+	check(left_hand.x<head.x and head.x<right_hand.x and maxf(absf(head.y-left_hand.y),absf(head.y-right_hand.y))<7 and a.eye_cell==(3 if a.face_away else 2),"both hands protect opposite sides of the head")
 	var origin := a.global_position
 	a.play(&"cover_head")
 	advance(a,cam,2.8)

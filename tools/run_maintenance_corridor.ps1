@@ -33,6 +33,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $labData 'appdata'), (Join-
 
 $oldApp = $env:APPDATA
 $oldLocal = $env:LOCALAPPDATA
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache = $process = $null
 try {
     $env:APPDATA = Join-Path $labData 'appdata'
     $env:LOCALAPPDATA = Join-Path $labData 'localappdata'
@@ -52,12 +54,14 @@ try {
         $entry = if ($Capture) { 'res://tools/capture_maintenance_corridor.gd' } else { 'res://tools/test_maintenance_corridor_combat.gd' }
         $argsList = @('--path', ('"' + $projectPath + '"'), '--audio-driver', 'Dummy', '--resolution', '1280x720', '--script', $entry, '--', ('--artifact-dir=' + $testRoot))
         if ($Validate -and -not $Capture) { $argsList = @('--headless', '--fixed-fps', '60') + $argsList }
+        $renderCache = Start-FmmTestCache
         $process = Start-Process -FilePath $Godot -WorkingDirectory $projectPath -ArgumentList $argsList -WindowStyle Hidden -RedirectStandardOutput (Join-Path $testRoot 'stdout.log') -RedirectStandardError (Join-Path $testRoot 'stderr.log') -PassThru
         $processHandle = $process.Handle
         Write-Output "Test PID: $($process.Id); artifacts: $testRoot; audio: Dummy + private Master=0"
         $process.Id | Set-Content -LiteralPath (Join-Path $testRoot 'pid.txt')
         if (-not $process.WaitForExit(180000)) {
             Stop-Process -Id $process.Id -Force
+            $process.WaitForExit()
             throw "Maintenance Corridor validation timed out. See $testRoot"
         }
         $exitCode = $process.ExitCode
@@ -72,6 +76,7 @@ try {
     Write-Host "[LAUNCH] Prologue 0-1 - Maintenance Corridor" -ForegroundColor Cyan
     & (Join-Path $PSScriptRoot 'launch_screen_wall.ps1') -Presentation level01 -Godot $Godot
 } finally {
+    Complete-FmmTestCache $renderCache $process
     $env:APPDATA = $oldApp
     $env:LOCALAPPDATA = $oldLocal
 }

@@ -1,5 +1,6 @@
 extends Control
-## Three-second tutorial cues for corner text and overhead keyboard icons.
+## Timed tutorial cues and proximity-driven overhead keyboard icons.
+const INTERACTION := preload("res://scripts/ui/interaction_key_hint.gd")
 const FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 const BACKGROUND := preload("res://shaders/ui/tutorial_control_hint.gdshader")
 const TEXT_MASK := preload("res://shaders/ui/tutorial_control_hint_text.gdshader")
@@ -13,6 +14,7 @@ const KEY_FRAME_MSEC := 500.0
 const KEY_SIZE := 16.0
 const HEAD_GAP := 8.0
 const WASD_OFFSETS := [Vector2(18, 0), Vector2(0, 18), Vector2(18, 18), Vector2(36, 18)]
+const CRANE_SEQUENCE := [0, 1, 2, 1, 3] # Rest, hold E, E+A, hold E, E+D.
 
 var content: Control
 var label: Label
@@ -68,6 +70,8 @@ func present(message: String, keys: StringName = &"") -> void:
 			keys_size = Vector2(52, 34)
 		&"roll":
 			keys_size = Vector2(82, 16)
+		&"crane":
+			keys_size = Vector2(68, 16)
 	var has_keys := keys_size.x > 0.0
 	if not has_keys and message.is_empty():
 		dismiss()
@@ -106,6 +110,19 @@ func place_keys_above(head: Vector2, reserved_height: float = 0.0) -> void:
 	var left := clampf(head.x - key_icons.size.x * 0.5, 8.0, right)
 	key_icons.global_position = Vector2(left, head.y - key_icons.size.y - HEAD_GAP - reserved_height).round()
 
+func present_crane_above(head: Vector2, held: bool, direction: float) -> void:
+	if not visible or keyboard_layout != &"crane":
+		present("", &"crane")
+		_set_reveal(1.0)
+	place_keys_above(head)
+	var step := floori(float(Time.get_ticks_msec() - _started_at_msec) / KEY_FRAME_MSEC)
+	var frame: int = CRANE_SEQUENCE[step % CRANE_SEQUENCE.size()]
+	if held:
+		frame = 2 if direction < 0.0 else (3 if direction > 0.0 else 1)
+	if frame != _key_frame:
+		_key_frame = frame
+		key_icons.queue_redraw()
+
 func dismiss(immediate: bool = false) -> void:
 	if immediate:
 		hide()
@@ -136,9 +153,18 @@ func _draw_key_icons() -> void:
 		&"roll":
 			var pressed := _key_frame % 2 == 1
 			_draw_key(64, 48, Vector2.ZERO, pressed)
-			key_icons.draw_rect(Rect2(53, 7, 8, 2), Color.WHITE)
-			key_icons.draw_rect(Rect2(56, 4, 2, 8), Color.WHITE)
+			_draw_plus(53)
 			_draw_key(48, 16, Vector2(66, 0), pressed)
+		&"crane":
+			var icon := INTERACTION.KEY_E_FILLED if _key_frame != 0 else INTERACTION.KEY_E_OUTLINE
+			key_icons.draw_texture(icon, Vector2.ZERO)
+			_draw_plus(21)
+			_draw_key(16, 16, Vector2(34, 0), _key_frame == 2)
+			_draw_key(48, 16, Vector2(52, 0), _key_frame == 3)
+
+func _draw_plus(x: float) -> void:
+	key_icons.draw_rect(Rect2(x, 7, 8, 2), Color.WHITE)
+	key_icons.draw_rect(Rect2(x + 3, 4, 2, 8), Color.WHITE)
 
 func _draw_key(source_x: float, width: float, at: Vector2, pressed: bool) -> void:
 	# Atlas columns are W, A, S, D and a three-tile spacebar. The second row is pressed.
@@ -146,6 +172,11 @@ func _draw_key(source_x: float, width: float, at: Vector2, pressed: bool) -> voi
 	key_icons.draw_texture_rect_region(KEYBOARD_TILES, Rect2(at, source.size), source)
 
 func _process(_delta: float) -> void:
+	# The desk owns the lifetime and updates the held keys while in range.
+	if keyboard_layout == &"crane" and _closing_at_msec < 0:
+		if not visible or get_tree().paused:
+			dismiss(true)
+		return
 	var elapsed := Time.get_ticks_msec() - _started_at_msec
 	if elapsed >= LIFETIME_MSEC or get_tree().paused:
 		dismiss(true)

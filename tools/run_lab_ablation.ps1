@@ -18,7 +18,11 @@ $env:APPDATA=Join-Path $outputPath 'appdata'
 $log=Join-Path $outputPath ($Batch+'.log')
 if(Test-Path -LiteralPath $log){$env:APPDATA=$oldAppData;throw 'Run tag already contains this batch. Choose a new run tag; prior evidence is retained.'}
 $environmentSamples=[System.Collections.Generic.List[object]]::new()
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache = $process = $null
 try {
+    [void][IO.Directory]::CreateDirectory($env:APPDATA)
+    $renderCache = Start-FmmTestCache
     $gameArgs=@('--path',$projectPath,'--script','res://tests/lab_ablation_suite.gd','--log-file',$log,'--',('--batch='+$Batch),('--output=res://.runtime/lab_ablation_20261102/'+$RunTag))
     if($Arms){$gameArgs+=('--arms='+$Arms)}
     if($Seconds -gt 0){$gameArgs+=('--seconds='+$Seconds)}
@@ -37,4 +41,7 @@ try {
     Write-Output ('EXIT='+$process.ExitCode)
     Write-Output ('CHANGED='+($changed -join ', '))
     Get-Content -LiteralPath $log -Tail 12
-} finally {$env:APPDATA=$oldAppData}
+} finally {
+    Complete-FmmTestCache $renderCache $process
+    $env:APPDATA=$oldAppData
+}

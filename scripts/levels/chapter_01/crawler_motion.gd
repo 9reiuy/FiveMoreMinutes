@@ -170,7 +170,7 @@ func _sync_shapes() -> void:
 	_sync_layers()
 
 func _sync_layers() -> void:
-	var visible_on_floor := model.is_visible_in_tree() and absf(model.position.y)<1.45
+	var visible_on_floor := not dead and model.is_visible_in_tree() and absf(model.position.y)<1.45
 	if not arena and world.get("on_lower_floor")==false: visible_on_floor = false
 	if jump==Jump.FLIGHT: visible_on_floor = false
 	collision_layer = (2|16) if visible_on_floor else 0
@@ -201,6 +201,12 @@ func set_arena(owner_node: Node) -> void:
 	gait.reset()
 	_sync_shapes()
 
+func disable_leg(root_name: StringName) -> bool:
+	if not arena or dead or not gait.disable_leg(root_name): return false
+	var settle := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	settle.tween_property(gait, "disabled_blend", 1., .24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	return true
+
 func settle_defeat_jump() -> void:
 	var at := global_position / PIXELS
 	teleport(Vector3(at.x, _surface(at).x, at.y))
@@ -212,13 +218,14 @@ func move_toward_point(target: Vector3, delta: float, face: Vector2 = Vector2.IN
 	var planar_target := Vector2(target.x, target.z)*PIXELS
 	var offset := planar_target-before
 	contact_player = false
+	var lean := body_lean + gait.damaged_body_lean()
 	var facing := offset if face==Vector2.INF else face*PIXELS-before
 	if facing.length_squared()>.01:
-		_turn_to(-atan2(facing.x, facing.y), delta)
+		_turn_to(-atan2(facing.x, facing.y), delta, lean)
 	var desired_velocity := offset/maxf(delta, .0001)
 	velocity = velocity.move_toward(desired_velocity,18.*PIXELS*delta)
 	velocity = velocity.limit_length(desired_velocity.length())
-	var fraction := _supported_fraction(global_position,velocity*delta,rotation)
+	var fraction := _supported_fraction(global_position, velocity * delta, rotation, lean)
 	velocity *= fraction
 	approach_velocity = velocity/PIXELS
 	move_and_slide()
@@ -232,24 +239,22 @@ func move_toward_point(target: Vector3, delta: float, face: Vector2 = Vector2.IN
 	model.rotation.y = -rotation
 	var plane := _surface(global_position/PIXELS)
 	support_height = plane.x
-	model.position.y = support_height
+	model.position.y = support_height - lean.y
 	var normal := Vector3(plane.y, plane.z, plane.w)
 	var forward := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
-	model.rotation.x = atan2(normal.dot(forward), normal.y)
-	if body_lean != Vector3.ZERO:
-		model.position.y -= body_lean.y
-		model.rotation.x += body_lean.x
-		model.rotation.z = body_lean.z
+	model.rotation.x = atan2(normal.dot(forward), normal.y) + lean.x
+	if lean != Vector3.ZERO:
+		model.rotation.z = lean.z
 	gait.update(delta, Vector3(actual.x, 0, actual.y)/(PIXELS*maxf(delta, .0001)),Vector3(desired_velocity.x,0,desired_velocity.y)/PIXELS)
 	_sync_shapes()
 	return model.position
 
-func _turn_to(yaw: float, delta: float) -> void:
+func _turn_to(yaw: float, delta: float, lean: Vector3) -> void:
 	var change := clampf(angle_difference(rotation, yaw), -delta*2.5, delta*2.5)
 	var steps := maxi(1, ceili(absf(change)/deg_to_rad(2.)))
 	for i in steps:
 		var candidate := Transform2D(rotation+change/steps, global_position)
-		if not gait.can_support(_model_pose(global_position,candidate.get_rotation())): break
+		if not gait.can_support(_model_pose(global_position, candidate.get_rotation(), lean)): break
 		if test_move(candidate, Vector2.ZERO, null, .01*PIXELS, true): break
 		global_rotation += change/steps
 
@@ -266,22 +271,36 @@ func pose_stun(compression: float, pitch: float, roll := 0.) -> void:
 	model.rotation.x = pitch
 	model.rotation.z = roll
 	gait.grounded_pose()
-	_sync_shapes()
+	if not dead: _sync_shapes()
 
-func _model_pose(at: Vector2, yaw: float) -> Transform3D:
+func begin_wreck() -> void:
+	jump = Jump.NONE
+	velocity = Vector2.ZERO
+	support_height = _surface(global_position / PIXELS).x
+	gait.prepare_wreck()
+	disable()
+
+func pose_wreck(pose: Vector4) -> void:
+	model.position.y = support_height - pose.y
+	model.rotation.x = pose.x
+	model.rotation.z = pose.z
+	gait.wreck_pose(pose.w)
+
+func _model_pose(at: Vector2, yaw: float, lean: Vector3) -> Transform3D:
 	var plane := _surface(at/PIXELS)
 	var normal := Vector3(plane.y,plane.z,plane.w)
 	var pitch := atan2(normal.dot(Vector3(sin(-yaw),0,cos(-yaw))),normal.y)
-	var pose := Transform3D(Basis.from_euler(Vector3(pitch,-yaw,0)).scaled(model.scale),Vector3(at.x/PIXELS,plane.x,at.y/PIXELS))
+	var basis := Basis.from_euler(Vector3(pitch + lean.x, -yaw, lean.z)).scaled(model.scale)
+	var pose := Transform3D(basis, Vector3(at.x / PIXELS, plane.x - lean.y, at.y / PIXELS))
 	return (model.get_parent() as Node3D).global_transform * pose
 
-func _supported_fraction(at: Vector2, displacement: Vector2, yaw: float) -> float:
-	if gait.can_support(_model_pose(at+displacement,yaw)): return 1.
+func _supported_fraction(at: Vector2, displacement: Vector2, yaw: float, lean: Vector3) -> float:
+	if gait.can_support(_model_pose(at + displacement, yaw, lean)): return 1.
 	var low := 0.
 	var high := 1.
 	for i in 7:
 		var middle := (low+high)*.5
-		if gait.can_support(_model_pose(at+displacement*middle,yaw)): low=middle
+		if gait.can_support(_model_pose(at + displacement * middle, yaw, lean)): low=middle
 		else: high=middle
 	return low
 

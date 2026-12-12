@@ -27,9 +27,13 @@ $stdoutPath = Join-Path $outputPath "$Mode-$stamp.stdout.txt"
 $stderrPath = Join-Path $outputPath "$Mode-$stamp.stderr.txt"
 $previousAppData = $env:APPDATA
 $previousLocalAppData = $env:LOCALAPPDATA
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache = $process = $null
 try {
     $env:APPDATA = Join-Path $outputPath 'appdata'
     $env:LOCALAPPDATA = Join-Path $outputPath 'localappdata'
+    [void][IO.Directory]::CreateDirectory($env:APPDATA)
+    $renderCache = Start-FmmTestCache
     $position = if ($Mode -eq 'Performance') { '50,50' } else { '-2000,-2000' }
     $arguments = @('--path', ('"' + $projectPath + '"'), '--rendering-method', $Renderer, '--audio-driver', 'Dummy', '--position', $position, '--resolution', '1280x720', '--script', $scriptPath)
     $process = Start-Process -FilePath $Godot -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
@@ -40,6 +44,7 @@ try {
     Write-Output "Exit: $code`nOutput: $stdoutPath`nErrors: $stderrPath"
     exit $code
 } finally {
+    Complete-FmmTestCache $renderCache $process
     $env:APPDATA = $previousAppData
     $env:LOCALAPPDATA = $previousLocalAppData
 }

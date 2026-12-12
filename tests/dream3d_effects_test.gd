@@ -153,7 +153,7 @@ func _run() -> void:
 	# Formal death CRT completes, not a stuck living Player.
 	player.invulnerability_left = 0
 	player.receive_damage(100000,&"parity_test")
-	await frames(100)
+	await create_timer(CONFIG.death_crt_effect_seconds + 0.25, true, false, true).timeout
 	check(player.dead and world.run_interface.death_transition_finished,"formal Player death CRT completion")
 	print("EFFECTS CHECKS ",checks," failures ",failures.size())
 	world.free()

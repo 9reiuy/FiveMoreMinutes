@@ -3,6 +3,8 @@ render_mode unshaded, cull_disabled, depth_draw_never;
 
 uniform vec2 zone_size = vec2(6.0, 4.0);
 uniform bool curtain_mode = false;
+uniform bool rolling_lane = false;
+uniform float cleared_lane = 0.0;
 uniform float pulse_speed = 4.2;
 uniform float intensity = 1.0;
 
@@ -21,6 +23,18 @@ void fragment() {
 		float a = (contact + veil * rays) * v_scan * pulse * intensity;
 		ALBEDO = mix(neon_red, hot_core, contact * 1.1);
 		ALPHA = clamp(a, 0.0, 0.52);
+	} else if (rolling_lane) {
+		vec2 p = UV * zone_size;
+		float from_center = abs(p.x - zone_size.x * 0.5);
+		float edge = zone_size.x * 0.5 - from_center;
+		float dash = 1.0 - smoothstep(0.31, 0.40, abs(fract(p.y * 1.2) - 0.5));
+		float boundary = (1.0 - smoothstep(0.045, 0.095, edge)) * dash;
+		float chevron_distance = abs(fract((p.y + from_center * 0.71) / 3.85) - 0.5);
+		float arrow = (1.0 - smoothstep(0.025, 0.066, chevron_distance)) * (1.0 - smoothstep(0.76, 1.00, from_center));
+		float visible_lane = smoothstep(cleared_lane - 0.08, cleared_lane + 0.005, UV.y);
+		float strength = max(boundary * 0.80, arrow * 0.72);
+		ALBEDO = mix(neon_red, hot_core, strength * 0.6);
+		ALPHA = (0.052 + strength) * visible_lane * pulse * intensity;
 	} else {
 		// Ground projection pad matching ref art: outer dashed line, 45-deg warning stripes, inner dashed line, hollow center
 		vec2 p = UV * zone_size;

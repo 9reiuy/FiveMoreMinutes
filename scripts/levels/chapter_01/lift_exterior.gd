@@ -1,5 +1,5 @@
 extends Node3D
-## The last shot carries the live deck, its passengers and the gameplay camera together.
+## The car and its passengers climb through a single view from the opposite district.
 ## The city and guideway are anchored in world space when the car clears the shaft.
 const CITY := preload("res://art/h06_lift_exterior/skyline.tscn")
 const DISTRICT := preload("res://scripts/levels/chapter_01/lift_city_district.gd")
@@ -15,16 +15,12 @@ const CAMERA_FINISH := preload("res://scripts/dream/world_camera_finish.gd")
 const ATMO := preload("res://scripts/dream/scene_atmosphere_fx.gd")
 const OPTICS := preload("res://scripts/dream/office_light_optics.gd")
 const NIGHT := preload("res://art/h06_lift_exterior/night.tres")
-const CITY_FOCUS := preload("res://art/h06_lift_exterior/city_focus.tres")
-const MONITOR_FEED := preload("res://art/h06_lift_exterior/city_monitor_feed.gdshader")
-const DIFFUSER_COLOR := preload("res://art/h06_lift_exterior/guide_lens_color.tres")
-const DIFFUSER_NORMAL := preload("res://art/h06_lift_exterior/guide_lens_normal.tres")
+const OVERLOOK := preload("res://scripts/levels/chapter_01/lift_overlook/overlook.gd")
+const HARDWARE := preload("res://scripts/levels/chapter_01/lift_overlook/hardware.gd")
 # The deck and railheads share this datum with the city.
 const DECK_CITY_POSITION := Vector3(-54.5, -36.2, -103.0)
 const CAMERA_CITY_POSITION := DECK_CITY_POSITION + Vector3(52.0, 37.0, 232.0)
-const CITY_FAR := 2460.0
 const CITY_MSAA := Viewport.MSAA_4X
-const LENS := 44.0
 const PITCH := -3.0
 const YAW := -17.2
 const GUIDE_SECTION_LENGTH := 102.0
@@ -71,14 +67,15 @@ var _optics_was_processing := false
 var _lens_material: ShaderMaterial
 var _lens_base_enabled: Variant
 var _lens_vignette_before: Variant
-var _monitor_material := ShaderMaterial.new()
-var _finish_surface: ColorRect
-var _previous_surface_material: Material
-var _standalone_monitor_layer: CanvasLayer
+var _dock_sign: Node3D
+var overlook := OVERLOOK.new()
+var _city_before: Transform3D
+var _previous_projection: Camera3D.ProjectionType
+var _previous_size: float
+var _previous_offset: Vector2
 
 func prepare(lift: Node3D, deck: Rect2, camera: Camera3D) -> Array[Callable]:
 	name = "ExteriorRide"
-	_monitor_material.shader = MONITOR_FEED
 	set_meta(OPTICS.INDEPENDENT_SCENE_LIGHTS, true)
 	hide()
 	var deck_center := deck.get_center()
@@ -136,75 +133,46 @@ func prepare(lift: Node3D, deck: Rect2, camera: Camera3D) -> Array[Callable]:
 	steps.append(QUAY_FRONTAGE.build.bind(city))
 	steps.append(HARBOUR_SIGNS.build.bind(city))
 	steps.append(_recess_guideway.bind(float(lift.RAIL_HALF_GAUGE)*2.0,float(lift.RAIL_HEAD_WIDTH)))
-	steps.append(_finish_preparation.bind(camera))
+	steps.append(_register_lamps.bind(camera))
+	steps.append_array(overlook.preparation(self))
+	if DisplayServer.get_name() != "headless":
+		steps.append(_prepare_first_frame)
 	return steps
 
-func _finish_preparation(camera: Camera3D) -> void:
+# The first readable destination comes into view on the last support, before the
+# foreground pillar covers the city. No HUD layer or change to the ride clock.
+func _build_dock_sign() -> void:
+	const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
+	_dock_sign = Node3D.new()
+	_dock_sign.name = "UpperDockCantilever"
+	add_child(_dock_sign)
+	_dock_sign.basis = _view_basis()*Basis(Vector3.UP,-.17)
+	var chassis := HARDWARE.brushed_steel(Color("27313c"),.7,.65)
+	var strip := HARDWARE.diffuser(Color("ffd283"),1.25)
+	M.box(_dock_sign,"Arm",Vector3(6.,.25,.28),Vector3(3.6,.08,-.27),chassis)
+	M.box(_dock_sign,"Casing",Vector3(5.3,1.34,.24),Vector3.ZERO,chassis)
+	M.box(_dock_sign,"Lamp",Vector3(.083,1.12,.06),Vector3(-2.46,.0,.14),strip)
+	M.box(_dock_sign,"Sill",Vector3(5.38,.085,.39),Vector3(0.,-.65,0.),chassis)
+	var letters := Label3D.new()
+	_dock_sign.add_child(letters)
+	letters.font = preload("res://assets/fonts/fusion_pixel/fusion-pixel-12px-proportional-zh_hans.ttf")
+	letters.font_size = 24
+	letters.pixel_size = .023
+	letters.outline_size = 0
+	letters.modulate = Color("ffdfab")
+	letters.text = "上层卸载区  ↗"
+	letters.position = Vector3(.05,.03,.155)
+	letters.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	_dock_sign.hide()
+
+func _register_lamps(camera: Camera3D) -> void:
+	_build_dock_sign()
 	var work_lamps := city.get_node(^"StreetMist/CityWorkLamps")
 	for housing: Node3D in work_lamps.get_children():
 		OPTICS.mark_fixture(housing, housing.get_node(^"Downlight"), [housing.get_node(^"Diffuser")], -INF, Vector3.BACK)
 	if OPTICS.install(self, true, false, camera) != null:
 		for housing: Node3D in work_lamps.get_children():
 			housing.get_node(^"Halo").hide()
-	if DisplayServer.get_name() != "headless":
-		_prepare_first_frame()
-
-static var _beam_cone_shader: Shader
-
-static func _get_beam_cone_shader() -> Shader:
-	if _beam_cone_shader == null:
-		_beam_cone_shader = Shader.new()
-		_beam_cone_shader.code = """
-shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_disabled, unshaded, fog_disabled;
-
-uniform vec3 beam_color : source_color = vec3(0.55, 0.82, 0.94);
-uniform float beam_opacity : hint_range(0.0, 1.0) = 0.14;
-uniform float beam_length = 480.0;
-uniform float phase = 0.0;
-
-varying float beam_t;
-
-void vertex() {
-	beam_t = clamp((VERTEX.y + beam_length * 0.5) / max(beam_length, 0.001), 0.0, 1.0);
-}
-
-void fragment() {
-	float fresnel = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 3.25);
-	float near_fade = smoothstep(0.0, 0.08, beam_t);
-	float far_fade = pow(1.0 - beam_t, 1.75);
-	float mist = 0.86 + 0.14 * sin(beam_t * 11.0 - TIME * 0.55 + phase);
-	ALBEDO = beam_color;
-	ALPHA = clamp(fresnel * near_fade * far_fade * mist * beam_opacity, 0.0, 1.0);
-}
-"""
-	return _beam_cone_shader
-
-static func _attach_beam_cone(parent: Node3D, tint: Color, length_m: float, r_near: float, r_far: float,
-		opacity: float, phase: float) -> void:
-	var cyl := CylinderMesh.new()
-	cyl.bottom_radius = r_near
-	cyl.top_radius = r_far
-	cyl.height = length_m
-	cyl.radial_segments = 24
-	cyl.rings = 8
-	cyl.cap_top = false
-	cyl.cap_bottom = false
-	var mat := ShaderMaterial.new()
-	mat.shader = _get_beam_cone_shader()
-	mat.set_shader_parameter(&"beam_color", tint)
-	mat.set_shader_parameter(&"beam_opacity", opacity)
-	mat.set_shader_parameter(&"beam_length", length_m)
-	mat.set_shader_parameter(&"phase", phase)
-	var cone := MeshInstance3D.new()
-	cone.name = &"VolumetricBeamCone"
-	cone.mesh = cyl
-	cone.material_override = mat
-	cone.position = Vector3(0.0, 0.0, -length_m * 0.5)
-	cone.rotation.x = -PI * 0.5
-	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cone.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	parent.add_child(cone)
 
 func _build_searchlights() -> void:
 	_searchlights.clear()
@@ -230,7 +198,7 @@ func _build_searchlights() -> void:
 		city.add_child(spot)
 		var beam_len := float(spec[11])
 		var far_r := beam_len * tan(deg_to_rad(float(spec[5]) * 0.62))
-		_attach_beam_cone(spot, spec[2], beam_len, 0.75, far_r, float(spec[12]), float(spec[9]))
+		HARDWARE.attach_beam_cone(spot, spec[2], beam_len, 0.75, far_r, float(spec[12]), float(spec[9]))
 		_searchlights.append({
 			"node": spot,
 			"base_yaw": deg_to_rad(float(spec[6])),
@@ -273,12 +241,12 @@ func _build_trackside_braces(grade: float) -> void:
 	rack.name = "TracksideBraces"
 	city.add_child(rack)
 	var uphill := basis.inverse() * Vector3(0.0, grade, -1.0)
-	var steel := _brushed_steel(Color("1c2630"), 0.38, 0.30)
+	var steel := HARDWARE.brushed_steel(Color("1c2630"), 0.38, 0.30)
 	steel.metallic = 0.72
 	steel.metallic_specular = 0.86
 	steel.uv1_world_triplanar = true
-	var marker_amber := _diffuser(Color("f0a856"), 1.45)
-	var marker_cyan := _diffuser(Color("78d0da"), 1.35)
+	var marker_amber := HARDWARE.diffuser(Color("f0a856"), 1.45)
+	var marker_cyan := HARDWARE.diffuser(Color("78d0da"), 1.35)
 	_add_outrigger(rack, steel, marker_amber, uphill, BRACE_STATIONS[0], "WestCantilever", -1.05, 0.029, 0.013, -9.0, true)
 	_add_outrigger(rack, steel, marker_cyan, uphill, BRACE_STATIONS[1], "SpliceBeam", -1.05, 1.05, 0.010, 6.0)
 	_add_outrigger(rack, steel, marker_amber, uphill, BRACE_STATIONS[2], "EastCantilever", 1.05, -0.018, 0.016, 12.0, true)
@@ -323,9 +291,9 @@ func _add_outrigger(rack: Node3D, steel: Material, marker: Material, uphill: Vec
 func _recess_guideway(gauge: float, rail_width: float) -> void:
 	var concrete := FINISH._concrete(FINISH.CONCRETE,FINISH.CONCRETE_NORMAL,FINISH.CONCRETE_ROUGH,
 		Color("5e656a"),.21,.54)
-	var steel := _brushed_steel(Color("374048"),.22,.84)
+	var steel := HARDWARE.brushed_steel(Color("374048"),.22,.84)
 	steel.uv1_world_triplanar = true
-	var lens := _diffuser(Color("d3b98c"),1.03)
+	var lens := HARDWARE.diffuser(Color("d3b98c"),1.03)
 	lens.uv1_world_triplanar = true
 	var frame := STEELWORK.MeshBuilder.new()
 	var middle := gauge*.5
@@ -357,38 +325,6 @@ func _recess_guideway(gauge: float, rail_width: float) -> void:
 	guideway.add_child(cladding)
 	_extend_guideway(gauge,rail_width,concrete,steel)
 	_build_guideway_gantries(gauge, steel, concrete)
-
-static func _brushed_steel(tint: Color, relief: float, roughness: float) -> StandardMaterial3D:
-	var material: StandardMaterial3D = STEELWORK.materials().steel_mid.duplicate()
-	material.albedo_color = tint
-	material.normal_scale = relief
-	material.roughness = minf(roughness, 0.66)
-	# Damp outdoor industrial steel catches cool night-sky specular glints along edges and trusses.
-	material.roughness_texture = null
-	material.metallic = .24
-	material.metallic_specular = .36
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
-	material.uv1_scale = Vector3.ONE*.03125
-	return material
-
-static func _diffuser(tint: Color, strength: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = tint.darkened(.38)
-	material.albedo_texture = DIFFUSER_COLOR
-	material.normal_enabled = true
-	material.normal_texture = DIFFUSER_NORMAL
-	material.normal_scale = .26
-	material.roughness = .88
-	material.metallic_specular = .03
-	material.emission_enabled = true
-	material.emission = tint
-	material.emission_energy_multiplier = strength
-	material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-	material.emission_texture = DIFFUSER_COLOR
-	material.uv1_triplanar = true
-	material.uv1_scale = Vector3.ONE*.25
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
-	return material
 
 func _cover_lower_shaft(frame: RefCounted, middle: float, concrete: Material,
 		steel: Material, lens: Material) -> void:
@@ -444,7 +380,7 @@ func _extend_guideway(gauge: float, rail_width: float, concrete: Material, steel
 		frame.box(steel,Vector3(x,-.181,centre),Vector3(.72,.14,length_m))
 	frame.box(concrete,Vector3(middle,-.71,centre),Vector3(gauge+21.6,1.06,length_m))
 	frame.box(concrete,Vector3(middle,-1.69,centre),Vector3(GUIDE_HOUSE_WIDTH,.97,length_m))
-	var signal_lens := _diffuser(Color("769c9b"),1.03)
+	var signal_lens := HARDWARE.diffuser(Color("769c9b"),1.03)
 	signal_lens.uv1_world_triplanar = true
 	for side: float in [-1.,1.]:
 		var girder_x := middle+side*9.1
@@ -475,12 +411,12 @@ func _build_guideway_gantries(gauge: float, steel: Material, concrete: Material)
 	# Overhead sodium work lamps sweep rhythmically over the carriage during the 32s climb.
 	var frame := STEELWORK.MeshBuilder.new()
 	var fixtures := STEELWORK.MeshBuilder.new()
-	var dark_steel := _brushed_steel(Color("343f48"), 0.28, 0.78)
+	var dark_steel := HARDWARE.brushed_steel(Color("343f48"), 0.28, 0.78)
 	dark_steel.uv1_world_triplanar = true
-	var sodium_lens := _diffuser(Color("f4ba6e"), 1.65)
+	var sodium_lens := HARDWARE.diffuser(Color("f4ba6e"), 1.65)
 	sodium_lens.uv1_world_triplanar = true
-	var beacon_red := _diffuser(Color("eb4e34"), 1.85)
-	var signal_cyan := _diffuser(Color("7fd4de"), 1.35)
+	var beacon_red := HARDWARE.diffuser(Color("eb4e34"), 1.85)
+	var signal_cyan := HARDWARE.diffuser(Color("7fd4de"), 1.35)
 	var middle := gauge * 0.5
 	var stations: Array[float] = [-18.0, -56.0, -98.0, -148.0, -206.0, -276.0, -360.0, -460.0]
 	for idx in stations.size():
@@ -789,28 +725,17 @@ func _prepare_first_frame() -> void:
 	add_child(view)
 	city.reparent(view, false)
 	var lens := Camera3D.new()
-	lens.fov = LENS
-	lens.far = CITY_FAR
-	lens.basis = _view_basis()
-	lens.position = CAMERA_CITY_POSITION
-	lens.environment = NIGHT
-	lens.attributes = CITY_FOCUS
+	overlook.configure_camera(lens)
+	lens.transform = city.transform * overlook.mount
+	lens.environment = overlook.bridge.night
 	view.add_child(lens)
-	_add_monitor_surface(view)
+	# Include the cab's paint, cabin and jets in the private first draw.
+	overlook.movement.inbound.advance(10.0)
 	RenderingServer.frame_post_draw.connect(_store_prepared_city.bind(view), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
-
-func _add_monitor_surface(parent: Node) -> void:
-	var copy := BackBufferCopy.new()
-	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-	parent.add_child(copy)
-	var screen := ColorRect.new()
-	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.material = _monitor_material
-	parent.add_child(screen)
-	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _store_prepared_city(view: SubViewport) -> void:
 	if city.get_parent() != view: return
+	overlook.movement.inbound.advance(0.0)
 	city.reparent(self, false)
 	view.queue_free()
 
@@ -819,16 +744,16 @@ func _build_running_gear(lift: Node3D, deck: Rect2) -> void:
 	gear.name = "Undercarriage"
 	add_child(gear)
 	gear.transform = transform.affine_inverse()
-	var end_panels := _brushed_steel(Color("667373"),.39,.89)
+	var end_panels := HARDWARE.brushed_steel(Color("667373"),.39,.89)
 	end_panels.uv1_triplanar = false
 	end_panels.uv1_scale = Vector3(.025,.038,1.)
 	var finishes := {
-		"tread": _brushed_steel(lift.guide_material.albedo_color,.15,.76),
-		"trim": _brushed_steel(lift.rim_material.albedo_color,.21,.86),
-		"paint": _brushed_steel(lift.carriage_paint.albedo_color,.15,.87),
-		"shell": _brushed_steel(Color("5d6770"),.21,.84),
+		"tread": HARDWARE.brushed_steel(lift.guide_material.albedo_color,.15,.76),
+		"trim": HARDWARE.brushed_steel(lift.rim_material.albedo_color,.21,.86),
+		"paint": HARDWARE.brushed_steel(lift.carriage_paint.albedo_color,.15,.87),
+		"shell": HARDWARE.brushed_steel(Color("5d6770"),.21,.84),
 		"end_panels": end_panels,
-		"lens": _diffuser(lift.deck_light.emission,1.18),
+		"lens": HARDWARE.diffuser(lift.deck_light.emission,1.18),
 	}
 	var wheel := STEELWORK.MeshBuilder.new()
 	wheel.cylinder(finishes.tread, Vector3(0, -.29, 0), WHEEL_RADIUS, .58)
@@ -878,7 +803,7 @@ func _build_running_gear(lift: Node3D, deck: Rect2) -> void:
 		head.spot_attenuation = 0.88
 		head.shadow_enabled = true
 		gear.add_child(head, true)
-		_attach_beam_cone(head, Color("ffdfb0"), 28.0, 0.24, 3.8, 0.062, side * 1.3)
+		HARDWARE.attach_beam_cone(head, Color("ffdfb0"), 28.0, 0.24, 3.8, 0.062, side * 1.3)
 	# Warm industrial work-deck rim light so the heroic carriage & passengers read clearly
 	var deck_glow := OmniLight3D.new()
 	deck_glow.name = "CarDeckWorkGlow"
@@ -1066,6 +991,9 @@ func begin(world: Node3D, lift_distance: float) -> void:
 	_previous_attributes = _camera.attributes
 	_previous_far = _camera.far
 	_previous_fov = _camera.fov
+	_previous_size = _camera.size
+	_previous_offset = _camera.frustum_offset
+	_previous_projection = _camera.projection
 	_previous_msaa = world.level_msaa_3d
 	# Request the same scene preset as the air chase through the displayed world viewport.
 	# SettingsManager still applies any explicit player choice.
@@ -1087,10 +1015,11 @@ func begin(world: Node3D, lift_distance: float) -> void:
 	if is_instance_valid(dust) and dust.enabled:
 		_indoor_dust = dust
 		dust.set_enabled(false)
+	_city_before = city.transform
 	var fixed_city := city.global_transform
 	city.top_level = true
 	city.global_transform = fixed_city
-	CAMERA_GLOW.set_scene_environment(_camera, NIGHT.duplicate() as Environment)
+	CAMERA_GLOW.set_scene_environment(_camera, overlook.bridge.night)
 	var finish := world.get_node_or_null(NodePath(CAMERA_FINISH.NODE_NAME)) as CAMERA_FINISH
 	if finish != null and finish.material != null:
 		# Distant windows occupy one or two game pixels. RGB separation would
@@ -1100,21 +1029,8 @@ func begin(world: Node3D, lift_distance: float) -> void:
 		_lens_vignette_before = _lens_material.get_shader_parameter(&"vignette_strength")
 		_lens_material.set_shader_parameter(&"base_enabled",false)
 		_lens_material.set_shader_parameter(&"vignette_strength", 0.18)
-		# Reuse the world's existing capture and draw, below the HUD and pillar.
-		_finish_surface = finish.surface
-		_previous_surface_material = _finish_surface.material
-		_finish_surface.material = _monitor_material
-	else:
-		# A directly played Chapter1World has no display wrapper or camera finish.
-		_standalone_monitor_layer = CanvasLayer.new()
-		_standalone_monitor_layer.name = "CityMonitorFeed"
-		_standalone_monitor_layer.layer = 21
-		_standalone_monitor_layer.set_meta(&"world_post_effect", true)
-		add_child(_standalone_monitor_layer)
-		_add_monitor_surface(_standalone_monitor_layer)
-	_camera.far = CITY_FAR
-	_camera.fov = LENS
-	_camera.attributes = CITY_FOCUS
+	overlook.configure_camera(_camera)
+	overlook.enter(self)
 	_enter_carriage_shadow(world)
 	_traffic.set_time(0.0)
 	_update_dynamic_details(0.0, 0.0)
@@ -1123,7 +1039,6 @@ func begin(world: Node3D, lift_distance: float) -> void:
 	lock_camera()
 
 func _update_dynamic_details(ride_seconds: float, travel: float) -> void:
-	_monitor_material.set_shader_parameter(&"ride_seconds", ride_seconds)
 	if is_instance_valid(_chase_mat):
 		_chase_mat.set_shader_parameter(&"ride_time", ride_seconds)
 		_chase_mat.set_shader_parameter(&"car_z", -travel * 1.15)
@@ -1186,7 +1101,7 @@ func _update_dynamic_details(ride_seconds: float, travel: float) -> void:
 			var sc := 0.75 + 0.45 * absf(sin(ride_seconds * 53.0))
 			_rail_arc_flare.scale = Vector3.ONE * sc
 
-func advance(distance: float, grade: float, ride_seconds: float, sound_lead_metres: float = 0.0) -> void:
+func advance(distance: float, grade: float, ride_seconds: float, span_distance: float, sound_lead_metres: float = 0.0) -> void:
 	_traffic.set_time(ride_seconds)
 	_update_searchlights(ride_seconds)
 	var travel := distance - _distance_at_cut
@@ -1195,8 +1110,11 @@ func advance(distance: float, grade: float, ride_seconds: float, sound_lead_metr
 		if is_visible_in_tree() and travel <= BRACE_STATIONS[_next_brace] + 0.12:
 			brace_approaching.emit(_next_brace)
 		_next_brace += 1
-	_map.position = _origin + _map.basis * Vector3(0.0, grade * travel, -travel)
-	var turn := -travel * Vector2(1.0, grade).length() / WHEEL_RADIUS
+	# Keep audio cues on the existing motor clock. The physical deck covers
+	# the longer exposed span between the two new portal thresholds.
+	overlook.advance(ride_seconds, span_distance)
+	_map.position = _origin + _map.basis * Vector3(0.0, grade * span_distance, -span_distance)
+	var turn := -span_distance * Vector2(1.0, grade).length() / WHEEL_RADIUS
 	for axle in axles:
 		axle.rotation.x = atan(grade) + fposmod(turn, TAU)
 	lock_camera()
@@ -1205,21 +1123,14 @@ static func _view_basis() -> Basis:
 	return Basis(Vector3.UP,deg_to_rad(YAW))*Basis(Vector3.RIGHT,deg_to_rad(PITCH))
 
 func lock_camera() -> void:
-	_camera.global_transform = global_transform * Transform3D(_view_basis(),CAMERA_CITY_POSITION)
+	_camera.global_transform = city.global_transform * overlook.mount
 
 func restore_image_filters() -> void:
 	if _previous_msaa != null:
 		if is_instance_valid(_map):
 			_map.level_msaa_3d = _previous_msaa
 		_previous_msaa = null
-	if is_instance_valid(_finish_surface) and _finish_surface.material == _monitor_material:
-		_finish_surface.material = _previous_surface_material
-	_finish_surface = null
-	_previous_surface_material = null
-	if is_instance_valid(_standalone_monitor_layer):
-		_standalone_monitor_layer.hide()
-		_standalone_monitor_layer.queue_free()
-		_standalone_monitor_layer = null
+	overlook.leave()
 	if _lens_material != null:
 		_lens_material.set_shader_parameter(&"base_enabled",_lens_base_enabled)
 		if _lens_vignette_before != null:
@@ -1248,11 +1159,14 @@ func restore() -> void:
 	_stain_lighting.clear()
 	_map.position = _origin
 	city.top_level = false
-	city.transform = Transform3D.IDENTITY
+	city.transform = _city_before
 	_camera.transform = _camera_before
 	CAMERA_GLOW.set_scene_environment(_camera, _previous_environment)
 	_camera.far = _previous_far
 	_camera.fov = _previous_fov
+	_camera.size = _previous_size
+	_camera.frustum_offset = _previous_offset
+	_camera.projection = _previous_projection
 	_camera.attributes = _previous_attributes
 	_previous_attributes = null
 	for node in _hidden_nodes:

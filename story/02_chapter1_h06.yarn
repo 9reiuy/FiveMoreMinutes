@@ -32,6 +32,29 @@ scientist: 我只是看监控的！不按表单放行，下个季度[color=#ff64
     <<beat scientist_killed>>
 ===
 
+title: Chapter1_01_ScientistQuestions
+chapter: 第一章
+chapter_order: 2
+order: 14
+level: 1-1①
+display: 206 观察室 · 询问监控员
+lane: rei
+kind: choice
+status: implemented
+runtime: live
+summary: 转椅演出后，可与监控员交谈，询问电脑密码或逃生路线。
+source: scripts/levels/chapter_01/security_scientist_event.gd
+---
+scientist: …… #id:sci_questions #voice:none
+-> 密码是什么
+    scientist: 那台电脑...？ #id:sci_pin_1 #auto:1.3
+    scientist: 那不是我的工位，你得下去问老吴 #id:sci_pin_2 #auto:1.8
+    scientist: 左边卷帘门出去绕到下面去 #id:sci_pin_3 #auto:1.8
+-> 怎么出去
+    scientist: 左边卷帘门出去 #id:sci_exit_1 #auto:1.5
+    scientist: 走斜行电梯到公司逃生通道 #id:sci_exit_2 #auto:1.8
+===
+
 title: Chapter1_02_WestWing
 chapter: 第一章
 chapter_order: 2
@@ -43,7 +66,7 @@ kind: combat
 pacing: 战斗+电台分岐
 status: implemented
 runtime: live
-summary: 卷帘门按波次关闭激战；返程电台随科学家生死改变，存活时通知三人撤至设备间。
+summary: 上层仓库突围。下楼时，206 回话或传出忙音。楼梯口灯光一暗，收货区的吊链依次摆向机库。
 foreshadow: scientist_branch:echo
 source: scripts/levels/chapter_01/west_return_radio.gd
 next_nodes: Chapter1_01_HangarReturn
@@ -55,6 +78,7 @@ radio: 机库呼叫 206。 #id:radio_call
 <<else>>
     system: （只有电流忙音） #id:radio_reply_dead
 <<endif>>
+<<beat receiving_rail_shakes_toward_hangar>>
 ===
 
 title: Chapter1_01_HangarReturn
@@ -68,7 +92,7 @@ kind: cutscene
 pacing: 分支兑现
 status: implemented
 runtime: live
-summary: 机库返回兑现 $scientist_alive 分支：存活取消逃跑动画、3 人默认静静藏于右侧彩蛋房间；击杀则右侧彩蛋房为空、3 人按原剧情死在机库现场。
+summary: 黄框已空。监控员存活时三人躲进右侧设备间，否则三人留在机库遇难。玲走到右侧，检修桥因断电停在井底。左侧卷帘门升起，露出通向配电间的走廊。玲沿电缆折返，守卫从内侧门增援，清场后合闸升桥。电机停下后，头顶又传来脚步声。
 foreshadow: scientist_branch:echo
 source: scripts/levels/chapter_01/chapter_world.gd
 next_nodes: Chapter1_03_FreightChase
@@ -78,6 +102,12 @@ next_nodes: Chapter1_03_FreightChase
 <<else>>
     <<beat spawn_3_staff_dead_in_hangar>>
 <<endif>>
+staff: 守住电闸！别让她过桥！ #id:bridge_lock #cps:24
+<<beat bridge_watch_cut_power>>
+<<beat side_shutter_reinforcement>>
+<<beat raise_service_bridge>>
+<<beat footfall_after_motor_stops>>
+<<beat leg_shadow_crosses_grating>>
 ===
 
 title: Chapter1_03_FreightChase
@@ -91,11 +121,13 @@ kind: combat
 pacing: 高压追逐
 status: implemented
 runtime: live
-summary: 货运区高压追逐突围，保留 OHI-H06 机械脚步、塌陷压迫感与探照灯氛围（无文字播报）。
+summary: 三次撞门后，玲从低闸下逃出。H06 从内侧跃到她前面，外沿留有绕过落点的通路。冲过防火门，脚步声远去。
 source: scripts/levels/chapter_01/chapter_world.gd
 next_nodes: Chapter1_04_FreightWork
 ---
 <<beat freight_corridor_chase>>
+<<beat h06_crosses_inside_lane>>
+<<beat outer_lane_to_fire_door>>
 ===
 
 title: Chapter1_04_FreightWork
@@ -109,19 +141,22 @@ kind: combat
 pacing: 战斗+群像撤离
 status: implemented
 runtime: live
-summary: 入场由好心工人急促交代前往「上行电梯」后奔逃解锁；随后群像撤离（科学家死亡时在场撤离人数 7→4，少 3 人）。
+summary: 医务室的研究人员被困在闸门另一边。两名工人合力撑住闸门，让玲钻过去找叉车。玲移开吊货，开叉车绕过塌方，撞开货门。门外左侧货架旁的应急电闸随之解锁。一名工人继续撑门，另一名跑出货门拉闸。闸门升起后，研究人员依次过门，跟工人去上行电梯。科学家遇难时，队伍从七人减到四人。
 source: scripts/levels/chapter_01/evacuation_scene.gd
 next_nodes: Chapter1_05_ElevatorBoss
 ---
 <<beat apply_evac_headcount_by_scientist_alive>>
 <<beat freight_entry_kind_worker_wave>>
-staff: 喂！你怎么还没走？！ #id:evac_intro_1 #cps:26
-staff: [color=#7ed2f2]H06[/color] 已经把后面货运线全砸穿了，安保根本拦不住！ #id:evac_intro_2 #cps:26
-staff: 别管工位了——大伙都往前面[color=#8ed0b1][b]上行电梯[/b][/color]撤了，[pause=0.3/]那是唯一能回地面的口！ #id:evac_intro_3 #cps:24
-staff: [size=18][shake]快跟上！晚了闸门一关谁都出不去！[/shake][/size] #id:evac_intro_4 #cps:26
+staff: 医务室还有人！ #id:evac_intro_1 #cps:22
+staff: 我俩撑着！你先钻过去！ #id:evac_intro_2 #cps:22
+staff: 电闸在门外！用叉车撞门！ #id:evac_intro_3 #cps:22
+staff: 门开了！都去[color=#8ed0b1]上行电梯[/color]！ #id:evac_intro_4 #cps:22
+staff: 你撑住！我去拉闸！ #id:evac_intro_5 #cps:22
+<<beat transfer_bay_crane_control>>
+<<beat transfer_bay_forklift_breach>>
 <<beat kind_worker_run_toward_lift_unlock>>
 staff: 快去设施出口！[color=#7ed2f2]H06[/color] 不认工牌的！ #id:evac_1
-staff: 我的 [color=#7ed2f2]OHI-MED[/color] 还在更衣室—— #id:evac_2
+staff: 我的 [color=#7ed2f2]药[/color] 还在更衣室—— #id:evac_2
 staff: 别带东西了！快跑！ #id:evac_3
 staff: 这他妈算工伤还是[color=#ff6464]旷工[/color]啊？！ #id:evac_4
 ===
@@ -137,7 +172,7 @@ kind: boss
 pacing: Boss战+登梯
 status: implemented
 runtime: live
-summary: 登台人数同步 $scientist_alive（死亡少 3 人）；拉长假希望半拍后 OHI-H06 空降压扁→0.3s 死寂→罐头掌声笑声与监控转绿灯闪烁；乘梯最后 3 秒叠耳鸣与微红噪衔 1-7。
+summary: 黄帽工人放低手电，说“安全了”。H06 落下，静默 0.3 秒后响起罐头掌声。战斗后段一条支腿发生故障。战后升至城景，路牌指向上层卸载区。
 source: scripts/levels/chapter_01/evacuation_scene.gd
 next_nodes: Chapter1_07_UpperDock
 ---
@@ -146,7 +181,9 @@ staff: [shake]快启动！[/shake] #id:lift_1
 staff: 门合上了[pause=0.4/]……升起来了！ #id:lift_2
 staff: 哈[pause=0.3/]……[color=#8ed0b1]安全了。[/color] #id:lift_3
 <<beat h06_crush_silence_03s_then_canned_applause>>
+<<beat h06_leg_failure_below_40_percent>>
 <<beat h06_boss_battle_and_city_lift_ascent_with_tinnitus>>
+<<beat upper_dock_route_sign>>
 ===
 
 title: Chapter1_07_UpperDock

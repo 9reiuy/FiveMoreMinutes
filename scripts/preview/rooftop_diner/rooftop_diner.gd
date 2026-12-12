@@ -1,12 +1,14 @@
 extends Node3D
 
 signal story_completed
+signal taxi_boarding_started
 
 const Set := preload("res://scripts/preview/rooftop_diner/set_dressing.gd")
 const Harbor := preload("res://scripts/preview/prologue_harbor_city.gd")
 const Terrace := preload("res://scripts/preview/rooftop_diner/terrace.gd")
 const Block := preload("res://scripts/preview/rooftop_diner/diner_block.gd")
 const Saloon := preload("res://scripts/preview/rooftop_diner/saloon.gd")
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
 const DreamPlayer := preload("res://scripts/entities/dream_player.gd")
 const ActorDisplay := preload("res://scripts/dream/dream_3d_actor_depth_bridge.gd")
 const SideBangs := preload("res://scripts/entities/player_side_bangs.gd")
@@ -24,6 +26,7 @@ const INDOOR_AMBIENT := Color("c3b2a5")
 @onready var terrace: Node3D = $Terrace
 @onready var saloon: Node3D = $Saloon
 @onready var player: CharacterBody3D = $Player
+@onready var _base_margin := player.safe_margin
 @onready var camera_rig: Node3D = $CameraRig
 @onready var camera: Camera3D = $CameraRig/Camera
 @onready var actor: DreamPlayer = $ActorSource/DreamPlayer
@@ -55,6 +58,7 @@ var _taxi_access := Rect2()
 var _boarding_hint: InteractionKeyHint
 var _boarding_objective: Label
 var _boarding_started := false
+var _room_steps: AudioStreamPlayer3D
 var _departure: TaxiDeparture
 var _audio_indoor_mix := 0.0
 var story_focus_offset := Vector3.ZERO
@@ -89,6 +93,8 @@ func _ready() -> void:
 	focus_profile.dof_blur_far_transition = 52.0
 	camera.attributes = focus_profile
 	_make_top_black()
+	_room_steps = CONTACTS.steps(self, &"DinerSteps", -18.0, 28.0)
+	actor.staged_footstep = _diner_step
 	actor.set_attacking_enabled(false)
 	actor.set_dash_enabled(false)
 	actor.equip_weapon("", actor.runtime_config)
@@ -212,6 +218,8 @@ func _physics_process(delta: float) -> void:
 	player.velocity.x = next_velocity.x / pixels_per_unit
 	player.velocity.z = next_velocity.y / pixels_per_unit
 	player.velocity.y = -1.0 if player.is_on_floor() else player.velocity.y-18.0*delta
+	# At slow walking speed the capsule can otherwise stick on the planter's corner.
+	player.safe_margin = 0.004 if walking else _base_margin
 	player.move_and_slide()
 	var motion := player.position-previous
 	var world_motion := global_basis * motion
@@ -221,11 +229,16 @@ func _physics_process(delta: float) -> void:
 	player.velocity.z = ground_velocity.y / pixels_per_unit
 	_update_entry_view()
 	_position_camera(delta)
-	_present_actor(Vector2(motion.x,motion.z)*pixels_per_unit/delta,delta)
+	_present_actor(Vector2(motion.x,motion.z)*pixels_per_unit/delta,delta,Vector2.ZERO,walking)
 	if story_mode:
 		_update_boarding_hint()
 
-func _present_actor(map_velocity: Vector2, delta: float, screen_facing := Vector2.ZERO) -> void:
+func _diner_step() -> void:
+	if not _boarding_started:
+		CONTACTS.plant(_room_steps, player.global_position)
+
+
+func _present_actor(map_velocity: Vector2, delta: float, screen_facing := Vector2.ZERO, manual_walk := false) -> void:
 	# The 3D capsule owns navigation. Drive the original player pose with displacement after collision.
 	actor.position = Vector2(player.position.x,player.position.z)*ActorDisplay.PIXELS_PER_WORLD_CELL-actor.body_collision.position
 	display.ground_surface_height = player.position.y
@@ -244,7 +257,7 @@ func _present_actor(map_velocity: Vector2, delta: float, screen_facing := Vector
 			facing_entry_direction = false
 		if not facing_entry_direction and get_viewport().get_visible_rect().has_point(cursor) and cursor.distance_squared_to(chest)>4.0:
 			actor.set_meta(&"aim_direction_override",chest.direction_to(cursor))
-	actor._update_direction_animation(map_velocity,delta,map_velocity)
+	actor._update_direction_animation(map_velocity,delta,map_velocity,manual_walk)
 	actor._update_player_blink(delta,delta)
 	actor._update_visual_feedback()
 	for strand in hair_springs:
@@ -264,6 +277,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif story_mode and not _is_story_cutscene_blocking() and event.is_action_pressed(&"pickup_weapon") and _can_board_taxi():
 		get_viewport().set_input_as_handled()
 		_boarding_started = true
+		taxi_boarding_started.emit()
 		player.velocity = Vector3.ZERO
 		_boarding_hint.hide()
 		_boarding_objective.hide()

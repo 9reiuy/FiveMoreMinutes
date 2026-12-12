@@ -58,7 +58,7 @@ func _create_multimesh() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = BLOOD_AIRBORNE_SHADER
 	material.set_shader_parameter("use_captured_alpha", false)
-	material.set_shader_parameter("blood_albedo", Color("ff9a2e"))
+	# Use the same lit pigment as the ground carrier.
 	quad.material = material
 	multi_mesh.mesh = quad
 	multi_mesh.instance_count = 0

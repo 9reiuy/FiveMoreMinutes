@@ -192,7 +192,10 @@ func _physics_process(delta: float) -> void:
 		fake_height = 0.0
 		horizontal_velocity *= ground_horizontal_retention
 		if impact_speed >= minimum_bounce_velocity:
-			SFX.play_event(&"body_impact")
+			var world: Node = _bleed_world.get_ref() if _bleed_world != null else null
+			if world == null:
+				world = get_tree().get_first_node_in_group(&"dream_world")
+			SFX.play_at_contact(world, &"body_impact", global_position, .05, 12.0)
 			vertical_velocity = impact_speed * ground_vertical_retention
 		else:
 			vertical_velocity = 0.0

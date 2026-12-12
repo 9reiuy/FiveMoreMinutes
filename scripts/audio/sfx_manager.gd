@@ -2,6 +2,7 @@ extends Node
 
 signal sfx_played(event_id: StringName)
 
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
 const CONFIG := preload("res://resources/demo_config.tres")
 const MULTI_KILL_REACTIONS: Array[StringName] = [&"canned_laughter", &"audience_applause", &"golf_clap"]
 const MUSIC_STREAMS := {
@@ -53,6 +54,7 @@ const STREAMS := {
 	&"vault_land": preload("res://sfx/action_foley/vault_land.res"),
 	&"roll_push": preload("res://sfx/action_foley/roll_push.res"),
 	&"roll_body": preload("res://sfx/action_foley/roll_body.res"),
+	&"body_impact": preload("res://sfx/action_foley/roll_body.res"),
 	&"roll_feet": preload("res://sfx/action_foley/roll_feet.res"),
 	&"carton_kick": preload("res://sfx/action_foley/carton_kick.res"),
 	&"phone_lid_close": preload("res://sfx/action_foley/phone_lid_close.res"),
@@ -298,7 +300,7 @@ const EVENT_BUSES := {
 	&"rimshot": &"SFX",
 	&"vinyl_scratch_brake": &"UI"
 }
-const GENERATED_EVENTS := [&"ui_hover", &"body_impact", &"text_blip", &"slot_tick", &"watch_tick", &"watch_tick_early"]
+const GENERATED_EVENTS := [&"ui_hover", &"text_blip", &"slot_tick", &"watch_tick", &"watch_tick_early"]
 const EVENT_MIN_INTERVALS := {
 	&"enemy_kill": 0.04,
 	&"melee_hit_enemy": 0.025,
@@ -336,10 +338,11 @@ var last_watch_tick_early_play_msec := -1000000
 var enemy_kill_pitch_random := 1.0
 var music_player: AudioStreamPlayer
 var weather_player: AudioStreamPlayer
-var elevator_rumble_player: AudioStreamPlayer
-var elevator_start_player: AudioStreamPlayer
-var elevator_stop_player: AudioStreamPlayer
+var elevator_rumble_player: AudioStreamPlayer3D
+var elevator_start_player: AudioStreamPlayer3D
+var elevator_stop_player: AudioStreamPlayer3D
 var elevator_rumble_tween: Tween
+var _ride_cab: WeakRef
 var current_music_id: StringName = &""
 var current_music_owner_id: int = 0
 var current_weather_id: StringName = &""
@@ -364,6 +367,9 @@ const CLOSE_PLAYER_FOLEY := [
 	&"book_draw", &"metal_door_kick", &"forklift_board",
 ]
 const QUIET_POSITIONAL_EVENTS := [
+	&"carton_kick", &"vault_land", &"footstep", &"footstep_steel", &"footstep_grate", &"footstep_wood",
+	&"weapon_pickup", &"weapon_reload", &"weapon_throw", &"melee_swing", &"gunshot",
+	&"melee_hit_enemy", &"melee_hit_furniture", &"body_impact", &"glass_shatter",
 	&"weapon_land", &"extinguisher_bounce",
 	&"office_door_push", &"power_switch_off", &"power_switch_on", &"shell_land",
 	&"explosion", &"h06_cannon_fire", &"container_impact",
@@ -503,6 +509,35 @@ static func play_world_sfx_3d(
 	))
 
 
+## Map a gameplay contact through its own world, including the current floor height.
+static func play_at_contact(world: Node, event: StringName, point: Vector2, height := 0.65,
+		reach := 19.0, gain := 0.0) -> bool:
+	if is_instance_valid(world) and world.has_method(&"get_gameplay_world_position"):
+		return play_world_sfx_3d(event, world.get_gameplay_world_position(point, height), gain, reach)
+	return play_event(event)
+
+
+static func play_enemy_step(world: Node, feet: Vector2, running: bool) -> void:
+	if not is_instance_valid(world) or not world.has_method(&"get_gameplay_world_position"):
+		return
+	var listener := world.get("audio_listener_3d") as Node3D
+	if not is_instance_valid(listener):
+		listener = world.get_viewport().get_camera_3d()
+	if not is_instance_valid(listener):
+		return
+	var at: Vector3 = world.get_gameplay_world_position(feet, .05)
+	if at.distance_squared_to(listener.global_position) >= STEP_RADIUS * STEP_RADIUS:
+		return
+	var event := &"footstep"
+	if world.has_method(&"get_actor_footstep_event"):
+		event = world.get_actor_footstep_event(feet)
+	elif world.has_method(&"get_player_footstep_event"):
+		event = world.get_player_footstep_event(feet)
+	var manager := _manager()
+	if manager != null and event != &"":
+		manager._play_enemy_step(event, at, listener.global_position, running)
+
+
 static func stop_event(event_id: StringName) -> void:
 	var main_loop := Engine.get_main_loop() as SceneTree
 	if main_loop == null:
@@ -596,16 +631,24 @@ static func stop_weather_ambience(fade_duration: float = -1.0) -> void:
 ## Elevator ride bed entry points.  The dungeon calls these in lockstep with its
 ## camera rumble so the shake and the rumble can never disagree about whether a
 ## ride is in progress.
-static func play_elevator_rumble(fade_in: float = ELEVATOR_RUMBLE_FADE_IN) -> void:
+static func play_elevator_rumble(fade_in: float = ELEVATOR_RUMBLE_FADE_IN, cab: Node3D = null) -> void:
 	var manager := _manager()
 	if manager != null:
-		manager.call("_start_elevator_rumble", fade_in)
+		manager.call("_start_elevator_rumble", fade_in, cab)
 
 
-static func stop_elevator_rumble(fade_out: float = ELEVATOR_RUMBLE_FADE_OUT) -> void:
+static func stop_elevator_rumble(fade_out: float = ELEVATOR_RUMBLE_FADE_OUT, landing: Node3D = null) -> void:
 	var manager := _manager()
 	if manager != null:
-		manager.call("_stop_elevator_rumble", fade_out)
+		manager.call("_stop_elevator_rumble", fade_out, landing)
+
+
+static func play_elevator_ding(door: Node3D) -> void:
+	var manager := _manager()
+	if manager == null or not is_instance_valid(door) or not door.is_inside_tree():
+		return
+	MECHANICS.cue(door, &"ArrivalDing", STREAMS[&"elevator_ding"], Vector3.UP * 2.2, -11.0, 28.0)
+	manager.emit_signal(&"sfx_played", &"elevator_ding")
 
 
 static func set_weather_volume_multiplier(multiplier: float) -> void:
@@ -692,7 +735,7 @@ func _ready() -> void:
 	# Footstep rides the ordinary player path so it inherits the Characters bus,
 	# the -18 dB trim and the WorldSFX time-scale pitch, but its stream is a
 	# randomizer group instead of a single clip.
-	_register_player(&"footstep", _build_footstep_randomizer())
+	_register_player(&"footstep", build_footstep_randomizer())
 	for event_id in GENERATED_EVENTS:
 		if not AUTHORED_SOUND_SET_CONFIG.has(event_id):
 			_register_player(event_id, _create_placeholder_stream(event_id))
@@ -714,14 +757,14 @@ func _ready() -> void:
 	weather_player = _create_unique_player("WeatherPlayer", &"SFX")
 	# Elevator ride bed: same unprocessed-bus rationale as the weather bed, and
 	# the loop flag is asserted here so the clip can never start one-shot.
-	elevator_rumble_player = _create_unique_player("ElevatorRumblePlayer", &"SFX")
-	elevator_rumble_player.stream = ELEVATOR_RUMBLE_STREAM
-	elevator_start_player = _create_unique_player("ElevatorStartPlayer", &"SFX")
-	elevator_start_player.stream = ELEVATOR_START_STREAM
-	elevator_start_player.volume_db = ELEVATOR_START_DB
-	elevator_stop_player = _create_unique_player("ElevatorStopPlayer", &"SFX")
-	elevator_stop_player.stream = ELEVATOR_STOP_STREAM
-	elevator_stop_player.volume_db = ELEVATOR_STOP_DB
+	elevator_rumble_player = MECHANICS.voice(self, &"ElevatorRumblePlayer", ELEVATOR_RUMBLE_STREAM,
+			Vector3.ZERO, ELEVATOR_RUMBLE_DB, 28.0)
+	elevator_start_player = MECHANICS.voice(self, &"ElevatorStartPlayer", ELEVATOR_START_STREAM,
+			Vector3.ZERO, ELEVATOR_START_DB, 28.0)
+	elevator_stop_player = MECHANICS.voice(self, &"ElevatorStopPlayer", ELEVATOR_STOP_STREAM,
+			Vector3.ZERO, ELEVATOR_STOP_DB, 28.0)
+	for ride_voice in [elevator_rumble_player, elevator_start_player, elevator_stop_player]:
+		ride_voice.process_mode = Node.PROCESS_MODE_ALWAYS
 	_create_world_3d_voice_pool()
 	for stream in MUSIC_STREAMS.values():
 		_set_loop(stream, true)
@@ -734,6 +777,12 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _ride_cab != null:
+		var cab := _ride_cab.get_ref() as Node3D
+		if is_instance_valid(cab) and cab.is_inside_tree():
+			_locate_ride(cab)
+		else:
+			_stop_elevator_rumble(0.12)
 	var real_delta := _consume_audio_real_delta()
 	_update_gameplay_audio_time(real_delta)
 	# 战斗、角色和环境声音随场景树暂停；暂停菜单的UI反馈仍可播放。
@@ -749,12 +798,10 @@ func _process(_delta: float) -> void:
 		var stop_times: Dictionary = stop_times_variant if stop_times_variant is Dictionary else {}
 		for voice_id_variant in stop_positions.keys():
 			var voice_id: int = int(voice_id_variant)
-			var voice: AudioStreamPlayer = null
-			if is_instance_id_valid(voice_id):
-				voice = instance_from_id(voice_id) as AudioStreamPlayer
+			var voice: Variant = instance_from_id(voice_id) if is_instance_id_valid(voice_id) else null
 			var source_end: float = float(stop_positions.get(voice_id_variant, 0.0))
 			var fallback_stop_at: float = float(stop_times.get(voice_id_variant, 0.0))
-			var playback_position := voice.get_playback_position() if voice != null and voice.playing else -1.0
+			var playback_position: float = voice.get_playback_position() if voice != null and voice.playing else -1.0
 			var reached_source_end := playback_position >= source_end - 0.005
 			var reached_fallback_end := fallback_stop_at > 0.0 and now_seconds >= fallback_stop_at
 			if voice == null or not voice.playing or reached_source_end or reached_fallback_end:
@@ -891,6 +938,9 @@ func _update_gameplay_audio_voices(paused: bool) -> void:
 			var voice: AudioStreamPlayer = voice_variant as AudioStreamPlayer
 			if voice != null:
 				voice.pitch_scale = pitch
+	for step in _step_voices:
+		step.pitch_scale = pitch
+		step.stream_paused = paused
 	for voice in world_3d_voices:
 		if voice != null and is_instance_valid(voice):
 			voice.pitch_scale = pitch
@@ -926,7 +976,7 @@ func _register_player(event_id: StringName, stream: AudioStream) -> void:
 	players[event_id] = player
 
 
-func _build_footstep_randomizer() -> AudioStreamRandomizer:
+static func build_footstep_randomizer() -> AudioStreamRandomizer:
 	var randomizer := AudioStreamRandomizer.new()
 	# PLAYBACK_RANDOM_NO_REPEATS supplies the "random order" the gait calls for
 	# while never letting the same clip land twice in a row.
@@ -1055,17 +1105,9 @@ func _play_random_sound_set(event_id: StringName) -> bool:
 	var source: AudioStreamWAV = sound_set.get("source") as AudioStreamWAV
 	if source == null:
 		return false
-	if EVENT_MIN_INTERVALS.has(event_id):
-		var now_msec: int = Time.get_ticks_msec()
-		var last_msec: int = int(last_event_play_msec.get(event_id, -1000000))
-		if now_msec - last_msec < int(float(EVENT_MIN_INTERVALS[event_id]) * 1000.0):
-			return false
-		last_event_play_msec[event_id] = now_msec
-	var last_index: int = int(sound_set_last_indices.get(event_id, -1))
-	var clip_index: int = randi_range(0, regions.size() - 1)
-	if regions.size() > 1 and clip_index == last_index:
-		clip_index = (clip_index + 1) % regions.size()
-	sound_set_last_indices[event_id] = clip_index
+	var region := _pick_region(event_id, regions)
+	if region.y <= region.x:
+		return false
 	var voices_variant: Variant = sound_set_players.get(event_id, [])
 	if not voices_variant is Array:
 		return false
@@ -1084,18 +1126,37 @@ func _play_random_sound_set(event_id: StringName) -> bool:
 		selected_voice = voices[next_voice] as AudioStreamPlayer
 	if selected_voice == null:
 		return false
-	var region: Vector2 = Vector2(regions[clip_index])
-	if region.y <= region.x:
-		return false
 	selected_voice.stream = source
 	selected_voice.volume_db = _volume_for(event_id)
 	selected_voice.pitch_scale = current_gameplay_audio_pitch
 	selected_voice.play(region.x)
+	_track_region(event_id, selected_voice, region)
+	_check_combat_duck(event_id)
+	sfx_played.emit(event_id)
+	return true
+
+
+func _pick_region(event_id: StringName, regions: Array) -> Vector2:
+	if EVENT_MIN_INTERVALS.has(event_id):
+		var now_msec: int = Time.get_ticks_msec()
+		var last_msec: int = int(last_event_play_msec.get(event_id, -1000000))
+		if now_msec - last_msec < int(float(EVENT_MIN_INTERVALS[event_id]) * 1000.0):
+			return Vector2.ZERO
+		last_event_play_msec[event_id] = now_msec
+	var last_index: int = int(sound_set_last_indices.get(event_id, -1))
+	var clip_index: int = randi_range(0, regions.size() - 1)
+	if regions.size() > 1 and clip_index == last_index:
+		clip_index = (clip_index + 1) % regions.size()
+	sound_set_last_indices[event_id] = clip_index
+	return regions[clip_index]
+
+
+func _track_region(event_id: StringName, voice: Node, region: Vector2) -> void:
 	var stop_times_variant: Variant = sound_set_stop_times.get(event_id, {})
 	if not stop_times_variant is Dictionary:
 		stop_times_variant = {}
 	var stop_times: Dictionary = stop_times_variant
-	var voice_id := selected_voice.get_instance_id()
+	var voice_id := voice.get_instance_id()
 	# Keep a generous wall-clock fallback for audio backends that report no
 	# playback position in headless mode.  The normal path below uses the source
 	# position and therefore remains correct when pitch changes mid-clip.
@@ -1106,12 +1167,13 @@ func _play_random_sound_set(event_id: StringName) -> bool:
 		stop_positions_variant = {}
 	var stop_positions: Dictionary = stop_positions_variant
 	stop_positions[voice_id] = region.y
-	_check_combat_duck(event_id)
-	sfx_played.emit(event_id)
-	return true
 
 
 func stop(event_id: StringName) -> void:
+	if sound_sets.has(event_id):
+		for spatial in world_3d_voices:
+			if spatial.stream == sound_sets[event_id].source:
+				spatial.stop()
 	if players.has(event_id):
 		(players[event_id] as AudioStreamPlayer).stop()
 	var voices_variant: Variant = sound_set_players.get(event_id, [])
@@ -1383,7 +1445,16 @@ func fade_out_weather(duration: float) -> void:
 ## target level instead of restarting the clip, because restarting a loop is an
 ## audible click and a repeated call is a legitimate case (a transition can be
 ## superseded while the ride is still under way).
-func _start_elevator_rumble(fade_in: float = ELEVATOR_RUMBLE_FADE_IN) -> void:
+func _locate_ride(cab: Node3D) -> void:
+	elevator_rumble_player.global_position = cab.to_global(Vector3(0.0, -0.38, 0.0))
+	elevator_start_player.global_position = cab.to_global(Vector3(0.5, -0.25, -0.85))
+	elevator_stop_player.global_position = cab.to_global(Vector3(-0.55, 2.35, 0.45))
+
+
+func _start_elevator_rumble(fade_in: float = ELEVATOR_RUMBLE_FADE_IN, cab: Node3D = null) -> void:
+	_ride_cab = weakref(cab) if is_instance_valid(cab) else null
+	if is_instance_valid(cab) and cab.is_inside_tree():
+		_locate_ride(cab)
 	if not is_instance_valid(elevator_rumble_player):
 		return
 	if elevator_rumble_tween != null and elevator_rumble_tween.is_valid():
@@ -1410,7 +1481,11 @@ func _start_elevator_rumble(fade_in: float = ELEVATOR_RUMBLE_FADE_IN) -> void:
 
 ## Fades the elevator ride bed out.  Safe to call when it is not playing, so the
 ## abort/rollback paths can call it unconditionally.
-func _stop_elevator_rumble(fade_out: float = ELEVATOR_RUMBLE_FADE_OUT) -> void:
+func _stop_elevator_rumble(fade_out: float = ELEVATOR_RUMBLE_FADE_OUT, landing: Node3D = null) -> void:
+	_ride_cab = null
+	# Dungeon rides cut from a separate cab to a new floor at arrival.
+	if is_instance_valid(landing) and landing.is_inside_tree():
+		_locate_ride(landing)
 	if not is_instance_valid(elevator_rumble_player):
 		return
 	var was_running := elevator_rumble_player.playing
@@ -1471,7 +1546,45 @@ func _create_unique_player(player_name: String, bus_name: StringName) -> AudioSt
 	return player
 
 
+# Keep crowd movement out of the combat pool and the player's cooldown.
+const STEP_RADIUS := 13.0
+var _step_voices: Array[AudioStreamPlayer3D] = []
+
+
+func _play_enemy_step(event: StringName, at: Vector3, ear: Vector3, running: bool) -> void:
+	if not players.has(event) or get_tree().paused:
+		return
+	var selected: AudioStreamPlayer3D
+	var farthest := ear.distance_squared_to(at) + 1.0
+	for voice in _step_voices:
+		if not voice.playing:
+			selected = voice
+			break
+		var distance := ear.distance_squared_to(voice.global_position)
+		if distance > farthest:
+			farthest = distance
+			selected = voice
+	if selected == null:
+		return
+	selected.stop()
+	selected.stream = players[event].stream
+	selected.global_position = at
+	selected.volume_db = _volume_for(event) - (2.5 if running else 5.0)
+	selected.pitch_scale = current_gameplay_audio_pitch
+	selected.play()
+
+
 func _create_world_3d_voice_pool() -> void:
+	for index in 3:
+		var step := AudioStreamPlayer3D.new()
+		step.name = "EnemyStep%d" % index
+		step.process_mode = Node.PROCESS_MODE_ALWAYS
+		step.bus = &"Characters"
+		step.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+		step.max_distance = STEP_RADIUS
+		step.panning_strength = 1.28
+		add_child(step)
+		_step_voices.append(step)
 	world_3d_voices.clear()
 	var configured_count: int = int(_config_float(
 		&"gameplay_sfx_3d_voice_count",
@@ -1511,15 +1624,28 @@ func _play_world_sfx_3d(
 ) -> bool:
 	if not _is_world_event(event_id) or world_3d_voices.is_empty():
 		return false
+	if not world_position.is_finite():
+		return false
 	var stream := stream_override
+	var region := Vector2.ZERO
+	if stream == null and sound_sets.has(event_id):
+		region = _pick_region(event_id, sound_sets[event_id].regions)
+		if region.y <= region.x:
+			return false
+		stream = sound_sets[event_id].source
 	if stream == null and players.has(event_id):
 		var registered: AudioStreamPlayer = players[event_id] as AudioStreamPlayer
 		if registered != null:
 			stream = registered.stream
 	if stream == null and STREAMS.has(event_id):
 		stream = STREAMS[event_id] as AudioStream
-	if stream == null or not world_position.is_finite():
+	if stream == null:
 		return false
+	if event_id in [&"body_impact", &"glass_shatter"]:
+		for voice in world_3d_voices:
+			if voice.playing and voice.stream == stream and voice.global_position.distance_squared_to(world_position) < 3.24 \
+					and voice.get_playback_position() < .11:
+				return false
 	if event_id == &"shell_land":
 		# Merge the initial taps of nearby casings from the same burst.
 		for voice in world_3d_voices:
@@ -1542,6 +1668,11 @@ func _play_world_sfx_3d(
 		selected = world_3d_voices[next_index]
 	if selected == null or not is_instance_valid(selected):
 		return false
+	# Pool reuse must cancel any end marker left by an earlier melee clip.
+	var voice_id := selected.get_instance_id()
+	for key in sound_set_stop_positions:
+		if sound_set_stop_positions[key].erase(voice_id):
+			sound_set_stop_times[key].erase(voice_id)
 	selected.stop()
 	selected.stream = stream
 	selected.global_position = world_position
@@ -1566,7 +1697,9 @@ func _play_world_sfx_3d(
 	)
 	selected.pitch_scale = current_gameplay_audio_pitch
 	selected.stream_paused = get_tree().paused
-	selected.play()
+	selected.play(region.x)
+	if region.y > 0.0:
+		_track_region(event_id, selected, region)
 	_check_combat_duck(event_id)
 	sfx_played.emit(event_id)
 	return true
@@ -1622,7 +1755,7 @@ func _apply_weather_volume_multiplier(multiplier: float) -> void:
 		weather_tween = tween
 
 
-func _fade_out_player(player: AudioStreamPlayer, duration: float, active_tween: Tween) -> Tween:
+func _fade_out_player(player: Node, duration: float, active_tween: Tween) -> Tween:
 	if not is_instance_valid(player) or not player.playing:
 		return active_tween
 	if active_tween != null and active_tween.is_valid():
@@ -1919,10 +2052,6 @@ func _create_placeholder_stream(event_id: StringName) -> AudioStreamWAV:
 			duration = 0.12
 			start_frequency = 360.0
 			end_frequency = 70.0
-		&"body_impact":
-			duration = 0.10
-			start_frequency = 110.0
-			end_frequency = 58.0
 		&"melee_swing":
 			duration = 0.085
 			start_frequency = 720.0

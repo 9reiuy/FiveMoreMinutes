@@ -32,6 +32,109 @@ func arm_drops() -> void:
 	director.practice_single = true
 	if not cargo.round_active: cargo.advance(CARGO.WARNING_DELAY,director.motion)
 
+func check_rolling_mesh(drop: CARGO.Drop) -> void:
+	var intact := drop.hull.mesh as ArrayMesh
+	var largest_dent := 0.
+	var largest_fold := 0.
+	var first_dent_preserved := true
+	var shading_ok := true
+	for surface in intact.get_surface_count():
+		var base := intact.surface_get_arrays(surface)
+		var shapes := intact.surface_get_blend_shape_arrays(surface)
+		var dented: Array = shapes[CARGO.ROLL.ShellShape.DECK_IMPACT]
+		var folded: Array = shapes[CARGO.ROLL.ShellShape.RAIL_IMPACT]
+		for index in base[Mesh.ARRAY_VERTEX].size():
+			var untouched: Vector3 = base[Mesh.ARRAY_VERTEX][index]
+			var first: Vector3 = dented[Mesh.ARRAY_VERTEX][index]
+			var last: Vector3 = folded[Mesh.ARRAY_VERTEX][index]
+			largest_dent = maxf(largest_dent, untouched.distance_to(first))
+			largest_fold = maxf(largest_fold, first.distance_to(last))
+			if untouched.z > CARGO.ROLL.HALF.z - .30:
+				first_dent_preserved = first_dent_preserved and first.is_equal_approx(last)
+			shading_ok = shading_ok and absf(dented[Mesh.ARRAY_NORMAL][index].length() - 1.) < .015 \
+				and absf(folded[Mesh.ARRAY_NORMAL][index].length() - 1.) < .015
+		var material := drop.hull.get_active_material(surface)
+		if material is ShaderMaterial and material.get_shader_parameter(&"iron_color") != null:
+			shading_ok = shading_ok and material.get_shader_parameter(&"iron_normal") != null
+	check(largest_fold > .72 and shading_ok, "the worn steel bends in its mesh and retains lit surface normals")
+	check(largest_dent > .42 and first_dent_preserved,
+		"the first impact buckles the struck end and the rail impact keeps that dent on the opposite end")
+	var rail_z := PLAN.ARENA_DECK.position.y + .28
+	var crosses_front := false
+	var clears_front := true
+	for step in 61:
+		var bounds := CARGO.ROLL.arrival_at(CARGO.ROLL.ENTRY_TIME * step / 60.) * CARGO.ROLL.BOUNDS
+		if bounds.position.z <= rail_z and bounds.end.z >= rail_z:
+			crosses_front = true
+			clears_front = clears_front and bounds.position.y > CARGO.ROLL.RAIL_TOP
+	check(crosses_front and clears_front, "the incoming box visibly clears the original front guardrail before landing")
+
+func observe_roll(drop: CARGO.Drop) -> void:
+	check_rolling_mesh(drop)
+	var lane := CARGO.ROLL.WARNING
+	world._place_feet(lane.get_center())
+	var health: float = world.player.current_health
+	var rail: MeshInstance3D = world.blockout.inclined_lift.cargo_rail
+	var saw_air := false
+	var rebound_height := 0.
+	var previous_gap := 0.
+	var descending := false
+	var repeated_bounce := false
+	var slide_start := INF
+	var slide_end := -INF
+	var floor_slide := true
+	var intact_in_air := true
+	var dent_after_touch := true
+	var saw_crush := false
+	for frame in 360:
+		await tick()
+		if drop.phase == CARGO.Phase.ROLLING:
+			var bounds := drop.model.transform * CARGO.ROLL.BOUNDS
+			var height := bounds.position.y - CARGO.ROLL.DECK_Y
+			var dent := drop.hull.get_blend_shape_value(CARGO.ROLL.ShellShape.DECK_IMPACT)
+			var crush := drop.hull.get_blend_shape_value(CARGO.ROLL.ShellShape.RAIL_IMPACT)
+			if drop.age < CARGO.ROLL.ENTRY_TIME:
+				saw_air = saw_air or (height > 6. and drop.model.position.z < PLAN.ARENA_DECK.position.y)
+				intact_in_air = intact_in_air and is_zero_approx(dent) and is_zero_approx(crush)
+			elif drop.age < CARGO.ROLL.SLIDE_START:
+				dent_after_touch = dent_after_touch and dent > .65 and is_zero_approx(crush)
+				rebound_height = maxf(rebound_height, height)
+				if height < previous_gap - .004: descending = true
+				if height > previous_gap + .004 and descending: repeated_bounce = true
+				previous_gap = height
+			else:
+				var z := drop.model.position.z
+				dent_after_touch = dent_after_touch and is_equal_approx(dent, 1.) and is_zero_approx(crush)
+				floor_slide = floor_slide and absf(height) < .003 and z >= slide_end \
+					and drop.model.basis.is_equal_approx(CARGO.ROLL.SLIDE_BASIS)
+				slide_start = minf(slide_start, z)
+				slide_end = z
+		elif drop.phase == CARGO.Phase.CRUSHING:
+			var crush := drop.hull.get_blend_shape_value(CARGO.ROLL.ShellShape.RAIL_IMPACT)
+			var dent := drop.hull.get_blend_shape_value(CARGO.ROLL.ShellShape.DECK_IMPACT)
+			if not saw_crush and crush > .8:
+				saw_crush = is_equal_approx(dent + crush, 1.) and drop.model.visible \
+					and rail.get_blend_shape_value(0) > .8 and cargo.debris.size() <= 14
+				if record: await photograph("cargo-shell-and-rail-yield")
+		elif drop.phase == CARGO.Phase.BROKEN:
+			break
+	check(saw_air and CARGO.ROLL.ENTRY_TURN > PI and events(&"cargo_slam").size() == 1,
+		"the box makes a full aerial topple before the single hard deck impact")
+	check(rebound_height > 1.20 and descending and not repeated_bounce and events(&"cargo_sliding").size() == 1,
+		"the crate rebounds once and lands flat on its roof")
+	check(floor_slide and slide_end - slide_start > 8.5 and absf(slide_end - CARGO.ROLL.STOP_Z) < .20,
+		"the box slides forward without lifting or rotating until it reaches the guardrail")
+	check(intact_in_air and dent_after_touch, "the deck dents the box on the first contact tick and stays dented through the rebound and skid")
+	check(not is_instance_valid(drop.body) and events(&"cargo_rolling").size()==1
+		and events(&"cargo_rail_contact").size()==1 and drop.phase==CARGO.Phase.BROKEN and not drop.warning.visible,
+		"the tumbling load makes one rail contact and breaks without leaving static cover behind")
+	check(saw_crush and events(&"cargo_broken").any(func(row: Dictionary): return row.data.source == &"cargo_rail"),
+		"the shell buckles and the guardrail yields together before the tipped steel shatters")
+	check(is_equal_approx(health - world.player.current_health, CARGO.ROLL_DAMAGE)
+		and world.player.last_damage_source==&"h06_cargo_roll", "one rolling load damages a player in its swept path once")
+	await frames(6)
+	if record: await photograph("cargo-after-rail-break")
+
 func observe_stun_sources() -> void:
 	var lamps: StandardMaterial3D = world.boss.red_lamp_material
 	var full_light := lamps.emission_energy_multiplier if lamps!=null else 0.0
@@ -42,9 +145,10 @@ func observe_stun_sources() -> void:
 			if authored.resource_name=="M_Emissive_Red" and mesh.get_surface_override_material(i)==lamps and authored!=lamps:
 				bound_surfaces += 1
 	check(full_light>0.0 and bound_surfaces==4,"the stripe, two sensors and launcher share a boss-local lamp material")
-	var untouched := cargo.drops.all(func(drop: CARGO.Drop):return drop.body.collision_layer==0 and not drop.model.visible)
+	var untouched := cargo.drops.all(func(drop: CARGO.Drop):
+		return not drop.model.visible and (not is_instance_valid(drop.body) or drop.body.collision_layer==0))
 	check(not cargo.round_active and untouched and not director.fx.shield.is_shield_active(),
-		"two prebuilt containers and the blue shield are dormant at full health")
+		"both prebuilt containers and the blue shield are dormant before the scheduled attack")
 	var first := cargo.drops[0]
 	var second := cargo.drops[1]
 	cargo.advance(CARGO.WARNING_DELAY-.04,director.motion)
@@ -53,9 +157,18 @@ func observe_stun_sources() -> void:
 	cargo.advance(.04,director.motion)
 	check(cargo.round_active and not director.fx.shield.is_shield_active()
 		and first.warning.visible and not second.warning.visible and not first.model.visible
-		and PLAN.ARENA_DECK.encloses(first.rect) and PLAN.ARENA_DECK.encloses(second.rect)
-		and not first.rect.grow(CARGO.MIN_CLEARANCE).intersects(second.rect),
-		"the timer schedules two separated drops within the platform at full health")
+		and PLAN.ARENA_DECK.encloses(first.rect)
+		and not first.rect.grow(CARGO.MIN_CLEARANCE-.001).intersects(CARGO.ROLL.WARNING),
+		"the timer schedules a vertical fall with clearance from the later roll lane")
+	var drop_at := first.rect.get_center()
+	var lane_at := CARGO.ROLL.WARNING.get_center()
+	check(first.warning_material.get_shader_parameter(&"half_size") == first.rect.size * .5
+		and not first.warning_material.get_shader_parameter(&"corridor")
+		and second.warning_material.get_shader_parameter(&"half_size") == CARGO.ROLL.WARNING.size * .5
+		and second.warning_material.get_shader_parameter(&"corridor")
+		and Vector2(first.warning.position.x, first.warning.position.z).is_equal_approx(drop_at)
+		and Vector2(second.warning.position.x, second.warning.position.z).is_equal_approx(lane_at),
+		"the landing footprint and rolling corridor line up with their authored hazard extents")
 	arm_drops()
 	check(director.fx.shield.is_shield_active() and not director.burst_pending,
 		"the shield activates independently of the crate timer")
@@ -66,11 +179,13 @@ func observe_stun_sources() -> void:
 	move_mech(first_at)
 	check(director.begin(PATTERNS.Attack.LASER),"a committed sweep plants the chassis under the descending load")
 	check(first.phase==CARGO.Phase.WARNING and first.model.visible and first.crane.visible
-		and first.warning.visible and first.body.collision_layer==0 and events(&"cargo_falling").is_empty(),
-		"the warning and suspended box are visible before the full warning lead elapses")
+		and first.warning.visible and first.body.collision_layer==0 and events(&"cargo_falling").is_empty()
+		and is_zero_approx(first.hull.get_blend_shape_value(0)),
+		"the suspended box remains intact before the full warning lead elapses")
 	await tick()
 	check(first.phase==CARGO.Phase.AIRBORNE and first.warning.visible and not first.crane.visible
-		and first.body.collision_layer==0 and events(&"cargo_falling").size()==1,
+		and first.body.collision_layer==0 and events(&"cargo_falling").size()==1
+		and is_zero_approx(first.hull.get_blend_shape_value(0)),
 		"the crate begins its fall three seconds after its warning without a solid body in the air")
 	for beat in 42:
 		await tick(2)
@@ -80,6 +195,7 @@ func observe_stun_sources() -> void:
 		if director.state==PATTERNS.State.STUNNED: break
 	check(first.phase==CARGO.Phase.BROKEN and events(&"cargo_broken").size()==1
 		and events(&"cargo_broken")[0].data.source==&"cargo_fall"
+		and is_equal_approx(first.hull.get_blend_shape_value(0), 1.)
 		and director.state==PATTERNS.State.STUNNED
 		and director.stun_left>=PATTERNS.STUN_DURATION-1./60.-.00001
 		and not director.fx.shield.is_shield_active(),
@@ -110,18 +226,11 @@ func observe_stun_sources() -> void:
 	check(lamps!=null and is_equal_approx(lamps.emission_energy_multiplier,full_light),
 		"recovering from accumulated damage brings the red lamps back to full brightness")
 	director.wait = 1000.
-	for frame in 176:
-		if second.phase==CARGO.Phase.LANDED: break
-		await tick()
-	check(second.phase==CARGO.Phase.LANDED and (second.body.collision_layer&4)!=0
-		and not second.warning.visible and events(&"cargo_warning").size()==2,
-		"the second load settles with real cover, after the first load's separate fall")
-	cargo.advance(CARGO.ROUND_INTERVAL+1.,director.motion)
-	check(cargo.round_active and first.phase==CARGO.Phase.BROKEN and second.phase==CARGO.Phase.LANDED
-		and events(&"cargo_warning").size()==2,
-		"one surviving container prevents another wave regardless of time elapsed")
-	if record: await photograph("cargo-landed-cover")
-	var target := second.rect.get_center()
+	await observe_roll(second)
+	check(not cargo.round_active and events(&"cargo_warning").size()==2,
+		"the wave finishes after the falling crate breaks and the rolling crate reaches the rail")
+	cargo.advance(CARGO.WARNING_DELAY, director.motion)
+	var target := first.rect.get_center()
 	var forward := Vector2.RIGHT if target.x>38. else Vector2.LEFT
 	var inset := PLAN.ARENA_DECK.grow(-4.8)
 	var start := (target-forward*8.).clamp(inset.position,inset.end)
@@ -129,19 +238,27 @@ func observe_stun_sources() -> void:
 	var player_area := PLAN.ARENA_DECK.grow(-.72)
 	move_mech(start,atan2(bearing.x,bearing.y))
 	world._place_feet((target+bearing*3.).clamp(player_area.position,player_area.end))
-	await tick(2)
-	check(director.begin(PATTERNS.Attack.CHARGE),"the real charge starts with the second container in its path")
+	cargo.advance(CARGO.WARNING_LEAD + 1., director.motion, false)
+	check(first.phase==CARGO.Phase.LANDED and (first.body.collision_layer&4)!=0 and not first.warning.visible,
+		"the vertical drop still settles into real cover")
+	check(is_equal_approx(first.hull.get_blend_shape_value(0), CARGO.VERTICAL_DENT_ON_HIT),
+		"the hull deforms on the first tick of floor contact")
+	if record: await photograph("cargo-landed-cover")
+	await tick(ceili(CARGO.BOUNCE_TIME * 60.) + 2)
+	check(is_equal_approx(first.hull.get_blend_shape_value(0), 1.) and (first.body.collision_layer&4)!=0,
+		"the dent and the cover collision remain after the box stops bouncing")
+	check(director.begin(PATTERNS.Attack.CHARGE),"the real charge starts with the landed container in its path")
 	for frame in 130:
 		if director.state==PATTERNS.State.STUNNED: break
 		await tick()
-	check(second.phase==CARGO.Phase.BROKEN and second.body.collision_layer==0
+	check(first.phase==CARGO.Phase.BROKEN and first.body.collision_layer==0
 		and events(&"cargo_stun").size()==2 and events(&"cargo_stun")[-1].data.source==&"cargo_charge"
 		and director.origin().distance_to(start)>.25 and not director.fx.shield.is_shield_active(),
 		"chassis movement strikes the solid container, shatters it and stuns H06")
 	var broken := events(&"cargo_broken")
-	if broken.size()==2:
+	if broken.size()==3:
 		var contact: Vector3 = broken[-1].data.contact
-		var offset := (Vector2(contact.x,contact.z)-target).abs()/second.rect.size
+		var offset := (Vector2(contact.x,contact.z)-target).abs()/first.rect.size
 		check(maxf(offset.x,offset.y)>.48 and maxf(offset.x,offset.y)<.52,
 			"the steel and dust originate on the struck face of the cover")
 		var posts := 0
@@ -166,7 +283,7 @@ func observe_stun_sources() -> void:
 	var is_ranged_loot := loot.all(func(item: Node):
 		return (item.is_in_group(&"world_weapon_pickups") and item.get("weapon_id") in CARGO.FIREARMS
 			and item.has_meta(&"depth_visual_bridge")))
-	check(loot.size()==2 and is_ranged_loot,
+	check(loot.size()==4 and is_ranged_loot,
 		"each destroyed container leaves exactly one real rendered ranged weapon pickup")
 	if not loot.is_empty():
 		var pickup: Node2D = loot[0]
@@ -176,27 +293,18 @@ func observe_stun_sources() -> void:
 		world._swap_world_weapon(pickup)
 		check(world.player.ranged_weapon_id==weapon_id,"the cargo weapon equips through the normal pickup action")
 
-func observe_ranged_breakage(first_positions: Array) -> void:
+func observe_ranged_breakage(initial_position: Vector2) -> void:
 	arm_drops()
 	var first := cargo.drops[0]
-	var second := cargo.drops[1]
-	var positions := cargo.drops.map(func(drop:CARGO.Drop):return drop.rect.get_center())
-	check(positions!=first_positions,"different random seeds choose different valid landing positions")
-	var safe := PLAN.BOSS_MARK+Vector2(0.,6.65)
-	var best_clearance := 0.
-	for offset: Vector2 in [Vector2(-8.,6.5),Vector2(7.,6.5),Vector2(-8.,-3.5),Vector2(7.,-3.5),Vector2(0.,6.5)]:
-		var candidate := PLAN.BOSS_MARK+offset
-		var clearance := minf(candidate.distance_to(first.rect.get_center()),candidate.distance_to(second.rect.get_center()))
-		if clearance>best_clearance:
-			best_clearance = clearance
-			safe = candidate
+	var rolling := cargo.drops[1]
+	var chosen_position := first.rect.get_center()
+	check(chosen_position!=initial_position,"different seeds still choose different vertical landing positions")
+	var safe := Vector2(34.6,-14. if chosen_position.y < -20. else -24.)
 	move_mech(safe)
 	world._place_feet(safe+Vector2(0.,3.6))
-	for frame in ceili((CARGO.WARNING_LEAD+CARGO.STAGGER+1.)*60.):
-		if first.phase==CARGO.Phase.LANDED and second.phase==CARGO.Phase.LANDED:break
-		await tick()
-	check(first.phase==CARGO.Phase.LANDED and second.phase==CARGO.Phase.LANDED,
-		"another seed drops two physical covers at different platform positions")
+	cargo.advance(CARGO.WARNING_LEAD + 1., director.motion, false)
+	check(first.phase==CARGO.Phase.LANDED and first.body.collision_layer!=0,
+		"the different seed still produces a solid vertical drop")
 	world._place_feet(Vector2(first.rect.end.x+.46,first.rect.get_center().y))
 	check(director.begin(PATTERNS.Attack.MISSILES),"the real missile sequence aims at the container vicinity")
 	for frame in 180:
@@ -206,8 +314,21 @@ func observe_ranged_breakage(first_positions: Array) -> void:
 		and events(&"cargo_stun").is_empty() and director.fx.shield.is_shield_active(),
 		"missile splash breaks container cover and leaves normal boss attacks active")
 	director.cancel_projectiles()
-	var bearing := safe.direction_to(second.rect.get_center())
+	world._place_feet(Vector2(34., -18.))
+	var safe_health: float = world.player.current_health
+	for frame in 300:
+		if rolling.phase==CARGO.Phase.BROKEN:break
+		await tick()
+	check(rolling.phase==CARGO.Phase.BROKEN and is_equal_approx(safe_health, world.player.current_health),
+		"a player beside the marked rolling lane is safe through the rail strike")
+	# Use a landing point within a barrage band for this regression.
+	cargo.random.seed = 12296
+	cargo.advance(CARGO.WARNING_DELAY, director.motion)
+	var next_position := first.rect.get_center()
+	safe = Vector2(34.6, -14. if next_position.y < -20. else -24.)
+	var bearing := safe.direction_to(next_position)
 	move_mech(safe,atan2(bearing.x,bearing.y))
+	cargo.advance(CARGO.WARNING_LEAD + 1., director.motion, false)
 	await tick(2)
 	for pattern: int in [PATTERNS.Attack.LASER,PATTERNS.Attack.BURST]:
 		var label := String(PATTERNS.NAMES[pattern])
@@ -217,35 +338,45 @@ func observe_ranged_breakage(first_positions: Array) -> void:
 			await tick()
 			if director.fx.beam.visible:
 				var endpoint := director.fx.beam.position+director.fx.beam.basis.y*.5
-				hit_cover = hit_cover or second.rect.grow(.08).has_point(Vector2(endpoint.x,endpoint.z))
+				hit_cover = hit_cover or first.rect.grow(.08).has_point(Vector2(endpoint.x,endpoint.z))
 			if director.state==PATTERNS.State.RECOVER:break
-		check(hit_cover and second.phase==CARGO.Phase.LANDED and second.body.collision_layer!=0
-			and events(&"cargo_broken").size()==1 and events(&"cargo_stun").is_empty(),
+		check(hit_cover and first.phase==CARGO.Phase.LANDED and first.body.collision_layer!=0
+			and not events(&"cargo_broken").any(func(row: Dictionary): return row.data.at == next_position)
+			and events(&"cargo_stun").is_empty(),
 			"the %s beam stops at the container and the cover remains solid"%label)
 	check(director.begin(PATTERNS.Attack.BARRAGE),"the barrage begins with the crate still present")
 	for frame in 160:
-		if second.phase==CARGO.Phase.BROKEN:break
+		if first.phase==CARGO.Phase.BROKEN:break
 		await tick()
-	check(second.phase==CARGO.Phase.BROKEN and events(&"cargo_broken").size()==2
-		and events(&"cargo_broken")[-1].data.source==&"h06_barrage",
+	check(first.phase==CARGO.Phase.BROKEN
+		and events(&"cargo_broken").any(func(row: Dictionary): return row.data.source == &"h06_barrage"),
 		"a subsequent barrage can still break the surviving container")
 	if record: await photograph("cargo-broken-loot")
+	for frame in 280:
+		if rolling.phase==CARGO.Phase.BROKEN:break
+		await tick()
+	var warnings_before := events(&"cargo_warning").size()
 	cargo.advance(CARGO.WARNING_DELAY-.04,director.motion)
-	check(not cargo.round_active and events(&"cargo_warning").size()==2,
-		"the next warning delay starts only when the second container breaks")
+	check(not cargo.round_active and events(&"cargo_warning").size()==warnings_before,
+		"the next warning delay starts after both containers break")
 	cargo.advance(.04,director.motion)
-	check(cargo.round_active and events(&"cargo_warning").size()==3
-		and cargo.drops==[first,second] and first.crane.visible and first.body.collision_layer==0
-		and first.phase==CARGO.Phase.WARNING and second.phase==CARGO.Phase.WAITING
+	check(cargo.round_active and events(&"cargo_warning").size()==warnings_before+1
+		and cargo.drops==[first,rolling] and first.crane.visible and first.body.collision_layer==0
+		and first.phase==CARGO.Phase.WARNING and rolling.phase==CARGO.Phase.WAITING
 		and first.warning.visible and not first.model.visible
-		and positions!=cargo.drops.map(func(drop:CARGO.Drop):return drop.rect.get_center()),
-		"the next pair reuses both slots with new landing points and starts with the warning")
+		and next_position!=first.rect.get_center()
+		and is_zero_approx(first.hull.get_blend_shape_value(0))
+		and is_zero_approx(rolling.hull.get_blend_shape_value(CARGO.ROLL.ShellShape.DECK_IMPACT))
+		and is_zero_approx(rolling.hull.get_blend_shape_value(CARGO.ROLL.ShellShape.RAIL_IMPACT)),
+		"the next wave reuses both slots with a new fall point and an intact rolling shell")
 	cargo.advance(CARGO.WARNING_LEAD,director.motion)
-	check(first.phase==CARGO.Phase.AIRBORNE and second.phase==CARGO.Phase.WARNING,
+	check(first.phase==CARGO.Phase.AIRBORNE and rolling.phase==CARGO.Phase.WARNING,
 		"the restarted pair reaches the first fall after a full warning lead")
 	world.boss.take_damage(1000.)
 	world.crawler_motion.take_damage(.1)
-	await tick(24)
+	for frame in ceili((world.boss.DEATH_DURATION + .12) * Engine.physics_ticks_per_second):
+		if world.stage == CHAPTER.Stage.EXIT: break
+		await physics_frame
 	cargo.advance(CARGO.ROUND_INTERVAL+CARGO.STAGGER,director.motion)
 	check(world.boss.dead and world.stage==CHAPTER.Stage.EXIT and director.stopped and not cargo.round_active
 		and cargo.drops.all(func(drop:CARGO.Drop):return not drop.warning.visible and not drop.model.visible),
@@ -263,16 +394,16 @@ func run() -> void:
 	await prepare_match(12296)
 	await observe_stun_sources()
 	var first_events := log_events.duplicate(true)
-	var first_positions := cargo.drops.map(func(drop:CARGO.Drop):return drop.rect.get_center())
+	var first_position := cargo.drops[0].rect.get_center()
 	var old_cargo: WeakRef = weakref(cargo)
-	var old_body: WeakRef = weakref(cargo.drops[1].body)
+	var old_body: WeakRef = weakref(cargo.drops[0].body)
 	display.queue_free()
 	await frames(15)
 	check(old_cargo.get_ref()==null and old_body.get_ref()==null,"leaving the arena releases cargo bodies and visuals")
 	await prepare_match(71871)
 	check(not cargo.round_active and world.world_weapon_root.get_child_count()==0,
 		"a new arena starts with no old pickups, active drops or stun")
-	await observe_ranged_breakage(first_positions)
+	await observe_ranged_breakage(first_position)
 	var second_events := log_events.duplicate(true)
 	display.queue_free()
 	await frames(12)

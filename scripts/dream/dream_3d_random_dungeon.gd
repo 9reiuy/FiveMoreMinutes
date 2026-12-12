@@ -2003,7 +2003,7 @@ func _spawn_player_weapon_into_world(drop_data: Dictionary, forced_drop: bool) -
 				player.get_instance_id(),
 				EMPLOYEE_CONFIG.world_weapon_throw_pickup_lockout
 			)
-		SFX.play_weapon_throw()
+		SFX.play_at_contact(self, &"weapon_throw", player.global_position)
 	_spawn_depth_bridge(pickup, [NodePath("Shadow"), NodePath("WeaponSprite")])
 
 
@@ -2048,7 +2048,7 @@ func _swap_world_weapon(pickup: Node2D) -> bool:
 	if upgrades_variant is Dictionary:
 		upgrades = upgrades_variant.duplicate(true)
 	player.call("equip_weapon", new_weapon_id, config, upgrades, int(pickup.get("skin_index")), new_rounds)
-	SFX.play_weapon_pickup()
+	SFX.play_at_contact(self, &"weapon_pickup", pickup.global_position, .32)
 	weapon_equipped.emit(new_weapon_id)
 	if old_weapon_id.is_empty():
 		pickup.queue_free()
@@ -2101,7 +2101,7 @@ func _store_world_weapon(pickup: Node2D) -> void:
 		if pickup.has_method("release_reservation"):
 			pickup.call("release_reservation", player)
 		return
-	SFX.play_weapon_pickup()
+	SFX.play_at_contact(self, &"weapon_pickup", pickup.global_position, .32)
 	weapon_equipped.emit(String(player.get("selected_weapon_id")))
 	pickup.queue_free()
 	current_world_weapon_target = null
@@ -9221,7 +9221,7 @@ func _play_elevator_arrival_chime() -> void:
 	# home_door + phone_unlock, which were two unrelated sounds layered to fake
 	# a chime.  Resource: sfx/elevator_candidates/ding_classic_dingdong.wav
 	if SFX != null:
-		SFX.play_event(&"elevator_ding")
+		SFX.play_elevator_ding(elevator_floor_door)
 
 
 ## Drives the elevator ride ambience and the camera rumble as a single unit.
@@ -9244,11 +9244,11 @@ func _set_elevator_ride_rumbling(active: bool, fade_out: float = -1.0) -> void:
 	if SFX == null:
 		return
 	if active:
-		SFX.play_elevator_rumble()
+		SFX.play_elevator_rumble(SFX.ELEVATOR_RUMBLE_FADE_IN, active_transition_cab)
 	elif fade_out >= 0.0:
 		SFX.stop_elevator_rumble(fade_out)
 	else:
-		SFX.stop_elevator_rumble()
+		SFX.stop_elevator_rumble(SFX.ELEVATOR_RUMBLE_FADE_OUT, elevator_floor_door)
 
 
 func _scripted_walk_player_to(target_pos: Vector2, speed: float = 110.0, timeout: float = 2.0) -> void:
@@ -9418,7 +9418,6 @@ func _create_transition_cab() -> void:
 	# already begins inside the cab, so there is no ride to score.
 	_clear_muzzle_and_burning_vfx()
 	_set_muzzle_smoke_visible(false)
-	_set_elevator_ride_rumbling(true)
 	if uses_level_music():
 		SFX.play_elevator_music(get_instance_id())
 
@@ -9434,6 +9433,7 @@ func _create_transition_cab() -> void:
 	# The floor root is rotated 45 degrees, but the independent ride cab is a
 	# fixed screen-facing space. Keep its world axes upright after parenting it.
 	active_transition_cab.global_rotation = Vector3.ZERO
+	_set_elevator_ride_rumbling(true)
 
 	var cab_gameplay_pos := Vector2(0.0, -3200.0)
 	active_transition_cab.setup_gameplay_boundaries(gameplay_canvas.get_node("GameplayWorld"), cab_gameplay_pos)
@@ -14057,7 +14057,10 @@ func resolve_player_hit(enemy: Node, base_damage: float, hit_origin: Vector2, da
 		if damage_source in [&"lucille", &"books"]:
 			_player_melee_damage_depth -= 1
 	if damage_source in [&"lucille", &"books"]:
-		SFX.play_melee_enemy_hit()
+		var at: Vector2 = enemy.global_position if is_instance_valid(enemy) and enemy is Node2D else hit_origin
+		if is_instance_valid(enemy) and _melee_contact.get("actor", 0) == enemy.get_instance_id():
+			at = _melee_contact.get("point", at)
+		SFX.play_at_contact(self, &"melee_hit_enemy", at)
 	if damage_result.is_empty():
 		damage_result = {"damage": resolved_damage}
 	damage_result["source"] = damage_source

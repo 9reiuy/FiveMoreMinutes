@@ -1,5 +1,6 @@
 extends Node3D
 ## Non-combat rooms behind the north walls. The wall's continuous gameplay collider owns the glass.
+const LAMP_KIT := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
 const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
 const FITTINGS := preload("res://scripts/levels/chapter_01/facility_fittings.gd")
 const OFFICE := preload("res://scripts/dream/office_furniture_catalog.gd")
@@ -79,7 +80,7 @@ func build(key: String, height: float, art) -> void:
 	fittings.service_canopy(self,Vector3(0,2.61,-depth+.49),w-.53,.69,90.)
 	clear_material = art.m.exit_green
 	signal_material = art.m.endfield_yellow_emit
-	indicator = M.box(self,"StatusLamp",Vector3(.46,.18,.10),Vector3(end-.63,1.9,-depth+.12),clear_material)
+	indicator = LAMP_KIT.indicator(self,"StatusLamp",Vector3(.46,.18,.10),Vector3(end-.63,1.9,-depth+.12),clear_material,Vector3.BACK)
 	add_child(moving)
 	actors.append(_worker(&"engineer",Vector3(-2.4,0,-1.9)))
 	actors.append(_worker(&"scientist",Vector3(2.05,0,-2.7),WINDOWS.keys().find(room)%SCIENTISTS.size()))

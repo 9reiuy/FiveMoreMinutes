@@ -155,6 +155,7 @@ func play_crt_transition() -> void:
 	crt_effect.play(duration * 0.8)
 	await crt_effect.finished
 	_load_scene(1 if current_scene_index == 0 else 0)
+	crt_effect.hide()
 	transition_running = false
 	_update_ui_status("完成: CRT 关机抽帧惊醒")
 

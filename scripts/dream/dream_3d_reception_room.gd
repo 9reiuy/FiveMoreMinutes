@@ -820,7 +820,7 @@ func _start_elevator_entry() -> void:
 	layer.queue_free()
 	player.movement_enabled = true
 	SFX.play_elevator_music(get_instance_id())
-	SFX.play_elevator_rumble()
+	SFX.play_elevator_rumble(SFX.ELEVATOR_RUMBLE_FADE_IN, entry_cab)
 
 	# Transition authority is delegated to global TransitionDirector in main.gd
 	elevator_entered.emit()

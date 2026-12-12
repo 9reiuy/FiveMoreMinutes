@@ -1,9 +1,10 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/levels/chapter_01/upper_dock/upper_dock.gd" id="1_director"]
-[ext_resource type="Script" path="res://scripts/levels/chapter_01/upper_dock/upper_dock_crowd.gd" id="2_crowd"]
+[ext_resource type="Script" path="res://scripts/levels/chapter_01/upper_dock/upper_dock_window.gd" id="1_director"]
+[ext_resource type="Script" path="res://scripts/levels/chapter_01/upper_dock/upper_dock_watch.gd" id="2_crowd"]
 [ext_resource type="PackedScene" path="res://scenes/entities/dream_player.tscn" id="3_player"]
 [ext_resource type="Script" path="res://scripts/dream/dream_3d_actor_depth_bridge.gd" id="4_display"]
+[ext_resource type="Script" path="res://scripts/levels/chapter_01/upper_dock/upper_dock_passenger.gd" id="5_passenger"]
 
 [node name="Chapter17UpperDock" type="Node3D"]
 script = ExtResource("1_director")
@@ -19,7 +20,7 @@ script = ExtResource("2_crowd")
 current = true
 fov = 51.0
 near = 0.15
-far = 115.0
+far = 2410.0
 
 [node name="ActorSource" type="CanvasLayer" parent="."]
 visible = false
@@ -27,6 +28,7 @@ process_mode = 4
 metadata/world_post_effect = true
 
 [node name="DreamPlayer" parent="ActorSource" instance=ExtResource("3_player")]
+script = ExtResource("5_passenger")
 
 [node name="ActorViewport" type="SubViewport" parent="."]
 transparent_bg = true
@@ -39,5 +41,5 @@ render_target_update_mode = 4
 [node name="PlayerVisual" type="Node3D" parent="."]
 script = ExtResource("4_display")
 
-[node name="Foley" type="AudioStreamPlayer" parent="."]
+[node name="Foley" type="AudioStreamPlayer3D" parent="."]
 bus = &"SFX"

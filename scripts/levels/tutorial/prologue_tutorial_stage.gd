@@ -47,6 +47,7 @@ const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const CRISP_FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
 const STREAM_ARM_LOWER := preload("res://sfx/tutorial/arm_lower_motor.res")
 const STREAM_ARM_LATCH := preload("res://sfx/tutorial/arm_lower_latch.res")
 const STREAM_TARGET_RAISE := preload("res://sfx/tutorial/target_raise.res")
@@ -137,9 +138,9 @@ var _active_control_hint: StringName = &""
 var _signature: Array = []
 
 var _sfx_wood: AudioStreamPlayer
-var _sfx_board_pop: AudioStreamPlayer
-var _arm_lower_motor: AudioStreamPlayer
-var _arm_lower_latch: AudioStreamPlayer
+var _sfx_board_pop: AudioStreamPlayer3D
+var _arm_lower_motor: AudioStreamPlayer3D
+var _arm_lower_latch: AudioStreamPlayer3D
 var _sfx_ding: AudioStreamPlayer
 var _sfx_clap: AudioStreamPlayer
 var _sfx_glitch: AudioStreamPlayer
@@ -178,7 +179,7 @@ func setup(owner_world: Node3D) -> void:
 
 	crt_intro = CRT_INTRO.new()
 	add_child(crt_intro)
-	crt_intro.setup(world, facility.tv_stations[0], facility.tv_stations[1])
+	crt_intro.setup(world, facility.tv_stations[0], facility.tv_stations[1], facility.air_dust)
 	crt_intro.early_control_unlocked.connect(func():
 		if not _hard_cut_done:
 			_sync_progression(true))
@@ -217,10 +218,10 @@ func _setup_ui() -> void:
 
 func _setup_audio() -> void:
 	_sfx_wood = _make_player("WoodShatterAudio", STREAM_WOOD_SHATTER, &"SFX", -8.0, 1.15)
-	_sfx_board_pop = _make_player("TargetBoardPopAudio", STREAM_TARGET_RAISE, &"SFX", -15.147385, 1.0)
-	_arm_lower_motor = _make_player("MonitorLowerMotorAudio", STREAM_ARM_LOWER, &"SFX", -18.747385, 1.0)
-	_arm_lower_latch = _make_player("MonitorLowerLatchAudio", STREAM_ARM_LATCH, &"SFX", -18.547385, 1.0)
-	for voice: AudioStreamPlayer in [_sfx_board_pop, _arm_lower_motor, _arm_lower_latch]:
+	_sfx_board_pop = MECHANICS.voice(self, &"TargetBoardPopAudio", STREAM_TARGET_RAISE, Vector3.ZERO, -15.147385, 27.0)
+	_arm_lower_motor = MECHANICS.voice(self, &"MonitorLowerMotorAudio", STREAM_ARM_LOWER, Vector3.ZERO, -18.747385, 25.0)
+	_arm_lower_latch = MECHANICS.voice(self, &"MonitorLowerLatchAudio", STREAM_ARM_LATCH, Vector3.ZERO, -18.547385, 25.0)
+	for voice: AudioStreamPlayer3D in [_sfx_board_pop, _arm_lower_motor, _arm_lower_latch]:
 		voice.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_sfx_ding = _make_player("CalibDingAudio", STREAM_DING, &"UI", -5.0, 1.0)
 	_sfx_clap = _make_player("CalibClapAudio", STREAM_GOLF_CLAP, &"UI", -8.0, 1.0)
@@ -499,6 +500,7 @@ func _on_monitor_travel_started(room: int) -> void:
 	if facility.tv_stations[room].display_arm.deployed:
 		_lowering_monitor_room = room
 		_arm_lower_latch.stop()
+		_arm_lower_motor.global_position = facility.tv_stations[room].display_arm.lift.global_position
 		_arm_lower_motor.play()
 	elif room == _lowering_monitor_room:
 		_lowering_monitor_room = -1
@@ -509,6 +511,7 @@ func _on_monitor_latched(extended: bool, room: int) -> void:
 	if extended and room == _lowering_monitor_room:
 		_lowering_monitor_room = -1
 		_arm_lower_motor.stop()
+		_arm_lower_latch.global_position = facility.tv_stations[room].screen_mesh.global_position
 		_arm_lower_latch.play()
 	if not extended and room == _monitor_room and not _hard_cut_done:
 		_sync_progression(true)
@@ -551,6 +554,8 @@ func _update_tv_speech_audio() -> void:
 	if speaking and room >= 0 and room < facility.tv_stations.size():
 		var st := facility.tv_stations[room]
 		speaking = st.power_available and st.screen_active
+		if speaking:
+			tv_speech_audio.global_position = st.screen_mesh.global_position
 	else:
 		speaking = false
 	tv_speech_audio.set_speaking(speaking)
@@ -687,6 +692,8 @@ func _process(delta: float) -> void:
 	if control_hint.visible and control_hint.keyboard_layout != &"":
 		var reserved_height: float = pickup_key_hint.size.y + INTERACTION_KEY_HINT.HEAD_GAP if pickup_key_hint.visible else 0.0
 		control_hint.place_keys_above(world.player_depth_bridge.get_player_head_hud_position(), reserved_height)
+	if _lowering_monitor_room >= 0 and _arm_lower_motor.playing:
+		_arm_lower_motor.global_position = facility.tv_stations[_lowering_monitor_room].display_arm.lift.global_position
 	_update_tv_speech_audio()
 	if _monitor_room >= 0:
 		var station := facility.tv_stations[_monitor_room]
@@ -732,6 +739,7 @@ func pickup_range_weapon() -> bool:
 			facility.reset_target_board_damage()
 			facility.set_target_board_raised(true, false)
 		if is_instance_valid(_sfx_board_pop):
+			_sfx_board_pop.global_position = facility.target_board_hinge.global_position
 			_sfx_board_pop.play()
 		_spawn_target_board_hitbox(TARGET_BOARD_MAX_HP)
 		target_board_raised_signal.emit()
@@ -946,6 +954,8 @@ func _black_out_range() -> void:
 		world._tutorial_environment.ambient_light_energy = 0.0
 	for voice: AudioStreamPlayer in find_children("*", "AudioStreamPlayer", true, false):
 		voice.stop()
+	for source: AudioStreamPlayer3D in find_children("*", "AudioStreamPlayer3D", true, false):
+		source.stop()
 	SFX.set_dead_silence(self, true)
 
 
@@ -1058,7 +1068,7 @@ func _execute_beat3_hard_cut() -> void:
 
 	# Stop tutorial monitors, intro controller, UI hints, dialogue and dummy immediately without fade or black screen
 	_lowering_monitor_room = -1
-	for voice: AudioStreamPlayer in [_arm_lower_motor, _arm_lower_latch, _sfx_board_pop]:
+	for voice: AudioStreamPlayer3D in [_arm_lower_motor, _arm_lower_latch, _sfx_board_pop]:
 		voice.stop()
 	if is_instance_valid(crt_intro):
 		crt_intro.call("cleanup")
@@ -1090,18 +1100,9 @@ func finish_maintenance_handoff() -> void:
 	queue_free()
 
 
-func handle_player_death() -> void:
-	if _hard_cut_done or not is_instance_valid(world):
-		return
-	if world.player.is_death_shot_playing():
-		while world.player.is_death_shot_playing():
-			await get_tree().process_frame
-			if not is_inside_tree() or _hard_cut_done:
-				return
-	else:
-		await get_tree().create_timer(0.9).timeout
-	if not is_inside_tree() or _hard_cut_done:
-		return
+func restart_from_tutorial_checkpoint() -> bool:
+	if not is_inside_tree() or _hard_cut_done or not is_instance_valid(world) or not world.player.dead:
+		return false
 	world.player.revive_for_floor_restart("basic" if picked else "", world.config, {})
 	var room: int = 0 if stage == Stage.INTRO else (1 if stage < Stage.RANGE_CALL else 2)
 	world.player.global_position = FACILITY.ROOM_RESTART_POSITIONS[room]
@@ -1113,6 +1114,7 @@ func handle_player_death() -> void:
 	if world.has_method("reset_tutorial_camera_push"):
 		world.reset_tutorial_camera_push(0.0)
 	_sync_progression(true)
+	return true
 
 
 func force_skip_to_range_beat(beat: int = 1) -> void:

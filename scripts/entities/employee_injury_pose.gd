@@ -2,6 +2,7 @@ extends RefCounted
 ## A standing employee braces the torso with the support hand. Only the
 ## passive render copies are posed, so the attack and muzzle use their usual grip.
 
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
 const REACH_SECONDS := 0.17
 const WOUND_PULSE_INTERVALS := [0.15, 0.20, 0.14, 0.18]
 const CONTACT_RADIUS := 24.0
@@ -61,19 +62,19 @@ func apply_body(body_copy: Node2D, mirror: float, screen_hit: Vector2, armed: bo
 	var hand := pivot.get_node(^"LeftHand") as Sprite2D
 	var side := wound_side(screen_hit, mirror)
 	var reach := brace_weight()
-	var breath := sin(maxf(0.0, _age - REACH_SECONDS) * 5.3)
-
-	# Let the chest drop quickly, then keep a contained breathing motion.
-	# The planted feet and projected weapon card keep their current transform.
-	pivot.position += Vector2(side * 0.45, 2.25 + breath * 0.42) * reach
-	pivot.rotation += side * (0.18 + breath * 0.018) * reach
-
+	RIG.sample(&"wound_hold", minf(_age, REACH_SECONDS))
+	var bend := RIG.joint(&"chest")
+	var palm_roll := RIG.joint(&"hand_l").z
+	RIG.sample(&"wound_strain", RIG.local_time(&"wound_strain", maxf(0.0, _age-REACH_SECONDS), true))
+	var strain := RIG.joint(&"chest")
+	pivot.position += Vector2(side * bend.x, bend.y + strain.y * reach)
+	pivot.rotation += side * (bend.z + strain.z * reach)
 	var chest := upper.position + upper.get_rect().position + TORSO_CENTER
 	var palm := chest + Vector2(side * 4.0, -0.25)
 	var hand_center := hand.get_rect().get_center()
 	var from := Vector2(-7.5, chest.y - 1.0) - hand_center if armed else hand.position
 	hand.position = from.lerp(palm - hand_center, reach)
-	hand.rotation = -side * 0.26 * reach
+	hand.rotation = side * palm_roll
 	hand.z_index = 1
 	hand.show()
 	return hand

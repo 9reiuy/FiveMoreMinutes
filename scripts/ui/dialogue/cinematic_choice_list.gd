@@ -4,12 +4,15 @@ extends Control
 signal interrupt_pressed
 signal option_picked(index: int)
 
-const ROW_SHADER := preload("res://shaders/ui/dialogue_choice_halftone.gdshader")
+const INTERRUPT_SHADER := preload("res://shaders/ui/dialogue_choice_halftone.gdshader")
+const ROW_SHADER := preload("res://shaders/ui/dialogue_choice_soft_edge.gdshader")
 const READABLE_FONT := preload("res://scripts/ui/crisp_interaction_font.gd")
 const LAYOUT := preload("res://scripts/ui/dialogue/dialogue_choice_layout.gd")
 const DEFAULT_FRAME := Rect2(0.0, 0.0, 640.0, 360.0)
 const SLIDE_SECONDS := LAYOUT.DEFAULT_SLIDE_SECONDS
 const INTERRUPT_SLIDE_SECONDS := 0.16
+const OPTION_EDGE_CLEARANCE := 14.0
+const STANDARD_VISIBLE_ROWS := 2
 
 @export var layout: LAYOUT = preload("res://resources/ui/cinematic_choices.tres")
 
@@ -120,7 +123,7 @@ func present(choices: Array, default_index := 0, frame := DEFAULT_FRAME, framed 
 			var choice: Variant = choices[index]
 			var label := str(choice.get("text", "")) if choice is Dictionary else str(choice)
 			button.disabled = choice is Dictionary and not bool(choice.get("enabled", true))
-			button.text = "%d  %s" % [index + 1, label] if layout.number_choices else label
+			button.text = label
 	_navigation.register_options(_generated)
 	prepare(_generated, frame, framed)
 	if not choices.is_empty():
@@ -151,7 +154,7 @@ func handle_navigation(event: InputEvent) -> bool:
 	var code := KEY_NONE
 	if event is InputEventKey:
 		code = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
-		if layout.number_choices:
+		if layout.number_shortcuts:
 			var index := -1
 			if code >= KEY_1 and code <= KEY_9:
 				index = code - KEY_1
@@ -196,14 +199,21 @@ func prepare(options: Array[Button], frame := DEFAULT_FRAME, framed := false) ->
 		var label_width := button.get_theme_font(&"font").get_string_size(button.text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
 		width = maxf(width, label_width + layout.label_left + layout.label_right + layout.extra_text_padding)
-	width = minf(ceilf(width), layout.max_width)
+	var left := maxf(frame.position.x, frame.end.x - layout.right_inset - layout.min_width)
+	var width_limit := maxf(1.0, minf(layout.max_width, frame.end.x - left - OPTION_EDGE_CLEARANCE))
+	var requested_width := ceilf(width)
+	width = minf(requested_width, width_limit)
 	for button in options:
 		if button.visible:
 			_style_row(button, width)
+			if requested_width > width:button.tooltip_text = button.text
 	var height := count * layout.row_height + maxi(0, count - 1) * layout.row_gap
 	_rows.size = Vector2(width, height)
+	var reserved_rows := maxi(STANDARD_VISIBLE_ROWS, count)
+	var reserved_height := reserved_rows * layout.row_height + (reserved_rows - 1) * layout.row_gap
 	var bottom := frame.end.y - (layout.framed_bottom_inset if framed else layout.bottom_inset)
-	_rest_position = Vector2(frame.end.x - layout.right_inset - width, maxf(frame.position.y + layout.top_inset, bottom - height))
+	# Keep the same starting line for normal one- and two-option prompts.
+	_rest_position = Vector2(left, maxf(frame.position.y + layout.top_inset, bottom - reserved_height))
 	_rows.position = _rest_position
 	_selection = -2
 	_paint_selection(-1)
@@ -227,7 +237,7 @@ func _style_row(button: Button, width: float) -> void:
 		decoration.show_behind_parent = true
 		decoration.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var new_material := ShaderMaterial.new()
-		new_material.shader = ROW_SHADER
+		new_material.shader = INTERRUPT_SHADER if button == interrupt_button else ROW_SHADER
 		decoration.material = new_material
 		button.add_child(decoration)
 		decoration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -250,8 +260,7 @@ func reveal(default_index := 0) -> void:
 	_rows.show()
 	_hide_interrupt()
 	show()
-	if layout.number_choices:
-		_paint_selection(_preferred_index)
+	_paint_selection(selected_index())
 	_slide = create_tween().set_parallel(true).set_ignore_time_scale(layout.ignore_time_scale)
 	_slide.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_slide.tween_property(_rows, "position:x", _rest_position.x, layout.slide_seconds)
@@ -327,11 +336,8 @@ func _conceal_choices() -> void:
 
 
 func _process(_delta: float) -> void:
-	if layout.number_choices:
-		_preferred_index = selected_index()
-		_paint_selection(_preferred_index)
-	else:
-		_paint_selection(_navigation.get_active_index())
+	_preferred_index = selected_index()
+	_paint_selection(_preferred_index)
 
 
 func _paint_selection(index: int) -> void:
@@ -346,4 +352,6 @@ func _paint_selection(index: int) -> void:
 		var material := decoration.material as ShaderMaterial
 		var active := row_index == index and not button.disabled
 		material.set_shader_parameter(&"selected", float(active))
-		button.add_theme_color_override(&"font_color", layout.selected_text if active else layout.idle_text)
+		var text_color := layout.selected_text if active else layout.idle_text
+		for key in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_focus_color"]:
+			button.add_theme_color_override(key, text_color)

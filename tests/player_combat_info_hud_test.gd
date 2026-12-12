@@ -1,7 +1,6 @@
 extends SceneTree
 
 const HUD_SCENE := preload("res://scenes/ui/dream_hud.tscn")
-const CARD_SCENE := preload("res://scenes/ui/character_card.tscn")
 const GUN_ATLAS := preload("res://scripts/data/dream_gun_atlas.gd")
 
 var failures: Array[String] = []
@@ -81,17 +80,9 @@ func _run() -> void:
 	hud.set_flashlight_available(false)
 	check(not bool(panel.get("flashlight_available")), "2D/dead flashlight slot is disabled")
 
-	var card := CARD_SCENE.instantiate()
-	root.add_child(card)
-	await process_frame
-	var portrait := card.get_node("CardPanel/Portrait") as TextureRect
-	var name_label := card.get_node("CardPanel/NameLabel") as Label
-	check(portrait.texture != null and portrait.texture.resource_path == "res://art/Dream/chr_page.png", "TAB portrait uses chr_page.png")
-	check(not name_label.visible, "TAB character name is hidden")
 	if "--render" in OS.get_cmdline_user_args():
-		await _save_visual_snapshots(hud, card)
+		await _save_visual_snapshots(hud)
 
-	card.queue_free()
 	hud.queue_free()
 	await process_frame
 	print("PLAYER COMBAT INFO HUD CHECKS ", checks, " failures ", failures.size())
@@ -100,7 +91,7 @@ func _run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 
-func _save_visual_snapshots(hud: Control, card: Control) -> void:
+func _save_visual_snapshots(hud: Control) -> void:
 	# Optional visual evidence for the four acceptance states.  It is disabled
 	# during normal regression runs so the test remains side-effect free.
 	if get_root().get_texture() == null:
@@ -123,7 +114,3 @@ func _save_visual_snapshots(hud: Control, card: Control) -> void:
 	get_root().get_viewport().size = Vector2i(1280, 720)
 	await process_frame
 	get_root().get_texture().get_image().save_png("res://tests/hud_status_ranged_1280.png")
-	card.visible = true
-	await process_frame
-	get_root().get_texture().get_image().save_png("res://tests/hud_status_tab.png")
-	card.visible = false

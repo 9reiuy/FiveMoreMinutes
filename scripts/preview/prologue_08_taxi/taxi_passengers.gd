@@ -3,7 +3,7 @@ extends Node3D
 const Stops := preload("res://scripts/preview/prologue_08_taxi/taxi_harbor_stops.gd")
 const Station := preload("res://scripts/preview/prologue_08_taxi/taxi_station.gd")
 const RESIDENT := preload("res://scenes/story/pixel_actor.tscn")
-const WALK_SPEED := 1.94
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 const BRIDGE_TIME := .24
 const DOOR_TIME := .28
 
@@ -121,7 +121,8 @@ func _walk(actor: PixelActorPerformance, path: PackedVector3Array) -> void:
 	for index in range(1,path.size()):
 		var offset := path[index]-path[index-1]
 		exchange.tween_callback(_face_way.bind(actor,offset))
-		exchange.tween_property(actor,"global_position",path[index],maxf(.06,offset.length()/WALK_SPEED))
+		var speed := GAIT.PLANTED_WALK_SPEED * actor.card.pixel_size
+		exchange.tween_property(actor,"global_position",path[index],maxf(.06,offset.length()/speed))
 
 func _face_way(actor: PixelActorPerformance, offset: Vector3) -> void:
 	var camera := get_viewport().get_camera_3d()

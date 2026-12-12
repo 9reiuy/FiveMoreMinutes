@@ -4,15 +4,14 @@ const QUERY_LAYER := 1 << 29
 const RECEIVER_LAYER := 1 << 16
 const LAYERS := preload("res://scripts/dream/render_layer_mask.gd")
 const MARK := preload("res://scripts/dream/surface_blood_mark.gd")
+const WALL_FLOW := preload("res://scripts/dream/surface_blood_flow.gd")
+const TRANSFER := preload("res://scripts/dream/actor_blood_transfer.gd")
 const MAX_DROPS := 192
 const WOUND_DROP_BUDGET := 64
 const MAX_FACES := 36
 const DENSITY := 32.0
 const TILE_METRES := 4.0
 const ORANGE := Color("df741e")
-const WOUND_DROP_COLOUR := Color("b85d40")
-# Alpha above the mesh cutout threshold also tags non-emissive paint in a mixed tile.
-const WOUND_STAIN_COLOUR := Color("a04d36eb")
 const NEAR_SPLASH_LIMIT := .95
 const FAR_SPLASH_START := 1.30
 var camera: Camera3D
@@ -23,6 +22,10 @@ var faces: Array[Dictionary] = []
 var drops: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
 var batch: MultiMeshInstance3D
+var _particle_frames: Texture2D
+var _death_drops: Array[Dictionary] = []
+var _death_marks: Array[Transform3D] = []
+var _death_floor_trace: Callable
 var rng := RandomNumberGenerator.new()
 var _wound_rng := RandomNumberGenerator.new()
 var elapsed := 0.0
@@ -42,6 +45,19 @@ var emitted_large_drops := 0
 var tapered_splatters := 0
 var stamp_shapes: Array[Dictionary] = []
 var use_surface_meshes := true
+var _wall_flow: WALL_FLOW
+var _transfer: TRANSFER
+
+func enable_actor_splashes(bridges: Node3D, player_bridge: Node3D = null) -> void:
+	if is_instance_valid(_transfer): return
+	_transfer = TRANSFER.new()
+	_transfer.name = "ActorBloodTransfer"
+	_transfer.configure(self, bridges, player_bridge)
+	add_child(_transfer)
+
+func enable_wall_flow() -> void:
+	if _wall_flow == null:
+		_wall_flow = WALL_FLOW.new()
 
 func set_surface_meshes(enabled: bool) -> void:
 	if use_surface_meshes == enabled: return
@@ -73,9 +89,9 @@ func _ready() -> void:
 	batch.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/dream3d/surface_blood_drops.gdshader")
-	mat.set_shader_parameter("frames", _make_particle_frames())
-	mat.set_shader_parameter("large_colour",ORANGE)
-	mat.set_shader_parameter("wound_colour", WOUND_DROP_COLOUR)
+	_particle_frames = _make_particle_frames()
+	mat.set_shader_parameter("frames", _particle_frames)
+	mat.set_shader_parameter(&"blood_albedo", ORANGE)
 	batch.material_override = mat; batch.top_level = true; add_child(batch)
 
 func register_receiver(owner: Node3D, label: String, include_hidden := false, shared_shapes: Dictionary = {}) -> int:
@@ -180,31 +196,63 @@ func _spray_source_ray(origin: Vector3) -> Vector3:
 func emit_spray(origin: Vector3, direction: Vector3, lethal := false, strength := 1.0, seed_value := -1) -> void:
 	if not active: return
 	if seed_value >= 0: rng.seed = seed_value
+	var requested := 56 if lethal else 32
+	var count := clampi(MAX_DROPS - drops.size(), 0, requested)
+	_append_spray(drops, rng, origin, direction, lethal, strength, count)
+	if _wall_flow != null:
+		_wall_flow.shape_spray(drops, count, lethal, seed_value)
+	if _transfer != null:
+		_transfer.begin_burst(origin, count)
+		for i in range(drops.size() - count, drops.size()):
+			if drops[i].has("streak"):
+				drops[i].beads = 3 if i % 2 == 0 else 1
+	emitted += count
+	emitted_large_drops += mini(count, 10 if lethal else 6)
+	dropped_budget += requested - count
+
+
+## Keep the fatal player burst out of the shared stain atlas and its capacity
+## limit. Both streams use the same trajectories, particle art and colliders.
+func emit_death_spray(origin: Vector3, direction: Vector3, floor_trace: Callable = Callable()) -> void:
+	clear_death_spray()
+	_death_floor_trace = floor_trace
+	var spray_rng := RandomNumberGenerator.new()
+	spray_rng.state = rng.state
+	_append_spray(_death_drops, spray_rng, origin, direction, true, 0.85, 40)
+
+
+func clear_death_spray() -> void:
+	_death_drops.clear()
+	_death_marks.clear()
+	_death_floor_trace = Callable()
+
+
+func _append_spray(
+	particles: Array[Dictionary], random: RandomNumberGenerator,
+	origin: Vector3, direction: Vector3, lethal: bool, strength: float, count: int
+) -> void:
 	var heading := Vector3(direction.x,0,direction.z).normalized()
 	if heading.length_squared() < .1: heading = Vector3.FORWARD
-	var count := 56 if lethal else 32
 	var large_count := 10 if lethal else 6
 	# Freeze one view ray for this burst: its surface projection must meet the
 	# visible wound, not the foot position below it. Deposited marks stay local.
 	var source_ray := _spray_source_ray(origin)
 	for i in count:
-		if drops.size() >= MAX_DROPS: dropped_budget += 1; continue
-		var dir := heading.rotated(Vector3.UP,rng.randf_range(-.32,.32))
-		var speed := rng.randf_range(3.2,7.6) * clampf(strength,.7,1.4)
+		var dir := heading.rotated(Vector3.UP,random.randf_range(-.32,.32))
+		var speed := random.randf_range(3.2,7.6) * clampf(strength,.7,1.4)
 		# A directed jet plus slower low droplets, not a screen-facing line.
 		if i % 5 == 0: speed *= .35
 		var large := i<large_count
 		if large: speed *= .48
-		var velocity := dir * speed + Vector3.UP*rng.randf_range(.4,2.4)
+		var velocity := dir * speed + Vector3.UP*random.randf_range(.4,2.4)
 		if i % 4 == 1: velocity.y += 1.6
-		var position_world := origin + Vector3(rng.randf_range(-.025,.025),rng.randf_range(-.045,.045),rng.randf_range(-.025,.025))
-		var life := rng.randf_range(.65,1.15)
-		var size := rng.randf_range(.08,.15)
-		var stamp := rng.randf_range(1.3,3.4)
-		if large: size *= 2.65; stamp *= 1.7; emitted_large_drops += 1
+		var position_world := origin + Vector3(random.randf_range(-.025,.025),random.randf_range(-.045,.045),random.randf_range(-.025,.025))
+		var life := random.randf_range(.65,1.15)
+		var size := random.randf_range(.08,.15)
+		var stamp := random.randf_range(1.3,3.4)
+		if large: size *= 2.65; stamp *= 1.7
 		# All droplets in this burst share the wound, despite tiny starting jitter.
-		drops.append({"p":position_world,"origin":origin,"source_ray":source_ray,"v":velocity,"age":0.0,"life":life,"size":size,"stamp":stamp,"large":large})
-		emitted += 1
+		particles.append({"p":position_world,"origin":origin,"source_ray":source_ray,"v":velocity,"age":0.0,"life":life,"size":size,"stamp":stamp,"large":large})
 
 ## Small pulses leave room in the shared batch for weapon impacts. The fast
 ## core and slower beads both enter the ordinary surface collision and painting path.
@@ -232,6 +280,7 @@ func emit_wound_spray(origin: Vector3, direction: Vector3) -> void:
 		emitted += 1
 		if large:
 			emitted_large_drops += 1
+	if _transfer != null: _transfer.begin_burst(origin, count)
 
 
 func emit_drips(origin: Vector3, count := 3, radius := 2.0) -> void:
@@ -251,8 +300,20 @@ func step(delta: float) -> void:
 	# Receiver visibility is event-driven: avoid visiting thousands of static
 	# furniture parts or rewriting their physics layers on every particle tick.
 	var space := get_world_3d().direct_space_state
-	for i in range(drops.size()-1,-1,-1):
-		var drop := drops[i]
+	if _transfer != null: _transfer.step()
+	_step_drops(drops, space, delta)
+	query_usec = Time.get_ticks_usec()-start
+	if not _death_drops.is_empty():
+		_step_drops(_death_drops, space, delta, true)
+	_upload_clock += delta
+	if _upload_clock >= 1.0/15.0:
+		_flush_faces(); _upload_clock = 0.0
+	_draw_drops()
+
+
+func _step_drops(particles: Array[Dictionary], space: PhysicsDirectSpaceState3D, delta: float, death_mask := false) -> void:
+	for i in range(particles.size()-1,-1,-1):
+		var drop := particles[i]
 		var previous: Vector3 = drop.p
 		var velocity: Vector3 = drop.v
 		velocity += Vector3.DOWN * 9.8 * delta
@@ -261,26 +322,38 @@ func step(delta: float) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(previous,next,QUERY_LAYER)
 		ray.hit_back_faces = true
 		var hit := space.intersect_ray(ray)
+		if drop.has("contacts"):
+			_transfer.sample(drop, previous, next if hit.is_empty() else hit.position)
+		if death_mask and hit.is_empty() and _death_floor_trace.is_valid():
+			hit = _death_floor_trace.call(previous, next)
 		if not hit.is_empty():
+			if death_mask:
+				_add_death_mark(hit.position, hit.normal, velocity, drop.stamp)
+				particles.remove_at(i)
+				continue
 			hit["spray_velocity"] = velocity
 			hit["spray_origin"] = drop.get("origin",previous)
 			hit["source_ray"] = drop.get("source_ray",Vector3.UP)
 			hit["large_drop"] = bool(drop.get("large",false))
 			hit["wound_spray"] = bool(drop.get("wound_spray", false))
+			if drop.has("shed"): hit.shed = true
 			var displacement: Vector3 = Vector3(hit.position)-Vector3(drop.get("origin",previous))
 			var contact_normal: Vector3 = hit.normal
 			hit["surface_travel"] = (displacement-contact_normal*displacement.dot(contact_normal)).length()
 			var contact_radius := float(drop.stamp)
 			if bool(drop.get("large",false)):
 				contact_radius *= lerpf(1.0,.5,smoothstep(.35,1.5,Vector3(hit.position).distance_to(drop.origin)))
-			deposit(hit,contact_radius); drops.remove_at(i); continue
+			deposit(hit,contact_radius); particles.remove_at(i); continue
 		drop.p = next; drop.v = velocity; drop.age += delta
-		if drop.age >= drop.life or next.y < -2: drops.remove_at(i)
-	query_usec = Time.get_ticks_usec()-start
-	_upload_clock += delta
-	if _upload_clock >= 1.0/15.0:
-		_flush_faces(); _upload_clock = 0.0
-	_draw_drops()
+		if drop.age >= drop.life or next.y < -2: particles.remove_at(i)
+
+
+func _add_death_mark(point: Vector3, normal: Vector3, velocity: Vector3, radius: float) -> void:
+	var along := velocity.slide(normal).normalized()
+	if along.is_zero_approx():
+		along = normal.cross(Vector3.UP if absf(normal.y) < 0.9 else Vector3.FORWARD).normalized()
+	var width := radius * 3.0 / DENSITY
+	_death_marks.append(Transform3D(Basis(along * width * 1.5, normal.cross(along) * width, normal), point))
 
 func trace(from: Vector3, to: Vector3) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(from,to,QUERY_LAYER)
@@ -295,6 +368,7 @@ func deposit(hit: Dictionary, radius := 2.5) -> void:
 	var owner: Node3D = receiver.owner.get_ref()
 	if not is_instance_valid(owner): return
 	var point: Vector3 = owner.to_local(hit.position)
+	var vertical := _wall_flow != null and absf(hit.normal.y) <= WALL_FLOW.MAX_NORMAL_Y
 	var normal: Vector3 = (owner.global_basis.transposed() * Vector3(hit.normal)).normalized()
 	var plane := snappedf(point.dot(normal),.015625)
 	var tangent := Vector3.RIGHT-normal*Vector3.RIGHT.dot(normal)
@@ -315,7 +389,7 @@ func deposit(hit: Dictionary, radius := 2.5) -> void:
 			var retired: Node3D = faces[oldest].ref.get_ref()
 			if is_instance_valid(retired): retired.free()
 			faces.remove_at(oldest); recycled_faces += 1
-		face = _new_face(index,normal,plane,key,tile)
+		face = _new_face(index,normal,plane,key,tile,vertical)
 		faces.append(face)
 	face.last_used = elapsed
 	var origin: Vector3 = face.origin
@@ -335,7 +409,8 @@ func deposit(hit: Dictionary, radius := 2.5) -> void:
 	var source_offset := projected_source-Vector3(face.origin)
 	var source_uv := Vector2(source_offset.dot(face.u),source_offset.dot(face.v))*DENSITY+Vector2(face.dimensions)*.5
 	var source_screen_error := -1.0
-	if is_instance_valid(camera) and absf(denominator)>.001:
+	# Direct stamps have no airborne origin to project (it can be on the camera plane).
+	if hit.has("spray_origin") and is_instance_valid(camera) and absf(denominator)>.001:
 		source_screen_error = camera.unproject_position(owner.to_global(projected_source)).distance_to(camera.unproject_position(owner.to_global(source_local)))
 	var radial := Vector2(pixel)-source_uv
 	if radial.length_squared()>.25: axis = radial
@@ -344,13 +419,15 @@ func deposit(hit: Dictionary, radius := 2.5) -> void:
 	_paint_mixed_impact(face, pixel, radius, normal, axis.normalized(), hit.position,
 		bool(hit.get("large_drop", false)), float(hit.get("surface_travel", 0.0)),
 		source_uv, source_screen_error, from_wound)
+	if _wall_flow != null and (vertical or hit.normal.y > 0.85):
+		_wall_flow.imprint(self, face, owner, hit, pixel, radius, elapsed, DENSITY)
 	mixed_splatters += 1
 	hit_count += 1
 	if record_diagnostics and impacts.size() < 2048:
 		impacts.append({"receiver":receiver.name,"point":hit.position,"normal":hit.normal,"face":key,
-			"wound_spray":from_wound})
+			"wound_spray":from_wound,"runoff":bool(hit.get("runoff", false)),"shed":bool(hit.get("shed", false))})
 
-func _new_face(index: int, normal: Vector3, plane: float, key: String, tile: Vector2i) -> Dictionary:
+func _new_face(index: int, normal: Vector3, plane: float, key: String, tile: Vector2i, fit_to_receiver := false) -> Dictionary:
 	var receiver := receivers[index]
 	var owner: Node3D = receiver.owner.get_ref()
 	var u := Vector3.RIGHT-normal*Vector3.RIGHT.dot(normal)
@@ -362,6 +439,11 @@ func _new_face(index: int, normal: Vector3, plane: float, key: String, tile: Vec
 	var middle := (Vector2(tile)+Vector2.ONE*.5)*TILE_METRES
 	var dimension := _power_two(ceili(TILE_METRES*DENSITY)+24)
 	var dimensions := Vector2i(dimension,dimension)
+	if fit_to_receiver and use_surface_meshes:
+		var padded := Rect2i(Vector2i(middle * DENSITY) - dimensions / 2, dimensions)
+		var fitted := WALL_FLOW.fitted_tile(receiver.bounds, u, v, padded, DENSITY)
+		middle = Vector2(fitted.get_center()) / DENSITY
+		dimensions = fitted.size
 	var origin := u*middle.x + v*middle.y + normal*plane
 	var image := Image.create(dimensions.x,dimensions.y,false,Image.FORMAT_RGBA8)
 	image.fill(Color(0,0,0,0))
@@ -407,8 +489,7 @@ func _paint_mixed_impact(face: Dictionary, center: Vector2i, radius: float, norm
 	var elongation := paint_rng.randf_range(.85,1.35) if heavy else paint_rng.randf_range(.75,1.8)
 	if from_wound:
 		elongation = minf(elongation, 1.17)
-	var pigment := WOUND_STAIN_COLOUR if from_wound else ORANGE
-	var colour := pigment.darkened(paint_rng.randf_range(.01,.16))
+	var colour := ORANGE
 	var phase := paint_rng.randf()*TAU
 	var owner: Node3D = receivers[face.receiver].owner.get_ref()
 	var world_normal := (owner.global_basis*normal).normalized()
@@ -443,7 +524,7 @@ func _paint_mixed_impact(face: Dictionary, center: Vector2i, radius: float, norm
 		var point := center+Vector2i(offset)
 		_put_mixed_pixel(face,point,colour,context)
 		if heavy: _put_mixed_pixel(face,point+Vector2i(1,0),colour,context)
-	if heavy and absf(normal.y)<.5 and paint_rng.randf()<(.55 if from_wound else .3):
+	if _wall_flow == null and heavy and absf(normal.y)<.5 and paint_rng.randf()<(.55 if from_wound else .3):
 		var gravity := Vector3.DOWN-normal*normal.dot(Vector3.DOWN)
 		var down := Vector2(gravity.dot(face.u),gravity.dot(face.v)).normalized()
 		for i in paint_rng.randi_range(3,8): _put_mixed_pixel(face,center+Vector2i(down*i),colour,context)
@@ -519,9 +600,18 @@ func _put(image: Image, point: Vector2i, colour: Color) -> void:
 		image.set_pixelv(point,colour)
 
 func _flush_faces() -> void:
+	if _wall_flow != null:
+		_wall_flow.advance_runs(self, faces, elapsed, DENSITY)
 	for face in faces:
 		if not is_instance_valid(face.ref.get_ref()): continue
 		if face.dirty:
+			if _wall_flow != null and use_surface_meshes:
+				# Mesh materials and their reflections already share this exact texture.
+				face.texture.update(face.image)
+				_wall_flow.uploaded_bytes += face.dimensions.x * face.dimensions.y * 4
+				face.dirty = false
+				atlas_uploads += 1
+				continue
 			# A mutable ImageTexture upload alone leaves Godot's decal atlas cache
 			# stale. Rebind the merged face, not one Decal per blood droplet.
 			var texture := ImageTexture.create_from_image(face.image)
@@ -534,27 +624,80 @@ func _flush_faces() -> void:
 
 func _draw_drops() -> void:
 	if not is_instance_valid(camera) or not is_instance_valid(batch): return
-	var back := camera.global_basis.z.normalized()
+	var camera_basis := camera.global_basis.orthonormalized()
 	for i in drops.size():
 		var drop := drops[i]
-		var velocity: Vector3 = drop.v
-		var along := velocity-back*velocity.dot(back)
-		if along.length_squared() < .01: along = camera.global_basis.x
-		along = along.normalized()
-		var up := back.cross(along).normalized()
-		var size: float = drop.size
-		var large: bool = bool(drop.get("large",false))
 		var from_wound := bool(drop.get("wound_spray", false))
-		if large and not from_wound:
-			var distance := Vector2(drop.p.x-drop.origin.x,drop.p.z-drop.origin.z).length()
-			size *= lerpf(1.15,1.0/2.65,smoothstep(.30,FAR_SPLASH_START,distance))
-			if distance>=FAR_SPLASH_START: large = false
+		var large := bool(drop.get("large", false)) and (from_wound or _drop_travel(drop) < FAR_SPLASH_START)
 		var age := clampf(drop.age / drop.life, 0.0, .999)
-		var stretch := lerpf(1.22, .99, minf(age * 2.0, 1.0)) if from_wound else lerpf(1.7,.85,clampf(drop.age/.35,0,1))
-		var basis := Basis(along*size*stretch,up*size,back)
-		batch.multimesh.set_instance_transform(i,Transform3D(basis,drop.p))
+		batch.multimesh.set_instance_transform(i, _drop_quad(drop, camera_basis))
 		batch.multimesh.set_instance_custom_data(i, Color(age, float(large), float(from_wound), 1.0))
-	batch.multimesh.visible_instance_count = drops.size()
+	var written := drops.size()
+	# Spend only otherwise unused instances on tapering beads. Follow the
+	# short arc backwards under gravity; these never paint a second impact.
+	if _transfer != null:
+		for drop in drops:
+			if written >= MAX_DROPS: break
+			if not drop.has("beads"): continue
+			var speed := Vector3(drop.v).slide(camera_basis.z).length()
+			if speed < 1.65 or drop.age < 0.035: continue
+			var quad := _drop_quad(drop, camera_basis)
+			for j in mini(int(drop.beads), MAX_DROPS - written):
+				var back := 0.046 + 0.041 * j
+				if back > drop.age: break
+				var scale_factor := 0.64 - j * 0.14
+				var point := Vector3(drop.p) - Vector3(drop.v) * back + Vector3.DOWN * (4.9 * back * back)
+				var bead := Transform3D(quad.basis.scaled_local(Vector3(scale_factor,scale_factor,1)), point)
+				batch.multimesh.set_instance_transform(written, bead)
+				batch.multimesh.set_instance_custom_data(written, Color(0.16 + j * 0.29, 0, 0, 1))
+				written += 1
+	batch.multimesh.visible_instance_count = written
+
+func _drop_travel(drop: Dictionary) -> float:
+	return Vector2(drop.p.x - drop.origin.x, drop.p.z - drop.origin.z).length()
+
+func _drop_quad(drop: Dictionary, camera_basis: Basis) -> Transform3D:
+	var back := camera_basis.z
+	var along: Vector3 = Vector3(drop.v).slide(back)
+	along = along.normalized() if along.length_squared() >= 0.01 else camera_basis.x
+	var up := back.cross(along).normalized()
+	var size: float = drop.size
+	var from_wound := bool(drop.get("wound_spray", false))
+	if bool(drop.get("large", false)) and not from_wound:
+		size *= lerpf(1.15, 1.0 / 2.65, smoothstep(0.30, FAR_SPLASH_START, _drop_travel(drop)))
+	var age := clampf(drop.age / drop.life, 0.0, 0.999)
+	var stretch := lerpf(1.22, 0.99, minf(age * 2.0, 1.0)) if from_wound else lerpf(1.7, 0.85, clampf(drop.age / 0.35, 0, 1))
+	if drop.has("streak"):
+		stretch *= lerpf(1.0, float(drop.streak), smoothstep(1.0, 5.0, Vector3(drop.v).slide(back).length()))
+	return Transform3D(Basis(along * size * stretch, up * size, back), drop.p)
+
+## Project only this burst using the same camera as the character cutout.
+## Each plane samples the alpha of an original particle frame.
+func get_death_spray_planes(to_hud: Callable, screen_size: Vector2) -> Array[Dictionary]:
+	var planes: Array[Dictionary] = []
+	if not is_instance_valid(camera) or _particle_frames == null or screen_size.x <= 0.0 or screen_size.y <= 0.0:
+		return planes
+	var basis := camera.global_basis.orthonormalized()
+	for drop in _death_drops:
+		var frame := clampi(floori(drop.age * 5.0 / drop.life), 0, 4)
+		var large := bool(drop.large) and _drop_travel(drop) < FAR_SPLASH_START
+		_append_death_plane(planes, _drop_quad(drop, basis), Rect2(frame * 16, 16 if large else 0, 16, 16), to_hud, screen_size)
+	for mark in _death_marks:
+		_append_death_plane(planes, mark, Rect2(32, 16, 16, 16), to_hud, screen_size)
+	return planes
+
+func _append_death_plane(planes: Array[Dictionary], quad: Transform3D, region: Rect2, to_hud: Callable, screen_size: Vector2) -> void:
+	var left := quad.origin + (quad.basis.y - quad.basis.x) * 0.5
+	if camera.is_position_behind(left):
+		return
+	var origin: Vector2 = to_hud.call(camera.unproject_position(left))
+	var right: Vector2 = to_hud.call(camera.unproject_position(left + quad.basis.x))
+	var bottom: Vector2 = to_hud.call(camera.unproject_position(left - quad.basis.y))
+	planes.append({
+		"texture": _particle_frames, "region": region,
+		"screen": Transform2D((right - origin) / (screen_size * region.size.x),
+			(bottom - origin) / (screen_size * region.size.y), origin / screen_size),
+	})
 
 func _make_particle_frames() -> Texture2D:
 	var image := Image.create(80,48,false,Image.FORMAT_RGBA8); image.fill(Color.TRANSPARENT)
@@ -575,16 +718,18 @@ func _make_particle_frames() -> Texture2D:
 				var lobe := (Vector2(x,y)-Vector2(7,9))/Vector2(3.0-f*.22,2.8-f*.2)
 				var filled := q.length_squared()<1.0+.10*sin(q.angle()*3.0+float(f)) or lobe.length_squared()<1.0
 				if filled: image.set_pixel(f*16+x,16+y,Color.WHITE)
-				# A compact liquid bead with a short tapered end and a shaded underside.
+				# The atlas describes coverage only. All rows use the same material.
 				var bulb := (Vector2(x, y) - Vector2(8.7, 7.6)) / Vector2(4.4 - f * 0.13, 3.55)
 				var tail := (Vector2(x, y) - Vector2(5.45 + f * 0.38, 8.25)) / Vector2(2.5, 1.58)
 				if bulb.length_squared() < 1.0 + .10 * sin(bulb.angle() * 3.0 + f) or tail.length_squared() < 1.0:
-					var shade := lerpf(1.0, .50, smoothstep(6.1, 11.2, float(y)))
-					image.set_pixel(f * 16 + x, 32 + y, Color(shade, shade, shade))
+					image.set_pixel(f * 16 + x, 32 + y, Color.WHITE)
 	return ImageTexture.create_from_image(image)
 
 func clear_blood() -> void:
+	if is_instance_valid(_transfer): _transfer.clear()
 	drops.clear(); impacts.clear()
+	if _wall_flow != null: _wall_flow.uploaded_bytes = 0
+	clear_death_spray()
 	stamp_shapes.clear(); mixed_splatters = 0; emitted_large_drops = 0; tapered_splatters = 0
 	for face in faces:
 		var node: Node3D = face.ref.get_ref()

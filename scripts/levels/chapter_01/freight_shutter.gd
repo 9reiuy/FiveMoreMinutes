@@ -1,5 +1,7 @@
 extends Node3D
 ## Prebuilt bent sections of the freight shutter. The intact leaf and its collision are owned by the room.
+const SPATIAL := preload("res://scripts/audio/mechanical_audio.gd")
+const SLIDE := preload("res://sfx/contacts/shutter_slide.res")
 const WAREHOUSE := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
 const COLUMNS := 4
 const TIERS := 3
@@ -28,6 +30,8 @@ var buckle_depth := 0.0
 var _leaf_material: ShaderMaterial
 var _debris_floor: Rect2
 var _rammed := false
+var _slide: AudioStreamPlayer3D
+var _slide_panel: ShutterPanel
 
 func configure(intact_leaf: MeshInstance3D, gate: Rect2, height: float, steel: Material, backing: Material, debris_floor: Rect2) -> void:
 	leaf = intact_leaf
@@ -138,6 +142,8 @@ func break_open(contact: Vector2 = Vector2.INF, toward: Vector2 = Vector2.INF, c
 	for edge in torn_edges: edge.show()
 	var animate := contact.is_finite()
 	_rammed = animate and toward.is_finite()
+	if _rammed:
+		_slide = SPATIAL.voice(self, &"ShutterSlide", SLIDE, Vector3.ZERO, -18.0, 25.0, &"Environment")
 	var hit_x := contact.x-position.x if animate else 0.
 	var impulse := clampf(contact_speed/6.,.72,1.4)
 	var strip_speed := clampf(contact_speed*3.,16.,23.)
@@ -202,6 +208,8 @@ func has_incoming_debris() -> bool:
 	return panels.any(func(panel: ShutterPanel): return panel.airborne_hazard)
 
 func _settle(panel: ShutterPanel) -> void:
+	if panel == _slide_panel:
+		_slide.stop()
 	var part := panel.mesh
 	var floor := Vector2(part.position.x,part.position.z).clamp(_debris_floor.position,_debris_floor.end)
 	part.position = Vector3(floor.x,0.,floor.y)
@@ -211,12 +219,26 @@ func _settle(panel: ShutterPanel) -> void:
 	panel.airborne_hazard = false
 
 func _skid(panel: ShutterPanel, delta: float) -> void:
+	var incoming := panel.airborne_hazard
 	panel.airborne_hazard = false
 	var part := panel.mesh
+	var before := part.position
 	part.position += panel.velocity*delta
 	var floor := Vector2(part.position.x,part.position.z).clamp(_debris_floor.position,_debris_floor.end)
 	part.position.x = floor.x
 	part.position.z = floor.y
+	# The two incoming strips land by the runner. Follow just one until it stops.
+	if incoming or panel == _slide_panel:
+		var travel := Vector2(part.position.x - before.x, part.position.z - before.z)
+		var speed := minf(panel.velocity.length(), travel.length() / maxf(delta, .0001))
+		if incoming and _slide_panel == null and speed >= 1.2:
+			_slide_panel = panel
+			_slide.pitch_scale = clampf(SLIDE.get_length() * SKID_DECELERATION / speed, .85, 1.28)
+			_slide.position = Vector3(part.position.x, FLOOR_CLEARANCE, part.position.z)
+			_slide.play()
+		if panel == _slide_panel:
+			_slide.position = Vector3(part.position.x, FLOOR_CLEARANCE, part.position.z)
+			_slide.volume_db = -18.0 + linear_to_db(clampf(speed / 4.0, .001, 1.0))
 	var flatten := minf(1.,delta*26.)
 	part.rotation.x = lerp_angle(part.rotation.x,panel.rest_pitch,flatten)
 	part.rotation.y += panel.spin.y*delta

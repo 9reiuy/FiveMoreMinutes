@@ -188,6 +188,9 @@ func run() -> void:
 	process_frame.connect(sample)
 	world.boss.take_damage(10000.)
 	world.crawler_motion.take_damage(.1)
+	for frame in ceili((world.boss.DEATH_DURATION + .12) * Engine.physics_ticks_per_second):
+		if world.stage == world.Stage.EXIT: break
+		await physics_frame
 	check(world.stage==world.Stage.EXIT and platform.travel==platform.Travel.ARRIVING
 		and not world.blockout.gates.has("lift"),"defeating H06 continues the active ride into the upper stop")
 	var ride_limit := ceili((platform.ARRIVAL_TIME+platform.EXTERIOR_CRUISE+platform.EXTERIOR_BRAKE+1.0)*Engine.physics_ticks_per_second)
@@ -197,8 +200,9 @@ func run() -> void:
 	var reveal_tick := -1
 	var closing_tick := -1
 	var black_tick := -1
-	var track_braces: Array[Node] = platform.exterior.city.get_node("TracksideBraces").get_children()
-	var braces_seen: Array[Node3D] = []
+	var framed_city := true
+	var gate_clear := true
+	var gate_closed := false
 	var first_plate_age := -1.0
 	var distance_to_plate := 0.0
 	var held_shaft_cruise := true
@@ -220,10 +224,20 @@ func run() -> void:
 		if platform.exterior.active and not platform.pillar.visible:
 			clear_city_ticks += 1
 			if reveal_tick < 0: reveal_tick = Engine.get_physics_frames()
-			for brace: Node3D in track_braces:
-				if brace in braces_seen or not brace.is_visible_in_tree(): continue
-				if world.camera_3d.global_position.distance_to(brace.global_position) < 0.30 and world.camera_3d.is_position_in_frustum(brace.global_position):
-					braces_seen.append(brace)
+			var bars: CanvasLayer = platform.exterior.overlook.bars
+			framed_city = framed_city and is_instance_valid(bars) and bars.visible and bars.get_child_count() == 1
+			if framed_city:
+				var frame: Control = bars.get_child(0)
+				var top: ColorRect = frame.get_node("LetterboxTop")
+				var bottom: ColorRect = frame.get_node("LetterboxBottom")
+				framed_city = frame.get_child_count() == 2 and top.visible and bottom.visible \
+					and top.size == Vector2(root.get_visible_rect().size.x, 72.0) and bottom.size == top.size \
+					and bottom.position.y == root.get_visible_rect().size.y - top.size.y
+			var bridge = platform.exterior.overlook.bridge
+			var span: float = platform.exterior_span_distance(platform.travel_age)
+			var gap: float = bridge.doors[1].position.x
+			gate_clear = gate_clear and (span >= bridge.ENTER + 12.2 or gap > 17.46)
+			gate_closed = gate_closed or is_zero_approx(gap)
 			moving_until_covered = moving_until_covered and platform.speed > 0.0
 		elif reveal_tick >= 0 and platform.pillar.visible:
 			if closing_tick < 0: closing_tick = Engine.get_physics_frames()
@@ -241,7 +255,8 @@ func run() -> void:
 		"the moving shaft cuts to the city only behind the passing foreground pillar")
 	check(entering_tick >= 0 and reveal_tick > entering_tick and reveal_tick - entering_tick <= ceili(0.35 * Engine.physics_ticks_per_second),
 		"the whole entrance pillar crosses the lens in under 350 ms")
-	check(braces_seen.size() == 4, "the attached camera passes four distinct trackside supports during the city shot")
+	check(framed_city, "the window keeps both full-width bars and no title throughout the clear shot")
+	check(gate_clear and gate_closed, "the station closes behind the deck before the second pillar")
 	check(closing_tick >= 0 and black_tick > closing_tick and black_tick - closing_tick <= ceili(0.21 * Engine.physics_ticks_per_second),
 		"the closing support reaches solid black in one quick pass")
 	check(clear_city_ticks >= 30 * Engine.physics_ticks_per_second and platform.exterior.city.has_node("StreetMist/NightTransit/ArcologyLowerStation"),

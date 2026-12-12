@@ -2,6 +2,8 @@ extends RefCounted
 ## One grounded death pose, driven by the same damped joints as enemy corpses.
 
 const JOINT := preload("res://scripts/entities/corpse_ragdoll_joint.gd")
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
+const LIMB_BONES := [&"chest", &"hand_l", &"hand_r", &"foot_l", &"foot_r"]
 const PIXELS_PER_CELL := 32.0
 const DROP_REST_HEIGHT := 0.14
 const SOLID_MASK := 4 | 8
@@ -188,11 +190,18 @@ func _step_body(dt: float) -> void:
 				landed = true
 
 	var hip := Vector2(0.0, -7.0)
-	_visual.rotation = lerp_angle(_visual.rotation, _landing_angle, 1.0 - exp(-12.5 * dt))
+	var fall: StringName = &"death_heel_fall"
+	RIG.sample(fall,minf(_elapsed,RIG.duration(fall)))
+	var handed := signf(_landing_angle)
+	var tilt := RIG.joint(&"root").z
+	_visual.rotation = handed * tilt * absf(_landing_angle)/deg_to_rad(89.381413)
 	_visual.position = _visual_home + hip - hip.rotated(_visual.rotation) + Vector2.UP * height
-	for limb in _limbs:
+	for index in _limbs.size():
+		var limb := _limbs[index]
 		limb.step(dt, landed)
-
+		var pose := RIG.joint(LIMB_BONES[index])
+		limb.part.position += Vector2(handed * pose.x, pose.y)
+		limb.part.rotation += handed * pose.z
 
 func _step_weapon(dt: float) -> void:
 	if not is_instance_valid(weapon):

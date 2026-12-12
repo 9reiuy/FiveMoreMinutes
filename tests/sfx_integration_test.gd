@@ -26,7 +26,7 @@ func _initialize() -> void:
 		var manager := SFX_SCRIPT.new()
 		manager.name = "SFXManager"
 		root.add_child(manager)
-	for action in ["move_left", "move_right", "move_up", "move_down", "dash", "interact", "skill_menu"]:
+	for action in ["move_left", "move_right", "move_up", "move_down", "dash", "interact", "toggle_phone"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 	call_deferred("_run")

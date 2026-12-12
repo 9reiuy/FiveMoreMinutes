@@ -95,7 +95,7 @@ var travel := 0.0
 var _yaw := 0.0
 var _phase_elapsed := 0.0
 var _rival_intro_offset := 0.0
-var _roll: AudioStreamPlayer
+var _wheel_sounds: Array[AudioStreamPlayer3D] = []
 var _boss_bar: BOSS_HEALTH_UI
 var _boss_speech: SPEECH
 var _combat_bark_speech: SPEECH
@@ -174,11 +174,12 @@ func activate(whitebox: bool) -> void:
 	_prepare_crews()
 	if world.spawn_content:
 		_weapon_pickup(0, "basic", Vector2(4.38, -.28))
-	_roll = _play_sound(METRO_AUDIO.ROLL, -16.0, true)
+	_start_wheel_sounds()
 	PERF.end(world, "train_entry_activate", started)
 
 
 func reset() -> void:
+	_stop_wheel_sounds()
 	world.level_msaa_3d = Viewport.MSAA_DISABLED
 	_clear_boss_attacks()
 	_finish_dodge_intro()
@@ -202,8 +203,7 @@ func advance(delta: float) -> void:
 		_clear_boss_attacks()
 		_finish_dodge_intro()
 		_clear_taunt_presentation()
-		if is_instance_valid(_roll) and _roll.playing:
-			_roll.stop()
+		_stop_wheel_sounds()
 		return
 	_phase_elapsed += delta
 	var local := _local(world.player.global_position)
@@ -256,7 +256,7 @@ func advance(delta: float) -> void:
 			if _phase_elapsed >= DOCK_SECONDS:
 				art.set_travel(travel, false, false)
 				phase = Phase.OPEN_DOOR
-				_play_sound(METRO_AUDIO.DOOR_OPEN, -6.0)
+				_gate_sound(_platform_gate, METRO_AUDIO.DOOR_OPEN, -9.0)
 		Phase.OPEN_DOOR:
 			if CONSIST.open_gate(_platform_gate, delta):
 				phase = Phase.PLATFORM
@@ -353,6 +353,8 @@ func _advance_cars(local: Vector2, delta: float) -> void:
 	var gate := art.player_train.car_gates[active_car]
 	if gate.fraction <= 0.0 and local.x < CONSIST.joint(active_car) - 1.65:
 		return
+	if gate.fraction <= 0.0:
+		_gate_sound(gate, METRO_AUDIO.DOOR_OPEN, -15.0)
 	if CONSIST.open_gate(gate, delta):
 		active_car += 1
 		world.room_states[active_car] = &"ACTIVE"
@@ -889,11 +891,12 @@ func _start_docking() -> void:
 	_install_layout(false, _dock_layout)
 	_dock_layout.clear()
 	art.activate_station(DOCK_RUN)
-	_play_sound(METRO_AUDIO.BRAKE, -9.0)
-	if is_instance_valid(_roll):
-		var fade := world.create_tween()
-		fade.tween_property(_roll, "volume_db", -36.0, DOCK_SECONDS)
-		fade.tween_callback(_roll.stop)
+	_gate_sound(_platform_gate, METRO_AUDIO.BRAKE, -12.0, -0.20)
+	for wheel in _wheel_sounds:
+		if is_instance_valid(wheel) and wheel.playing:
+			var fade := wheel.create_tween()
+			fade.tween_property(wheel, "volume_db", -62.0, DOCK_SECONDS)
+			fade.tween_callback(wheel.stop)
 
 
 func _hold_controls(keep_weapon_pose := false) -> void:
@@ -1021,20 +1024,50 @@ func _local(at: Vector2) -> Vector2:
 	return at / world.CELL_PIXELS - Vector2(ART.OFFSET)
 
 
-func _play_sound(stream: AudioStreamWAV, db: float, loop := false) -> AudioStreamPlayer:
-	var voice := AudioStreamPlayer.new()
+func _start_wheel_sounds() -> void:
+	var loop := METRO_AUDIO.ROLL.duplicate() as AudioStreamWAV
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	loop.loop_end = roundi(loop.get_length() * loop.mix_rate)
+	# Adjacent cars share a narrow overlap. Offset the loops to avoid comb filtering.
+	for index in CONSIST.CAR_COUNT:
+		var car := art.player_train.carriage_at(CONSIST.center(index))
+		var wheel := AudioStreamPlayer3D.new()
+		wheel.name = "WheelRail"
+		wheel.stream = loop
+		wheel.bus = &"Environment"
+		wheel.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+		wheel.max_distance = 18.0
+		wheel.panning_strength = 0.85
+		wheel.volume_db = -31.0
+		wheel.position = Vector3(0.0, -0.4, 0.88 if index % 2 else -0.88)
+		car.add_child(wheel)
+		wheel.tree_exiting.connect(wheel.stop)
+		wheel.play(loop.get_length() * fposmod(index * 0.618034, 1.0))
+		_wheel_sounds.append(wheel)
+
+
+func _stop_wheel_sounds() -> void:
+	for wheel in _wheel_sounds:
+		if is_instance_valid(wheel):
+			wheel.stop()
+	_wheel_sounds.clear()
+
+
+func _gate_sound(gate: Dictionary, stream: AudioStream, db: float, height := 1.0) -> void:
+	var leaf: Node3D = gate.leaves[0]
+	var other: Node3D = gate.leaves[1]
+	var voice := AudioStreamPlayer3D.new()
+	voice.name = "Brake" if stream == METRO_AUDIO.BRAKE else "DoorAir"
 	voice.bus = &"Environment"
+	voice.stream = stream
 	voice.volume_db = db
-	if loop:
-		var copy := stream.duplicate() as AudioStreamWAV
-		copy.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		voice.stream = copy
-	else:
-		voice.stream = stream
-		voice.finished.connect(voice.queue_free)
-	art.root.add_child(voice)
+	voice.max_db = db
+	voice.unit_size = 5.0
+	voice.max_distance = 24.0
+	voice.position = (leaf.position + other.position) * .5 + Vector3.UP * height
+	leaf.get_parent().add_child(voice)
+	voice.finished.connect(voice.queue_free)
 	voice.play()
-	return voice
 
 
 func _plan_layout() -> Dictionary:

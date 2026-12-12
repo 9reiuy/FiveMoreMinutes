@@ -61,7 +61,7 @@ func _place_npc_on_pixel_grid(camera: Camera3D) -> void:
 	origin += (facing.x * snap.x - facing.y * snap.y) * (texel_world / pixels_per_texel)
 	var pose := Transform3D(fitted, origin)
 	if _idle_breath.is_valid():
-		pose = BREATH.at_contact(pose, local_foot.y, _idle_breath.call())
+		_apply_idle_breath()
 	actor_sprite.global_transform = pose
 
 

@@ -115,3 +115,37 @@ Protagonist 2 dialogue voice by Lemonjolly
 Creative Commons Attribution 4.0 International (CC BY 4.0)
 https://creativecommons.org/licenses/by/4.0/
 Short syllables were excerpted at their recorded pitch, filtered, faded and level matched.
+
+0-7 rooftop diner music
+"Coffee House Bump" by OatCog
+https://opengameart.org/content/coffee-house-bump
+CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+Excerpted, equalized, looped and mixed for the diner and taxi departure.
+
+0-8 night taxi music
+"Cold & Rainy" from Up All Night
+Music by Purrple Cat (https://purrplecat.itch.io)
+https://opengameart.org/content/purrple-cat-up-all-night-lofi-album
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Excerpted, equalized, looped, level adjusted and crossfaded with the diner and garage scores.
+
+0-9 B2 garage music
+"Unsolved Investigation" by isaiah658
+https://opengameart.org/content/unsolved-investigation
+CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+Equalized and mixed for the descent, phone discovery and departure.
+
+1-2 west wing and 1-5 / 1-6 lift music
+"Acid Drift" and "Razor Wire" by CAPTNPHANTOM
+Underground Techno Pack, copyright 2025 CAPTNPHANTOM
+https://captnphantom.itch.io/underground-techno-pack
+Underground Techno Pack License Version 1.0
+Excerpted, equalized, looped and mixed for the west wing, lift and boss encounter.
+
+1-3 / 1-4 breach, pursuit and rescue music
+"Cyberfighter" by Blackvoid6 (https://blackvoid6.com/)
+Cyberpunk Action Music Pack https://blackvoid6.itch.io/cyberpunk-action-music-pack
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Excerpted, equalized, looped, faded and level adjusted for the gate impacts, pursuit and rescue.

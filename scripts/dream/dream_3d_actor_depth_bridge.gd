@@ -2,7 +2,8 @@ extends Node3D
 ## One live 2D gameplay owner, passive visual copies, one depth-tested carrier.
 ## No duplicated movement, timers, damage, groups, signals, or collision.
 const PIXELS_PER_WORLD_CELL := 32.0
-const BREATH := preload("res://scripts/story/humanoid_breath.gd")
+const LEG_DRAWING := preload("res://scripts/story/humanoid_spine_leg.gd")
+
 const STANDING_CONTACT_CLEARANCE := 0.02
 const PERF_TRACE=preload("res://scripts/app/performance_markers.gd")
 const CHARACTER_PROJECTION := preload("res://scripts/dream/character_visual_projection.gd")
@@ -28,6 +29,7 @@ const DEFAULT_SOURCE_PATHS: Array[NodePath] = [^"CharacterVisual", ^"HealOverlay
 var source_actor: Node2D
 var render_viewport: SubViewport
 var render_root: Node2D
+var _death_frame_locked := false
 var _snapshot_capture_refresh_pending := false
 signal static_capture_ready
 var actor_sprite: Sprite3D
@@ -49,6 +51,11 @@ var ground_only := false
 var outline_material: ShaderMaterial
 var floor_contact_lift := 0.0
 var ground_surface_height := 0.0
+# A mounted actor uses the same pivot for the rendered card, shadows, depth
+# plane and attachment queries. Its gameplay collider stays in the room.
+var _seat_anchor: Marker3D
+var _hip_contact: Marker2D
+var _seat_front: Marker3D
 var lowest_visible_pixel := 0.0
 var lit_material: ShaderMaterial
 ## Area-specific prop lighting, shadow layers and power cuts. Character colour is owned by the capture.
@@ -86,6 +93,8 @@ var volume_shadow_enabled := false
 var volume_shadow: Node3D
 var _shadow_contact := Vector3.ZERO
 var _idle_breath: Callable
+var _last_breath := Vector4.ZERO
+var _breath_axis := Vector2.ZERO
 var _weapon_shadow_proxy: Sprite3D
 ## 血迹等永久静态视觉的生命周期：settle 后停止完整 _process，仅保留必要同步。
 ## STATIC_FROZEN = Floor/静态 Wall 血（捕获与 transform 均冻结）；
@@ -422,8 +431,8 @@ func configure(source: Node2D, viewport: SubViewport, root: Node2D,
 		return
 	character_projection = source_paths.has(^"CharacterVisual") and (
 		_cached_is_player or _cached_is_enemy)
-	if source_paths.has(^"CharacterVisual") and source.has_method(&"get_idle_breath_lift"):
-		_idle_breath = Callable(source, &"get_idle_breath_lift")
+	if source_paths.has(^"CharacterVisual") and source.has_method(&"get_idle_breath_pose"):
+		_idle_breath = Callable(source, &"get_idle_breath_pose")
 		source.set(&"breath_presenter", weakref(self))
 	character_pixel_shadow_enabled = character_pixel_shadow_enabled and (
 		character_projection or source_actor.is_in_group(&"reception_npc"))
@@ -774,7 +783,15 @@ func _capture_root_for_path(path: NodePath) -> Node2D:
 	return attachment_capture_root
 
 
+func bind_seat(anchor: Marker3D, hip: Marker2D, front: Marker3D = null) -> void:
+	_seat_anchor = anchor
+	_hip_contact = hip
+	_seat_front = front
+
+
 func _character_ground() -> Vector3:
+	if is_instance_valid(_seat_anchor):
+		return _seat_anchor.global_position
 	if not _cached_collision_shape_resolved and source_actor != null and is_instance_valid(source_actor):
 		_cached_collision_shape = source_actor.get_node_or_null(^"CollisionShape2D") as Node2D
 		_cached_collision_shape_resolved = true
@@ -837,7 +854,10 @@ func _character_colour_origin(camera: Camera3D, height: float) -> Vector3:
 	var corpse_contact := _uses_corpse_contact()
 	var player_ragdoll := _cached_is_player and corpse_contact
 	var wounded_contact := _has_wounded_crawl_pose()
-	if corpse_contact and not wounded_contact and (lowest_visible_pixel > 0.0 or (player_ragdoll and is_finite(lowest_visible_pixel))):
+	if is_instance_valid(_seat_anchor):
+		var hip := source_actor.to_local(_hip_contact.global_position)
+		contact_in_capture = hip + viewport_offset - Vector2(render_viewport.size) * 0.5
+	elif corpse_contact and not wounded_contact and (lowest_visible_pixel > 0.0 or (player_ragdoll and is_finite(lowest_visible_pixel))):
 		# A corpse's feet are no longer its lowest visible point once its body and
 		# limbs rotate. Anchor the current opaque silhouette to the floor rather
 		# than reusing the standing foot contact cached before death.
@@ -849,7 +869,9 @@ func _character_colour_origin(camera: Camera3D, height: float) -> Vector3:
 		contact_in_capture = body_contact_local + viewport_offset - Vector2(render_viewport.size) * 0.5
 	_shadow_contact = Vector3(contact_in_capture.x, -contact_in_capture.y, 0.0) / PIXELS_PER_WORLD_CELL
 	var offset := camera.global_basis.orthonormalized() * _shadow_contact
-	# The crawl cels already have the standing contact line baked into them.
+	if is_instance_valid(_seat_anchor):
+		return _seat_anchor.global_position - offset
+	# The crawl pose already uses the standing contact line.
 	var contact_clearance := 0.012 if corpse_contact or wounded_contact else floor_contact_lift + STANDING_CONTACT_CLEARANCE
 	return _character_ground() + Vector3.UP * (height / PIXELS_PER_WORLD_CELL + contact_clearance) - offset
 
@@ -868,17 +890,30 @@ func _align_character_layers() -> void:
 		pose = _transform_character_card(pose, _pixel_actions.card_pose)
 		actor_sprite.global_transform = pose
 	if _idle_breath.is_valid():
-		var lift: float = _idle_breath.call()
-		if lift > 0.0:
-			var body := actor_sprite.global_transform
-			var expanded := BREATH.at_contact(body, _shadow_contact.y, lift)
-			actor_sprite.global_transform = expanded
-			# Carry the detached weapon at its grip without stretching its barrel.
-			var grip := _grip_chest if _grip_actor != null else grip_local
-			var grip_y := (render_viewport.size.y * 0.5 - viewport_offset.y - grip.y) / PIXELS_PER_WORLD_CELL
-			var wrist := Vector3(0.0, grip_y, 0.0)
-			pose.origin += expanded * wrist - body * wrist
+		var wrist := _apply_idle_breath()
+		pose.origin += pose.basis.y * (wrist / PIXELS_PER_WORLD_CELL)
 	weapon_sprite.global_transform = pose
+
+
+func _apply_idle_breath() -> float:
+	# Sample the three Spine channels in the same capture coordinates as the
+	# lit silhouette. Keep the actual plane and its shadow contact stationary.
+	var lift: Vector3 = _idle_breath.call()
+	if lit_material == null or (lift == Vector3.ZERO and _last_breath == Vector4.ZERO):
+		return 0.0
+	var size := absf(_cached_character_visual.scale.y) if _cached_character_visual != null else 1.0
+	var hip := Vector2(render_viewport.size) * .5 + Vector2(_shadow_contact.x, -_shadow_contact.y) * PIXELS_PER_WORLD_CELL
+	if not is_instance_valid(_seat_anchor):
+		hip.y -= 7.0 * size
+	var axis := Vector2(hip.x, maxf(.01, size))
+	var channels := Vector4(lift.x, lift.y, lift.z, hip.y) if lift != Vector3.ZERO else Vector4.ZERO
+	if _breath_axis != axis:
+		_breath_axis = axis
+		CHARACTER_COVERAGE.set_parameter(lit_material, &"breath_axis", axis)
+	if _last_breath != channels:
+		_last_breath = channels
+		CHARACTER_COVERAGE.set_parameter(lit_material, &"breath_pose", channels)
+	return lift.z * size
 
 
 func _transform_character_card(card: Transform3D, motion: Transform2D) -> Transform3D:
@@ -893,10 +928,20 @@ func _sync_character_planes(camera: Camera3D, height: float) -> void:
 	_align_character_layers()
 	body_reference_origin = _character_ground()
 	body_reference_normal = Vector3(camera.global_basis.z.x, 0, camera.global_basis.z.z).normalized()
+	if is_instance_valid(_seat_front):
+		# Knees hang over the lip only when it faces the camera. The backrest
+		# still occludes the rider viewed from behind.
+		var overhang := (_seat_front.global_position - body_reference_origin).dot(body_reference_normal)
+		body_reference_origin += body_reference_normal * maxf(overhang, 0.0)
 	if _player_prone != null:
 		var laid_down := _player_prone.extension()
 		body_reference_origin += Vector3.UP * (0.11 * laid_down)
 		body_reference_normal = body_reference_normal.slerp(Vector3.UP, laid_down)
+	elif _has_wounded_crawl_pose():
+		# Use the near edge of the low body for depth testing. The reaching
+		# hand must pass above the dropped item even when their pixels overlap.
+		var crawl := (source_actor as EmployeeEnemy).wounded_crawl
+		body_reference_origin += body_reference_normal * (0.22 * crawl.fall_fraction)
 	var body_plane_changed := body_reference_origin != _last_body_plane_origin or body_reference_normal != _last_body_plane_normal
 	if body_plane_changed:
 		_last_body_plane_origin = body_reference_origin
@@ -1010,7 +1055,7 @@ func get_hit_feedback_world_position() -> Vector3:
 	return _actor_pixel_world_position(camera, point, .035)
 
 ## Anchor the clear HUD to the top of the displayed head, including a knockdown or turn.
-func get_status_mark_world_position() -> Vector3:
+func get_status_mark_world_position(head_only := false) -> Vector3:
 	var camera := _active_world_camera()
 	var enemy := source_actor as EmployeeEnemy
 	var head: Sprite2D
@@ -1021,7 +1066,12 @@ func get_status_mark_world_position() -> Vector3:
 	if camera == null or not is_instance_valid(head):
 		return global_position
 	var head_to_actor := source_actor.global_transform.affine_inverse() * head.global_transform
-	var bounds: Rect2 = head_to_actor * head.get_rect()
+	var rect := head.get_rect()
+	if head_only and _cached_is_player and bool(source_actor.get_meta(&"character_combined_upper_body", false)):
+		# The lower rows of the player cel are the coat. Exclude them before
+		# rotating the bounds so a fallen character anchors at the actual head.
+		rect.size.y = minf(rect.size.y, 21.0)
+	var bounds: Rect2 = head_to_actor * rect
 	var point := Vector2(bounds.get_center().x, bounds.position.y)
 	if _pixel_actions != null and _pixel_actions.armed_cue_active:
 		point += _pixel_actions.chest_delta
@@ -1037,6 +1087,84 @@ func get_player_head_hud_position() -> Vector2:
 	if not camera.is_position_in_frustum(head):
 		return Vector2.INF
 	return source_actor.get_presentation_hud_position(camera.unproject_position(head))
+
+
+## Map the existing small capture textures into the root HUD canvas.
+func get_death_frame_planes() -> Array[Dictionary]:
+	var planes: Array[Dictionary] = []
+	var camera := _active_world_camera()
+	if not configured or not _cached_is_player or camera == null or not is_instance_valid(source_actor):
+		return planes
+	var screen_size := get_tree().root.get_visible_rect().size
+	if screen_size.x <= 0.0 or screen_size.y <= 0.0:
+		return planes
+	# Feedback, health bars and contact shadows are drawn on separate carriers.
+	for sprite: Sprite3D in [actor_sprite, weapon_sprite]:
+		if not is_instance_valid(sprite) or not sprite.is_visible_in_tree() or sprite.texture == null:
+			continue
+		var rect := sprite.get_item_rect()
+		if not rect.has_area():
+			continue
+		var top_left := sprite.to_global(Vector3(rect.position.x, -rect.position.y, 0.0) * sprite.pixel_size)
+		if camera.is_position_behind(top_left):
+			continue
+		var right := top_left + sprite.global_basis.x * rect.size.x * sprite.pixel_size
+		var bottom := top_left - sprite.global_basis.y * rect.size.y * sprite.pixel_size
+		var origin: Vector2 = source_actor.get_presentation_hud_position(camera.unproject_position(top_left))
+		var along: Vector2 = source_actor.get_presentation_hud_position(camera.unproject_position(right)) - origin
+		var down: Vector2 = source_actor.get_presentation_hud_position(camera.unproject_position(bottom)) - origin
+		var texture_to_screen := Transform2D(along / (screen_size * rect.size.x), down / (screen_size * rect.size.y), origin / screen_size)
+		var plane := {
+			"texture": sprite.texture,
+			"screen": texture_to_screen,
+		}
+		if sprite == actor_sprite:
+			var head := get_status_mark_world_position(true)
+			if not camera.is_position_behind(head):
+				plane["head"] = source_actor.get_presentation_hud_position(camera.unproject_position(head)) / screen_size
+			for copy in clone_roots:
+				if copy.name == &"CharacterVisual":
+					var bounds := _death_capture_bounds(copy)
+					if bounds.has_area():
+						plane["bounds"] = texture_to_screen * bounds
+					break
+		planes.append(plane)
+	return planes
+
+
+func _death_capture_bounds(node: Node2D) -> Rect2:
+	if not node.visible:
+		return Rect2()
+	var bounds := Rect2()
+	if node is Sprite2D and node.texture != null:
+		bounds = node.global_transform * node.get_rect()
+	for child in node.get_children():
+		if child is Node2D:
+			var part := _death_capture_bounds(child)
+			if part.has_area():
+				bounds = bounds.merge(part) if bounds.has_area() else part
+	return bounds
+
+
+## Hold the last rendered player and grip through the initial blue frame.
+func freeze_death_frame() -> Array[Dictionary]:
+	var planes := get_death_frame_planes()
+	if not planes.is_empty():
+		_death_frame_locked = true
+		render_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		for viewport in layer_viewports:
+			viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	return planes
+
+
+func release_death_frame() -> void:
+	if not _death_frame_locked:
+		return
+	_death_frame_locked = false
+	for viewport in layer_viewports:
+		if is_instance_valid(viewport):
+			viewport.remove_meta(&"capture_content_signature")
+
 
 func _actor_pixel_world_position(camera: Camera3D, point: Vector2, depth_offset: float = 0.0) -> Vector3:
 	if _player_stride != null and source_actor.supports_walk_run_pose():
@@ -1532,7 +1660,7 @@ func _process_profiled(_delta:float)->void:
 	if is_inside_tree() and not source_actor.is_inside_tree():
 		_on_source_tree_exiting()
 		return
-	if not room_presentation_active or _holding_blood_capture:
+	if not room_presentation_active or _holding_blood_capture or _death_frame_locked:
 		return
 	if _merged_blood_texture != null:
 		if commit_merged_ground_mask(int(viewport_offset.x)):
@@ -1611,6 +1739,10 @@ func _process_profiled(_delta:float)->void:
 		var viewport := camera.get_viewport()
 		if viewport != null and not camera.is_position_behind(origin):
 			skip_capture_sync = not viewport.get_visible_rect().grow(160).has_point(camera.unproject_position(origin))
+	if upright_contact and not skip_capture_sync and _cached_is_enemy and source_actor.visible and not source_actor.is_processing():
+		var sleeper := source_actor as EmployeeEnemy
+		if sleeper != null and sleeper.supports_pixel_action_pose() and not sleeper.get_meta(&"narrative_character_pose", false):
+			sleeper.pixel_actions.advance_preview_breath(_delta)
 	if has_meta(&"test_capture_sync_skipped"):
 		set_meta(&"test_capture_sync_skipped", skip_capture_sync)
 	var has_shot_origin := source_actor.has_meta(&"shot_visual_origin")
@@ -1627,10 +1759,11 @@ func _process_profiled(_delta:float)->void:
 		and not _firearm_shot_pending
 		and not bool(get_meta(&"test_legacy_character_sync_every_frame", false))
 	):
-		# Fast steps and the authored signal need every visible frame.
+		# The floor anchor moves every frame. Skipping the matching sole
+		# transform would drag the planted shoe on alternate frames.
 		var employee := source_actor as EmployeeEnemy
 		var actions := employee.pixel_actions if employee != null else null
-		var fast_motion := actions != null and (actions.action == &"run" or actions.armed_cue_active)
+		var fast_motion := actions != null and (actions.presenting_stride or actions.armed_cue_active)
 		if employee != null and (employee.impact_pose != null or employee.death_stagger != null or (employee.counter_motion != null and employee.unarmed_attack_active)):
 			fast_motion = true
 		skip_staggered_enemy_sync = not fast_motion and ((Engine.get_process_frames() + get_instance_id()) & 1) == 1
@@ -1642,7 +1775,7 @@ func _process_profiled(_delta:float)->void:
 		var counter := posed_enemy.counter_motion if posed_enemy != null and posed_enemy.unarmed_attack_active else null
 		var injury := posed_enemy.injury_pose if posed_enemy != null and _pixel_actions != null and counter == null else null
 		var fist_heading := Vector2.ZERO
-		if _player_stride != null and source_actor.selected_weapon_id.is_empty():
+		if _player_stride != null and source_actor.selected_weapon_id.is_empty() and source_actor.attacking_enabled:
 			fist_heading = source_actor.character_screen_direction(source_actor.get_aim_direction(), true)
 		var prone_heading := Vector2.ZERO
 		if _player_prone != null:
@@ -1699,6 +1832,7 @@ func _process_profiled(_delta:float)->void:
 						if back != employee.facing_back:
 							var upper := copy.get_node(^"BodyPivot/Head") as Sprite2D
 							employee.apply_live_upper_frame(upper, back)
+							employee.apply_leg_registration(copy.get_node(^"LeftFoot"), copy.get_node(^"RightFoot"), back)
 					if absf(screen_facing.x) > 0.001 and capture.determinant() * screen_facing.x * authored_side < 0.0:
 						capture.x = -capture.x
 				if _pixel_actions != null:
@@ -2217,6 +2351,8 @@ func _source_fake_height_pixels() -> float:
 	return 0.0
 
 func _sync_node(source: Node2D, copy: Node2D, skip_transform: bool = false, optimize_transform: bool = false) -> void:
+	if copy.has_meta(LEG_DRAWING.KEY):
+		LEG_DRAWING.release(copy)
 	# Node2D::set_transform in the installed engine always notifies the render
 	# server, even for equal transforms. Never use approximate equality here.
 	if not skip_transform and (not optimize_transform or copy.transform != source.transform):

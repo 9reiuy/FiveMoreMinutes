@@ -230,7 +230,7 @@ func _engage(delta: float, distance: float) -> void:
 		if _aim_elapsed<.38: _aim_target=player.global_position
 		_aim_elapsed=minf(.5,_aim_elapsed+delta)
 		if aim_started and world != null and world.SFX != null:
-			world.SFX.play_event(&"enemy_fire_cue")
+			world.SFX.play_at_contact(world, &"enemy_fire_cue", global_position, .85, 32.0, -5.0)
 	else:
 		_aiming=false
 	# 武器展开完成后才会开火：先从柜口伸出炮管，再射击。
@@ -325,7 +325,7 @@ func _fire(direction: Vector2) -> void:
 	)
 	if world.has_method("add_projectile"):
 		world.call("add_projectile", projectile, self)
-		world.SFX.play_weapon_fire()
+		world.SFX.play_at_contact(world, &"gunshot", origin, .7, 42.0)
 	else:
 		projectile.queue_free()
 	_magazine_left-=1

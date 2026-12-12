@@ -1,7 +1,6 @@
 extends RefCounted
 ## The reviewed one-handed crawl. Source poses use the same floor line for all outfits.
-const REGISTRATION := preload("res://scripts/story/wounded_crawl_registration.gd")
-const TEXTURE_PATH := "res://art/characters/workers/wounded_crawl.png"
+const DISPLAY := preload("res://scripts/story/humanoid_spine_display.gd")
 const PREVIEW_CHANCE := 0.15
 const FALL_SECONDS := 0.58
 const STRIDE_SECONDS := 1.68
@@ -12,8 +11,8 @@ const DEATH_SETTLE_SECONDS := 0.24
 const SURFACE_MASK := 4 | 8 # Walls, doors and furniture.
 const TRAIL_SPACING := 4.5
 
-static var _atlas: Texture2D
-var sprite: Sprite2D
+var sprite: DISPLAY
+var _skin: StringName
 var heading: Vector2
 var age := 0.0
 var fall_fraction := 0.0
@@ -21,7 +20,6 @@ var sole_y := 0.0
 var hold_at_end := false
 var _linger_left := 0.0
 var _breath_age := 0.0
-var _track := 0
 var _rear := false
 var _phase := 0.0
 var _rest := 0.0
@@ -32,8 +30,8 @@ var _settle_age := 0.0
 var _end_pose := Vector3.ZERO
 
 static func prewarm() -> void:
-	if _atlas == null:
-		_atlas = load(TEXTURE_PATH) as Texture2D
+	DISPLAY.RIG.duration(&"crawl_lower")
+
 
 func _init(actor: CharacterBody2D, direction: Vector2, world: Node3D) -> void:
 	prewarm()
@@ -49,21 +47,14 @@ func _init(actor: CharacterBody2D, direction: Vector2, world: Node3D) -> void:
 	var face_right := screen_heading.x > 0.0
 	if absf(screen_heading.x) < 0.035:
 		face_right = actor.character_visual.scale.x < 0.0
-	match actor.enemy_archetype:
-		&"engineer": _track = 4
-		&"waitress": _track = 8
-		&"scientist":
-			_track = 16 if actor._character_atlas().resource_path.ends_with("Scientist2.png") else 12
+	_skin = DISPLAY.atlas_skin(actor.head.texture)
 	sole_y = maxf(actor.left_leg_base_position.y + actor.left_leg.get_rect().end.y,
 			actor.right_leg_base_position.y + actor.right_leg.get_rect().end.y)
-	sprite = Sprite2D.new()
+	sprite = DISPLAY.new()
 	sprite.name = "WoundedCrawlPose"
-	sprite.texture = _atlas
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.region_enabled = true
-	sprite.offset = Vector2(REGISTRATION.CELL) * 0.5 - REGISTRATION.ORIGIN
 	sprite.position.y = sole_y
-	sprite.flip_h = face_right
+	# The authored three-quarter face and the reaching hand both lead left.
+	sprite.scale.x = -1.0 if face_right else 1.0
 	actor.character_visual.add_child(sprite)
 	_trail_start = _trailing_contact(actor)
 	_trail_end = _trail_start
@@ -132,14 +123,22 @@ func advance_finish(delta: float) -> void:
 		return
 	_settle_age += delta
 	var weight := smoothstep(0.0, DEATH_SETTLE_SECONDS, _settle_age)
-	fall_fraction = lerpf(_end_pose.x, 1.0, weight)
-	if fall_fraction < 1.0:
-		_sample_lower(fall_fraction, 2)
-	elif _end_pose.x >= 1.0 and not is_zero_approx(fposmod(_end_pose.y, 0.5)):
-		var terminal_phase := roundf(2.0 * _end_pose.y) * 0.5
-		_sample_pull(lerpf(_end_pose.y, terminal_phase, weight), 2)
+	# A hit can interrupt either the fall or a planted stroke. Join the
+	# common braced pose first, then always let the chin and chest settle.
+	var interrupted_fall := _end_pose.x < 1.0
+	var interrupted_pull := not is_zero_approx(fposmod(_end_pose.y, 0.5))
+	var join := 0.55 if interrupted_fall else (0.32 if interrupted_pull else 0.0)
+	if weight < join:
+		var blend := weight / join
+		if interrupted_fall:
+			fall_fraction = lerpf(_end_pose.x, 1.0, blend)
+			_sample_lower(fall_fraction, 2)
+		else:
+			var terminal_phase := roundf(2.0 * _end_pose.y) * 0.5
+			_sample_pull(lerpf(_end_pose.y, terminal_phase, blend), 2)
 	else:
-		_sample_rest(lerpf(_end_pose.z, 1.0, weight), 2)
+		fall_fraction = 1.0
+		_sample_rest(lerpf(_end_pose.z, 1.0, inverse_lerp(join, 1.0, weight)), 2)
 	if weight >= 1.0:
 		_finishing = false
 
@@ -162,16 +161,15 @@ func _deposit_trail(actor: CharacterBody2D, world: Node3D) -> void:
 	_trail_start = _trail_end
 
 func _sample_lower(t: float, eyes: int) -> void:
-	_show_cel(roundi(t * REGISTRATION.DOWN_TICKS), eyes)
+	_show_pose(&"crawl_lower", t, eyes)
 
 func _sample_pull(t: float, eyes: int) -> void:
-	_show_cel(REGISTRATION.DOWN_TICKS + 1 + roundi(t * REGISTRATION.PULL_TICKS), eyes)
+	_show_pose(&"crawl_pull", t, eyes)
 
 func _sample_rest(t: float, eyes: int) -> void:
-	_show_cel(REGISTRATION.DOWN_TICKS + REGISTRATION.PULL_TICKS + 2
-		+ roundi(clampf(t, 0.0, 1.0) * REGISTRATION.REST_TICKS), eyes)
+	_show_pose(&"crawl_settle", t, eyes)
 
-func _show_cel(sample: int, eyes: int) -> void:
-	var index: int = REGISTRATION.FRAMES[_track + (3 if _rear else eyes)][sample]
-	sprite.region_rect = Rect2(Vector2i(index % REGISTRATION.COLUMNS, floori(float(index) / REGISTRATION.COLUMNS))
-		* REGISTRATION.CELL, REGISTRATION.CELL)
+func _show_pose(action: StringName, phase: float, eyes: int) -> void:
+	var expression: StringName = [&"front", &"blink", &"closed"][clampi(eyes,0,2)]
+	sprite.pose(_skin, action, clampf(phase, 0, 1) * DISPLAY.RIG.duration(action),
+			&"back" if _rear else &"front", expression, true)

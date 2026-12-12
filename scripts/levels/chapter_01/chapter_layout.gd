@@ -23,6 +23,10 @@ const LOWER := {
 	"landing":Rect2(-25,6.5,14.2,3), "receiving":Rect2(-46,-3,21,12.5),
 	"hangar":ATRIUM.BASE_SLAB_RECT, "bay_apron":Rect2(-12.5,3.55,1.7,5.95),
 	"search":Rect2(-12.5,9.5,14.75,4.5),
+	"winch_turn":Rect2(2.25,9.5,5.,4.5), "power_link":Rect2(-22.5,11.,10.,4.8),
+	"power_bend":Rect2(-22.5,15.8,6.,7.7), "winch_well":Rect2(-45.5,17.,23.,15.),
+	"bridge_gap":Rect2(7.25,9.5,6.75,4.5), "service_exit":Rect2(14.,9.5,9.,4.5),
+	"service_entry":Rect2(11.5,14.,11.5,6.5),
 	"understairs":Rect2(4.5,-.25,4,3.5), "secret_mouth":Rect2(8.5,.1,3,2.8),
 	"secret":Rect2(11.5,-6.5,11.5,16),
 	"west_bank":Rect2(-12.5,14,24,6.5), "pit":Rect2(-12.5,20.5,24,1.8),
@@ -33,21 +37,25 @@ const LOWER := {
 	"dispatch":Rect2(47,26.5,22,10.5),"fire_door_apron":Rect2(47,37,7,6),
 	"lockers":Rect2(38,22,9,17), "canteen":Rect2(25,22,13,9),
 	"clinic":Rect2(25,31,7,8), "armory":Rect2(32,31,6,8),
-	"duty":Rect2(25,13,22,9), "arena_link":Rect2(36.25,9,3.5,4),
+	"salvage_entry":Rect2(12.,40.,16.,15.),
+	"salvage_garage":Rect2(12.,20.75,12.75,19.25),
+	"salvage_yard":Rect2(22.,55.,31.5,12.75),
+	"salvage_turn":Rect2(43.,43.5,10.5,11.5),
+	"transfer_bay":Rect2(28,39,15,16), "duty":Rect2(25,13,22,9), "arena_link":Rect2(36.25,9,3.5,4),
 	"arena":ARENA_DECK, "boarding_bridge":ARENA_BRIDGE
 }
 const VISIT_ROOMS := [
 	["spur","east","north","206","observation","monitor_threshold","understairs","secret_mouth","secret"],
 	["west_threshold","calibration","guard","inspection","archive","pump","stair","landing","receiving"],
-	["hangar","bay_apron","search","secret_mouth","secret"],
-	["west_bank","pit","east_bank","sorting","loading","outbound","transfer_floor","inbound","return_dock","return_bay","dispatch","fire_door_apron"],
-	["lockers","canteen","clinic","armory","duty","arena_link"],["arena","boarding_bridge"]
+	["hangar","bay_apron","search","winch_turn","power_link","power_bend","winch_well","bridge_gap","service_exit","secret_mouth","secret"],
+	["service_entry","west_bank","pit","east_bank","sorting","loading","outbound","transfer_floor","inbound","return_dock","return_bay","dispatch","fire_door_apron"],
+	["lockers","canteen","clinic","armory","transfer_bay","salvage_entry","salvage_garage","salvage_yard","salvage_turn","duty","arena_link"],["arena","boarding_bridge"]
 ]
 const ENTRY_DEPTH := .58
 const PASSAGES := [
 	{"at":Vector2(-5.5,-23.75),"forward":Vector2.UP,"width":4.0,"height":3.04},
 	{"at":Vector2(-10.8,8),"forward":Vector2.RIGHT,"width":3.0,"height":0.0},
-	{"at":Vector2(.5,14),"forward":Vector2.DOWN,"width":3.5,"height":0.0},
+	{"at":Vector2(19.75,14),"forward":Vector2.DOWN,"width":3.5,"height":0.0},
 	{"at":Vector2(47,34),"forward":Vector2.LEFT,"width":4.0,"height":0.0},
 	{"at":Vector2(38,9),"forward":Vector2.UP,"width":3.5,"height":0.0}
 ]
@@ -109,7 +117,7 @@ const UPPER_GATES := ["calibration","pump"]
 const GATE_VISIT := {"calibration":Visit.WEST,"pump":Visit.WEST,"cargo_access":Visit.EMPTY_HANGAR,"refuge":Visit.STAFF,"arena":Visit.ARENA,"boarding":Visit.ARENA}
 const GATES := {
 	"calibration":Rect2(-12.65,-32.2,.3,5.1),
-	"pump":Rect2(-22,-3.15,7,.3),"cargo_access":Rect2(-1.25,13.84,3.5,.32),
+	"pump":Rect2(-22,-3.15,7,.3),"cargo_access":Rect2(18.,13.84,3.5,.32),
 	"refuge":Rect2(46.84,32,.32,4),"arena":Rect2(36.25,8.84,3.5,.32),
 	"boarding":Rect2(LIFT_ENTRY-Vector2(BRIDGE_WIDTH*.5,.10),Vector2(BRIDGE_WIDTH,.20))
 }
@@ -142,8 +150,10 @@ const ROLLER := Rect2(54.65,46.4,3.9,1.1)
 const BELT := Rect2(43,96.65,1.1,4.60)
 const MACHINE_APRON := Rect2(52.45,26.5,11.10,16.0)
 const MACHINE_RAMP := Rect2(52.45,-1.5,11.10,28.0)
-const HOIST_DECK := Rect2(52.45,-11.15,11.10,9.65)
-const HOIST_BRIDGE := Rect2(40.0,-10.9,12.45,10.8)
+# The crawler coasts about a metre beyond the bend at the top of the ramp.
+# Use one continuous north edge on its service deck and bridge.
+const HOIST_DECK := Rect2(52.45,-12.4,11.10,10.9)
+const HOIST_BRIDGE := Rect2(40.0,-12.4,12.45,12.3)
 const HOIST_Y := 7.0
 # Three work areas share one uninterrupted cross-dock floor. Line markings face the open aisle.
 const CROSS_DOCK_BAYS := [Rect2(16,96.3,12,4.8),Rect2(35.2,86.5,13.4,2.25),Rect2(60,96.4,12,4.5)]
@@ -184,13 +194,20 @@ const WAVES := {
 	"archive":[[Vector2(-46.8,-15.6),"lucille"],[Vector2(-45.7,-14.0),"",&"scientist"]],
 	"pump":[[Vector2(-26.8,-11.2),"basic"],[Vector2(-16.2,-14.5),"lucille",&"engineer"]]
 }
+# Restricted machine deck. Keep it out of Visit.FREIGHT's pedestrian navigation.
+const CUT_DECK := Rect2(29.0,68.5,33.8,12.)
+const CUT_MOUTH := Rect2(50.6,80.5,12.2,5.5)
+const CUT_LAND := Vector2(35.2,74.5)
+const CUT_WAIT := Vector2(57.2,86.4)
 const CHASE_PATH: Array[Vector2] = [EXHIBIT_TRANSFER[-1],Vector2(-6.95,12.4),Vector2(-6.95,25.4),Vector2(-5.25,27.6),
 	Vector2(-.5,30.0),Vector2(5.9,34.45),Vector2(6.1,38),Vector2(6.1,57.7),
-	Vector2(9.0,61.5),Vector2(13.15,63.3),Vector2(13.15,91.25),Vector2(70.4,91.25),
+	Vector2(9.0,61.5),Vector2(13.15,63.3),Vector2(13.15,74.5),CUT_LAND,
+	Vector2(51.,74.5),Vector2(54.8,75.4),Vector2(56.9,78.4),Vector2(57.2,81.6),
+	CUT_WAIT,Vector2(57.2,91.25),Vector2(70.4,91.25),
 	Vector2(70.4,61),Vector2(63.6,59.5),Vector2(63.6,40.2),Vector2(61.8,36),Vector2(58,32)]
 const CHASE_JUMPS := [
 	{"takeoff":Vector2(-6.95,14.30),"landing":Vector2(-6.95,25.40),"speed":8.9},
-	{"takeoff":Vector2(24.10,91.25),"landing":Vector2(39.80,91.25),"speed":10.6},
+	{"takeoff":Vector2(13.15,74.5),"landing":CUT_LAND,"speed":11.4},
 ]
 const FREIGHT_EXIT: Array[Vector3] = [Vector3(58,0,32),Vector3(58,0,26.5),
 	Vector3(58,HOIST_Y,-1.5),Vector3(58,HOIST_Y,-5.5),Vector3(45.2,HOIST_Y,-5.5)]
@@ -198,7 +215,7 @@ const BOSS_MARK := LIFT_ENTRY-Vector2(0.,11.7)
 
 ## Functional CC0 multi-tier cargo docks & dockyard equipment framing 1-3 walkways (clear of H06 chassis).
 const FREIGHT_CLUTTER: Array[Array] = [
-	["equipment_skid", Rect2(8.8, 16.5, 2.4, 3.0), 1.60, 0.0, "slate"],
+	["equipment_skid", Rect2(12.6, 14.15, 2.4, 3.0), 1.60, 0.0, "slate"],
 	["cable_drums", Rect2(-12.3, 24.0, 2.4, 3.4), 1.45, 5.0, "ochre"],
 	["pipe_rack", Rect2(-12.3, 29.5, 2.4, 4.0), 1.55, 0.0, ""],
 	["double_stack", Rect2(-12.3, 47.0, 2.5, 4.8), 4.20, 0.0, "olive"],
@@ -209,7 +226,7 @@ const FREIGHT_CLUTTER: Array[Array] = [
 	["pipe_rack", Rect2(7.1, 74.5, 2.0, 4.8), 1.60, 0.0, ""],
 	["barrel_cluster", Rect2(7.6, 97.4, 2.2, 2.2), 1.35, 16.0, ""],
 	["pipe_rack", Rect2(15.0, 97.4, 2.0, 2.4), 1.55, 0.0, ""],
-	["barrel_cluster", Rect2(59.2, 97.2, 2.6, 2.4), 1.35, 22.0, ""],
+	["barrel_cluster", Rect2(59.2, 99.2, 2.6, 2.4), 1.35, 22.0, ""],
 	["double_stack", Rect2(68.5, 97.0, 5.8, 2.6), 4.40, 0.0, "orange"],
 	["equipment_skid", Rect2(74.8, 97.0, 4.2, 2.5), 1.65, -6.0, "slate"],
 	["double_stack", Rect2(74.4, 56.5, 2.4, 4.8), 4.25, 0.0, "navy"],
@@ -222,7 +239,7 @@ const FREIGHT_BREAKABLES: Array[Dictionary] = [
 	{"id": "fb_east_bank", "variant": "crane_rack_cargo", "rect": Rect2(-2.6, 28.9, 4.4, 2.2), "height": 2.35, "rot": 0.0, "tint": "orange"},
 	{"id": "fb_sorting_main", "variant": "double_stack", "rect": Rect2(3.5, 44.2, 5.2, 2.3), "height": 4.20, "rot": 0.0, "tint": "ochre"},
 	{"id": "fb_loading_cut", "variant": "crane_rack_cargo", "rect": Rect2(3.8, 55.3, 4.8, 2.2), "height": 2.75, "rot": 0.0, "tint": "orange"},
-	{"id": "fb_transfer_w", "variant": "double_stack", "rect": Rect2(44.5, 89.8, 4.8, 2.2), "height": 4.10, "rot": 0.0, "tint": "slate"},
+	{"id": "fb_transfer_w", "variant": "double_stack", "rect": Rect2(50.5, 89.8, 4.8, 2.2), "height": 4.10, "rot": 0.0, "tint": "slate"},
 	{"id": "fb_transfer_e", "variant": "crane_rack_cargo", "rect": Rect2(58.5, 89.8, 4.8, 2.2), "height": 2.65, "rot": 0.0, "tint": "olive"},
 	{"id": "fb_return_bay", "variant": "crane_rack_cargo", "rect": Rect2(61.3, 41.2, 2.6, 2.2), "height": 2.75, "rot": 0.0, "tint": "orange"},
 ]
@@ -233,7 +250,7 @@ const FREIGHT_FRACTURES: Array[Dictionary] = [
 	{"id": "frac_eb_east", "rect": Rect2(3.1, 22.3, 8.4, 15.7), "cutout_rect": Rect2(3.1, 22.3, 8.4, 15.7), "trigger_rect": Rect2(0.2, 22.3, 11.3, 15.7), "eject_dir": Vector2(-1.0, 0.0), "girders_x": [4.9, 7.1]},
 	{"id": "frac_out_east", "rect": Rect2(15.2, 67.0, 6.8, 19.0), "cutout_rect": Rect2(15.2, 67.0, 3.5, 19.0), "trigger_rect": Rect2(8.5, 64.5, 13.5, 21.5), "eject_dir": Vector2(-1.0, 0.0)},
 	{"id": "frac_tf_mid", "rect": Rect2(28.6, 86.0, 6.4, 10.4), "cutout_rect": Rect2(28.6, 86.0, 6.4, 10.4), "trigger_rect": Rect2(22.2, 86.0, 18.0, 11.2), "eject_dir": Vector2(-1.0, 0.0), "twin_eject": true, "missiles": 2, "girders_z": [89.8, 92.7]},
-	{"id": "frac_tf_se_belt", "rect": Rect2(40.3, 92.2, 18.5, 9.8), "cutout_rect": Rect2(40.3, 92.2, 18.5, 9.8), "trigger_rect": Rect2(35.0, 86.0, 22.0, 16.0), "eject_dir": Vector2(0.0, -1.0), "has_belt": true, "missiles": 2},
+	{"id": "frac_tf_se_belt", "rect": Rect2(40.3, 94.6, 4.4, 7.4), "cutout_rect": Rect2(40.3, 94.6, 4.4, 7.4), "trigger_rect": Rect2(35.0, 86.0, 22.0, 16.0), "eject_dir": Vector2(0.0, -1.0), "has_belt": true, "missiles": 2},
 	{"id": "frac_inb_sw", "rect": Rect2(63.0, 77.0, 11.9, 9.0), "cutout_rect": Rect2(63.0, 77.0, 11.9, 9.0), "trigger_rect": Rect2(60.0, 72.0, 20.0, 20.0), "eject_dir": Vector2(1.0, 0.0), "girders_x": [69.0, 71.8], "missiles": 2},
 	{"id": "frac_rb_west", "rect": Rect2(54.0, 42.0, 7.2, 14.8), "cutout_rect": Rect2(54.0, 42.0, 7.2, 14.8), "trigger_rect": Rect2(54.0, 38.0, 15.0, 24.0), "eject_dir": Vector2(1.0, 0.0), "has_roller": true},
 ]
@@ -255,9 +272,8 @@ const FREIGHT_DROPS: Array[Dictionary] = [
 	{"id": "drop_tf_sw_n2", "variant": "crane_rack_cargo", "rect": Rect2(14.9, 92.2, 8.1, 2.35), "height": 3.25, "tint": "slate", "trigger_rect": Rect2(7.0, 84.5, 19.0, 17.5), "zone_rect": Rect2(7.0, 92.2, 16.0, 9.8), "eject_dir": Vector2(0.0, -1.0), "delay": 0.06},
 	{"id": "drop_tf_sw_e", "variant": "double_stack", "rect": Rect2(20.6, 94.45, 2.4, 7.6), "height": 4.20, "tint": "olive", "top_tint": "ochre", "trigger_rect": Rect2(15.0, 88.0, 13.5, 14.0), "zone_rect": Rect2(7.0, 92.2, 16.0, 9.8), "eject_dir": Vector2(1.0, 0.0), "delay": 0.05},
 	# Zone 9-East: transfer_floor southeast multi-tier gantry bay
-	{"id": "drop_tf_se_1", "variant": "double_stack", "rect": Rect2(58.7, 92.2, 7.2, 2.4), "height": 4.35, "tint": "ochre", "top_tint": "slate", "trigger_rect": Rect2(50.0, 86.0, 24.0, 16.0), "zone_rect": Rect2(58.7, 92.2, 21.3, 9.8), "eject_dir": Vector2(0.0, -1.0), "delay": 0.0},
-	{"id": "drop_tf_se_2", "variant": "crane_rack_cargo", "rect": Rect2(65.8, 92.2, 7.2, 2.4), "height": 3.25, "tint": "orange", "trigger_rect": Rect2(56.0, 86.0, 24.0, 16.0), "zone_rect": Rect2(58.7, 92.2, 21.3, 9.8), "eject_dir": Vector2(0.0, -1.0), "delay": 0.06},
-	{"id": "drop_tf_se_3", "variant": "double_stack", "rect": Rect2(72.9, 92.2, 7.1, 2.4), "height": 4.25, "tint": "navy", "top_tint": "olive", "trigger_rect": Rect2(62.0, 86.0, 18.0, 16.0), "zone_rect": Rect2(58.7, 92.2, 21.3, 9.8), "eject_dir": Vector2(0.0, -1.0), "delay": 0.11},
+	{"id": "drop_tf_se_2", "variant": "crane_rack_cargo", "rect": Rect2(68.7, 92.2, 4.2, 2.4), "height": 3.25, "tint": "orange", "trigger_rect": Rect2(56.0, 86.0, 24.0, 16.0), "zone_rect": Rect2(68.7, 92.2, 11.3, 9.8), "eject_dir": Vector2(0.0, -1.0), "delay": 0.06},
+	{"id": "drop_tf_se_3", "variant": "double_stack", "rect": Rect2(72.9, 92.2, 7.1, 2.4), "height": 4.25, "tint": "navy", "top_tint": "olive", "trigger_rect": Rect2(62.0, 86.0, 18.0, 16.0), "zone_rect": Rect2(68.7, 92.2, 11.3, 9.8), "eject_dir": Vector2(0.0, -1.0), "delay": 0.11},
 	# Zone 11: return_dock northeast gantry depot
 	{"id": "drop_rd_s1", "variant": "crane_rack_cargo", "rect": Rect2(69.1, 68.6, 5.5, 2.4), "height": 3.20, "tint": "orange", "trigger_rect": Rect2(61.5, 55.0, 18.5, 23.0), "zone_rect": Rect2(69.1, 55.0, 10.9, 16.0), "eject_dir": Vector2(0.0, 1.0), "delay": 0.0},
 	{"id": "drop_rd_s2", "variant": "equipment_skid", "rect": Rect2(74.5, 68.6, 5.5, 2.4), "height": 1.95, "tint": "slate", "trigger_rect": Rect2(61.5, 55.0, 18.5, 23.0), "zone_rect": Rect2(69.1, 55.0, 10.9, 16.0), "eject_dir": Vector2(0.0, 1.0), "delay": 0.05},
@@ -341,6 +357,8 @@ static func open_edge(edge: Array, visit: int, lower: bool) -> Array:
 	if visit==Visit.EMPTY_HANGAR and lower and edge[0]=="search" and edge[3]==Vector2.DOWN:
 		openings.append({"at":Vector2(REAR_GATE.get_center().x,LOWER.search.end.y),"width":REAR_GATE.size.x,"forward":Vector2.DOWN,"height":0.})
 	if visit==Visit.FREIGHT and lower and edge[3]==Vector2.UP:
+		if edge[0]=="transfer_floor":
+			openings.append({"at":Vector2(CUT_MOUTH.get_center().x,CUT_MOUTH.end.y),"width":CUT_MOUTH.size.x,"forward":Vector2.UP,"height":0.})
 		if edge[0]=="west_bank":
 			openings.append({"at":Vector2(REAR_GATE.get_center().x,LOWER.west_bank.position.y),"width":REAR_GATE.size.x,"forward":Vector2.UP,"height":0.})
 		if edge[0]=="dispatch":
@@ -371,6 +389,8 @@ static func open_edge(edge: Array, visit: int, lower: bool) -> Array:
 ## Obstacles as seen by the vehicle. Personnel-only security lines are not part of its road.
 static func crawler_obstacles() -> Array[Rect2]:
 	var floors := visit_areas(Visit.FREIGHT,true)
+	floors["cut_deck"] = CUT_DECK
+	floors["cut_mouth"] = CUT_MOUTH
 	floors["rear_dock"] = REAR_DOCK
 	floors["ramp"] = MACHINE_RAMP
 	floors["upper_dock"] = HOIST_DECK
@@ -394,7 +414,7 @@ static func crawler_obstacles() -> Array[Rect2]:
 	return result
 
 static func crawler_clear(p: Vector2, obstacles: Array[Rect2]) -> bool:
-	if not (visit_contains(Visit.FREIGHT,p,true) or REAR_DOCK.has_point(p) or MACHINE_RAMP.has_point(p) or HOIST_DECK.has_point(p) or HOIST_BRIDGE.has_point(p)): return false
+	if not (visit_contains(Visit.FREIGHT,p,true) or CUT_DECK.has_point(p) or CUT_MOUTH.has_point(p) or REAR_DOCK.has_point(p) or MACHINE_RAMP.has_point(p) or HOIST_DECK.has_point(p) or HOIST_BRIDGE.has_point(p)): return false
 	for r: Rect2 in obstacles:
 		if p.distance_squared_to(p.clamp(r.position,r.end))<CRAWLER_RADIUS*CRAWLER_RADIUS: return false
 	return true

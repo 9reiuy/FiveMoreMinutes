@@ -1,0 +1,14 @@
+[remap]
+
+importer="spine.json"
+type="SpineSkeletonFileResource"
+uid="uid://c3sa7noxpneqi"
+path="res://.godot/imported/humanoid.spine-json-4b82bcc2cbf2a09893d22e2646e3a96d.spjson"
+
+[deps]
+
+source_file="res://art/characters/humanoid_spine/humanoid.spine-json"
+dest_files=["res://.godot/imported/humanoid.spine-json-4b82bcc2cbf2a09893d22e2646e3a96d.spjson"]
+
+[params]
+

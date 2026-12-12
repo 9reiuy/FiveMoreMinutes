@@ -1,5 +1,7 @@
 extends Node
 ## Time and framing for the first H06 landing, from closing the deck gate to combat.
+const LAMP_KIT := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
+const SIGNAL := preload("res://scripts/levels/chapter_01/equipment_signal.gd")
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const CONTROL_LOCK := preload("res://scripts/story/story_player_control_lock.gd")
 const CREW := preload("res://scripts/levels/chapter_01/evacuation_scene.gd")
@@ -22,11 +24,12 @@ var impact_at := -1.0
 var native_camera: Transform3D
 var world: Node3D
 var crew: CREW
-var motor := AudioStreamPlayer.new()
+var motor := AudioStreamPlayer3D.new()
 var audience := AudioStreamPlayer.new()
-var descent := AudioStreamPlayer.new()
+var descent := AudioStreamPlayer3D.new()
 var _clock: Node
 var _settings: Node
+var _suppressed_music := false
 var _world_cut := AudioEffectAmplify.new()
 var _control_lock: CONTROL_LOCK
 var _hud := false
@@ -41,7 +44,17 @@ var _security_lamp_mat: StandardMaterial3D
 var _security_lights: Array[OmniLight3D] = []
 var _security_green := false
 
-func start(chapter: Node3D) -> void:
+static func _setup_deck_voice(source: AudioStreamPlayer3D) -> void:
+	# Preserve the authored mono level across the deck. At center the 3D
+	# panner sends 1/sqrt(2) to each speaker, vs unity in the original mix.
+	source.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	source.attenuation_filter_db = 0.0
+	source.max_distance = 0.0
+	source.volume_db = linear_to_db(sqrt(2.0))
+	source.max_db = source.volume_db
+
+
+func start(chapter: Node3D, has_chapter_score := false) -> void:
 	world = chapter
 	crew = world.blockout.evacuation
 	native_camera = world.camera_3d.transform
@@ -67,7 +80,10 @@ func start(chapter: Node3D) -> void:
 	_clock = get_node("/root/DreamTimeController")
 	_clock.request_fullscreen_cue_time(self,1.0)
 	_settings = get_node("/root/SettingsManager")
-	_settings.suppress_music(self)
+	# The chapter score has its own landing silence. Keep standalone rides muted.
+	_suppressed_music = not has_chapter_score
+	if _suppressed_music:
+		_settings.suppress_music(self)
 	_settings.setting_changed.connect(_on_setting_changed)
 	# Cut only gameplay sounds. UI and the player's SFX volume stay live.
 	_world_cut.volume_db = -INF
@@ -76,6 +92,10 @@ func start(chapter: Node3D) -> void:
 		voice.bus = &"SFX"
 		voice.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(voice)
+	_setup_deck_voice(motor)
+	_setup_deck_voice(descent)
+	motor.panning_strength = 0.55
+	motor.global_position = world.blockout.inclined_lift.travel_audio.global_position
 	motor.stream = MOTOR
 	motor.play()
 	_build_security_alarm_lights()
@@ -85,44 +105,22 @@ func _build_security_alarm_lights() -> void:
 	_security_lamp_root = Node3D.new()
 	_security_lamp_root.name = "LiftSecurityAlarmLights"
 	world.add_child(_security_lamp_root)
-	_security_lamp_mat = StandardMaterial3D.new()
-	_security_lamp_mat.albedo_color = Color("ff2824")
-	_security_lamp_mat.emission_enabled = true
-	_security_lamp_mat.emission = Color("ff2420")
-	_security_lamp_mat.emission_energy_multiplier = 4.2
-	_security_lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var housings: Array[Vector3] = [
-		Vector3(PLAN.BOSS_MARK.x - 5.6, 4.25, PLAN.BOSS_MARK.y - 3.2),
-		Vector3(PLAN.BOSS_MARK.x + 5.6, 4.25, PLAN.BOSS_MARK.y - 3.2),
-	]
-	var casing_mat := StandardMaterial3D.new()
-	casing_mat.albedo_color = Color("242a2e")
-	casing_mat.roughness = 0.6
-	for idx in housings.size():
+	_security_lamp_mat = SIGNAL.lens(SIGNAL.STOP).duplicate() as StandardMaterial3D
+	# Clamp to the rear guardrail. The boarding camera looks along the deck.
+	var rail_z := PLAN.ARENA_DECK.position.y + .28
+	for idx in 2:
 		var mount := Node3D.new()
 		mount.name = "SecurityBeacon%d" % (idx + 1)
-		mount.position = housings[idx]
+		mount.position = Vector3(PLAN.BOSS_MARK.x + (-5.6 if idx == 0 else 5.6), 1.02, rail_z)
 		_security_lamp_root.add_child(mount)
-		var box := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.42, 0.24, 0.24)
-		box.mesh = bm
-		box.material_override = casing_mat
-		mount.add_child(box)
-		var lens := MeshInstance3D.new()
-		var lm := SphereMesh.new()
-		lm.radius = 0.14
-		lm.height = 0.24
-		lens.mesh = lm
-		lens.position = Vector3(0.0, -0.14, 0.08)
-		lens.material_override = _security_lamp_mat
-		mount.add_child(lens)
-		var omni := OmniLight3D.new()
+		LAMP_KIT.indicator(mount,"SecurityLens",Vector3(.84,.29,.20),Vector3(0.,0.,.116),
+				_security_lamp_mat,Vector3.BACK)
+		var omni := SIGNAL.local_spill(OmniLight3D.new())
 		omni.name = "BeaconGlow%d" % (idx + 1)
-		omni.position = Vector3(0.0, -0.26, 0.18)
-		omni.light_color = Color("ff2420")
-		omni.light_energy = 2.6
-		omni.omni_range = 10.5
+		omni.position = Vector3(0.0, .04, .33)
+		omni.light_color = SIGNAL.STOP
+		omni.light_energy = .52
+		omni.omni_range = 3.1
 		omni.omni_attenuation = 1.35
 		omni.shadow_enabled = false
 		mount.add_child(omni)
@@ -133,31 +131,18 @@ func _update_security_alarm_lights() -> void:
 	if _security_lamp_mat == null:
 		return
 	var applause_live := impact_at >= 0.0 and elapsed >= impact_at + SILENCE
-	if applause_live:
-		_security_green = true
-		var flash := 0.25 + 0.75 * float(fmod((elapsed - (impact_at + SILENCE)) * 4.2, 1.0) < 0.58)
-		_security_lamp_mat.albedo_color = Color("36ff88")
-		_security_lamp_mat.emission = Color("2eff82")
-		_security_lamp_mat.emission_energy_multiplier = 5.4 * flash
-		for omni in _security_lights:
-			if is_instance_valid(omni):
-				omni.light_color = Color("34ff88")
-				omni.light_energy = 3.8 * flash
-	elif impact_at >= 0.0 and elapsed >= impact_at:
-		# Hold stark crimson during the 0.30s absolute silence right before applause
-		_security_lamp_mat.emission_energy_multiplier = 2.0
-		for omni in _security_lights:
-			if is_instance_valid(omni):
-				omni.light_energy = 1.4
-	else:
-		var pulse := 0.55 + 0.45 * sin(elapsed * 5.2)
-		_security_lamp_mat.albedo_color = Color("ff2824")
-		_security_lamp_mat.emission = Color("ff2420")
-		_security_lamp_mat.emission_energy_multiplier = 4.2 * pulse
-		for omni in _security_lights:
-			if is_instance_valid(omni):
-				omni.light_color = Color("ff2420")
-				omni.light_energy = 2.6 * pulse
+	_security_green = applause_live
+	var quiet := impact_at >= 0.0 and elapsed >= impact_at and not applause_live
+	var tint := SIGNAL.READY if applause_live else SIGNAL.STOP
+	# Keep the red hold, then a single soft confirmation at the first clap.
+	var cue := 1.-smoothstep(0.,.48,elapsed-impact_at-SILENCE) if applause_live else 0.
+	_security_lamp_mat.albedo_color = tint.darkened(.30)
+	_security_lamp_mat.emission = tint
+	_security_lamp_mat.emission_energy_multiplier = SIGNAL.LAMP_GAIN * (.50 if quiet else .84+.26*cue)
+	for omni in _security_lights:
+		if is_instance_valid(omni):
+			omni.light_color = tint
+			omni.light_energy = .27 if quiet else .52+.32*cue
 
 func _on_setting_changed(key: StringName,value: Variant) -> void:
 	if key == &"canned_laughter_enabled" and not bool(value):
@@ -189,6 +174,8 @@ func advance(delta: float) -> void:
 		world._start_drop()
 	if before < DROP+.4 and elapsed >= DROP+.4:
 		world.blockout.mech.show()
+	if elapsed > DROP and impact_at < 0:
+		descent.global_position = world.blockout.mech.global_position
 	if elapsed > DROP and impact_at < 0 and descent.stream == null and is_instance_valid(world.crawler_motion):
 		var motion = world.crawler_motion
 		if motion.flight_duration-motion.air_age <= DESCENT.get_length():
@@ -201,6 +188,8 @@ func advance(delta: float) -> void:
 		return
 	var bed_return := impact_at + 59.0/30.0
 	if before < bed_return and elapsed >= bed_return:
+		motor.global_position = world.blockout.inclined_lift.travel_audio.global_position
+		motor.panning_strength = 0.55
 		motor.stream = MOTOR_RETURN
 		motor.play()
 	if elapsed >= impact_at + HANDOFF:
@@ -216,6 +205,8 @@ func landed() -> void:
 		# Pose sources are captured into the visible crew sprites on the next render.
 		impact_at = elapsed + CONTACT.get_length()
 		# Start both voices on contact so the mixer's stop ramp cannot shorten the silence.
+		motor.global_position = world.blockout.mech.global_position
+		motor.panning_strength = 1.0
 		motor.stream = CONTACT
 		descent.stop()
 		motor.play()
@@ -274,7 +265,8 @@ func restore() -> void:
 		if AudioServer.get_bus_effect(bus,i) == _world_cut:
 			AudioServer.remove_bus_effect(bus,i)
 			break
-	_settings.release_music(self)
+	if _suppressed_music:
+		_settings.release_music(self)
 	_clock.release_fullscreen_cue_time(self)
 	if is_instance_valid(_vehicle):
 		_vehicle.set_process_unhandled_key_input(_vehicle_input)

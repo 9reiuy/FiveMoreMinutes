@@ -52,6 +52,7 @@ var unlit_fixture_mat: StandardMaterial3D
 
 var gates: Dictionary = {}
 var tv_stations: Array[Node3D] = []
+var air_dust: MultiMeshInstance3D
 var dash_strips: Dictionary = {}
 var task_lights: Dictionary = {}
 var zone_states: Dictionary = {}
@@ -151,6 +152,20 @@ func _build_floors() -> void:
 	var door_centers := [-13.5, -5.5, 2.0]
 	for index in 3:
 		_box("Bay%dYellowThreshold" % (index + 1), Vector3(2.90, 0.012, 0.50), Vector3(door_centers[index], 0.01, 8.22), tread, false)
+
+
+## These slabs sit under TutorialStageRoot, outside the normal blood receivers.
+func trace_death_blood_floor(from: Vector3, to: Vector3) -> Dictionary:
+	var local_from := root.to_local(from)
+	var local_to := root.to_local(to)
+	if local_from.y < 0.0 or local_to.y >= 0.0:
+		return {}
+	var point := local_from.lerp(local_to, local_from.y / (local_from.y - local_to.y))
+	for section in FLOOR_SECTIONS:
+		var bounds := Rect2(Vector2(section.position) - Vector2.ONE * 0.5, Vector2(section.size))
+		if bounds.has_point(Vector2(point.x, point.z)):
+			return {"position": root.to_global(point), "normal": root.global_basis.y.normalized()}
+	return {}
 
 
 func _build_architecture() -> void:
@@ -863,7 +878,7 @@ func _build_lights() -> void:
 	ATMO.add_fog_volume(task_host, &"TargetTaskShaft", Vector3(5.65, 1.42, 5.65),
 		Vector3(3.8, 2.6, 3.8), 0.048, Color(0.98, 0.93, 0.82), 0, 0.16, Vector3.ZERO,
 		Vector3(0.28, 0.22, 0.28), 0.09)
-	ATMO.add_lit_dust_volume(task_host, &"TutorialAirDust", Vector3(-4.0, 1.30, 5.0),
+	air_dust = ATMO.add_lit_dust_volume(task_host, &"TutorialAirDust", Vector3(-4.0, 1.30, 5.0),
 		Vector3(23.0, 2.0, 7.6), 60, Color(0.90, 0.94, 0.92), 809, 0.86, 0.18)
 
 

@@ -41,6 +41,8 @@ func _walker(title: String, costume: int, manner: int, stops: PackedVector3Array
 func _seated(title: String, chair: String, costume: int, manner: int) -> void:
 	var support := get_parent().get_node("Seats/"+chair) as Marker3D
 	var resident := _person(title,support.position,costume,manner,&"sit",support.get_meta(&"facing_right"))
+	# Both base drawings look left. The second guest is mirrored as a whole.
+	resident.spine_view.rig.seat_heading = Vector2(-0.94, 0.34).normalized()
 	seats[resident] = support
 
 func _process(delta: float) -> void:
@@ -49,8 +51,10 @@ func _process(delta: float) -> void:
 	for patrol in walkers:
 		var resident := patrol.actor
 		var target := patrol.stops[patrol.index]
-		var offset := target-resident.position
-		if offset.length() < 0.055:
+		# The terrace is rotated in the harbor. The actor advances in world space.
+		var offset := global_basis * (target - resident.position)
+		var remaining := offset.length()
+		if remaining < .0001:
 			resident.position = target
 			resident.travel_direction = Vector3.ZERO
 			resident.play(&"idle")
@@ -60,15 +64,19 @@ func _process(delta: float) -> void:
 			patrol.wait -= delta
 		else:
 			resident.travel_direction = offset.normalized()
-			if absf(offset.x)>0.06: resident.face_right = offset.x>0
-			resident.face_away = offset.z < -absf(offset.x)
+			var heading := camera.global_basis.inverse() * offset if camera else offset
+			resident.face_right = heading.x > 0.0
+			resident.face_away = heading.z < -absf(heading.x)
 			resident.play(&"walk")
-	for resident in neighbors:
+		resident.advance(delta, remaining)
+		resident.align_to_camera(camera)
+	for resident in seats:
 		resident.advance(delta)
 		resident.align_to_camera(camera)
-		if seats.has(resident) and is_instance_valid(camera):
+		if is_instance_valid(camera):
 			var support := seats[resident].global_position
-			resident.card.global_position += support-resident.pixel_to_world(PixelActorPerformance.SEATING.CONTACT)
+			var hip := resident.spine_view.cell_socket(&"hips")
+			resident.card.global_position += support-resident.pixel_to_world(hip)
 			# The boot drawing extends below the cushion. Its depth plane belongs just in front of the lip.
 			var normal := Vector3(camera.global_basis.z.x,0,camera.global_basis.z.z).normalized()
 			PixelActorPerformance.PROJECTION.set_material_plane(resident.material,support+normal*0.032,normal)

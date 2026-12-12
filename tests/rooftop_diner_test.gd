@@ -1,5 +1,6 @@
 extends SceneTree
 
+const PLAYER_STRIDE := preload("res://scripts/entities/player_pixel_stride.gd")
 const ROOM := preload("res://scenes/preview/rooftop_diner.tscn")
 const TERRACE := preload("res://scripts/preview/rooftop_diner/terrace.gd")
 const BLOCK := preload("res://scripts/preview/rooftop_diner/diner_block.gd")
@@ -322,9 +323,20 @@ func _bounds(label: String) -> AABB:
 
 func _check_actor_visible(label: String) -> void:
 	var head: Vector3 = space.player.global_position+Vector3.UP*1.0
-	var cast := PhysicsRayQueryParameters3D.create(space.camera.global_position,head)
+	var cast := PhysicsRayQueryParameters3D.create(head,space.camera.global_position)
 	cast.exclude = [space.player.get_rid()]
-	_check(space.camera.is_position_in_frustum(head) and space.get_world_3d().direct_space_state.intersect_ray(cast).is_empty(),
+	var hit := space.get_world_3d().direct_space_state.intersect_ray(cast)
+	var clear := hit.is_empty()
+	# With less camera lag, the ray can cross the setback above the west
+	# ledge. The movement collider fills this void, so test both real walls.
+	if not clear and hit.collider == space.terrace.get_node("ArchitectureCollision"):
+		var owner_id: int = hit.collider.shape_find_owner(hit.shape)
+		if hit.collider.shape_owner_get_owner(owner_id).name == &"WestTerraceTower":
+			clear = true
+			for part: MeshInstance3D in [space.terrace.get_node("WestCutaway"),space.terrace.get_node("WestUpperFloors")]:
+				if part.mesh.get_aabb().intersects_segment(part.to_local(head),part.to_local(cast.to)) != null:
+					clear = false
+	_check(space.camera.is_position_in_frustum(head) and clear,
 		"unobstructed player at "+label)
 
 # A diagnostic colour at street level tests the entire real camera image, including gaps
@@ -398,7 +410,8 @@ func _walk_to(target: Vector3, limit := 210) -> bool:
 	var continuous := true
 	var brake_rate: float = space.actor.runtime_config.player_movement_deceleration / 32.0
 	Input.action_press(&"walk_modifier")
-	for tick in limit:
+	# Keep the same attempted path length at the new Ctrl walking speed.
+	for tick in ceili(limit * .5 / PLAYER_STRIDE.WALK_SPEED_RATIO):
 		var displacement: Vector3 = target-space.player.position
 		displacement.y = 0
 		var direction := displacement.normalized()

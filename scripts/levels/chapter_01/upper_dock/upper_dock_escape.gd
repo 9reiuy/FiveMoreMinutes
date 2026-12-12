@@ -11,10 +11,9 @@ const RICH_MARKUP := preload("res://scripts/ui/dialogue/dialogue_rich_markup.gd"
 const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
 const BANG := preload("res://sfx/combat_machinery/explosion.res")
 const METAL := preload("res://sfx/h06/freight_gate_breach.res")
-const MOTOR := preload("res://sfx/parking/van_engine.wav")
-const BRAKE_SCREECH := preload("res://sfx/parking/van_brake.wav")
-const SKID_SCREECH := preload("res://sfx/forklift/skid.res")
+const TAXI_AUDIO := preload("res://scripts/audio/hover_taxi_audio.gd")
 const LASER_LOCK := preload("res://sfx/h06/laser_sweep.res")
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
 const DOOR_OPEN := preload("res://sfx/metro/door_air_open.wav")
 const DOOR_CLOSE := preload("res://sfx/metro/door_air_close.wav")
 
@@ -29,6 +28,9 @@ const INVITE := PARK+.48
 const WALK := INVITE+.19
 const CLIMB := WALK+.53
 const SEATED := CLIMB+.57
+const SILL_POINT := Vector3(-1.00,.45,.30)
+const SILL_CONTACT := CLIMB + .57 * .55
+const SEAT_CONTACT := SEATED - .065
 const DOOR_SHUT := SEATED+.44
 const CLEAR := SEATED+1.86
 const FINISH := CLEAR+.48
@@ -59,11 +61,16 @@ var _headlights: SpotLight3D
 var _headlight_glare: OmniLight3D
 var _exhaust: OmniLight3D
 var _voice: BLIPS
-var _impact: AudioStreamPlayer
+var _impact: AudioStreamPlayer3D
+var _metal: AudioStreamPlayer3D
 var _door_sound: AudioStreamPlayer3D
+var _sill_contact: AudioStreamPlayer3D
+var _seat_contact: AudioStreamPlayer3D
 var _engine: AudioStreamPlayer3D
-var _skid_sound: AudioStreamPlayer3D
-var _laser_sound: AudioStreamPlayer
+var _thrust: AudioStreamPlayer3D
+var _brake: AudioStreamPlayer3D
+var _launch: AudioStreamPlayer3D
+var _laser_sound: AudioStreamPlayer3D
 var _caption: RichTextLabel
 var _caption_bold_font: FontVariation
 var _caption_index := -1
@@ -109,13 +116,8 @@ func _measure_taxi_hull_center() -> Vector3:
 
 func reset() -> void:
 	_voice.clear_line()
-	_impact.stop()
-	_door_sound.stop()
-	_engine.stop()
-	if is_instance_valid(_skid_sound):
-		_skid_sound.stop()
-	if is_instance_valid(_laser_sound):
-		_laser_sound.stop()
+	for cue in [_impact, _metal, _door_sound, _engine, _thrust, _brake, _launch, _laser_sound, _sill_contact, _seat_contact]:
+		cue.stop()
 	_driver_fierce_active = false
 	present(-1.0)
 	_door_animation.seek(0.0,true)
@@ -192,8 +194,11 @@ func _place_taxi(age: float) -> void:
 		taxi.position = START.lerp(PICKUP,advance) + Vector3(lateral_whip, .17*sin(PI*approach), 0.0)
 		taxi.rotation = Vector3(-.058*sin(PI*approach), drift_yaw, .095*drift_arc + .035*sin(TAU*approach))
 		_tailgate.set_case_shift(0.0)
-		_engine.pitch_scale = lerpf(1.26,.76,smoothstep(.45,1.0,approach))
-		_engine.volume_db = lerpf(-4.0,-16.0,smoothstep(.44,1.0,approach))
+		var coast := smoothstep(.44, 1.0, approach)
+		_engine.pitch_scale = lerpf(1.15, .91, coast)
+		_engine.volume_db = lerpf(-16.0, -26.0, coast)
+		_thrust.pitch_scale = lerpf(1.18, .88, coast)
+		_thrust.volume_db = lerpf(-18.0, -55.0, coast)
 		# Blinding headlights pierce the breached darkness on entry, then settle to strong pickup beam
 		var glare_fade := 1.0 - smoothstep(0.0, 0.62, approach)
 		_headlights.light_energy = lerpf(36.0, 10.2, smoothstep(0.15, 0.95, approach))
@@ -213,8 +218,11 @@ func _place_taxi(age: float) -> void:
 	taxi.rotation = Vector3(bank*.065,PI*turn,-bank*.19)
 	_tailgate.set_case_shift(-.92*smoothstep(.06,.78,turn))
 	var throttle := smoothstep(0.0,.42,departure_age)
-	_engine.pitch_scale = lerpf(.76,1.39,throttle)
-	_engine.volume_db = lerpf(-16.0,-3.5,throttle)-28.0*smoothstep(.75,1.0,departure)
+	var fade := 28.0 * smoothstep(.75, 1.0, departure)
+	_engine.pitch_scale = lerpf(.91, 1.16, throttle)
+	_engine.volume_db = lerpf(-26.0, -16.0, throttle) - fade
+	_thrust.pitch_scale = lerpf(.88, 1.26, throttle)
+	_thrust.volume_db = lerpf(-55.0, -17.0, throttle) - fade
 	var tunnel_dark := 1.0-smoothstep(.80,.99,departure)
 	_headlights.light_energy = lerpf(10.2,15.5,throttle)*tunnel_dark
 	if is_instance_valid(_headlight_glare):
@@ -222,7 +230,7 @@ func _place_taxi(age: float) -> void:
 	_exhaust.light_energy = lerpf(1.6,8.7,smoothstep(0.0,.25,departure_age))*tunnel_dark
 
 func _player_at_pickup(age: float) -> void:
-	var sill := taxi.to_global(Vector3(-1.00,.45,.30))
+	var sill := taxi.to_global(SILL_POINT)
 	var stand := Vector3(sill.x-.56,ART.LOCK_MARK.y,sill.z+.06)
 	var foot := _passenger_foot.global_position
 	player_look = taxi.global_position+Vector3(.1,.65,.38)
@@ -273,33 +281,28 @@ func play_crossed(previous: float, age: float) -> void:
 		if is_instance_valid(_laser_sound):
 			_laser_sound.stop()
 		_impact.play()
-		var mix := _impact.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		mix.play_stream(BANG,0.0,-5.0,.88)
-		mix.play_stream(METAL,0.0,-7.5,.96)
+		_metal.play()
 	if previous < APPROACH and age >= APPROACH:
 		_engine.play()
-	var drift_skid_at := APPROACH + (PARK - APPROACH) * 0.48
-	if previous < drift_skid_at and age >= drift_skid_at and is_instance_valid(_skid_sound):
-		_skid_sound.stream = BRAKE_SCREECH
-		_skid_sound.pitch_scale = 1.12
-		_skid_sound.volume_db = -3.5
-		_skid_sound.play()
+		_thrust.play()
+	var braking := lerpf(APPROACH, PARK, .48)
+	if previous < braking and age >= braking:
+		_brake.play()
 	if previous < PARK and age >= PARK:
 		_door_sound.stream = DOOR_OPEN
 		_door_sound.play()
+	if previous < SILL_CONTACT and age >= SILL_CONTACT and age < SEAT_CONTACT:
+		_sill_contact.play()
+	if previous < SEAT_CONTACT and age >= SEAT_CONTACT and age < DOOR_SHUT:
+		_seat_contact.play()
 	if previous < SEATED and age >= SEATED:
 		_door_sound.stream = DOOR_CLOSE
 		_door_sound.play()
-		if is_instance_valid(_skid_sound):
-			_skid_sound.stream = SKID_SCREECH
-			_skid_sound.pitch_scale = 1.05
-			_skid_sound.volume_db = -6.0
-			_skid_sound.play()
+		_launch.play()
 	if previous < CLEAR and age >= CLEAR:
-		_engine.stop()
-		_impact.stop()
-		if is_instance_valid(_skid_sound):
-			_skid_sound.stop()
+		for cue in [_engine, _thrust, _brake, _launch, _impact, _metal]:
+			cue.stop()
+
 
 func _present_caption(age: float) -> void:
 	var index := -1
@@ -332,44 +335,24 @@ func _build_audio() -> void:
 	_voice = BLIPS.new()
 	add_child(_voice)
 	_voice.name = "DockDialogue"
-	_impact = AudioStreamPlayer.new()
-	_impact.name = "BreachImpact"
-	_impact.bus = &"SFX"
-	var mix := AudioStreamPolyphonic.new()
-	mix.polyphony = 2
-	_impact.stream = mix
-	add_child(_impact)
-	_laser_sound = AudioStreamPlayer.new()
-	_laser_sound.name = "LaserLockHum"
-	_laser_sound.bus = &"SFX"
-	_laser_sound.stream = LASER_LOCK
-	_laser_sound.volume_db = -18.5
+	var opening := Vector3(0, 2.08, ART.DOOR_PLANE + .25)
+	# Preserve the existing impact balance at the wide shot, 45 m from the door.
+	_impact = TAXI_AUDIO.mount(self, &"BreachImpact", BANG, opening, -5.0, 120.0, 68.0)
+	_impact.pitch_scale = .88
+	_metal = TAXI_AUDIO.mount(self, &"BreachMetal", METAL, opening, -7.5, 120.0, 68.0)
+	_metal.pitch_scale = .96
+	_laser_sound = TAXI_AUDIO.mount(self, &"LaserLockHum", LASER_LOCK,
+		ART.LOCK_MARK + Vector3.UP, -18.5, 48.0, 15.0)
 	_laser_sound.pitch_scale = 1.48
-	add_child(_laser_sound)
-	_engine = AudioStreamPlayer3D.new()
-	_engine.name = "TaxiEngine"
-	_engine.bus = &"SFX"
-	_engine.unit_size = 11.0
-	_engine.max_distance = 66.0
-	_engine.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
-	var loop := MOTOR.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = roundi(loop.get_length()*loop.mix_rate)
-	_engine.stream = loop
-	taxi.add_child(_engine)
-	_skid_sound = AudioStreamPlayer3D.new()
-	_skid_sound.name = "TaxiDriftScreech"
-	_skid_sound.bus = &"SFX"
-	_skid_sound.unit_size = 12.0
-	_skid_sound.max_distance = 62.0
-	taxi.add_child(_skid_sound)
-	_door_sound = AudioStreamPlayer3D.new()
-	_door_sound.name = "GullwingHydraulics"
-	_door_sound.position = Vector3(-.86,.87,.12)
-	_door_sound.bus = &"SFX"
-	_door_sound.volume_db = -9.0
-	_door_sound.unit_size = 8.0
-	taxi.add_child(_door_sound)
+	_engine = TAXI_AUDIO.mount(taxi, &"TaxiEngine", TAXI_AUDIO.LIFT, Vector3(0,.23,0), -16.0, 66.0, 13.0)
+	_thrust = TAXI_AUDIO.mount(taxi, &"TaxiThrust", TAXI_AUDIO.THRUST, _exhaust.position, -17.0, 66.0, 13.0)
+	_brake = TAXI_AUDIO.brake(taxi, &"CounterThrust", 54.0, 13.0)
+	_launch = TAXI_AUDIO.mount(taxi, &"DepartureJet", TAXI_AUDIO.BURST, _exhaust.position, -11.0, 54.0, 13.0)
+	_sill_contact = TAXI_AUDIO.mount(taxi, &"BoardSill", CONTACTS.SILL, SILL_POINT, -16.5, 54.0, 18.0)
+	_seat_contact = TAXI_AUDIO.mount(_passenger_foot, &"SeatSettle", CONTACTS.SEAT, Vector3.UP*.39, -17.5, 54.0, 18.0)
+	_door_sound = TAXI_AUDIO.mount(taxi, &"GullwingHydraulics", DOOR_OPEN,
+		Vector3(-.86,.87,.12), -13.0, 45.0, 12.0)
+
 
 func _build_captions() -> void:
 	var layer := CanvasLayer.new()

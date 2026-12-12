@@ -10,10 +10,9 @@ const HAIR_FOLLOW_SECONDS := 0.10
 const PACE := [Vector3(0.0, 0.0, 0.25), Vector3(3.0 / TOTAL_TICKS, 0.075, 0.90),
 	Vector3(9.0 / TOTAL_TICKS, 0.50, 1.20), Vector3(11.0 / TOTAL_TICKS, 0.565, 0.74),
 	Vector3(16.0 / TOTAL_TICKS, 0.86, 0.90), Vector3(1.0, 1.0, 0.12)]
-static var _roll_art_by_atlas: Dictionary = {}
-var _hand_offsets: Array[PackedVector2Array]
 var player: Node2D
-var cel: Sprite2D
+var cel: ART
+var _return_start := PackedVector2Array()
 var hands: Array[Sprite2D] = []
 var frame := -1
 var facing := 0
@@ -23,7 +22,6 @@ var _was_rolling := false
 var _palm_floor := PackedVector3Array()
 var _release_offsets := PackedVector2Array()
 var _twintail_head: Node2D
-var _roll_heads: Array[Transform2D] = []
 var _previous_head_pitch := 0.0
 var _head_pitch := 0.0
 var _hair_pitch := 0.0
@@ -33,26 +31,13 @@ var _previous_player_position := Vector2.ZERO
 func bind(actor: Node2D) -> void:
 	player = actor
 	var atlas: Texture2D = player.character_art()
-	var roll_art: Dictionary = _roll_art_by_atlas.get(atlas, {})
-	if roll_art.is_empty():
-		var assembled := ART.build(false, atlas)
-		roll_art = {"texture": ImageTexture.create_from_image(assembled.image),
-			"hands": assembled.hands, "heads": assembled.heads}
-		_roll_art_by_atlas[atlas] = roll_art
-	_hand_offsets = roll_art.hands
-	_roll_heads = roll_art.heads
 	process_physics_priority = 20
-	cel = Sprite2D.new()
-	cel.name = "ReiRollCel"
-	cel.texture = roll_art.texture
-	cel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	cel.centered = false
-	cel.position = -Vector2(ART.ANCHOR)
-	cel.region_enabled = true
-	cel.region_filter_clip_enabled = true
+	cel = ART.new()
+	cel.name = "RollSkeleton"
+	cel.bind(atlas)
 	cel.hide()
 	player.visual.add_child(cel)
-	if not _roll_heads.is_empty():
+	if atlas != ART.ATLAS.ART:
 		_twintail_head = Node2D.new()
 		_twintail_head.name = "RollHairAnchor"
 		cel.add_child(_twintail_head)
@@ -82,6 +67,7 @@ func begin(direction: Vector2) -> void:
 	facing = ART.ATLAS.facing(player.character_screen_direction(direction))
 	_palm_floor.clear()
 	_release_offsets.clear()
+	_return_start.clear()
 	_was_rolling = true
 	if is_instance_valid(_twintail_head):
 		_previous_head_pitch = 0.0
@@ -114,6 +100,8 @@ func _apply_timeline(progress: float, delta := 0.0) -> void:
 	for index in POSE_END_TICKS.size():
 		if tick <= float(POSE_END_TICKS[index]) + 0.0001:
 			_apply_frame(index)
+			cel.sample(facing,index,progress*ART.RIG.duration(&"dive_roll"))
+			if index<=ART.Cel.HIP or _return_start.is_empty(): _return_start = cel.palms.duplicate()
 			break
 	if is_instance_valid(_twintail_head):
 		_update_roll_hair(delta)
@@ -125,7 +113,7 @@ func _apply_timeline(progress: float, delta := 0.0) -> void:
 		_apply_roll_hands(tick)
 
 func _update_roll_hair(delta: float) -> void:
-	var anchor := _roll_heads[facing * ART.FRAME_COUNT + frame]
+	var anchor := cel.head_pose
 	_twintail_head.transform = anchor
 	var pitch := anchor.get_rotation()
 	_head_pitch += wrapf(pitch - _previous_head_pitch, -PI, PI)
@@ -153,16 +141,13 @@ func _apply_frame(index: int) -> void:
 		cel.show()
 		for hand in hands:
 			hand.show()
-	var region := Rect2(Vector2(Vector2i(index, facing) * ART.CELL), Vector2(ART.CELL))
-	if cel.region_rect != region:
-		cel.region_rect = region
 	for part in _original_parts:
 		if part.visible:
 			part.hide()
 	frame = index
 
 func _apply_roll_hands(tick: float) -> void:
-	var offsets := _hand_offsets[facing * ART.FRAME_COUNT + frame].duplicate()
+	var offsets := cel.palms.duplicate()
 	if frame == ART.Cel.PALMS or frame == ART.Cel.TRANSFER:
 		_lock_palms(offsets)
 		_release_offsets = offsets.duplicate()
@@ -212,7 +197,7 @@ func _depth_bridge() -> Node3D:
 
 func _apply_return_hands(progress: float) -> void:
 	var weight := smoothstep(0.0, 1.0, progress)
-	var start_offsets := _hand_offsets[facing * ART.FRAME_COUNT + ART.Cel.HIP]
+	var start_offsets := _return_start
 	var armed: bool = not player.selected_weapon_id.is_empty() and player.held_weapon_sprite.visible
 	var capture_turn := 0.0
 	if armed:

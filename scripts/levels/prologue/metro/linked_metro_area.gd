@@ -47,6 +47,8 @@ const MELEE_POSTS := [
 	Vector2(3.60, 6.10), Vector2(10.80, 6.35),
 ]
 
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
+
 enum Service { WAITING_AT_PLATFORM, UNLOADING, WAITING_FOR_CLEAR, NEXT_TRAIN }
 
 var _world: Node3D
@@ -177,6 +179,8 @@ func update_service(delta: float, room_id: int) -> void:
 		if not _passenger_queue.is_empty():
 			_stage_passenger(_passenger_queue.pop_front(), room_id)
 			return
+		if _unload_elapsed == 0.0:
+			_select_audible_passengers()
 		_unload_elapsed += delta
 		var progress := minf(_unload_elapsed / UNLOAD_SECONDS, 1.0)
 		_update_exits(progress, delta)
@@ -266,6 +270,20 @@ func _queue_first_train(far_doors: Array[Node3D], near_doors: Array[Node3D]) -> 
 		_passenger_queue.append(slot)
 
 
+# Use the two nearest doorways once, before the scripted walk hands off to the AI.
+func _select_audible_passengers() -> void:
+	var near := _passengers.duplicate()
+	var listener: Vector2 = _world.player.global_position
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return listener.distance_squared_to(a.sill) < listener.distance_squared_to(b.sill))
+	for i in mini(2, near.size()):
+		var step: Dictionary = near[i]
+		step["delay"] = .13 * i
+		step["contact"] = 0
+		step["sill_voice"] = CONTACTS.steps(_art, "TrainSill%d" % i, -23.0, 25.0, CONTACTS.STEEL)
+		step["floor_voice"] = CONTACTS.steps(_art, "PlatformStep%d" % i, -22.0, 25.0)
+
+
 func _update_exits(progress: float, delta: float) -> void:
 	var inside_train := progress < .42
 	for step: Dictionary in _passengers:
@@ -279,6 +297,14 @@ func _update_exits(progress: float, delta: float) -> void:
 		actor.global_position = next
 		if not inside_train and not actor.visible:
 			actor.show()
+		if step.has("contact"):
+			var at := progress - float(step.delay)
+			if step.contact == 0 and at >= .42 and at < .78:
+				CONTACTS.plant(step.sill_voice, _world.get_gameplay_world_position(sill, .04))
+				step.contact = 1
+			if step.contact < 2 and at >= .78:
+				CONTACTS.plant(step.floor_voice, _world.get_gameplay_world_position(next, .04))
+				step.contact = 2
 		actor._update_human_animation(delta)
 
 

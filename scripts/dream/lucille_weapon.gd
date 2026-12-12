@@ -177,7 +177,7 @@ func _perform_swing(allow_extra: bool) -> void:
 	parry_feedback_sent=false
 	if _scripted_swing_direction.is_zero_approx() and world!=null and world.has_method("get_combat_defense"):
 		parry_armed=world.get_combat_defense().claim_click()
-	SFX.play_event(&"melee_swing")
+	SFX.play_at_contact(world, &"melee_swing", get_parent().global_position)
 	weapon_fired.emit(1.0)
 	_publish_snapshot()
 
@@ -469,7 +469,7 @@ func _resolve_sweep(owner: Node2D, origin: Vector2, previous: float, current: fl
 		elif prop.is_in_group(&"damageable_props") and prop.has_method("take_damage"):
 			_melee_handled[prop.get_instance_id()] = true
 			prop.take_damage(damage, swing_direction, knockback_multiplier)
-			SFX.play_melee_furniture_hit()
+			SFX.play_at_contact(world, &"melee_hit_furniture", prop.global_position)
 			accepted = true
 			if not _furniture_feedback_sent:
 				_furniture_feedback_sent = true

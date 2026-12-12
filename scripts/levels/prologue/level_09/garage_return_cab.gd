@@ -215,7 +215,7 @@ func set_employee_seated(seated: bool, instant: bool = false) -> void:
 	if seated:
 		_seat_start = employee.position
 		_seat_age = 0.0
-		employee.play(&"sit_down")
+		employee.play(&"sit_down", SIT_SECONDS)
 		employee.set_cabin_clip_enabled(true)
 	else:
 		employee.set_cabin_clip_enabled(false)

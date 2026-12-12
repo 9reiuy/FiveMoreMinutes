@@ -7,6 +7,7 @@ const SMOKE_LIMIT := 80
 const FLASH := 0.0
 const SPARK := 1.0
 const CONTACT_FLASH := 2.0
+const WHITE_SMOKE := 2.0
 const HOT_SHADER := preload("res://shaders/dream3d/firearm_flash_fx.gdshader")
 const SMOKE_SHADER := preload("res://shaders/dream3d/firearm_smoke_fx.gdshader")
 const FLASH_ATLAS := preload("res://art/Dream/VFX/PixelFX/firearm_flashes.png")
@@ -181,6 +182,28 @@ func impact(point: Vector3, normal: Vector3, surface: StringName, strength := 1.
 			+ Vector3.UP * _rng.randf_range(0.27, 1.32))
 		var smoke_tint := 1.0 if surface == &"glass" else 0.54
 		_add_smoke(start, motion, smoke_size, _rng.randf_range(0.38, 0.63), smoke_tint, smoke_strength)
+	_present()
+
+
+func scrape_metal(point: Vector3, axis: Vector3, strength := 1.0, smoke := 0.0) -> void:
+	if not visible:
+		return
+	var side := axis.cross(Vector3.UP).normalized()
+	var spark_count := clampi(roundi(9. * strength), 0, 14)
+	for index in spark_count:
+		var start := point + side * _rng.randf_range(-.085, .085)
+		var motion := axis * _rng.randf_range(5.2, 11.5) + side * _rng.randf_range(-2.1, 2.1)
+		motion.y = _rng.randf_range(.68, 1.92)
+		var size := Vector2(_rng.randf_range(.29, .72), _rng.randf_range(.052, .094))
+		_push(_hot_particles, HOT_LIMIT, Particle.new(start, motion, size,
+			_rng.randf_range(.15, .27), 4.3, -10.5, SPARK, _rng.randf(), _rng.randf_range(.78, 1.0)))
+	var smoke_count := clampi(roundi(9. * smoke), 0, 13)
+	for index in smoke_count:
+		var spread := side * _rng.randf_range(-.44, .44)
+		var start := point + spread + axis * _rng.randf_range(.03, .25)
+		var motion := axis * _rng.randf_range(.85, 3.9) + spread * 2.5 + Vector3.UP * _rng.randf_range(.18, 1.)
+		_add_smoke(start, motion, _rng.randf_range(.92, 1.42) * sqrt(smoke),
+			_rng.randf_range(.58, .98), WHITE_SMOKE, 1.0)
 	_present()
 
 

@@ -1,4 +1,5 @@
 extends RefCounted
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 ## Authored ground routes skirt the empty bay, then use the passage behind the hatch.
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const DESTINATIONS:Array[Vector2]=[Vector2(13.2,.65),Vector2(14.1,1.50),Vector2(13.2,2.35)]
@@ -20,7 +21,7 @@ func bind(owner_crew:Node3D,owner_art)->void:
 		var points:Array[Vector2]=[]
 		for point:Vector2 in ROUTES[index]:points.append(point*32.0)
 		points.append(DESTINATIONS[index]*32.0)
-		routes.append({"points":points,"index":0,"arrived":false,"facing":Vector2.RIGHT})
+		routes.append({"points":points,"walked":0.0,"index":0,"arrived":false,"facing":Vector2.RIGHT})
 	if crew.world.staff_story.crew_escaped:
 		finished=true
 		for index in crew.actors.size():
@@ -61,6 +62,7 @@ func advance(delta:float)->void:
 			route.facing=direction
 			var step:=minf(budget,distance)
 			actor.position+=direction*step
+			route.walked+=step
 			budget-=step
 		_pose(index,direction,not route.arrived)
 		actor._update_enemy_blink(delta)
@@ -78,4 +80,4 @@ func sync_room_visibility(revealed:bool)->void:
 func _pose(index:int,direction:Vector2,running:bool)->void:
 	var actor:EmployeeEnemy=crew.actors[index]
 	actor.work_activity.reset_pose()
-	actor.pose_escape_run(direction,age*15.0+index*1.7,running)
+	actor.pose_escape_run(direction,routes[index].walked*TAU/GAIT.RUN_DISTANCE+index*1.7,running)

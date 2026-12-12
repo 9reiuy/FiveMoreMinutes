@@ -10,6 +10,8 @@ uniform bool shade_chrome = true;
 uniform float active_row = 0.0;
 uniform vec2 glyph_span; // the newly typed ink, in native terminal pixels
 uniform float caret_x = 0.0;
+uniform float caret_head = 0.0;
+uniform vec2 caret_size = vec2(7.0, 12.0);
 uniform bool caret_lit = false;
 uniform float caret_delay = 0.0;
 uniform float key_age = 1.0;
@@ -17,7 +19,7 @@ uniform float strike_weight = 0.0;
 uniform float pulse : hint_range(0.0, 1.0) = 0.0;
 varying vec2 pixel;
 
-const vec3 GREEN_INK = vec3(0.055, 0.91, 0.19);
+const vec3 GREEN_INK = vec3(0.018, 0.91, 0.125);
 
 void vertex() {
 	pixel = VERTEX;
@@ -53,6 +55,18 @@ void fragment() {
 				? textureLod(printed, SCREEN_UV - vec2(slip * texel.x, 0.0), 0.0).rgb : vec3(0.0);
 		}
 	}
+	// The green signal excites the other two guns at either side of a new stroke.
+	if (at_tip && pulse > 0.0 && line_y >= 2.0 && line_y < 14.0
+			&& p.x >= glyph_span.x - 4.0 && p.x < glyph_span.y + 4.0) {
+		float held = key_age < caret_delay ? 0.65 : 0.0;
+		vec2 shift = vec2(floor(1.4 + 2.0 * pulse + held) * texel.x, 0.0);
+		float red = textureLod(printed, SCREEN_UV + shift, 0.0).g;
+		float blue = textureLod(printed, SCREEN_UV - shift, 0.0).g;
+		vec3 fringe = vec3(0.78 * max(red - 0.65 * blue, 0.0), 0.09 * max(red, blue),
+			0.96 * max(blue - 0.65 * red, 0.0));
+		float clearance = 1.0 - smoothstep(0.08, 0.53, original.g);
+		original = max(original, fringe * pulse * clearance);
+	}
 	if (at_feet) {
 		float band = smoothstep(9.5, 12.0, line_y) * (1.0 - smoothstep(15.8, 17.0, line_y));
 		float spread = 1.0 + floor(2.0 * kick + 0.5);
@@ -60,16 +74,14 @@ void fragment() {
 		vec3 fringe = bios_rgb_feet(printed, SCREEN_UV, texel, spread, drop, vec3(0.0, 1.0, 0.0));
 		// Displaced light settles beneath the green strokes without whitening their cores.
 		float clearance = 1.0 - smoothstep(0.12, 0.55, original.g);
-		float strength = log_line ? 0.31 + 0.86 * kick : 0.25;
+		float strength = log_line ? 0.29 + 0.63 * kick : 0.25;
 		original = max(original, fringe * band * strength * clearance);
 	}
 	if (at_tip && caret_lit) {
-		// The block covers the freshly struck glyph for a beat, then steps ahead.
-		float head = key_age < caret_delay ? max(glyph_span.x, glyph_span.y - 3.0) : caret_x;
 		float sweep = smoothstep(0.0, 0.026, key_age) * (1.0 - smoothstep(0.035, 0.085, key_age));
 		float curl = floor(0.5 + 11.0 * strike_weight * sweep * (1.0 - smoothstep(2.0, 13.0, line_y)));
-		float x = p.x - head + curl;
-		if (x >= 0.0 && x < 7.0 && line_y >= 2.0 && line_y < 14.0) {
+		float x = p.x - caret_head + curl;
+		if (x >= 0.0 && x < caret_size.x && line_y >= 2.0 && line_y < 2.0 + caret_size.y) {
 			original = GREEN_INK * mix(0.84, 1.0, pulse);
 		}
 		if (line_y >= 14.0 && line_y < 16.0 && pulse > 0.0) {
@@ -78,7 +90,8 @@ void fragment() {
 			float red_tail = step(4.0, tail) - step(9.0, tail);
 			float blue_tail = step(-3.0, tail) - step(2.0, tail);
 			vec3 fringe = vec3(red_tail, 0.58 * green_tail, 0.88 * blue_tail);
-			original = max(original, fringe * pulse * (16.0 - line_y) * 0.40);
+			float clearance = 1.0 - smoothstep(0.12, 0.55, original.g);
+			original = max(original, fringe * pulse * (16.0 - line_y) * 0.30 * clearance);
 		}
 	}
 	COLOR = vec4(original, 1.0);

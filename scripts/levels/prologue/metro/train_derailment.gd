@@ -2,6 +2,8 @@ extends Node3D
 ## One-way, floor-owned destruction clock. Gameplay and scenery retire together.
 const CONSIST := preload("res://scripts/levels/prologue/metro/train_chapter_consist.gd")
 const PARTICLES := preload("res://scripts/dream/elemental_particles_3d.gd")
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
+const SPATIAL := preload("res://scripts/audio/mechanical_audio.gd")
 const INTERVAL := 20.0
 const WARNING_SECONDS := 2.0
 const RETIRE_DISTANCE := CONSIST.D.TRAIN_LENGTH + CONSIST.D.CAR_LENGTH
@@ -18,6 +20,8 @@ var retired: Dictionary = {}
 var wrecks: Array[Dictionary] = []
 var effects: Node3D
 var _last_clock_usec := 0
+var _strain: AudioStreamPlayer3D
+var _shift: AudioStreamPlayer3D
 var _travel := 0.0
 var _fatal_rocket_hit := false
 var _death_drift_distance := 0.0
@@ -27,6 +31,8 @@ func configure(owner_world: Node3D, player_train: CONSIST) -> void:
 	world = owner_world
 	consist = player_train
 	name = "TrainDerailment"
+	_strain = SPATIAL.voice(self, &"CouplerStrain", CONTACTS.STRAIN, Vector3.ZERO, -19.0, 42.0, &"Environment")
+	_shift = SPATIAL.voice(self, &"CouplerShift", CONTACTS.SHIFT, Vector3.ZERO, -17.5, 42.0, &"Environment")
 	effects = PARTICLES.new()
 	effects.name = "CarExplosionEffects"
 	add_child(effects)
@@ -53,6 +59,7 @@ func update_clock(enabled: bool) -> void:
 
 func advance(real_delta: float) -> void:
 	if world.player.dead or next_car >= CONSIST.CAR_COUNT: return
+	var previous := elapsed_real
 	elapsed_real += maxf(0.0,real_delta)
 	while next_car < CONSIST.CAR_COUNT and elapsed_real+.00001 >= _next_deadline_real:
 		_derail(next_car)
@@ -62,7 +69,14 @@ func advance(real_delta: float) -> void:
 	if next_car < CONSIST.CAR_COUNT:
 		var remaining := _next_deadline_real - elapsed_real
 		if remaining <= WARNING_SECONDS:
-			consist.warn_derailment(next_car,1.-remaining/WARNING_SECONDS)
+			var progress := 1.0 - remaining / WARNING_SECONDS
+			var before := 1.0 - (_next_deadline_real - previous) / WARNING_SECONDS
+			consist.warn_derailment(next_car, progress)
+			# Only the current pulse survives a long frame. Do not play both at once.
+			if before < .04 and progress >= .04 and progress < .50:
+				CONTACTS.plant(_strain, coupling_position(next_car))
+			elif before < .50 and progress >= .50 and progress < .92:
+				CONTACTS.plant(_shift, coupling_position(next_car))
 
 
 func derail_through(target_car: int) -> bool:
@@ -77,6 +91,7 @@ func derail_through(target_car: int) -> bool:
 
 
 func _derail(index: int, burst := true, leave_tracks := false) -> void:
+	_stop_strain()
 	retired[index] = true
 	var occupied: bool = world._room_id_at_position(world.player.body_collision.global_position) == index
 	# Retire occupants before removing floor support, so death effects cannot
@@ -126,7 +141,14 @@ func _detonate_coupling(index: int) -> void:
 	world.request_camera_impulse(&"heavy",Vector2.LEFT)
 
 
+func _stop_strain() -> void:
+	if _strain != null:
+		_strain.stop()
+		_shift.stop()
+
+
 func cancel_warning() -> void:
+	_stop_strain()
 	if next_car<CONSIST.CAR_COUNT and _next_deadline_real-elapsed_real<=WARNING_SECONDS:
 		consist.restore_cabin_power(next_car)
 

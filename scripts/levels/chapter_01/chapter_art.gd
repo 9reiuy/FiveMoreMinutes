@@ -18,11 +18,18 @@ const MINI_FORKLIFT := preload("res://scripts/dream/props/mini_forklift_3d.gd")
 const FORKLIFT_DRIVE := preload("res://scripts/dream/props/drivable_forklift.gd")
 const WAREHOUSE := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
 const FREIGHT := preload("res://scripts/levels/chapter_01/freight_art.gd")
+const AFTERSHOCK := preload("res://scripts/levels/chapter_01/passage_aftershock.gd")
+var aftershock: AFTERSHOCK
+const SERVICE_BRIDGE := preload("res://scripts/levels/chapter_01/hangar_service_bridge.gd")
+var service_bridge: SERVICE_BRIDGE
+const STAFF_TRANSFER := preload("res://scripts/levels/chapter_01/staff_transfer.gd")
+var transfer: STAFF_TRANSFER
 const LOGISTICS_HUB := preload("res://scripts/levels/chapter_01/logistics_hub_art.gd")
 const INCLINED_LIFT := preload("res://scripts/levels/chapter_01/inclined_lift.gd")
 const LANDING_DUST := preload("res://scripts/levels/chapter_01/cargo_landing_dust.gd")
 const PASSAGE_SHADE := preload("res://scripts/levels/chapter_01/passage_shade.gdshader")
 const ATTACK_WARNING := preload("res://shaders/dream3d/h06_attack_warning.gdshader")
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const HANGAR_AMBIENT := .068
 const HANGAR_KEY := .11
@@ -86,6 +93,7 @@ var _hatch_open := false
 var hatch_motion: Tween
 var threshold_shutter: Node3D
 var threshold_open := 0.0
+var _threshold_opening := false
 var west_entry_closed := false
 var forklift: FORKLIFT_DRIVE
 var warehouse_floor: ShaderMaterial
@@ -128,6 +136,9 @@ func plan_region(id: PLAN.Visit, gate_state: Dictionary) -> void:
 	if id==PLAN.Visit.GALLERY:
 		security_wall = _make_security_wall(Vector4(-10.58,-9.45,7.15,8.60),Vector4(-26.0,-25.0,-11.95,-10.35),0.08,0.96)
 		security_entry_wall = _make_security_wall(Vector4.ZERO,Vector4(-10.50,-8.65,1000.0,1001.0),0.08,0.88)
+	elif id==PLAN.Visit.EMPTY_HANGAR:
+		warehouse_floor = _make_freight_deck()
+		warehouse_wall = _make_warehouse_wall()
 	elif id==PLAN.Visit.WEST:
 		warehouse_floor = _make_warehouse_deck()
 		warehouse_wall = _make_warehouse_wall()
@@ -156,7 +167,7 @@ func plan_region(id: PLAN.Visit, gate_state: Dictionary) -> void:
 		if world.get_meta(&"h06_cargo_enabled",true):
 			arena_cargo = CRAWLER_CARGO.new()
 			floor_root.add_child(arena_cargo)
-			for i in CRAWLER_CARGO.FOOTPRINTS.size(): build_steps.append(arena_cargo.prepare_slot.bind(self,i))
+			for i in CRAWLER_CARGO.TINTS.size(): build_steps.append(arena_cargo.prepare_slot.bind(self,i))
 	if id in [PLAN.Visit.GALLERY,PLAN.Visit.WEST,PLAN.Visit.EMPTY_HANGAR,PLAN.Visit.FREIGHT,PLAN.Visit.STAFF]:
 		build_steps.append(m.prepare_window_finishes)
 	if id in [PLAN.Visit.GALLERY,PLAN.Visit.EMPTY_HANGAR]:
@@ -243,7 +254,10 @@ func _build_endfield_hangar_hardware_and_h06(_vehicle_exit := true) -> void:
 	if visit==PLAN.Visit.GALLERY:
 		for key: String in ["bay_apron","search"]:
 			slab(key,PLAN.LOWER[key],0,.22,m.base_concrete)
-	rear_leaf = slab("RearCargoDoor",PLAN.REAR_GATE,4.40,4.40,fittings.shutter)
+	# Viewed from behind, this foreground shutter should match the cut wall.
+	# The freight side owns the full-height breakaway leaf.
+	var rear_height := .65 if visit==PLAN.Visit.EMPTY_HANGAR else 4.40
+	rear_leaf = slab("RearCargoDoor",PLAN.REAR_GATE,rear_height,rear_height,fittings.shutter)
 	cutout.register_tree(rear_leaf)
 	_fixture_body("FreightShutter",PLAN.REAR_GATE)
 
@@ -408,7 +422,7 @@ func _build_region_shell() -> void:
 		var areas := PLAN.visit_areas(visit,not upper)
 		for key: String in areas:
 			if key in ["spur","east","north","hangar","understairs","monitor_threshold","west_threshold"]: continue
-			if key in ["arena","boarding_bridge"]: continue
+			if key in ["arena","boarding_bridge","bridge_gap"]: continue
 			if not upper and key=="landing": continue
 			var r: Rect2 = areas[key]
 			if key == "stair":
@@ -434,7 +448,11 @@ func _build_region_shell() -> void:
 				if visit==PLAN.Visit.FREIGHT: finish = FITTINGS.Deck.FREIGHT
 				if key=="pit": finish = FITTINGS.Deck.GRAPHITE
 				var material := fittings.floor_material(finish)
-				if visit==PLAN.Visit.WEST and warehouse_floor!=null and not key in ["observation","206","secret"]:
+				if visit==PLAN.Visit.EMPTY_HANGAR and key in ["bay_apron","search","winch_turn","power_link","power_bend","winch_well","service_exit"]:
+					material = warehouse_floor
+				elif key.begins_with("salvage_"):
+					material = LOGISTICS_HUB.floor_material()
+				elif visit==PLAN.Visit.WEST and warehouse_floor!=null and not key in ["observation","206","secret"]:
 					material = warehouse_floor
 				elif visit==PLAN.Visit.FREIGHT and freight_floor!=null:
 					material = freight_floor
@@ -444,7 +462,7 @@ func _build_region_shell() -> void:
 					material = _make_security_deck(Vector2(2.0,2.0),Color("7b8891"),0.84,Vector4.ZERO,Vector4(-10.50,-8.65,1000.0,1001.0),0.08)
 				if key=="secret": material = service_art.floor_tile
 				elif key=="secret_mouth": material = service_art.access_floor
-				elif key in ["duty","canteen","lockers","clinic","arena_link","armory"]: material = LOGISTICS_HUB.floor_material()
+				elif key in ["duty","canteen","lockers","clinic","arena_link","armory","transfer_bay"]: material = LOGISTICS_HUB.floor_material()
 				var deck := slab(key,r,top,.22,material)
 				if key in ["secret","secret_mouth"]: _conceal_secret(deck)
 				if FITTINGS.SERVICE_GRATES.has(key) and visit!=PLAN.Visit.STAFF:
@@ -490,6 +508,8 @@ func _build_region_props() -> void:
 
 func _build_region_prop(key: String) -> void:
 	if key == "forklift": return
+	# The rescue annex uses the same plan coordinates as a different streamed deck.
+	if visit==PLAN.Visit.STAFF and not key.begins_with("clinic_"): return
 	var r: Rect2 = PLAN.PROPS[key][0]
 	var upper := PLAN.visit_contains(visit,r.get_center(),false)
 	if not upper and not PLAN.visit_contains(visit,r.get_center(),true): return
@@ -550,6 +570,7 @@ func _build_region_prop(key: String) -> void:
 	add_body(key,r,upper)
 
 func _build_forklift() -> void:
+	if visit==PLAN.Visit.STAFF: return # The rescue bay owns its truck and retry state.
 	var state: Dictionary = world.get("forklift_restore_state")
 	if state.is_empty():
 		if visit != PLAN.Visit.WEST: return
@@ -667,6 +688,35 @@ func _build_freight() -> void:
 	add_body("RearPersonnelLimit",PLAN.REAR_GATE,false)
 	add_body("RampPersonnelLimit",Rect2(PLAN.MACHINE_RAMP.position.x,PLAN.MACHINE_RAMP.end.y-.1,PLAN.MACHINE_RAMP.size.x,.20),false)
 	_build_freight_ramp()
+	_build_cut_deck()
+	var entry_lamp := OmniLight3D.new()
+	floor_root.add_child(entry_lamp)
+	entry_lamp.position = Vector3(16.2,3.8,17.5)
+	entry_lamp.light_color = Color("ffda92")
+	entry_lamp.light_energy = 3.2
+	entry_lamp.omni_range = 11.
+
+func _build_cut_deck() -> void:
+	var fm := FREIGHT.materials()
+	for area: Rect2 in [PLAN.CUT_DECK,PLAN.CUT_MOUTH]:
+		FREIGHT.build_grate_deck_mesh(floor_root,"H06Crossing",area,freight_floor,0.,true,false)
+	# Machines pass the sill, players stay on the marked cross-dock.
+	var sill := Rect2(PLAN.CUT_MOUTH.position.x,85.9,PLAN.CUT_MOUTH.size.x,.2)
+	add_body("CutPersonnelLimit",sill,false)
+	fixture_barriers.append(sill)
+	M.box(floor_root,"CrossingSill",Vector3(sill.size.x,.19,.18),Vector3(sill.get_center().x,.10,86.),fm.safety_yellow)
+	for z in [68.65,80.35]:
+		var end_x := PLAN.CUT_MOUTH.position.x if z>75. else PLAN.CUT_DECK.end.x
+		M.box(floor_root,"CrossingBeam",Vector3(end_x-29.,.45,.32),Vector3((end_x+29.)*.5,-.18,z),fm.trench_steel)
+		for x in range(30,int(end_x),3):
+			M.box(floor_root,"CrossingStripe",Vector3(1.45,.025,.27),Vector3(x,.06,z),fm.safety_yellow)
+	for at in [Vector3(36.,5.5,74.),Vector3(45.,5.5,75.),Vector3(56.,5.5,80.),Vector3(51.,4.3,96.),Vector3(65.,4.3,94.)]:
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("ffd491") if at.z>90. else Color("a0d6ef")
+		lamp.light_energy = 3.2
+		lamp.omni_range = 10.
+		lamp.position = at
+		floor_root.add_child(lamp)
 
 func _aim_dock_lamp(at: Vector2) -> void:
 	var ray := Vector3(at.x,.02,at.y)-rear_worklamp.position
@@ -775,6 +825,10 @@ func _build_region_features() -> void:
 				_fixture_body("ReturnHangarAirWall"+edge,PLAN.RETURN_AIR_WALLS[edge])
 			_build_tracks()
 			_build_secret()
+			service_bridge = SERVICE_BRIDGE.new()
+			service_bridge.name = "ServiceWinch"
+			floor_root.add_child(service_bridge)
+			service_bridge.build(self)
 		PLAN.Visit.FREIGHT:
 			_build_freight()
 		PLAN.Visit.STAFF:
@@ -783,9 +837,20 @@ func _build_region_features() -> void:
 				var div_h := 0.94 if is_ctrl_window else 2.44
 				_divider("StaffPartition",screen,0,div_h,false,lounge_wall)
 			LOGISTICS_HUB.build_hub(self)
+			transfer = STAFF_TRANSFER.new()
+			transfer.name = "SouthTransferBay"
+			floor_root.add_child(transfer)
+			transfer.build(self)
 			_console("clinic",PLAN.MEDICINE,0)
 		PLAN.Visit.ARENA:
 			inclined_lift.build(self)
+	if visit in [PLAN.Visit.EMPTY_HANGAR,PLAN.Visit.FREIGHT,PLAN.Visit.STAFF]:
+		aftershock = AFTERSHOCK.new()
+		aftershock.name = "FreightDynamicContainers_Overhead"
+		floor_root.add_child(aftershock)
+		aftershock.build(self)
+		if service_bridge!=null: service_bridge.fit_watchroom()
+		if transfer!=null: transfer.connect_yard()
 	_build_arrows()
 
 func _fixture_body(title: String, rect: Rect2) -> void:
@@ -858,6 +923,8 @@ func open_hatch(open: bool) -> void:
 	if not is_instance_valid(hatch_leaf): return
 	if open and not _hatch_open and hatch_leaf.is_visible_in_tree():
 		SFX.play_world_sfx_3d(&"h06_hatch_open", hatch_leaf.global_position, 0.0, 22.0)
+	if not open and _hatch_open:
+		MECHANICS.cue(hatch_leaf, &"HatchLatch", MECHANICS.RAIL_CLOSE, Vector3(-.93, .025, -.33), -17.5, 17.0, 1.25)
 	_hatch_open = open
 	if hatch_motion and hatch_motion.is_valid(): hatch_motion.kill()
 	hatch_motion = hatch_leaf.create_tween()
@@ -931,16 +998,17 @@ func _build_arrows() -> void:
 		Vector3(-38.6,-24.5,180),Vector3(-31.5,-14.2,-90),Vector3(-18.5,-5,180)]
 	for mark: Vector3 in upper_marks:
 		if PLAN.visit_contains(visit,Vector2(mark.x,mark.y),false): _arrow(Vector3(mark.x,3.065,mark.y),mark.z)
-	for mark: Vector3 in [Vector3(-14,8,-90),Vector3(.5,11,180),Vector3(.5,18.6,180),Vector3(-5,34.4,180),
+	for mark: Vector3 in [Vector3(-14,8,-90),Vector3(.5,11,-90),Vector3(16,18.7,90),Vector3(6.3,19.4,90),Vector3(.5,18.6,180),Vector3(-5,34.4,180),
 			Vector3(-2,51.4,180),Vector3(10,61,-90),Vector3(12.5,78,180),Vector3(22,89,-90),
-			Vector3(55,88,-90),Vector3(69,75,0),Vector3(63,52,0),Vector3(54.5,41,90),Vector3(51,34,90),
+			Vector3(45.9,89.2,-142),Vector3(50,96,-90),Vector3(58,96,-90),Vector3(65,95,0),Vector3(69,75,0),Vector3(63,52,0),Vector3(54.5,41,90),Vector3(51,34,90),
 			Vector3(43.2,34,90),Vector3(38.0,23.5,0),Vector3(38,15.5,0)]:
+		if visit==PLAN.Visit.EMPTY_HANGAR: continue
 		if PLAN.visit_contains(visit,Vector2(mark.x,mark.y),true): _arrow(Vector3(mark.x,.025,mark.y),mark.z)
 
 func _console(key: String, at: Vector2, y: float) -> void:
 	var r := Rect2(at-Vector2(.63,.32),Vector2(1.26,.64))
 	slab("Station",r,y+.88,.88,charcoal)
-	lamps[key] = slab("StationPanel",r.grow(-.11),y+.94,.06,m.monitor_glow)
+	lamps[key] = WAREHOUSE.indicator(floor_root,"StationPanel",Vector3(1.06,.066,.44),Vector3(at.x,y+.908,at.y),m.monitor_glow)
 	add_body("Station",r,PLAN.UPPER_GATES.has(key))
 	if key=="clinic":
 		slab("MedicalCross",Rect2(at.x-.24,at.y-.055,.48,.11),y+.951,.012,white)
@@ -1202,6 +1270,9 @@ func _set_west_shutter_open(key: String, opened: bool, instant: bool) -> void:
 		bay.curtain.scale.y = target
 		bay.moving = false
 		return
+	# Keep the roller at the lintel even as the curtain scales down.
+	MECHANICS.cue(bay.curtain, &"ShutterMotor", MECHANICS.ROLLER_UP if opened else MECHANICS.ROLLER_DOWN,
+			Vector3.ZERO, -13.5 if opened else -14.5, 56.0, .99 if key == "archive" else 1.0)
 	bay.moving = true
 	var tween: Tween = bay.curtain.create_tween()
 	west_shutter_tweens[key] = tween
@@ -1246,7 +1317,8 @@ func _build_west_threshold() -> void:
 	m.box(threshold_shutter,"BottomRail",Vector3(3.80,.07,.085),Vector3.DOWN*(HEAD-.035),fittings.graphite)
 	for side: int in [-1,1]:
 		m.box(threshold_shutter,"DoorReflector",Vector3(.36,.053,.081),Vector3(side*1.40,-HEAD+.31,0),m.steel_rail)
-	threshold_open = 1.0 if visit==PLAN.Visit.WEST else 0.0
+	_threshold_opening = visit == PLAN.Visit.WEST
+	threshold_open = 1.0 if _threshold_opening else 0.0
 	threshold_shutter.scale.y = lerpf(1.0,.025,threshold_open)
 	if visit==PLAN.Visit.GALLERY:
 		# A sightline through the opening shows the actual first tiles of the west wing
@@ -1264,6 +1336,9 @@ func update_west_threshold(p: Vector2, delta: float) -> void:
 	if visit==PLAN.Visit.GALLERY and world.staff_story.monitoring_shutter_open:open=true
 	var next := move_toward(threshold_open,1.0 if open else 0.0,delta*(3.7 if open else 2.55))
 	if is_equal_approx(threshold_open,next): return
+	if open != _threshold_opening:
+		_threshold_opening = open
+		MECHANICS.rail(threshold_shutter, open, Vector3.ZERO, .27 if open else .39, -17.5)
 	threshold_open = next
 	threshold_shutter.scale.y = lerpf(1.0,.025,next)
 
@@ -1334,6 +1409,7 @@ func _outline(e: Array,upper: bool) -> void:
 	# Lower front edges keep the working surface legible in the standing camera.
 	var tall_wall_h := 4.42 if visit==PLAN.Visit.WEST else (4.35 if visit==PLAN.Visit.FREIGHT else (4.20 if visit==PLAN.Visit.STAFF else 2.45))
 	var front_wall_h := .87 if visit==PLAN.Visit.WEST else .65
+	if e[0] in ["winch_well","power_link","power_bend"]: tall_wall_h = 3.44
 	var height := front_wall_h if n.y > 0 else tall_wall_h
 	var y := PLAN.upper_height((a+b)*.5) if upper else 0.0
 	if e[0]=="stair":
@@ -1342,7 +1418,7 @@ func _outline(e: Array,upper: bool) -> void:
 			Vector3(a.x,1.53,(a.y+b.y)*.5),amber)
 		rail.rotation.x = atan2(3.04,9.5)
 	else:
-		var wall_finish: Material = warehouse_wall if visit==PLAN.Visit.WEST and warehouse_wall!=null else (freight_wall if visit==PLAN.Visit.FREIGHT and freight_wall!=null else (lounge_wall if visit==PLAN.Visit.STAFF and lounge_wall!=null else white))
+		var wall_finish: Material = warehouse_wall if visit in [PLAN.Visit.WEST,PLAN.Visit.EMPTY_HANGAR] and warehouse_wall!=null else (freight_wall if visit==PLAN.Visit.FREIGHT and freight_wall!=null else (lounge_wall if visit==PLAN.Visit.STAFF and lounge_wall!=null else white))
 		if e[0]=="observation" and security_wall!=null: wall_finish = security_wall
 		elif e[0]=="206" and security_entry_wall!=null: wall_finish = security_entry_wall
 		if visit==PLAN.Visit.FREIGHT:
@@ -1397,7 +1473,7 @@ func build_gate(key: String) -> void:
 			var pz := lerpf(r.position.y+.10,r.end.y-.10,float(idx)/3.0)
 			M.box(intact,"BarrierStanchion",Vector3(.16,1.22,.16),Vector3(cx,floor_y+.61,pz),wm.safety_yellow if idx in [0,3] else steel_mat)
 			if idx in [0,3]:
-				M.box(intact,"BarrierBeacon",Vector3(.12,.14,.12),Vector3(cx,floor_y+1.29,pz),wm.beacon_red)
+				WAREHOUSE.indicator(intact,"BarrierBeacon",Vector3(.17,.14,.17),Vector3(cx,floor_y+1.29,pz),wm.beacon_red)
 		cutout.register_tree(intact)
 
 		var broken := Node3D.new()
@@ -1418,8 +1494,12 @@ func build_gate(key: String) -> void:
 	bar.reparent(leaf,true)
 	gates[key] = [add_body("Gate_"+key,r,upper),leaf,upper]
 
-func set_gate(key: String,locked: bool) -> void:
+func set_gate(key: String,locked: bool, audible := false) -> void:
 	if not closed.has(key) and not gates.has(key): return
+	if audible and closed.get(key) != locked and gates.has(key) and live:
+		var r: Rect2 = PLAN.GATES[key]
+		var at := Vector3(r.get_center().x, .85 + (3.04 if PLAN.UPPER_GATES.has(key) else 0.0), r.get_center().y)
+		MECHANICS.cue(floor_root, StringName("Latch_" + key), MECHANICS.LOCK, at, -17.5, 23.0, 1.0 if locked else 1.09)
 	closed[key] = locked
 	if not gates.has(key): return
 	var g: Array = gates[key]

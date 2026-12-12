@@ -23,6 +23,16 @@ class Tailgate extends RefCounted:
 		_case = gun_case
 		_case_center_x = gun_case.position.x
 
+	# Signed fraction of travel, relative to the two physical end stops.
+	func slide_fraction() -> float:
+		return clampf((_case.position.x - _case_center_x) / CASE_TRAVEL, -1.0, 1.0)
+
+	func case_anchor() -> Node3D:
+		return _case
+
+	func lid_anchor() -> Node3D:
+		return _hinge
+
 	func set_lift(amount: float) -> void:
 		# The loaded hatch can lift clear of the case and return to this stop.
 		var angle := _rest + MAX_LIFT * clampf(amount, 0.0, 1.0)

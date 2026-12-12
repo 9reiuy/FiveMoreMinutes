@@ -237,7 +237,7 @@ func _fire_pair(target: Vector2) -> void:
 	if _boss.current_ammo <= 0:
 		reload_seconds_left = RELOAD_SECONDS
 		_shot_wait = 0.0
-		EmployeeEnemy.SFX.play_weapon_reload()
+		EmployeeEnemy.SFX.play_at_contact(_world, &"weapon_reload", _boss.global_position, .8, 24.0)
 
 
 func _clamp_muzzle(muzzle: Vector2) -> Vector2:

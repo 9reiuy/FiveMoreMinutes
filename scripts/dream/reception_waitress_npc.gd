@@ -64,6 +64,7 @@ var blink_phase_left: float = 0.0
 var breath_time: float = 0.0
 var breath_presenter: WeakRef
 const BREATH := preload("res://scripts/story/humanoid_breath.gd")
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
 
 var interaction_targeted: bool = false
 
@@ -236,34 +237,26 @@ func _update_breathing(delta: float) -> void:
 
 
 func get_idle_breath_lift() -> float:
-	return BREATH.sample(breath_time) * 1.05
+	return get_idle_breath_pose().x
+
+
+func get_idle_breath_pose() -> Vector3:
+	return BREATH.pose(breath_time) * 1.05
 
 
 func _update_blinking(delta: float) -> void:
 	if head == null:
 		return
-
-	if blink_phase == 0:
-		# Waiting for next blink
+	if blink_phase_left <= 0:
 		blink_timer -= delta
-		if blink_timer <= 0.0:
-			blink_phase = 1
-			blink_phase_left = 0.06
-			head.texture = head_frame_blink
-	elif blink_phase == 1:
-		# Half-blink phase
-		blink_phase_left -= delta
-		if blink_phase_left <= 0.0:
-			blink_phase = 2
-			blink_phase_left = 0.06
-			head.texture = head_frame_closed
-	elif blink_phase == 2:
-		# Fully closed phase
-		blink_phase_left -= delta
-		if blink_phase_left <= 0.0:
-			blink_phase = 0
-			head.texture = head_frame_open
-			_reset_blink_delay()
+		if blink_timer > 0:
+			return
+		blink_phase_left = RIG.duration(&"blink")
+	blink_phase_left = maxf(0, blink_phase_left - delta)
+	blink_phase = RIG.face_cell(&"blink", RIG.duration(&"blink") - blink_phase_left)
+	head.texture = [head_frame_open, head_frame_blink, head_frame_closed][blink_phase]
+	if blink_phase_left == 0:
+		_reset_blink_delay()
 
 
 func _reset_blink_delay() -> void:

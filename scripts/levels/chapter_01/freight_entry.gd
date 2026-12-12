@@ -131,6 +131,11 @@ func advance(delta: float, feet: Vector2) -> void:
 			var arrived := Vector2(model.position.x,model.position.z).distance_squared_to(takeoff)<.05*.05
 			if arrived or phase_age>=BREACH_TIMEOUT:
 				_world.checkpoint = _world.Save.CHASE
+				# Sidestepping farther east puts the runner farther from the first
+				# marked crossing. Allow the return step only on the initial breach.
+				var extra_metres := clampf(feet.x-2.4,0.,4.5)
+				if feet.y<PLAN.LOWER.east_bank.position.y:
+					_world.chase_grace = 1.4 + extra_metres/maxf(1.,_world.player.movement_speed/MOTION.PIXELS)
 				_world.chase_distance = _world.mech_path.get_closest_offset(Vector2(model.position.x,model.position.z))
 				_set_phase(Phase.DONE)
 
@@ -164,6 +169,7 @@ func _emit_impact(rupture: bool) -> void:
 	if is_instance_valid(_world.night_lighting):
 		_world.night_lighting.flash_muzzle_world(at+through*.42,&"shotgun" if rupture else &"basic")
 	_world.SFX.play_world_sfx_3d(RAM_SOUNDS[hit_count-1],at,0.0,37.)
+	_world.blockout.aftershock.hit(_hit_point,_world._feet(),1.31 if rupture else .5+.13*hit_count)
 	_world.request_camera_impulse(&"heavy" if rupture else &"medium",_hit_direction)
 	if rupture:
 		var effects: Node3D = _world._ensure_freight_burn().effects

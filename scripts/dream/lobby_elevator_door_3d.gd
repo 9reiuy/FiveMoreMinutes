@@ -133,6 +133,8 @@ func _update_lobby_status() -> void:
 
 func open_doors(duration: float=.45) -> Signal:
 	if doors_open and current_state==State.OPEN:return doors_opened
+	if doors_open != true:
+		MECHANICS.rail(self, true, Vector3(.55, 1.75, 0), duration, -17.5)
 	doors_open=true;update_state(State.OPENING)
 	if is_instance_valid(door_collider_2d):door_collider_2d.set_deferred("collision_layer",0)
 	if is_instance_valid(door_shape_2d):door_shape_2d.set_deferred("disabled",true)
@@ -146,6 +148,8 @@ func open_doors(duration: float=.45) -> Signal:
 
 func close_doors(duration: float=.45) -> Signal:
 	if not doors_open and current_state==State.CLOSED:return doors_closed
+	if doors_open != false:
+		MECHANICS.rail(self, false, Vector3(.55, 1.75, 0), duration, -17.5)
 	doors_open=false;update_state(State.CLOSING)
 	if door_tween!=null and door_tween.is_valid():door_tween.kill()
 	door_tween=create_tween().set_parallel(true)

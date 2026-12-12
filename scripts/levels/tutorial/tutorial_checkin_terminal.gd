@@ -12,14 +12,15 @@ signal button_hover_changed(hovered: bool)
 signal sign_in_clicked
 
 const STYLE := preload("res://scripts/ui/ohi_terminal_style.gd")
+const KEYSTROKE := preload("res://scripts/ui/terminal_keystroke.gd")
 const TEXT_PHOSPHOR := preload("res://shaders/ui/tutorial_bios_phosphor.gdshader")
 
 const VIEWPORT_SIZE := STYLE.SIZE
 const COLOR_BG := Color(0.0, 0.0, 0.0, 1.0)
-const COLOR_GREEN_CORE := Color("#28d855")
-const COLOR_GREEN_BRIGHT := Color("#37ec60")
-const COLOR_GREEN_FILL := Color("#1db746")
-const COLOR_GREEN_DIM := Color("#117637")
+const COLOR_GREEN_CORE := Color("#0bd826")
+const COLOR_GREEN_BRIGHT := Color("#12ec2f")
+const COLOR_GREEN_FILL := Color("#0ab724")
+const COLOR_GREEN_DIM := Color("#08761b")
 const COLOR_BLACK := Color(0.0, 0.0, 0.0, 1.0)
 
 const OHI_BLOCK_LOGO := STYLE.LOGO
@@ -48,7 +49,6 @@ const GREET_CHAR_INTERVAL := 0.075
 const GREET_SPACE_INTERVAL := 0.040
 const GREET_LINE_GAP := 0.23
 const PRINT_FONT_SIZE := 12
-const PHOSPHOR_DECAY := 0.15
 const BLINK_PERIOD := 1.0
 const CURSOR_TRAIL_COUNT := 5
 const MOUSE_SENSITIVITY := 0.58
@@ -103,7 +103,8 @@ var _bottom_right_lbl: Label
 var _boot_log: RichTextLabel
 var _boot_log_raw := ""
 var _boot_phosphor := ShaderMaterial.new()
-var _key_age := 1.0
+var _keystroke := KEYSTROKE.new()
+var _key_origin := 0.0
 var _printing_row := 0
 var _main_screen: VBoxContainer
 var _logo_group: HBoxContainer
@@ -492,6 +493,7 @@ func _add_text_phosphor(layer_name: String, material: ShaderMaterial) -> BackBuf
 	effect.size = Vector2(VIEWPORT_SIZE)
 	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	material.shader = TEXT_PHOSPHOR
+	material.set_shader_parameter("caret_size", KEYSTROKE.BLOCK_SIZE)
 	effect.material = material
 	copy.add_child(effect)
 	return copy
@@ -509,6 +511,7 @@ func _install_boot_phosphor() -> void:
 		_boot_phosphor.set_shader_parameter("text_bounds", Vector4(log_rect.position.x, log_rect.end.x, log_rect.position.y, pitch))
 		_boot_phosphor.set_shader_parameter("chrome_rows", Vector2(header.position.y, footer.position.y))
 		if _boot_log_raw.is_empty():
+			_key_origin = log_rect.position.x
 			_boot_phosphor.set_shader_parameter("glyph_span", Vector2(log_rect.position.x, log_rect.position.x))
 			_boot_phosphor.set_shader_parameter("caret_x", log_rect.position.x)
 		copy.rect = Rect2(log_rect.position.x, header.position.y, log_rect.size.x, footer.end.y - header.position.y).grow(8.0)
@@ -527,7 +530,7 @@ func _update_boot_strike(previous_text: String) -> void:
 	if syncing:
 		previous_line = line.left(line.rfind(" ") + 1)
 	var strong_strike := (row == 0 and line.length() == 3) or line.ends_with(".") or line.ends_with(" OK") or syncing
-	var catchup := 0.018
+	var catchup := KEYSTROKE.SETTLE_SECONDS
 	if line.length() == 1:
 		catchup = 0.083
 	elif line.length() == 2 or syncing:
@@ -537,22 +540,21 @@ func _update_boot_strike(previous_text: String) -> void:
 
 
 func _strike(material: ShaderMaterial, row: int, origin: float, previous: String, line: String, delay: float, weight: float) -> void:
-	var start_x := origin + _pixel_font.get_string_size(previous, HORIZONTAL_ALIGNMENT_LEFT, -1, PRINT_FONT_SIZE).x
-	var end_x := origin + _pixel_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, PRINT_FONT_SIZE).x
-	var gap := 0.0 if line.is_empty() else _pixel_font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, PRINT_FONT_SIZE).x
-	_key_age = 0.0
+	_keystroke.strike(_pixel_font, PRINT_FONT_SIZE, previous, line, delay)
+	_key_origin = origin
 	material.set_shader_parameter("active_row", float(row))
-	material.set_shader_parameter("glyph_span", Vector2(start_x, end_x))
-	material.set_shader_parameter("caret_x", end_x + gap)
-	material.set_shader_parameter("caret_delay", delay)
+	material.set_shader_parameter("glyph_span", _keystroke.glyph_span + Vector2(origin, origin))
+	material.set_shader_parameter("caret_x", origin + _keystroke.caret_x)
+	material.set_shader_parameter("caret_delay", _keystroke.hold_seconds)
 	material.set_shader_parameter("strike_weight", weight)
 
 
 func _update_phosphor(material: ShaderMaterial, keep_caret_on: bool) -> void:
 	var idle_blink := _blink_clock >= 0.14 and fmod(_blink_clock - 0.14, BLINK_PERIOD) < 0.5
-	material.set_shader_parameter("key_age", _key_age)
+	material.set_shader_parameter("key_age", _keystroke.age)
+	material.set_shader_parameter("caret_head", _key_origin + _keystroke.head_x())
 	material.set_shader_parameter("caret_lit", keep_caret_on or idle_blink)
-	material.set_shader_parameter("pulse", maxf(1.0 - _key_age / PHOSPHOR_DECAY, 0.0))
+	material.set_shader_parameter("pulse", _keystroke.pulse())
 
 
 func _setup_cursor_trails() -> void:
@@ -591,14 +593,14 @@ func _update_button_visual(hovered: bool) -> void:
 func _process(delta: float) -> void:
 	var real_delta := maxf(delta / maxf(Engine.time_scale, 0.001), 0.0)
 	_blink_clock += real_delta
-	_key_age = minf(_key_age + real_delta, 1.0)
+	_keystroke.advance(real_delta)
 	var previous_text := _boot_log_raw
 	_step_sequence(real_delta)
 	if _boot_log.visible:
 		_update_boot_strike(previous_text)
-		_update_phosphor(_boot_phosphor, _key_age < 0.14 and not _boot_log_raw.is_empty())
+		_update_phosphor(_boot_phosphor, _keystroke.age < 0.14 and not _boot_log_raw.is_empty())
 	elif _greet_phosphor_layer.visible:
-		_update_phosphor(_greet_phosphor, _seq_state == SeqState.MAIN_GREET_TYPE or _key_age < 0.14)
+		_update_phosphor(_greet_phosphor, _seq_state == SeqState.MAIN_GREET_TYPE or _keystroke.age < 0.14)
 	_update_cursor_trails()
 	if _freeze_viewport_frames > 0:
 		_freeze_viewport_frames -= 1
@@ -747,7 +749,7 @@ func _type_greet_line(dt: float) -> void:
 	label.visible_characters = count
 	_voice.reveal(count)
 	var complete := count == line.length()
-	var catchup := 0.045 if count == 3 else 0.018
+	var catchup := 0.045 if count == 3 else KEYSTROKE.SETTLE_SECONDS
 	var sweep := 1.0 if complete or line[count - 1] == "，" else 0.62
 	_strike(_greet_phosphor, _greet_idx, label.global_position.x, line.left(previous), line.left(count), catchup, sweep)
 	if complete:

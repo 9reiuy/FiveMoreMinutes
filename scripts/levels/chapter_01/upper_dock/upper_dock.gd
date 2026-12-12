@@ -4,14 +4,17 @@ signal completed
 
 const ART := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock_art.gd")
 const CROWD := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock_crowd.gd")
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
 const ESCAPE := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock_escape.gd")
 const LIFT := preload("res://scripts/levels/chapter_01/inclined_lift.gd")
+const RIDER := preload("res://scripts/story/pixel_actor_performance.gd")
 const FITTINGS := preload("res://scripts/levels/chapter_01/facility_fittings.gd")
 const KIT := preload("res://scripts/levels/chapter_01/h06_materials.gd")
 const PLAYER := preload("res://scripts/entities/dream_player.gd")
 const DISPLAY := preload("res://scripts/dream/dream_3d_actor_depth_bridge.gd")
 const BANGS := preload("res://scripts/entities/player_side_bangs.gd")
 const LATCH := preload("res://sfx/h06/girder_gate.res")
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
 const RELAY := preload("res://sfx/action_foley/power_switch_on.res")
 
 const DOCK_START := 8.95
@@ -22,7 +25,7 @@ const SPOT_START := DOCK_START + 3.15
 const FLOOD_START := DOCK_START + 4.48
 const AIM_START := DOCK_START + 5.40
 const HOLD_START := DOCK_START + 6.60
-const END_TIME := HOLD_START + ESCAPE.FINISH
+const END_TIME := 34.65
 const PLAYER_ON_CAR := Vector3(-.63,.020,3.85)
 
 var standalone := true
@@ -33,20 +36,25 @@ var standalone := true
 @onready var actor: PLAYER = $ActorSource/DreamPlayer
 @onready var display: DISPLAY = $PlayerVisual
 @onready var bangs: BANGS = actor.head_part.get_node("SideBangs")
-@onready var foley: AudioStreamPlayer = $Foley
+@onready var foley: AudioStreamPlayer3D = $Foley
 @onready var _settings := get_node("/root/SettingsManager")
 
 var hall := ART.new()
 var lift: LIFT
+var riders: Array[RIDER] = []
 var escape: ESCAPE
 var environment: Environment
 var elapsed := 0.0
 var player_position := Vector3.ZERO
+var _deck_steps: AudioStreamPlayer3D
 var _optics: Node3D
 var _last_walk := Vector3.ZERO
 var _entry_speed := LIFT.EXTERIOR_SPEED
 
 func _ready() -> void:
+	foley.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	foley.max_distance = 60.0
+	foley.panning_strength = 1.22
 	if standalone:
 		get_window().title = "1-7 · 上层卸载区"
 	set_physics_process(standalone)
@@ -87,6 +95,8 @@ func _ready() -> void:
 	ATMO.add_lit_dust_volume(motion_fx, &"UpperDockAirDust", Vector3(0.0, 2.5, 12.0),
 		Vector3(30.0, 14.0, 58.0), 80, Color(0.90, 0.92, 0.94), 3433, 1.05, 0.18)
 	_optics = ART.OPTICS.install(self, true, false, camera)
+	_deck_steps = CONTACTS.steps(self, &"DockSteps", -19.0, 68.0, CONTACTS.STEEL)
+	actor.staged_footstep = _deck_contact
 	actor.set_attacking_enabled(false)
 	actor.set_dash_enabled(false)
 	display.character_pixel_shadow_enabled = true
@@ -99,6 +109,12 @@ func _ready() -> void:
 	actor.remove_from_group(&"dream_player")
 	actor.get_node("ProjectileHurtbox").remove_from_group(&"damage_hurtboxes")
 	_restart()
+
+func receive_rider(rider: RIDER, deck_position: Vector3) -> void:
+	# Both cars use the same deck coordinates, in different viewports.
+	rider.reparent(lift, false)
+	rider.position = deck_position
+	riders.append(rider)
 
 func continue_ride(incoming_speed: float, motor_position: float) -> void:
 	_entry_speed = incoming_speed
@@ -125,6 +141,11 @@ func _restart() -> void:
 	elapsed = 0.0
 	lift.stop_travel_audio()
 	foley.stop()
+	_deck_steps.stop()
+	for part: Node3D in [hall.bridge] + hall.gates:
+		var slide := part.get_node_or_null("DoorRail") as AudioStreamPlayer3D
+		if slide != null:
+			slide.stop()
 	crowd.reset()
 	escape.reset()
 	if _optics != null:
@@ -143,13 +164,20 @@ func _physics_process(delta: float) -> void:
 		delta /= Engine.time_scale
 	var previous := elapsed
 	elapsed += delta
+	if previous < DOCK_LOCK - .16 and elapsed >= DOCK_LOCK - .16:
+		MECHANICS.cue(hall.bridge, &"DoorRail", MECHANICS.RAIL_OPEN, Vector3.ZERO, -18.0, 48.0, .8)
 	if previous<DOCK_LOCK and elapsed>=DOCK_LOCK:
-		_play(LATCH,-12.0,.91)
+		_play(LATCH,-12.0,.91,hall.bridge)
+	if previous < DOCK_LOCK + .14 and elapsed >= DOCK_LOCK + .14:
+		for gate in hall.gates:
+			MECHANICS.rail(gate, true, Vector3.UP * .7, WALK_START - DOCK_LOCK - .14, -21.5)
 	if previous<SPOT_START and elapsed>=SPOT_START:
-		_play(RELAY,-13.0,.86)
+		_play(RELAY,-13.0,.86,hall.wall_spots[0])
 	if previous<FLOOD_START and elapsed>=FLOOD_START:
-		_play(RELAY,-10.5,1.10)
+		_play(RELAY,-10.5,1.10,hall.floods[0])
 	_apply_cue(delta)
+	if previous < HOLD_START + ESCAPE.CLIMB and elapsed >= HOLD_START + ESCAPE.CLIMB:
+		_deck_steps.stop()
 	escape.play_crossed(previous-HOLD_START,elapsed-HOLD_START)
 	if lift.speed > .01 or lift.travel_audio.playing:
 		lift.update_travel_audio(0.0, 6.5 * smoothstep(0.0, 1.4, elapsed))
@@ -180,6 +208,8 @@ func _apply_cue(delta: float) -> void:
 		local_player = escape.player_mark
 	player_position = local_player+carriage.position
 	_update_camera(ride, shudder)
+	for rider in riders:
+		rider.align_to_camera(camera)
 	_update_lighting()
 	display.shadow_proxy_enabled = not escape.seated
 	_present_player(local_player,delta)
@@ -238,6 +268,12 @@ func _update_lighting() -> void:
 	hall.light_panel.emission_energy_multiplier = open*1.78
 	hall.monitor.emission_energy_multiplier = open*.9
 
+func _deck_contact() -> void:
+	# The pose still strides while the foot lifts into the taxi. Only the sill should sound.
+	if elapsed < HOLD_START + ESCAPE.CLIMB:
+		CONTACTS.plant(_deck_steps, to_global(player_position))
+
+
 func _present_player(local: Vector3, delta: float) -> void:
 	var feet := Vector2(player_position.x,player_position.z)*DISPLAY.PIXELS_PER_WORLD_CELL
 	var relative_step := Vector2(local.x-_last_walk.x,local.z-_last_walk.z)
@@ -264,7 +300,9 @@ func _present_player(local: Vector3, delta: float) -> void:
 	actor._update_visual_feedback()
 	bangs.step_actor(delta)
 
-func _play(stream: AudioStream, db: float, pitch: float) -> void:
+func _play(stream: AudioStream, db: float, pitch: float, part: Node3D) -> void:
+	foley.global_position = part.global_position
+	foley.max_db = db
 	foley.stream = stream
 	foley.volume_db = db
 	foley.pitch_scale = pitch

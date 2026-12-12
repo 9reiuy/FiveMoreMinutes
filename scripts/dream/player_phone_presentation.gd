@@ -4,6 +4,8 @@ const CHARACTER_COVERAGE := preload("res://scripts/dream/character_coverage_mate
 const ART = preload("res://art/Dream/dream_chr_32x32.png")
 const FLICKER = preload("res://scripts/ui/screen_glow_flicker.gd")
 const CONFIG = preload("res://resources/demo_config.tres")
+const CAPTURE := preload("res://scripts/story/humanoid_spine_viewport.gd")
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
 const FRAME_SECONDS := .08
 const LOOP_SECONDS := .25
 const FRAME_SIZE := Vector2i(32, 35)
@@ -11,7 +13,9 @@ const ATLAS_ROW := 192
 var world: Node3D
 var actor: Node2D
 var pose: Sprite2D
-var frames: Array[AtlasTexture] = []
+var capture: CAPTURE
+var outfit: StringName
+var close_pose_time := 0.0
 var mask: Texture2D
 var snapshots: Array[Dictionary] = []
 var elapsed := 0.0
@@ -38,25 +42,22 @@ func bind(owner_world: Node3D) -> void:
 	var art: Texture2D = actor.character_art()
 	var art_image := art.get_image()
 	if art_image.is_compressed(): art_image.decompress()
-	var pose_bounds := Rect2i()
-	for i in 6:
-		var region := Rect2i(i * FRAME_SIZE.x, ATLAS_ROW, FRAME_SIZE.x, FRAME_SIZE.y)
-		var texture := AtlasTexture.new()
-		texture.atlas = art
-		texture.region = Rect2(region)
-		frames.append(texture)
-		var frame_bounds := art_image.get_region(region).get_used_rect()
-		if frame_bounds.has_area():
-			pose_bounds = pose_bounds.merge(frame_bounds) if pose_bounds.has_area() else frame_bounds
+	outfit = CAPTURE.DISPLAY.atlas_skin(art)
+	capture = CAPTURE.new()
+	# The visible character and all depth/shadow copies share this same texture.
+	world.add_child(capture)
 	mask = ImageTexture.create_from_image(art_image.get_region(Rect2i(192, ATLAS_ROW, 32, 32)))
 	pose = Sprite2D.new()
 	pose.name = "PhonePose"
 	pose.centered = false
 	pose.position = Vector2(-FRAME_SIZE.x * 0.5, -FRAME_SIZE.y)
-	pose.set_meta(&"phone_pose_bounds", Rect2(pose_bounds))
+	pose.set_meta(&"phone_pose_bounds", Rect2(0,0,32,35))
 	pose.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pose.region_enabled = true
+	pose.region_rect = Rect2(32,34,32,35)
+	pose.texture = capture.get_texture()
 	actor.visual.add_child(pose)
-	pose.texture = frames[0]
+	_present()
 	glow_alpha = FLICKER.pick(CONFIG.bedroom_chr_glow_alpha_normal_min,CONFIG.bedroom_chr_glow_alpha_normal_max,rng)
 	_schedule_flicker()
 	_sync_capture()
@@ -68,6 +69,14 @@ func begin_close() -> void:
 	closing = true
 	close_elapsed = 0.0
 	close_start_frame = mini(frame_index,3)
+	close_pose_time = minf(elapsed,RIG.duration(&"phone"))
+
+func _present() -> void:
+	var holding := not closing and elapsed >= RIG.duration(&"phone")
+	var time := maxf(0,close_pose_time-close_elapsed) if closing else elapsed
+	var clip := &"phone_hold" if holding else &"phone"
+	if holding: time -= RIG.duration(&"phone")
+	capture.present(outfit,clip,RIG.local_time(clip,time,holding),&"front",&"front",0.0,false)
 
 func advance(delta: float) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(pose): return
@@ -79,7 +88,7 @@ func advance(delta: float) -> void:
 		frame_index = mini(3,int(elapsed/FRAME_SECONDS))
 	else:
 		frame_index = 4 + int((elapsed-FRAME_SECONDS*4)/LOOP_SECONDS)%2
-	pose.texture = frames[frame_index]
+	_present()
 	next_flicker -= delta
 	if next_flicker <= 0:
 		glow_alpha = FLICKER.next_alpha(CONFIG,glow_alpha,rng)
@@ -111,4 +120,5 @@ func release() -> void:
 		if is_instance_valid(node): node.visible = record.visible
 	snapshots.clear()
 	if is_instance_valid(pose): pose.free()
+	if is_instance_valid(capture): capture.queue_free()
 	if is_instance_valid(world) and world.is_inside_tree() and is_instance_valid(world.player_depth_bridge) and world.player_depth_bridge.is_inside_tree(): world.player_depth_bridge._process(0.0)

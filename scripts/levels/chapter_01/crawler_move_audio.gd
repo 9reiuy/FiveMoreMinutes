@@ -62,7 +62,7 @@ func _physics_process(delta: float) -> void:
 	var count := 0
 	var planted_group := 1 - int(gait.swing_group)
 	for leg: Dictionary in gait.legs:
-		if int(leg.group) == planted_group:
+		if int(leg.group) == planted_group and not leg.disabled:
 			at += leg.plant
 			count += 1
 	if count == 0:

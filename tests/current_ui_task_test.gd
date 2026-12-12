@@ -3,7 +3,6 @@ extends SceneTree
 const CONFIG := preload("res://resources/demo_config.tres")
 const PHONE := preload("res://scenes/ui/bedroom_phone.tscn")
 const DIALOG := preload("res://scenes/ui/confirmation_dialog.tscn")
-const SKILLS := preload("res://scenes/ui/skills_menu.tscn")
 const RESULTS := preload("res://scenes/ui/results.tscn")
 const CONSOLE := preload("res://scenes/ui/debug_console.tscn")
 
@@ -11,19 +10,17 @@ var failures: Array[String] = []
 
 
 func _initialize() -> void:
-	for action in ["skill_menu", "toggle_console"]:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
+	preload("res://scripts/app/game_input_actions.gd").configure()
 	call_deferred("_run")
 
 
 func _run() -> void:
 	await _test_phone_time_unread_and_scroll()
-	await _test_confirmation_and_attribute_layout()
+	await _test_confirmation()
 	await _test_result_sequence_and_console()
 	_test_visible_result_fields()
 	if failures.is_empty():
-		print("CURRENT UI TASK TEST PASSED: phone -> dialog -> scroll layout -> results -> debug console")
+		print("CURRENT UI TASK TEST PASSED: phone -> dialog -> results -> debug console")
 		quit(0)
 	else:
 		for failure in failures:
@@ -48,7 +45,7 @@ func _test_phone_time_unread_and_scroll() -> void:
 	await process_frame
 
 
-func _test_confirmation_and_attribute_layout() -> void:
+func _test_confirmation() -> void:
 	var dialog := DIALOG.instantiate()
 	root.add_child(dialog)
 	await process_frame
@@ -56,19 +53,6 @@ func _test_confirmation_and_attribute_layout() -> void:
 	_assert(dialog.visible and dialog.confirm_button.disabled, "Out-of-stock melatonin confirmation is not disabled")
 	dialog.close_without_signal()
 	dialog.queue_free()
-	var menu := SKILLS.instantiate()
-	root.add_child(menu)
-	await process_frame
-	var stats: Array[Dictionary] = []
-	for index in 20:
-		stats.append({"name": "属性%d" % index, "base": index, "permanent": 1, "cards": 2, "final": index + 3})
-	var empty_cards: Array[Dictionary] = []
-	menu.open(empty_cards, stats, {"shield": false, "revive": false, "rapid_eye": false})
-	await process_frame
-	await process_frame
-	var scroll: ScrollContainer = menu.get_node("Margin/Columns/AttributesPanel/Content/Body/AttributeScroll")
-	_assert(scroll.get_v_scroll_bar().max_value > scroll.size.y, "Attribute list did not become scrollable")
-	menu.queue_free()
 	await process_frame
 
 

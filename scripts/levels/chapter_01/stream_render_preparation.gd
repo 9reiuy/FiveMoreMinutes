@@ -3,11 +3,12 @@ extends RefCounted
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const SHUTTER := preload("res://scripts/levels/chapter_01/freight_shutter.gd")
 const REAR_VIEW := Vector3(-4.1,1.15,13.5)
+const FORK_VIEW := Vector3(21.05,0,24.7)
 const VIEWS := {
 	PLAN.Visit.WEST:[Vector3(-5.5,3.04,-28),Vector3(-21,3.04,-29),Vector3(-37,3.04,-30),Vector3(-37,3.04,-12),Vector3(-20,3.04,-12),Vector3(-33,0,3)],
-	PLAN.Visit.EMPTY_HANGAR:[Vector3(5.3,1.28,0.7),Vector3(-8.8,0,7.5),Vector3(0,0,10.5)],
+	PLAN.Visit.EMPTY_HANGAR:[Vector3(5.3,1.28,0.7),Vector3(-8.8,0,7.5),Vector3(0,0,10.5),Vector3(-34,0,24.5)],
 	PLAN.Visit.FREIGHT:[Vector3(0,0,18),REAR_VIEW,Vector3(-2,0,41),Vector3(40,0,90),Vector3(58,0,32)],
-	PLAN.Visit.STAFF:[Vector3(44.5,0,34),Vector3(41.7,0,15.4)],
+	PLAN.Visit.STAFF:[Vector3(44.5,0,34),Vector3(41.7,0,15.4),Vector3(22,0,43),Vector3(33.7,0,61.),FORK_VIEW],
 	PLAN.Visit.ARENA:[Vector3(38,0,8),Vector3(38,0,-12)]}
 
 static func _compiles() -> int:
@@ -120,6 +121,17 @@ static func run(world: Node3D, progress: Callable=Callable()) -> Dictionary:
 					if is_instance_valid(reference.get_ref()):reference.get_ref()._process(0.0)
 			await _settle(tree)
 			if not _valid(world,generation):return {"cancelled":true}
+			if view==FORK_VIEW:
+				# The driving paint replaces the parked cutout materials on boarding.
+				# Compile it here, with the same lights and MSAA as the rescue lane.
+				var model: Node3D = area.transfer.yard.truck.visual
+				var was_visible := model.visible
+				model.show()
+				model.set_driver_onboard(true)
+				await _settle(tree)
+				if not _valid(world,generation):return {"cancelled":true}
+				model.set_driver_onboard(false)
+				model.visible = was_visible
 			if is_instance_valid(shutter): shutter.set_loading_preview(false)
 			if rear_view:
 				area.rear_debris_warning.hide()

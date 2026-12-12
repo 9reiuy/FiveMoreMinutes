@@ -15,6 +15,21 @@ const SCENE_ACTIONS := {
 	&"flinch": "受惊", &"contact": "侧倒", &"rest": "倒地停留", &"wait": "等候",
 }
 const SEATING := [&"sit_down", &"sit", &"bench_doze", &"stand_up"]
+const EXTRA_ACTIONS := {
+	&"hit_fold": "受击收腹", &"hit_reel": "受击后仰", &"disarm": "缴械",
+	&"jab_staged": "直拳", &"cross_staged": "后手拳", &"uppercut_staged": "上勾拳", &"kick": "踢击",
+	&"dive_roll": "翻滚", &"vault": "翻越障碍", &"get_up": "倒地起身",
+	&"wound_hold": "捂住伤口", &"death_stagger": "失血踉跄", &"death_buckle": "屈膝倒下",
+	&"death_clutch": "捂伤倒下", &"death_turn_fall": "转身倒下", &"death_heel_fall": "仰面倒下",
+	&"reload": "换弹", &"throw": "投掷", &"phone_hold": "拿手机", &"drink": "喝水",
+	&"repair": "检修", &"board_vehicle": "上车", &"breath_preview": "呼吸小样",
+}
+const COMPARISON_CAST := [&"player", &"player2", &"employee"]
+const SKIN_LABELS := {&"player":"主角 1", &"player2":"主角 2", &"employee":"普通员工", &"engineer":"工程师",
+	&"scientist":"研究员 A", &"scientist2":"研究员 B", &"waitress":"服务员", &"tourist":"游客 A",
+	&"tourist2":"游客 B", &"manager":"经理", &"reception":"前台", &"metro_boss":"地铁首领", &"mannequin":"人形靶"}
+# First four entries keep the existing left/right and rear stage marks.
+const HEADINGS := [4, 0, 7, 5, 3, 1, 2, 6]
 const SPACING := 1.72
 var actors: Array[ACTOR] = []
 var seats: Array[BENCH] = []
@@ -114,19 +129,28 @@ func _make_controls() -> void:
 	item.text = "  动作库"
 	row.add_child(item)
 	row.add_child(picker)
-	for group: Dictionary in [BASIC, SCENE_ACTIONS]:
-		picker.add_separator("基础动作" if group.has(&"walk") else "演出动作")
+	for group: Dictionary in [BASIC, SCENE_ACTIONS, EXTRA_ACTIONS]:
+		var category := "基础动作" if group.has(&"walk") else ("演出动作" if group.has(&"wave") else "骨骼动作")
+		picker.add_separator(category)
 		for action_name: StringName in group:
 			catalogue.append(action_name)
 			picker.add_item(group[action_name])
 			picker.set_item_metadata(picker.item_count-1, action_name)
 	picker.item_selected.connect(func(index: int): select_action(picker.get_item_metadata(index)))
 	row.add_child(wardrobe)
-	for label in ["三人对照", "黄帽工人", "白衣同事 A", "白衣同事 B"]: wardrobe.add_item(label)
+	for label in ["职员三人对照", "黄帽工人", "白衣同事 A", "白衣同事 B", "主角与敌人对照"]:
+		wardrobe.add_item(label)
+	for skin: SpineSkin in ACTOR.RIG.DATA.get_skins():
+		var outfit := StringName(skin.get_name())
+		wardrobe.add_item(SKIN_LABELS.get(outfit, String(outfit)))
+		wardrobe.set_item_metadata(wardrobe.item_count - 1, outfit)
 	wardrobe.item_selected.connect(func(_index: int): select_action(selected))
 	row.add_child(turn)
 	turn.text = "转身"
-	turn.pressed.connect(func(): heading = (heading + 1) % 4; _apply_heading())
+	turn.pressed.connect(func():
+		var directional := ACTOR.DIRECTION.uses_views(actors[0].spine_skin)
+		heading = (heading + 1) % (HEADINGS.size() if directional else 4)
+		_apply_heading())
 	var replay := Button.new()
 	replay.text = "重播"
 	row.add_child(replay)
@@ -141,17 +165,35 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _place_cast() -> void:
 	for i in actors.size():
-		marks[i] = (i - 1) * SPACING if wardrobe.selected == 0 else 0.0
-		actors[i].visible = wardrobe.selected == 0 or wardrobe.selected == i+1
+		var choice := wardrobe.selected
+		var group := choice == 0 or choice == 4
+		actors[i].spine_skin = COMPARISON_CAST[i] if choice == 4 else &""
+		if choice > 4:
+			actors[i].spine_skin = wardrobe.get_item_metadata(choice)
+		marks[i] = (i - 1) * SPACING if group else 0.0
+		actors[i].visible = group or choice == i+1 or (choice > 4 and i == 0)
 		actors[i].position = Vector3(marks[i],0,0)
 		seats[i].visible = actors[i].visible and selected in SEATING
 
+func _travel_for_view(facing: int) -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	var origin := camera.unproject_position(Vector3.ZERO)
+	var to_screen := Transform2D(camera.unproject_position(Vector3.RIGHT) - origin,
+		camera.unproject_position(Vector3.BACK) - origin, Vector2.ZERO)
+	var map := to_screen.affine_inverse().basis_xform(Vector2.RIGHT.rotated(facing * PI / 4.0))
+	return Vector3(map.x, 0, map.y).normalized()
+
 func _apply_heading() -> void:
-	direction = -1 if heading in [0,3] else 1
+	var facing: int = HEADINGS[heading]
+	direction = -1 if facing in [3, 4, 5] else 1
+	var travel := Vector3.ZERO
+	if selected in [&"walk", &"run"]:
+		travel = _travel_for_view(facing) if ACTOR.DIRECTION.uses_views(actors[0].spine_skin) else Vector3.RIGHT * direction
 	for actor in actors:
+		actor.sprite_facing = facing if ACTOR.DIRECTION.uses_views(actor.spine_skin) else -1
 		actor.face_right = direction > 0
-		actor.face_away = heading >= 2
-		actor.travel_direction = Vector3.RIGHT * direction if selected in [&"walk",&"run"] else Vector3.ZERO
+		actor.face_away = ACTOR.DIRECTION.ATLAS.is_back(facing)
+		actor.travel_direction = travel
 	if selected in SEATING:
 		for i in actors.size():
 			var a:=actors[i]
@@ -168,8 +210,9 @@ func select_action(clip: StringName) -> void:
 		for actor in actors:
 			actor.play(clip)
 		return
-	heading = 0
 	_place_cast()
+	if not ACTOR.DIRECTION.uses_views(actors[0].spine_skin):
+		heading = 0
 	_apply_heading()
 	for actor in actors:
 		actor.reset_pose()
@@ -188,8 +231,11 @@ func _process(_delta: float) -> void:
 		contact_marks[i].visible = actors[i].visible
 		contact_marks[i].position = actors[i].position + Vector3(0,0.002,-0.02)
 	if selected not in [&"walk",&"run"] or actors.is_empty(): return
-	if (actors[0].position.x - marks[0]) * direction > 0.50:
-		if heading >= 2:
+	var travelled := actors[0].position - Vector3(marks[0], 0.0, 0.0)
+	if travelled.dot(actors[0].travel_direction) > 0.50:
+		if ACTOR.DIRECTION.uses_views(actors[0].spine_skin):
+			heading = HEADINGS.find((HEADINGS[heading] + 4) % 8)
+		elif heading >= 2:
 			heading = 2 if direction < 0 else 3
 		else:
 			heading = 1 if direction < 0 else 0

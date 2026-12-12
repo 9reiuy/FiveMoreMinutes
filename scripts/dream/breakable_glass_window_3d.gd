@@ -254,7 +254,8 @@ func shatter(impact_direction: Vector2 = Vector2.ZERO) -> void:
 
 	window_shattered.emit(self)
 
-	SFX.play_glass_shatter()
+	var at := glass_pane.to_global(glass_pane.get_aabb().get_center()) if is_instance_valid(glass_pane) else global_position
+	SFX.play_world_sfx_3d(&"glass_shatter", at, -1.0, 24.0)
 
 	# The collision belongs to the intact pane only. Floor topology continues to
 	# reject exterior openings with no legal landing cell.

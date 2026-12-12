@@ -1,5 +1,6 @@
 extends RefCounted
 ## Animate the camera-facing copies of the existing body and hair art.
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
 const LOWER_SECONDS := 0.26
 const RISE_SECONDS := 0.22
 const COLLAR_Y := 22.0
@@ -19,7 +20,8 @@ func advance(held: bool, delta: float) -> void:
 
 
 func extension() -> float:
-	return smoothstep(0.22, 1.0, progress)
+	RIG.sample(&"prone", progress)
+	return RIG.joint(&"gesture").x
 
 
 func forward_extension(heading: Vector2) -> float:
@@ -40,7 +42,7 @@ func apply_to(layer: Node2D, heading: Vector2) -> void:
 
 	var crops := _crops_for(source)
 	var reach := extension()
-	var bend := sin(progress * PI)
+	var bend := RIG.joint(&"gesture").y
 	var turn := Vector2.UP.angle_to(heading) * reach
 	var spine := Vector2.UP.rotated(turn)
 	var side := Vector2.RIGHT.rotated(turn)

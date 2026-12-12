@@ -1,8 +1,7 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_disabled;
+render_mode cull_disabled, fog_disabled, diffuse_lambert, specular_disabled;
+#include "res://shaders/dream3d/blood_pigment.gdshaderinc"
 uniform sampler2D frames : filter_nearest, repeat_disable;
-uniform vec4 large_colour : source_color = vec4(.8745,.4549,.1176,1.0);
-uniform vec4 wound_colour : source_color;
 varying float age;
 varying float large_drop;
 varying flat float wound_drop;
@@ -17,8 +16,7 @@ void fragment() {
 	vec4 drop = texture(frames, uv);
 	ALPHA = drop.a;
 	ALPHA_SCISSOR_THRESHOLD = .1;
-	vec3 original = mix(vec3(.8745, .4549, .1176), large_colour.rgb, large_drop);
-	ALBEDO = mix(original, wound_colour.rgb * mix(.64, 1.0, drop.r), wound_drop);
+	ALBEDO = blood_albedo.rgb;
 	ROUGHNESS = .9;
-	EMISSION = original * .42 * (1.0 - wound_drop);
+	EMISSION = blood_albedo.rgb * dark_glow_strength;
 }

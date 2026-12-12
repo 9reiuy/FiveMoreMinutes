@@ -206,6 +206,9 @@ func advance(delta: float) -> void:
 	if state == State.STUNNED: return
 	if shell_active: _advance_shell(delta)
 	_advance_rockets(delta)
+	if attack == Attack.STOMP and state in [State.WINDUP, State.ACTIVE] and motion.gait.legs[stomp_leg].disabled:
+		_recover()
+		return
 	match state:
 		State.REST: _rest(delta)
 		State.WINDUP: _windup(delta)
@@ -651,6 +654,7 @@ func _choose_stomp(at: Vector2) -> bool:
 	var best := INF
 	for i in motion.gait.legs.size():
 		var leg: Dictionary = motion.gait.legs[i]
+		if leg.disabled: continue
 		var desired := Vector3(at.x, 0., at.y)
 		var point := motion.gait.stomp_target(i, desired)
 		var error := at.distance_to(Vector2(point.x, point.z))

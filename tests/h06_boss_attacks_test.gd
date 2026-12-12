@@ -1,5 +1,6 @@
 extends "res://tests/h06_crawler_chapter_test.gd"
 const PATTERNS := preload("res://scripts/levels/chapter_01/crawler_attacks.gd")
+const BURN := preload("res://scripts/dream/burning_effects.gd")
 const PLAYER_SHOT := preload("res://scenes/entities/basic_projectile.tscn")
 const RULES := preload("res://scripts/dream/dream_firearm_rules.gd")
 var director: PATTERNS
@@ -141,6 +142,128 @@ func check_barrage() -> void:
 	var winds := events(&"windup")
 	check(correct_rows and winds.size()>=2 and winds[1].data.time<impacts[-1].data.time,"full-room barrage also overlaps the next attack")
 	await photograph("barrage-aftermath")
+
+func check_leg_failure() -> void:
+	reset_case()
+	var boss = world.boss
+	var gait = director.motion.gait
+	var threshold: float = boss.MAX_HEALTH * boss.LEG_FAILURE_HEALTH
+	boss.take_damage(boss.current_health - threshold)
+	check(gait.disabled_leg.is_empty(), "the joints stay powered at the low-health threshold")
+	var foot: Vector3 = gait.legs[0].ankle.global_position
+	world._place_feet(Vector2(foot.x, foot.z))
+	check(director.begin(PATTERNS.Attack.STOMP) and gait.legs[director.stomp_leg].root.name == boss.FAILED_LEG_ROOT,
+		"the healthy front leg can begin a stomp before it fails")
+	await tick(4)
+	boss.take_damage(.25)
+	var locked_leg: Dictionary = gait.disabled_leg
+	var spark_fx = world._firearm_fx()
+	var fresh := 0
+	if not locked_leg.is_empty():
+		var knee: Vector3 = locked_leg.knee.global_position
+		for particle in spark_fx._hot_particles:
+			if particle.style == spark_fx.SPARK and particle.age < .025 and particle.origin.distance_to(knee) < .35:
+				fresh += 1
+	check(not locked_leg.is_empty() and locked_leg.root.name == boss.FAILED_LEG_ROOT and fresh >= 6
+		and not director.motion.disable_leg(&"Leg_R_Rear_Root"),
+		"dropping below the threshold jams one knee with a spark and rejects a second leg failure")
+	await tick()
+	check(director.state == PATTERNS.State.RECOVER and events(&"stomp_impact").is_empty(),
+		"a leg that fails during a stomp cancels the impact and clears the warning")
+	await frames(18)
+	reset_case(PLAN.BOSS_MARK + Vector2.DOWN * 8.1)
+	director.practice_single = true
+	var start := director.origin()
+	var steps: int = gait.total_steps
+	var locked := true
+	var largest_roll := 0.0
+	for frame in 55:
+		await tick()
+		largest_roll = maxf(largest_roll, absf(boss.model.rotation.z))
+		if not locked_leg.is_empty():
+			var local: Vector3 = boss.model.to_local(locked_leg.ankle.global_position)
+			locked = locked and not locked_leg.swing and local.distance_to(locked_leg.disabled_to) < .035
+	var active: Array = gait.legs.filter(func(leg: Dictionary) -> bool: return not leg.disabled)
+	check(active.size() == 5 and locked and director.origin().distance_to(start) > 1.3
+		and gait.total_steps > steps + 2 and largest_roll > .035,
+		"five legs keep stepping while the jammed leg stays fixed to the swaying chassis")
+	var healthy := 3
+	foot = gait.legs[healthy].ankle.global_position
+	world._place_feet(Vector2(foot.x, foot.z))
+	check(director.begin(PATTERNS.Attack.STOMP) and not gait.legs[director.stomp_leg].disabled,
+		"subsequent stomps pick a working leg")
+	check(await finish(48) and events(&"stomp_impact").size() == 1,
+		"a working leg still completes the warned stomp")
+	reset_case()
+	director.practice_single = true
+	director.begin(PATTERNS.Attack.SLAM)
+	var saw_flight := false
+	var passive_in_flight := true
+	for frame in 180:
+		await tick()
+		if director.motion.jump == MOTION.Jump.FLIGHT:
+			saw_flight = true
+			passive_in_flight = passive_in_flight and not locked_leg.is_empty() and not locked_leg.swing
+		if director.state == PATTERNS.State.RECOVER: break
+	check(saw_flight and passive_in_flight and director.state == PATTERNS.State.RECOVER,
+		"slam and landing keep the jammed leg out of the active pose")
+
+func check_death_sequence() -> void:
+	var boss = world.boss
+	var pool: Node3D = BURN.install(world).effects.explosion
+	# A busy fight can leave all eight slots occupied when the kill lands.
+	for slot in pool.LIMIT - pool.bursts.size():
+		pool.emit(Vector3(-40., 0., 40.), .25)
+	var last_serial: int = pool.serial
+	var blasts: Array[float] = []
+	var ages: Array[float] = []
+	var kill_signals := [0]
+	var no_collisions := true
+	var armor: Node3D = boss._armor_debris
+	var first_plate_positions: Array[Vector3] = []
+	var early_fragments := false
+	var clad_plates := true
+	var plate_spread := 0.
+	var floor_clear := true
+	var effects_ref: WeakRef = weakref(director.fx)
+	boss.defeated.connect(func(): kill_signals[0] += 1)
+	world.enemy_death_stagger_chance = 1.0
+	boss.take_damage(10000.)
+	check(not boss.dead and director.stopped, "a disabling hit cancels the salvo before a kill is awarded")
+	director.motion.take_damage(.1)
+	boss.take_damage(100.)
+	for frame in ceili((boss.DEATH_DURATION + .12) * Engine.physics_ticks_per_second):
+		await physics_frame
+		no_collisions = no_collisions and director.motion.collision_layer == 0 and boss.collision_layer == 0
+		for leg: Dictionary in director.motion.gait.legs:
+			var foot: MeshInstance3D = leg.foot
+			floor_clear = floor_clear and (foot.global_transform * foot.get_aabb()).position.y >= -.003
+		if pool.serial > last_serial:
+			blasts.append(pool.bursts[-1].strength)
+			ages.append(float(frame) / Engine.physics_ticks_per_second)
+			last_serial = pool.serial
+		if is_instance_valid(armor) and armor.get_child_count() > 0:
+			early_fragments = early_fragments or blasts.size() < 4
+			for piece: MeshInstance3D in armor.get_children():
+				var index := piece.get_index()
+				if first_plate_positions.size() <= index:
+					first_plate_positions.append(piece.position)
+					clad_plates = clad_plates and piece.mesh.get_surface_count() == 2
+				else:
+					plate_spread = maxf(plate_spread, piece.position.distance_to(first_plate_positions[index]))
+		if frame == 4:
+			check(boss.dead and effects_ref.get_ref() == null and world.stage == CHAPTER.Stage.BOSS,
+				"the kill stops the salvo immediately and keeps the fight camera for the wreck")
+	var paced: bool = ages.size() == boss.DEATH_BLAST_TIMES.size()
+	for index in ages.size():
+		paced = paced and absf(ages[index] - boss.DEATH_BLAST_TIMES[index]) < .07
+		if index > 0: paced = paced and ages[index] - ages[index - 1] > .42
+	check(blasts == [.54, .72, .88, 1.80] and paced, "all four increasingly strong blasts play in order, even with a full pool")
+	check(floor_clear, "the disabled and working feet stay above the deck throughout the collapse")
+	check(not early_fragments and clad_plates and first_plate_positions.size() >= 6 and plate_spread > 2.,
+		"the core blast alone throws painted armor plates clear of the chassis")
+	check(world.stage == CHAPTER.Stage.EXIT and kill_signals[0] == 1 and no_collisions,
+		"the collapsed wreck stays non-colliding and sends one lift arrival after the blasts")
 
 func run() -> void:
 	preload("res://tests/support/background_gpu.gd").start(self)
@@ -500,16 +623,11 @@ func run() -> void:
 	world.boss.take_damage(1.)
 	await tick(35)
 	check(events(&"burst_fired").size()==1 and director.burst_used and not director.burst_pending,"lower health does not repeat the once-per-fight six-way attack")
+	await check_leg_failure()
 	reset_case()
 	director.begin(PATTERNS.Attack.MISSILES)
 	await tick(64)
-	var effects_ref:WeakRef=weakref(director.fx)
-	world.enemy_death_stagger_chance = 1.0
-	world.boss.take_damage(10000)
-	check(not world.boss.dead and director.stopped, "A disabling hit cancels the salvo before a kill is awarded")
-	world.crawler_motion.take_damage(.1)
-	await frames(4)
-	check(director.stopped and effects_ref.get_ref()==null and world.stage==CHAPTER.Stage.EXIT,"death during a salvo cancels missiles, warnings and damage before opening the lift")
+	await check_death_sequence()
 	var body_ref:WeakRef=weakref(world.crawler_motion)
 	display.queue_free()
 	await frames(8)

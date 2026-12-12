@@ -5,6 +5,7 @@ extends CharacterBody2D
 const MODEL := preload("res://scripts/dream/props/mini_forklift_3d.gd")
 const PLAYER := preload("res://scripts/entities/dream_player.gd")
 const BURNING := preload("res://scripts/dream/burning_effects.gd")
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const CONTACT_RESPONSE := preload("res://scripts/dream/props/forklift_contact_response.gd")
 const DRIVE_AUDIO := preload("res://scripts/dream/props/forklift_drive_audio.gd")
@@ -285,6 +286,9 @@ func try_exit() -> bool:
 	var passenger := driver
 	_release_driver()
 	passenger.global_position += exit - passenger.body_collision.global_position
+	if is_instance_valid(world) and world.has_method(&"get_gameplay_world_position"):
+		CONTACTS.floor_cue(world, &"ForkliftDismount", CONTACTS.DISMOUNT, exit, -17.5)
+		passenger.planted_after_traversal()
 	return true
 
 
@@ -487,6 +491,10 @@ func _physics_process(delta: float) -> void:
 			_impact_pitch = clampf(_impact_pitch + float(contact.pitch), -0.035, 0.035)
 			if contact.hard_hit: boost_left = 0.0
 			_emit_contact_sparks(contact.spark)
+			var hit: Dictionary = contact.hull_contact
+			if not hit.is_empty() and is_instance_valid(drive_audio) and world.has_method(&"get_gameplay_world_position"):
+				var height := .20 if to_local(hit.point).x > MODEL.CHASSIS_MAX_X * PIXELS_PER_METRE else .55
+				drive_audio.touch_hull(world.get_gameplay_world_position(hit.point, height), hit.speed, hit.tangent)
 		var direction_sign := signf(speed)
 		if velocity.dot(forward) * direction_sign < -0.1 * velocity.length(): direction_sign = -direction_sign
 		speed = direction_sign * velocity.length() / PIXELS_PER_METRE

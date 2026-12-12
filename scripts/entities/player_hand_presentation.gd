@@ -6,6 +6,16 @@ var grip_root: Node2D
 var grip_left: Sprite2D
 var grip_right: Sprite2D
 const POSE := preload("res://scripts/entities/humanoid_hand_pose.gd")
+const ATLAS := preload("res://scripts/data/player_character_atlas.gd")
+# Preserve the two-to-one guard ellipse around the smaller player wrist span.
+const GUARD_RADII := Vector2(10, 5)
+
+func guard_center() -> Vector2:
+	var hands := ATLAS.resting_hands(ATLAS.Facing.DOWN, actor.twintail_atlas != null)
+	return actor.head_base_position + Vector2((hands.x + hands.z) * 0.5, (hands.y + hands.w) * 0.5) + ATLAS.LEFT_HAND_REGION.size * 0.5
+
+static func guard_palm(center: Vector2, phase: float) -> Vector2:
+	return center + Vector2.from_angle(phase) * GUARD_RADII
 
 static func bat_grip(sprite: Sprite2D) -> Vector2:
 	return POSE.bat_grip(sprite)
@@ -59,6 +69,14 @@ func apply(melee: Node = null, aim_direction := Vector2.RIGHT) -> void:
 				shoulder_drop = bridge.compensate_weapon_pixel_offset(shoulder_drop)
 			sprite.position = actor.reload_visual_pivot.global_transform.basis_xform_inv(shoulder_drop)
 		POSE.apply_grips(sprite,String(actor.selected_weapon_id),grip_left,grip_right)
+	elif not actor.attacking_enabled:
+		var facing := ATLAS.art_facing(actor.get_head_art_facing(), actor.twintail_atlas != null)
+		var rest := ATLAS.resting_hands(facing, actor.twintail_atlas != null)
+		for i in 2:
+			var hand: Sprite2D = actor.left_hand_part if i == 0 else actor.right_hand_part
+			hand.position = actor.head_part.position + Vector2(rest[i*2], rest[i*2+1])
+			hand.z_index = -1 if ATLAS.palm_behind_coat(facing, i == 0) else 1
+			_sync_overlay(hand)
 	else:
 		var heading: Vector2
 		if actor.punch_active:
@@ -72,21 +90,24 @@ func apply(melee: Node = null, aim_direction := Vector2.RIGHT) -> void:
 					if supplied.length_squared() > 0.0001:
 						heading = supplied
 		var angle := POSE.guard_phase(heading)
+		var centre := guard_center()
 		for pair in [[actor.left_hand_part, -POSE.GUARD_HALF_GAP, actor.punch_left_hand_offset],
 				[actor.right_hand_part, POSE.GUARD_HALF_GAP, actor.punch_right_hand_offset]]:
 			var hand: Sprite2D = pair[0]
 			var phase: float = angle + float(pair[1])
-			hand.position = POSE.orbit_center(phase) - hand.texture.get_size() * .5 + Vector2(pair[2])
+			hand.position = guard_palm(centre, phase) - hand.texture.get_size() * .5 + Vector2(pair[2])
 			if actor.punch_active:
 				hand.position = hand.position.round()
 				var side := -1 if hand == actor.left_hand_part else 1
 				if side == actor.PUNCH.HAND[actor.punch_move]:
 					phase += side * deg_to_rad(actor.punch_pose.fist.y)
 			hand.z_index = POSE.orbit_depth(phase,hand.z_index)
-			# Overlay lives in the matching hierarchy; no reparenting is needed.
-			var overlay: Sprite2D = actor.heal_overlay.get_node("BodyPivot/" + hand.name)
-			overlay.position = hand.position
-			overlay.z_index = hand.z_index
+			_sync_overlay(hand)
+
+func _sync_overlay(hand: Sprite2D) -> void:
+	var overlay: Sprite2D = actor.heal_overlay.get_node("BodyPivot/" + hand.name)
+	overlay.position = hand.position
+	overlay.z_index = hand.z_index
 
 func _apply_melee_combo(melee: Node, aim_direction: Vector2, rest_slant: float) -> void:
 	var weight: float = melee.pose_weight()

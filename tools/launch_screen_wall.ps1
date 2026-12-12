@@ -51,6 +51,8 @@ try{$identityHash=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UT
 $mutex=New-Object Threading.Mutex($false,('Local\FiveMinuteMoreScreenWall_'+$identityHash))
 $ownsMutex=$false
 $game=$null
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache=$null
 $record=[ordered]@{launcher_pid=$PID;game_pid=$null;presentation=$Presentation;expected_priority='BelowNormal';vsync='disabled';rendering_policy='project.godot';rendering_method='forward_plus';rendering_driver='vulkan';foreground_cap=60;background_cap=30;profile=$profileRoot;diagnostic=[bool]$Diagnostic;changes=@();exit=$null}
 $statusPath=Join-Path $profileRoot 'launcher_status.json'
 function Write-LaunchStatus {
@@ -85,6 +87,7 @@ try{
     $engineArgs += $entry.Scene
     if ($entry.UserArgs) { $engineArgs += @('--') + $entry.UserArgs }
     $windowStyle=if($Diagnostic){'Hidden'}else{'Normal'}
+    if($Diagnostic){$renderCache=Start-FmmTestCache}
     $game=Start-Process -FilePath $enginePath -ArgumentList $engineArgs -WorkingDirectory $projectRoot -WindowStyle $windowStyle -PassThru
     $record.game_pid=$game.Id
     $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -118,6 +121,7 @@ try{
     Write-LaunchStatus
     throw
 }finally{
+    Complete-FmmTestCache $renderCache $game
     if($null -ne $game){$game.Dispose()}
     if($ownsMutex){$mutex.ReleaseMutex()}
     $mutex.Dispose()

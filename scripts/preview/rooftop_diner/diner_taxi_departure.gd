@@ -5,6 +5,9 @@ const Taxi := preload("res://scripts/preview/rooftop_diner/diner_departure_taxi.
 const BoardingActor := preload("res://scripts/preview/rooftop_diner/diner_boarding_actor.gd")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const MOTOR := preload("res://sfx/chapter18/hover_lift.res")
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
+const AIR_OPEN := preload("res://sfx/metro/door_air_open.wav")
+const AIR_CLOSE := preload("res://sfx/metro/door_air_close.wav")
 const OPEN_SECONDS := 0.50
 const BOARD_SECONDS := 1.02
 const CLOSE_SECONDS := 0.58
@@ -18,6 +21,8 @@ var _taxi: Taxi
 var _performer := BoardingActor.new()
 var _camera: Camera3D
 var _motor: AudioStreamPlayer3D
+var _door_air: AudioStreamPlayer3D
+var _sill_step: AudioStreamPlayer3D
 var _parked: Transform3D
 var _initial_camera: Transform3D
 var _initial_fov: float
@@ -51,6 +56,11 @@ func begin(room: Node3D, taxi: Taxi) -> void:
 	_motor.volume_db = -34.0
 	_motor.max_db = -24.0
 	taxi.add_child(_motor)
+	# The rooftop can hide the source model while showing its proxy.
+	# The car owns its door audio just like its takeoff motor.
+	var sill := taxi.to_local(taxi.driver_sill_world())
+	_door_air = MECHANICS.voice(taxi, &"DriverDoorAir", AIR_OPEN, sill, -18.5, 19.0)
+	_sill_step = MECHANICS.voice(taxi, &"SillStep", SFX.STREAMS[&"taxi_boarding"], sill, -18.5, 19.0, &"Characters")
 
 
 func _make_route(start: Vector3, stand: Vector3) -> void:
@@ -114,6 +124,15 @@ func advance(delta: float) -> bool:
 		_taxi.set_takeoff(flight)
 	_frame_camera(close_at, fly_at)
 
+	if before < _approach_seconds and elapsed >= _approach_seconds:
+		_door_air.pitch_scale = 1.09
+		_door_air.play()
+	if before < close_at + .06 and elapsed >= close_at + .06:
+		_door_air.stream = AIR_CLOSE
+		_door_air.volume_db = -20.0
+		_door_air.pitch_scale = 1.24
+		_door_air.play()
+
 	if elapsed < _approach_seconds:
 		if _route_length == 0.0:
 			_performer.walk_to(_stand, _face_door, delta)
@@ -133,7 +152,10 @@ func advance(delta: float) -> bool:
 		_taxi.set_driver_door(1.0)
 		var step_sound_at := board_at + BOARD_SECONDS * 0.36
 		if before < step_sound_at and elapsed >= step_sound_at:
-			SFX.play_event(&"taxi_boarding")
+			_sill_step.play()
+			var manager := _taxi.get_node_or_null("/root/SFXManager")
+			if manager != null:
+				manager.emit_signal(&"sfx_played", &"taxi_boarding")
 		_performer.board((elapsed - board_at) / BOARD_SECONDS, _stand, delta)
 	elif elapsed < fly_at:
 		phase = Phase.CLOSE

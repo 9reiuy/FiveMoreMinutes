@@ -1,6 +1,8 @@
 class_name IndependentElevatorCab3D
 extends Node3D
 
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
+
 ## Low-pixel Independent Elevator Cab (Reference Image 1 style)
 ## Exists independently of any floor tree during transitions.
 ## Provides an enclosed walkable cab interior (~3.6m x 2.6m) where player can walk freely.
@@ -822,6 +824,7 @@ func open_cab_doors(duration: float = 0.45) -> Signal:
 	if doors_open:
 		return cab_doors_opened
 	doors_open = true
+	MECHANICS.rail(cab_visual_root, true, Vector3(0, 1.15, CAB_DEPTH * .5), duration, -20.0)
 	set_south_gate_enabled(false)
 
 	if door_tween != null and door_tween.is_valid():
@@ -840,6 +843,7 @@ func close_cab_doors(duration: float = 0.45) -> Signal:
 	if not doors_open:
 		return cab_doors_closed
 	doors_open = false
+	MECHANICS.rail(cab_visual_root, false, Vector3(0, 1.15, CAB_DEPTH * .5), duration, -20.0)
 
 	if door_tween != null and door_tween.is_valid():
 		door_tween.kill()

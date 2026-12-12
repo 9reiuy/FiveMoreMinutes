@@ -249,7 +249,7 @@ func _update_detection(delta: float) -> void:
 			_spot_elapsed = 0.0
 			_aim_target=player.global_position
 			if not _aim_warned and world != null and world.SFX != null:
-				world.SFX.play_event(&"enemy_fire_cue")
+				world.SFX.play_world_sfx_3d(&"enemy_fire_cue", global_position, -5.0, 32.0)
 			_aim_warned=true
 
 
@@ -414,9 +414,9 @@ func _fire() -> void:
 		world.call("add_projectile", projectile, _proxy)
 		if is_instance_valid(_muzzle_3d):
 			preload("res://scripts/dream/burning_effects.gd").install(world).muzzle(_muzzle_3d.global_position,world.global_basis*Vector3(direction.x,0,direction.y))
-		world.SFX.play_weapon_fire()
+		world.SFX.play_world_sfx_3d(&"gunshot", global_position, 0.0, 42.0)
 		if not _magazine_primed and not _aim_warned:
-			world.SFX.play_event(&"enemy_fire_cue")
+			world.SFX.play_world_sfx_3d(&"enemy_fire_cue", global_position, -5.0, 32.0)
 			_aim_warned=true
 	else:
 		projectile.queue_free()

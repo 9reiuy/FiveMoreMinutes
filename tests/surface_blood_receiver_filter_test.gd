@@ -8,10 +8,12 @@ class FloorHost extends Node3D:
 	var wall_root := Node3D.new()
 	var door_root := Node3D.new()
 	var actor_depth_bridges_root := Node3D.new()
+	var player_depth_bridge := Node3D.new()
+	var _owned_black_blood_stains: Array = []
 	var camera_3d := Camera3D.new()
 
 	func _ready() -> void:
-		for node in [office_art_root, floor_root, wall_root, door_root, actor_depth_bridges_root, camera_3d]: add_child(node)
+		for node in [office_art_root, floor_root, wall_root, door_root, actor_depth_bridges_root, player_depth_bridge, camera_3d]: add_child(node)
 var failures := 0
 var checks := 0
 func _initialize() -> void: call_deferred("run")
@@ -78,7 +80,15 @@ func run() -> void:
 	scene.add_child(host)
 	var late_room := Node3D.new()
 	host.floor_root.add_child(late_room)
+	host.surface_blood_enabled = false
+	check(FLOOR.install(host) == null and host.office_art_root.get_child_count() == 0, "Disabled floors do not install blood effects")
+	host.surface_blood_enabled = true
 	var installed := FLOOR.install(host)
+	var transfer: Node = installed._transfer
+	check(installed._wall_flow != null and is_instance_valid(transfer), "Gameplay floors enable wall runs and character splashes on creation")
+	if is_instance_valid(transfer):
+		check(transfer.actors == host.actor_depth_bridges_root and transfer.player == host.player_depth_bridge and transfer.footprints.host == installed, "NPCs and player share this floor's blood and tracks")
+		check(FLOOR.install(host) == installed and FLOOR.install(host, true)._transfer == transfer, "Subsequent hits and rollback reuse the same transfer and footprint system")
 	var new_floor := MeshInstance3D.new()
 	new_floor.mesh = BoxMesh.new()
 	late_room.add_child(new_floor)

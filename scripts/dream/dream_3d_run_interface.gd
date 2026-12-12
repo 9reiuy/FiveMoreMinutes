@@ -1,15 +1,16 @@
 extends Node
-## Runtime adapter for the 3D Dream HUD, card, save state and combat flow.
+## Runtime adapter for the 3D Dream HUD, save state and combat flow.
 const PLAYER_CUE = preload("res://scenes/ui/fullscreen_player_cue.tscn")
 const PRINT_STYLE := preload("res://scripts/ui/fullscreen_cue_print_style.gd")
 const SAVE = preload("res://scripts/app/game_save_store.gd")
 const CONFIG = preload("res://resources/demo_config.tres")
 const SFX = preload("res://scripts/audio/sfx_manager.gd")
 const PERF=preload("res://scripts/app/performance_markers.gd")
+const DEATH_CRT := preload("res://scenes/ui/death_crt_effect.tscn")
+const FLOOR_BLOOD := preload("res://scripts/dream/floor_surface_blood.gd")
 var world: Node3D
 var player: Node
 var hud: Control
-var card: Control
 var crosshair: Control
 var profile: Dictionary = {}
 var kills := 0
@@ -17,9 +18,11 @@ const KILL_STREAK_WINDOW := 3.0
 var seconds := 0.0
 var host: Node
 var death_label: Label
-var death_layer: CanvasLayer
-var death_effect: Node
-var pause_manager: Node
+var death_effect: DeathCrtEffect
+var _death_frame_bridge: Node
+var _death_pose: Array[Dictionary] = []
+var _death_spray_origin := Vector3.INF
+var _death_blood: Node3D
 ## Kept as a null compatibility endpoint for older test harnesses.  The
 ## official Dream runtime no longer instantiates the slot-machine panel.
 var upgrade_panel: Control = null
@@ -29,7 +32,6 @@ var damage_flash: ColorRect
 var damage_flash_left := 0.0
 var rapid_eye_left := 0.0
 var death_transition_finished := false
-var death_sequence_generation := 0
 var restart_in_progress := false
 var ui_layer: CanvasLayer
 ## Created only on an explicit request; no automatic message triggers.
@@ -43,7 +45,6 @@ func configure(owner_world: Node3D, ui: CanvasLayer, cursor: Control) -> void:
 	preload("res://scripts/app/game_input_actions.gd").configure()
 	world = owner_world
 	player = world.player
-	pause_manager = get_node_or_null("/root/PauseManager")
 	crosshair = cursor
 	ui_layer = ui
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -61,11 +62,8 @@ func configure(owner_world: Node3D, ui: CanvasLayer, cursor: Control) -> void:
 		profile = {"save_version": CONFIG.game_version_text, "balance": CONFIG.initial_balance,
 			"ram": 0, "melatonin_inventory": 0, "weekday_index": 0, "permanent_upgrades": {},
 			"current_dream_layer": 1, "dream_layer_reached": 1, "defeated_boss_ids": []}
-	# character_speed_cells intentionally absent: old saves may still carry it,
-	# but nothing reads or writes it any more (movement is a fixed 200).
-	for pair in [["character_hp_cells",4]]:
-		if not profile.has(pair[0]):
-			profile[pair[0]] = pair[1]
+	if not profile.has("character_hp_cells"):
+		profile.character_hp_cells = CONFIG.character_card_default_hp_cells
 	if not profile.has("current_dream_layer"):
 		profile.current_dream_layer = 1
 	if not profile.has("dream_layer_reached"):
@@ -101,11 +99,8 @@ func configure(owner_world: Node3D, ui: CanvasLayer, cursor: Control) -> void:
 	# flashlight.  The HUD mirrors availability only; it does not add a second
 	# flashlight or toggle state.
 	hud.set_flashlight_available(not bool(player.get("dead")))
-	card = preload("res://scenes/ui/character_card.tscn").instantiate()
-	ui.add_child(card)
-	card.close_requested.connect(_close_card)
-	card.reopen_requested.connect(_open_card)
-	card.profile_change_requested.connect(_change_profile)
+	player.crt_death_presentation = true
+	player.dying.connect(_capture_death_pose)
 	player.died.connect(_on_death)
 	player.effective_damage_taken.connect(_on_damage)
 	player.healed.connect(_on_healed)
@@ -190,40 +185,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if restart_in_progress:
 		get_viewport().set_input_as_handled()
 		return
-	var intro_locked: bool = is_instance_valid(world) and world.has_method("is_intro_input_locked") and bool(world.call("is_intro_input_locked"))
-	if event.is_action_pressed("skill_menu") and not player.dead and not intro_locked:
-		if card.visible and not card.is_closing():
-			_close_card()
-		else:
-			_open_card()
-		get_viewport().set_input_as_handled()
 	if player.dead and event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_R or event.physical_keycode == KEY_R):
 		_restart_after_death()
 		get_viewport().set_input_as_handled()
-
-func _open_card() -> void:
-	world.reset_hit_stop()
-	player.set_attacking_enabled(false)
-	player.set_dash_enabled(false)
-	card.open(player, profile, CONFIG)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	crosshair.hide()
-	if CONFIG.tab_menu_pauses_tree:
-		pause_manager.request_pause(&"SKILLS_MENU")
-
-func _close_card() -> void:
-	card.close()
-	pause_manager.release_pause(&"SKILLS_MENU")
-	player.set_attacking_enabled(not player.dead)
-	player.set_dash_enabled(not player.dead)
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-	crosshair.show()
-func _change_profile(next: Dictionary) -> void:
-	if next.has("character_hp_cells"):
-		profile["character_hp_cells"] = next["character_hp_cells"]
-	player.configure_profile_stats(int(profile.character_hp_cells), true)
-	card.refresh_data(player, profile, CONFIG)
-	_save()
 
 func record_kill() -> void:
 	kills += 1
@@ -248,13 +212,22 @@ func complete_boss_layer(layer_id: int) -> void:
 	profile.current_dream_layer = safe_layer + 1
 	_save()
 
-func _on_death() -> void:
-	cancel_player_cue()
-	var diagnostic_started:=PERF.begin(self)
+func _capture_death_pose() -> void:
 	_clear_death_presentation()
-	death_transition_finished = false
-	PERF.end(self,"death_actor_cleanup",diagnostic_started)
-	diagnostic_started=PERF.begin(self)
+	var bridge: Node = world.get(&"player_depth_bridge")
+	if is_instance_valid(bridge) and bridge.has_method(&"freeze_death_frame"):
+		_death_pose = bridge.freeze_death_frame()
+		if not _death_pose.is_empty():
+			_death_frame_bridge = bridge
+			if not Vector2(player.death_hit_direction).is_zero_approx():
+				_death_spray_origin = bridge.get_hit_feedback_world_position()
+
+
+func _on_death() -> void:
+	if is_instance_valid(death_effect):
+		return
+	cancel_player_cue()
+	var diagnostic_started := PERF.begin(self)
 	SFX.finish_player_death_music()
 	PERF.end(self,"death_audio_ctrl",diagnostic_started)
 	diagnostic_started=PERF.begin(self)
@@ -265,13 +238,7 @@ func _on_death() -> void:
 		time_controller.set("tactical_planning_active", false)
 		time_controller.set("dive_bullet_time_active", false)
 		time_controller.set("hitstop_active", false)
-	var live_scene_clock := Callable()
-	if player.has_method("get_death_shot_elapsed") and float(player.call("get_death_shot_elapsed")) >= 0.0:
-		live_scene_clock = Callable(player, "get_death_shot_elapsed")
-	else:
-		Engine.time_scale = 1.0
-	if is_instance_valid(card) and card.visible:
-		_close_card()
+	Engine.time_scale = 1.0
 	if is_instance_valid(crosshair):
 		crosshair.hide()
 	PERF.end(self,"death_actor_cleanup",diagnostic_started)
@@ -286,59 +253,67 @@ func _on_death() -> void:
 	damage_flash_left = 0.0
 	if is_instance_valid(damage_flash):
 		damage_flash.color.a = 0.0
-	var current_gen := death_sequence_generation
 	PERF.end(self,"death_actor_cleanup",diagnostic_started)
-	if player.last_damage_source == &"exterior_fall" and player.get_meta(&"exterior_fall_wilhelm", false):
-		var start_msec: int = int(player.get_meta(&"wilhelm_scream_start_msec", 0))
-		var elapsed := float(Time.get_ticks_msec() - start_msec) / 1000.0 if start_msec > 0 else 0.5
-		var remaining := maxf(0.0, 1.62 - elapsed)
-		if remaining > 0.05:
-			await get_tree().create_timer(remaining, true, false, true).timeout
-			if current_gen != death_sequence_generation or not is_instance_valid(player) or not player.dead or death_transition_finished:
-				return
 	diagnostic_started=PERF.begin(self)
-	var crt := preload("res://scenes/ui/death_crt_effect.tscn").instantiate()
-	death_effect = crt
-	world.add_child(crt)
+	var crt := _mount_death_effect()
 	crt.finished.connect(_finish_death_transition, CONNECT_ONE_SHOT)
-	crt.play(CONFIG.death_crt_effect_seconds, live_scene_clock)
+	crt.motion_started.connect(_resume_death_motion, CONNECT_ONE_SHOT)
+	crt.play(CONFIG.death_crt_effect_seconds, _death_pose, _project_death_frame)
 	PERF.end(self,"death_crt_init",diagnostic_started)
+
+
+func _resume_death_motion() -> void:
+	if is_instance_valid(_death_frame_bridge):
+		_death_frame_bridge.release_death_frame()
+	player.resume_crt_death_motion()
+	if _death_spray_origin.is_finite():
+		_death_blood = FLOOR_BLOOD.install(world)
+		if is_instance_valid(_death_blood):
+			var direction: Vector2 = player.death_hit_direction
+			var floor_trace := Callable()
+			if world.has_method(&"get_death_blood_floor_trace"):
+				floor_trace = world.get_death_blood_floor_trace()
+			_death_blood.emit_death_spray(_death_spray_origin, world.global_basis * Vector3(direction.x, 0.0, direction.y), floor_trace)
+
+
+func _project_death_frame() -> Array[Dictionary]:
+	var planes: Array[Dictionary] = []
+	if is_instance_valid(_death_frame_bridge):
+		planes = _death_frame_bridge.get_death_frame_planes()
+	if is_instance_valid(_death_blood):
+		planes.append_array(_death_blood.get_death_spray_planes(player.get_presentation_hud_position, get_tree().root.get_visible_rect().size))
+	return planes
+
+
+func _mount_death_effect() -> DeathCrtEffect:
+	death_effect = DEATH_CRT.instantiate() as DeathCrtEffect
+	# The presentation wrapper puts the normal HUD on the root canvas.
+	var parent := ui_layer.get_parent() if is_instance_valid(ui_layer) else world
+	parent.add_child(death_effect)
+	return death_effect
+
 
 func _finish_death_transition() -> void:
 	death_transition_finished = true
-	if is_instance_valid(death_layer):
-		death_layer.queue_free()
-	death_layer = CanvasLayer.new()
-	death_layer.name = "DeathTakeoverPromptLayer"
-	death_layer.layer = 31
-	world.add_child(death_layer)
-	var black_bg := ColorRect.new()
-	black_bg.name = "BlackScreen"
-	black_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	black_bg.color = Color.BLACK
-	black_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	death_layer.add_child(black_bg)
-	death_label = Label.new()
-	death_label.name = "DeathPromptLabel"
-	death_label.text = "按 R 重新接管"
-	death_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	death_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	death_label.add_theme_font_override("font", PixelFont.get_font())
-	death_label.add_theme_font_size_override("font_size", 16)
-	death_label.add_theme_color_override("font_color", Color(0.86, 0.90, 0.96, 1.0))
-	death_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	death_layer.add_child(death_label)
+	death_label = death_effect.retry_prompt
+
 
 func _clear_death_presentation() -> void:
-	death_sequence_generation += 1
 	if is_instance_valid(death_effect):
+		death_effect.set_process(false)
+		death_effect.hide()
 		death_effect.queue_free()
 	death_effect = null
-	if is_instance_valid(death_layer):
-		death_layer.queue_free()
-	death_layer = null
 	death_label = null
+	death_transition_finished = false
+	if is_instance_valid(_death_frame_bridge):
+		_death_frame_bridge.release_death_frame()
+	if is_instance_valid(_death_blood):
+		_death_blood.clear_death_spray()
+	_death_blood = null
+	_death_spray_origin = Vector3.INF
+	_death_frame_bridge = null
+	_death_pose = []
 
 func _restart_after_death() -> void:
 	if restart_in_progress: return
@@ -346,7 +321,6 @@ func _restart_after_death() -> void:
 	_clear_death_presentation()
 	if player.has_method("release_death_shot"):
 		player.release_death_shot()
-	death_transition_finished = false
 	damage_flash_left = 0.0
 	if is_instance_valid(damage_flash):
 		damage_flash.color.a = 0.0
@@ -384,9 +358,11 @@ func _restart_after_death() -> void:
 
 
 func _show_restart_failure() -> void:
+	if is_instance_valid(death_label):
+		return
 	_clear_death_presentation()
+	_mount_death_effect().show_retry_prompt("楼层准备未完成\n按 R 重试")
 	_finish_death_transition()
-	death_label.text="楼层准备未完成\n按 R 重试"
 
 func _on_damage(_amount: float) -> void:
 	damage_flash_left = 0.0 if player.has_meta(&"stylized_player_hurt") else CONFIG.player_hurt_screen_flash_seconds
@@ -433,12 +409,11 @@ func _on_healed(amount: float) -> void:
 	world._spawn_depth_bridge(number,[^"."],Vector2(64,64),BaseMaterial3D.BILLBOARD_ENABLED,0.05,0.0)
 
 func _exit_tree() -> void:
+	_clear_death_presentation()
 	cancel_player_cue()
 	if is_instance_valid(player_cue):
 		player_cue.queue_free()
 	player_cue = null
-	if is_instance_valid(pause_manager):
-		pause_manager.release_pause(&"SKILLS_MENU")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 

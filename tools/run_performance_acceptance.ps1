@@ -18,7 +18,10 @@ $env:LOCALAPPDATA = Join-Path $runRoot 'localappdata'
 New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
 New-Item -ItemType Directory -Force -Path $env:LOCALAPPDATA | Out-Null
 $results = [System.Collections.Generic.List[object]]::new()
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache = $null
 try {
+    $renderCache = Start-FmmTestCache
     $hardwareErrors = [System.Collections.Generic.List[string]]::new()
     $cpu = $null; $gpu = $null; $ram = $null; $disks = $null
     try { $cpu = @(Get-CimInstance Win32_Processor | Select-Object -ExpandProperty Name) } catch {
@@ -74,10 +77,13 @@ try {
         Invoke-AcceptanceTest $test "res://tests/$test.gd" @()
     }
     $results | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $runRoot 'results.json') -Encoding utf8
+    # The entire batch shares the warm cache. Keep it out of the evidence archive.
+    Complete-FmmTestCache $renderCache -Synchronous
     Compress-Archive -Path (Join-Path $runRoot '*') -DestinationPath ($runRoot + '.zip')
     Write-Host "Results: $runRoot.zip"
     if ($script:acceptanceFailures -gt 0) { exit 1 }
 } finally {
+    Complete-FmmTestCache $renderCache
     $env:APPDATA = $previousAppData
     $env:LOCALAPPDATA = $previousLocalAppData
 }

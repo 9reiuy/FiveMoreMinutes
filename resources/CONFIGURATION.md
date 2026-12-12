@@ -239,7 +239,6 @@
 | `sfx_phone_operation_volume_db` | -16 dB | -60–6 dB | 普通手机 App、返回和页面操作的音效音量 |
 | `phone_animation_seconds` | 0.35 s | 0.05–2 s | 展开和收回动画时间 |
 | `phone_upper_collapse_height` | 166 px | 100–169 px | 主页上半部收回热区；应用从170px开始 |
-| `tab_menu_pauses_tree` | `true` | 建议保持`true` | Tab菜单是否使用场景树暂停方式 |
 | `correction_dash_max_seconds` | 1.25 s | 0.1–5 s | 普通和大体型修正带单段冲刺的超时保险 |
 | `enemy_hit_flash_color` | 1.8倍白色 | 1–3倍亮度 | 所有敌人有效受击时的调制颜色 |
 | `enemy_hit_flash_seconds` | 0.08 s | 0.02–0.3 s | 敌人闪白持续时间 |
@@ -251,7 +250,7 @@
 | `melatonin_consume_pre_swallow_pause` | 0.18 s | 0–2 s | 药片落入手中后、抬手前的停顿 |
 | `melatonin_consume_end_pause` | 0.3 s | 0–2 s | 吞咽确认后返回卧室前的停顿 |
 
-Tab菜单内容由当前单局技能状态和角色/武器运行时数值即时生成，不维护第二套属性数据。手机应用位置使用统一2列×2行网格公式，主页上半区不包含应用点击区。
+关卡中按 Tab 打开或合上手机，使用手机时场景继续运行。手机应用位置使用统一2列×2行网格公式，主页上半区不包含应用点击区。
 
 ## 本阶段：手机排版、确认对话、门音效与调试控制台
 

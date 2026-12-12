@@ -67,6 +67,8 @@ func _run() -> void:
 	var manager := _manager()
 	manager.sfx_played.connect(_on_sfx_played)
 
+	check(not manager.world_3d_voices.is_empty() and not manager._step_voices.is_empty(),
+			"ride voice setup preserves spatial gameplay and character audio")
 	_test_registry_and_resources(manager)
 	await _test_rumble_loop_configuration(manager)
 	await _test_rumble_start_stop(manager)
@@ -132,7 +134,7 @@ func _test_registry_and_resources(manager: Node) -> void:
 # ------------------------------------------------------------------------------
 func _test_rumble_loop_configuration(manager: Node) -> void:
 	print("\n--- Ride bed loop configuration ---")
-	var player: AudioStreamPlayer = manager.elevator_rumble_player
+	var player: AudioStreamPlayer3D = manager.elevator_rumble_player
 	check(player != null, "elevator rumble player was created in _ready")
 	if player == null:
 		return
@@ -161,7 +163,7 @@ func _test_rumble_loop_configuration(manager: Node) -> void:
 # ------------------------------------------------------------------------------
 func _test_rumble_start_stop(manager: Node) -> void:
 	print("\n--- Ride bed start / stop / fade ---")
-	var player: AudioStreamPlayer = manager.elevator_rumble_player
+	var player: AudioStreamPlayer3D = manager.elevator_rumble_player
 	if player == null:
 		return
 
@@ -232,9 +234,19 @@ func _test_arrival_cue_replaces_placeholder(manager: Node) -> void:
 	if world == null:
 		return
 
+	# This fixture does not generate a floor. Supply the real chime anchor.
+	var landing := ElevatorFloorDoor3D.new()
+	world.add_child(landing)
+	landing.position = Vector3(4, 0, -3)
+	world.elevator_floor_door = landing
 	played_events.clear()
 	world._play_elevator_arrival_chime()
 	await frames(2)
+
+	var ding := landing.get_node_or_null("ArrivalDing") as AudioStreamPlayer3D
+	check(ding != null and ding.playing and ding.global_position.is_equal_approx(
+			landing.to_global(Vector3.UP * 2.2)), "chime plays above the actual landing")
+	check(not manager.players[&"elevator_ding"].playing, "no centered copy of the chime")
 
 	check(played_events.has(&"elevator_ding"), "arrival plays the elevator_ding cue")
 	check(not played_events.has(&"home_door"),
@@ -264,7 +276,7 @@ func _test_full_transition_audio(manager: Node) -> void:
 		return
 	await frames(4)
 
-	var player: AudioStreamPlayer = manager.elevator_rumble_player
+	var player: AudioStreamPlayer3D = manager.elevator_rumble_player
 	check(not world.elevator_rumble_active,
 		"shake is idle before the ride starts")
 
@@ -275,6 +287,7 @@ func _test_full_transition_audio(manager: Node) -> void:
 
 	var saw_ride_phase := false
 	var saw_rumble_during_ride := false
+	var followed_cab := false
 	var saw_shake_during_ride := false
 	var rumble_active_while_idle := false
 	var started := Time.get_ticks_msec()
@@ -284,6 +297,9 @@ func _test_full_transition_audio(manager: Node) -> void:
 			saw_ride_phase = true
 			if manager.is_elevator_rumble_active():
 				saw_rumble_during_ride = true
+				if is_instance_valid(world.active_transition_cab):
+					var floor_at: Vector3 = world.active_transition_cab.to_global(Vector3.DOWN * .38)
+					followed_cab = followed_cab or player.global_position.is_equal_approx(floor_at)
 			if world.elevator_rumble_active and world.elevator_rumble_intensity > 0.0:
 				saw_shake_during_ride = true
 		elif world.transition_phase == &"IDLE" or world.transition_phase == &"ENTERING":
@@ -293,6 +309,7 @@ func _test_full_transition_audio(manager: Node) -> void:
 
 	var elapsed := Time.get_ticks_msec() - started
 	check(saw_ride_phase, "transition reached the CAB_RIDE phase")
+	check(followed_cab, "ride sound moved to the transition cab")
 	check(saw_rumble_during_ride, "ride bed plays while the cab is riding")
 	check(saw_shake_during_ride,
 		"camera shake flag is live while the cab is riding (was dead code)")

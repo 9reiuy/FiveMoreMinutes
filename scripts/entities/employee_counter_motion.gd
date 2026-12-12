@@ -2,6 +2,7 @@ extends RefCounted
 ## Retarget the existing counterattack clock onto the employee's original sprite parts.
 const PUNCH := preload("res://scripts/entities/player_punch_motion.gd")
 const HANDS := preload("res://scripts/entities/humanoid_hand_pose.gd")
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
 const CONTACT := 0.10
 const DURATION := 0.24
 var _pose := PUNCH.key(0)
@@ -21,13 +22,16 @@ func apply(actor: Node2D, copy: Node2D, mirror: float, heading: Vector2) -> void
 	var lead := Vector3.ZERO
 	var guard := Vector3.ZERO
 	if kick:
-		var tuck := smoothstep(0.0, 0.058, elapsed) * (1.0 - smoothstep(0.066, CONTACT, elapsed))
-		var extend := smoothstep(0.060, CONTACT, elapsed) * (1.0 - smoothstep(0.127, DURATION, elapsed))
-		working_shoe.position += facing * (2.0 * tuck + 12.0 * extend) - Vector2(0, 5.5 * tuck + 3.5 * extend)
-		upper.position = actor.body_pivot_base_position - facing * (1.0 * tuck + 3.0 * extend)
-		upper.rotation = -facing.x * (0.12 * tuck + 0.26 * extend)
-		lead = Vector3(-2, 12, 3) * (tuck + extend)
-		guard = Vector3(-2, -17, 4) * (tuck + extend)
+		RIG.sample(&"counter_kick", elapsed)
+		var foot := RIG.joint(&"foot_l")
+		var chest := RIG.joint(&"chest")
+		working_shoe.position += facing * foot.x + Vector2.DOWN * foot.y
+		upper.position = actor.body_pivot_base_position + facing * chest.x
+		upper.rotation = facing.x * chest.z
+		var strike := RIG.joint(&"hand_l")
+		var cover := RIG.joint(&"hand_r")
+		lead = Vector3(strike.x, rad_to_deg(strike.z), -strike.y)
+		guard = Vector3(cover.x, rad_to_deg(cover.z), -cover.y)
 	else:
 		var move := PUNCH.Strike.JAB if side == PUNCH.LEAD else PUNCH.Strike.CROSS
 		var frame := remap(elapsed, 0.0, CONTACT, 0.0, PUNCH.CONTACT[move])

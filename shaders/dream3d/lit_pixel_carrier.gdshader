@@ -4,6 +4,7 @@ shader_type spatial;
 // only its circular hole; transparent actor pixels remain depth-safe too.
 render_mode cull_disabled, blend_mix, depth_draw_opaque, diffuse_lambert, specular_disabled;
 #include "res://shaders/dream3d/character_reference_depth.gdshaderinc"
+#include "res://shaders/dream3d/humanoid_breath.gdshaderinc"
 uniform sampler2D capture_texture : filter_nearest, repeat_disable;
 #include "res://shaders/dream3d/enemy_readability_rim.gdshaderinc"
 // Characters receive a tiny visibility floor, but this never becomes a
@@ -90,7 +91,12 @@ float combined_cutout(vec2 screen_uv) {
 }
 
 void fragment() {
-	vec4 pixel = texture(capture_texture, UV);
+	vec2 pose_uv = UV;
+	if (breath_pose.x > 0.00001) {
+		vec2 size = vec2(textureSize(capture_texture, 0));
+		pose_uv = breath_source(UV * size) / size;
+	}
+	vec4 pixel = texture(capture_texture, pose_uv);
 	bool rear = held_weapon_rear_texel(pixel.a);
 	if (rear && held_weapon_overlaps_owner(UV)) { discard; }
 	if (rear) { pixel.a = held_weapon_rear_alpha(pixel.a); }
@@ -116,7 +122,7 @@ void fragment() {
 	// Only fill formerly transparent edge texels: interior art, lighting and
 	// gameplay silhouettes are unchanged. The existing reference DEPTH and
 	// alpha scissor apply equally to the rim, so foreground cover still wins.
-	if (enemy_rim_enabled && pixel.a < 0.05 && enemy_rim_alpha(UV) > 0.5) {
+	if (enemy_rim_enabled && pixel.a < 0.05 && enemy_rim_alpha(pose_uv) > 0.5) {
 		ALBEDO = enemy_rim_color.rgb * (enemy_rim_self_emission ? 0.15 : 1.0);
 		EMISSION = enemy_rim_self_emission ? enemy_rim_color.rgb * 0.85 : vec3(0.0);
 		ALPHA = 1.0;
@@ -130,7 +136,7 @@ void fragment() {
 	}
 	ALPHA_SCISSOR_THRESHOLD = 0.05;
 	ROUGHNESS = 1.0;
-	actor_pixel_rim_sides = actor_pixel_rim_fragment(UV, ALPHA);
+	actor_pixel_rim_sides = actor_pixel_rim_fragment(pose_uv, ALPHA);
 }
 void light() {
 	// Paper art is readable from either lit face; shadow attenuation remains

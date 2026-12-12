@@ -7,6 +7,8 @@ $mutex=New-Object Threading.Mutex($false,'Local\FiveMinuteMorePhonePolish')
 $ownsMutex=$false
 $ownedGame=$null
 $gpuLease=$null
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache=$null
 try {
     try{$ownsMutex=$mutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$ownsMutex=$true}
     if(-not $ownsMutex){Write-Output 'The phone preview is already running.';return}
@@ -40,13 +42,14 @@ try {
     if($LightProbe){$engineArgs+='--light-probe'}
     if($Context -eq '3d'){$engineArgs+='--phone-context=3d'}
     $windowStyle=if($Diagnostic){'Hidden'}else{'Normal'}
+    if($Diagnostic){$renderCache=Start-FmmTestCache}
     $ownedGame=Start-Process -FilePath 'E:\Godot\Godot_v4.7.1-stable_win64.exe' -ArgumentList $engineArgs -WorkingDirectory $projectRoot -WindowStyle $windowStyle -PassThru
     if($Diagnostic){[IO.File]::WriteAllText((Join-Path $evidence ($Stem+'_started.json')),(@{pid=$ownedGame.Id;script=$ScriptFile}|ConvertTo-Json),(New-Object Text.UTF8Encoding $false))}
     $watch=[Diagnostics.Stopwatch]::StartNew()
     while(-not $ownedGame.HasExited){
         $ownedGame.Refresh()
         if(-not $ownedGame.HasExited -and $ownedGame.PriorityClass -ne 'BelowNormal'){$ownedGame.PriorityClass='BelowNormal'}
-        if($Diagnostic -and $watch.ElapsedMilliseconds -gt 120000){$ownedGame.Kill();throw 'Owned phone check timed out.'}
+        if($Diagnostic -and $watch.ElapsedMilliseconds -gt 120000){$ownedGame.Kill();$ownedGame.WaitForExit();throw 'Owned phone check timed out.'}
         $ownedGame.WaitForExit(250) | Out-Null
     }
     $ownedGame.WaitForExit()
@@ -59,6 +62,7 @@ try {
         if($engineErrors){throw 'The owned phone check reported engine script or shader errors.'}
     }
 }finally{
+    Complete-FmmTestCache $renderCache $ownedGame
     if($null -ne $ownedGame){$ownedGame.Dispose()}
     if($null -ne $gpuLease){$gpuLease.Dispose()}
     if($ownsMutex){$mutex.ReleaseMutex()}

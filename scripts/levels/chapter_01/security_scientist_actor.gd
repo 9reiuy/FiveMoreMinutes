@@ -3,12 +3,14 @@ extends EmployeeEnemy
 signal story_killed
 const PORTRAIT:=preload("res://art/Dream/enemy/Scientist2.png")
 const SEATING:=preload("res://scripts/story/pixel_actor_seating.gd")
-const COSTUME_ROW:=2
+const DISPLAY := preload("res://scripts/story/humanoid_spine_display.gd")
 var seating:=SEATING.new()
-var seated_body:=Sprite2D.new()
+var seated_body := DISPLAY.new()
 var seat_contact:=Marker2D.new()
 var seated := true
+var standing_visible_parts: Array[CanvasItem] = []
 var turned := false
+var swivel_reach := 0.0
 var story_active := false
 var breath_time := 0.0
 var story_bridge:Node3D
@@ -44,16 +46,14 @@ func _ready()->void:
 	for object:CollisionObject2D in objects:
 		story_collision_states.append({"object":weakref(object),"layer":object.collision_layer,"mask":object.collision_mask})
 	seated_body.name="SeatedUniform"
-	seated_body.texture=SEATING.ATLAS
-	seated_body.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-	seated_body.region_enabled=true
-	seated_body.centered=false
-	seated_body.position=body_pivot_base_position+head_base_position-Vector2(8,10)
+	seat_contact.position=body_pivot_base_position+head_base_position-Vector2(8,10)+SEATING.CONTACT
 	character_visual.add_child(seated_body)
 	character_visual.move_child(seated_body,body_pivot.get_index())
-	seat_contact.position=seated_body.position+SEATING.CONTACT
 	character_visual.add_child(seat_contact)
-	for part in [head,left_leg,right_leg]: part.hide()
+	for part: CanvasItem in [head,body,left_hand,right_hand,left_leg,right_leg]:
+		if part.visible:
+			standing_visible_parts.append(part)
+		part.hide()
 	seating.request(&"sit")
 	seating.request(&"bench_doze")
 	set_seated_facing(false)
@@ -80,11 +80,20 @@ func _remove_awareness()->void:
 	has_last_known_target_position=false
 	velocity=Vector2.ZERO
 
-func set_seated_facing(front:bool)->void:
+func set_seated_facing(front:bool, swivel:float = -1.0)->void:
 	if dead:return
 	turned=front
+	if swivel < 0.0:
+		swivel = PI if front else 0.0
+	swivel_reach = sin(swivel)
+	# The front drawing faces slightly left towards the entrance.
+	var forward := -cos(swivel)
+	seated_body.seat_heading = Vector2(-swivel_reach - 0.50 * maxf(forward, 0.0), forward).normalized()
 	_set_back_facing(not front)
 	_present_seat()
+
+func _uses_living_hit_pose() -> bool:
+	return seated or super._uses_living_hit_pose()
 
 func _present_seat()->void:
 	body_pivot.position=body_pivot_base_position
@@ -93,13 +102,14 @@ func _present_seat()->void:
 	if seating.fatigue>=.37: eye=2
 	elif seating.fatigue>=.12: eye=maxi(eye,1)
 	if facing_back: eye=3
-	var tick:=seating.tick(SEATING.DATA)
-	seated_body.region_rect=Rect2(SEATING.frame_origin(SEATING.DATA,COSTUME_ROW,eye,tick),Vector2(48,48))
-	seated_body.self_modulate=head.self_modulate
-	var palms:Vector4=SEATING.DATA.GRIPS[tick]
-	var anchor:=seated_body.position-body_pivot.position-Vector2(2.5,2)
-	left_hand.position=anchor+Vector2(palms.x,palms.y)
-	right_hand.position=anchor+Vector2(palms.z,palms.w)
+	var view := &"back" if facing_back else &"front"
+	var expression: StringName = [&"front", &"blink", &"closed", &"front"][clampi(eye,0,3)]
+	var chest := Vector3(-1.25, 0.45, -0.055) * swivel_reach
+	if impact_pose != null:
+		chest += Vector3(impact_pose.chest.x, impact_pose.chest.y, impact_pose.chest.z)
+	seated_body.pose(&"scientist2",&"bench_doze",seating.fatigue,view,expression,false,Vector4.INF,chest)
+	seated_body.position = seat_contact.position - seated_body.socket(&"hips").origin
+	seated_body.self_modulate = head.self_modulate
 
 func _process(delta:float)->void:
 	if dead:super._process(delta)
@@ -108,12 +118,14 @@ func _process(delta:float)->void:
 		_update_enemy_blink(delta)
 
 func advance_seated_pose(delta:float)->void:
+	if impact_pose != null and impact_pose.advance(delta):
+		impact_pose = null
 	breath_time = fmod(breath_time + delta, BREATH.PERIOD)
 	seating.advance(delta)
 	_present_seat()
 
-func get_idle_breath_lift() -> float:
-	return BREATH.sample(breath_time) * 0.8 if seated and not dead else 0.0
+func get_idle_breath_pose() -> Vector3:
+	return BREATH.pose(breath_time) * 0.8 if seated and not dead and impact_pose == null else Vector3.ZERO
 
 func _physics_process(delta:float)->void:
 	if dead:super._physics_process(delta)
@@ -130,13 +142,14 @@ func take_damage(amount:float,origin:Vector2=Vector2.INF,force:float=1.0,source:
 	super.take_damage(amount,origin,force,source)
 	if not dead:
 		_remove_awareness()
-		set_seated_facing(turned)
+		_present_seat()
 
 func _die()->void:
 	if dead:return
 	seated=false
 	seated_body.hide()
-	for part in [head,left_leg,right_leg]: part.show()
+	for part in standing_visible_parts:
+		part.show()
 	left_hand.position=left_hand_base_position
 	right_hand.position=right_hand_base_position
 	head.offset=Vector2.ZERO
@@ -146,6 +159,8 @@ func _die()->void:
 	right_leg.rotation=0
 	left_leg.position=left_leg_base_position
 	right_leg.position=right_leg_base_position
-	if is_instance_valid(story_bridge):story_bridge.ground_surface_height=floor_height
+	if is_instance_valid(story_bridge):
+		story_bridge.bind_seat(null, null)
+		story_bridge.ground_surface_height=floor_height
 	super._die()
 	if dead:story_killed.emit()

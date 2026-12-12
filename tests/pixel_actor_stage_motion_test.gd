@@ -86,11 +86,12 @@ func run_case(fps: int) -> void:
 	for i in 4*fps:
 		tick(dt)
 		if i>=fps:
-			low=minf(low,actor.stage_motion.posture.x)
-			high=maxf(high,actor.stage_motion.posture.x)
+			var lift: Vector4 = actor.material.get_shader_parameter(&"breath_pose")
+			low=minf(low, -lift.x)
+			high=maxf(high, -lift.x)
 		var actual:Vector2=actor.material.get_shader_parameter("prop_pivot")
 		slip=maxf(slip,actor.pixel_to_world(actual).distance_to(world_hand(not moving_left))/pixel)
-	check(low < -1.8 and high>-.015 and actor.pixel_to_world(Vector2(24,45)).distance_to(origin)<.001*pixel,"breathing moves the upper body with both soles planted")
+	check(high - low > .75 and actor.pixel_to_world(Vector2(24,45)).distance_to(origin)<.001*pixel,"idle chest moves on the Spine curve with both soles planted")
 	check(slip<.001 and actor.stage_motion.draw_amount==1.0 and actor.action==&"gun_breathe","the original game prop remains pinned to the actual visible glove")
 	var previous := world_hand(not moving_left)
 	var last_angle := actor.stage_motion.barrel_angle

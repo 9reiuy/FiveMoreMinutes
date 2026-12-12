@@ -1,15 +1,20 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/death_crt_effect.gd" id="1_crt"]
 [ext_resource type="Shader" path="res://shaders/crt_shutdown.gdshader" id="2_shader"]
+[ext_resource type="Shader" path="res://shaders/ui/death_character_mask.gdshader" id="3_mask"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_crt"]
 resource_local_to_scene = true
 shader = ExtResource("2_shader")
 shader_parameter/progress = 0.0
 
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mask"]
+shader = ExtResource("3_mask")
+
 [node name="DeathCrtEffect" type="CanvasLayer"]
-layer = 30
+layer = 90
+visible = false
 script = ExtResource("1_crt")
 
 [node name="CrtOverlay" type="ColorRect" parent="."]
@@ -21,3 +26,20 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(1, 1, 1, 1)
+
+[node name="WhiteSilhouettes" type="Node2D" parent="."]
+material = SubResource("ShaderMaterial_mask")
+texture_filter = 1
+z_index = 1
+visible = false
+
+[node name="DeathPromptLabel" type="Label" parent="."]
+z_index = 2
+visible = false
+mouse_filter = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_colors/font_outline_color = Color(0.012, 0.035, 0.14, 0.8)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 14

@@ -27,7 +27,7 @@ static func protected_floors(visit:int) -> Array[Rect2]:
 	if visit==PLAN.Visit.GALLERY:
 		floors.append(PLAN.UPPER.west_threshold.grow(CLEARANCE))
 	else:
-		floors.append(Rect2(-1.25,13.5,3.5,2.0).grow(CLEARANCE))
+		floors.append(PLAN.GATES.cargo_access.grow(1.1))
 	return floors
 
 static func _subtract(rect:Rect2, keep:Rect2) -> Array[Rect2]:

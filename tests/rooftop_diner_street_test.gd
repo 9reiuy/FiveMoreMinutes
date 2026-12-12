@@ -128,8 +128,13 @@ func check_seats() -> void:
 	for guest: PixelActorPerformance in neighborhood.seats:
 		var seat: Marker3D = neighborhood.seats[guest]
 		sitters.append(guest)
-		var hip := guest.pixel_to_world(PixelActorPerformance.SEATING.CONTACT)
+		var hip := guest.pixel_to_world(guest.spine_view.cell_socket(&"hips"))
 		check(hip.distance_to(seat.global_position)<0.002,"seated hips meet "+str(seat.name))
+		var thigh := guest.pixel_to_world(guest.spine_view.cell_socket(&"thigh_l"))
+		var knee := guest.pixel_to_world(guest.spine_view.cell_socket(&"shin_l"))
+		var towards := 1.0 if seat.get_meta(&"facing_right") else -1.0
+		check((knee - thigh).dot(space.camera.global_basis.x) * towards > guest.card.pixel_size,
+				"seated knees point towards the table on "+str(seat.name))
 	if screen_capture:
 		var visible_guests := await capture("terrace_seats")
 		for guest in sitters: guest.card.hide()
@@ -139,7 +144,8 @@ func check_seats() -> void:
 		var to_image := Vector2(empty.get_size())/root.get_visible_rect().size
 		for guest in sitters:
 			var boots := 0
-			for foot: Vector2 in [Vector2(20,43),Vector2(25,43)]:
+			for joint in [&"foot_l", &"foot_r"]:
+				var foot := guest.spine_view.cell_socket(joint)
 				var center := Vector2i(space.camera.unproject_position(guest.pixel_to_world(foot))*to_image)
 				var area := Rect2i(center-Vector2i(3,2),Vector2i(7,5)).intersection(Rect2i(Vector2i.ZERO,empty.get_size()))
 				for y in range(area.position.y,area.end.y):

@@ -17,11 +17,10 @@ const CameraImpulse := preload("res://scripts/story/story_camera_impulse.gd")
 
 const DOOR_OPEN := preload("res://sfx/metro/door_air_open.wav")
 const DOOR_CLOSE := preload("res://sfx/metro/door_air_close.wav")
-const BOOST_SFX := preload("res://sfx/chapter18/boost_burst.res")
-const BRAKE_SFX := preload("res://sfx/parking/van_brake.wav")
+const TAXI_AUDIO := preload("res://scripts/audio/hover_taxi_audio.gd")
 
 const FADE_IN := 0.32
-const WALK_SPEED := 2.15
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 
 # Exact formal 0-2 ParkingGarageWorld top-down camera offset & FOV (0.8 * (0, 19.5, 11.25), -60 deg pitch).
 const FORMAL_CAM_OFFSET := Vector3(0.0, 15.6, 9.0)
@@ -48,8 +47,8 @@ var drift_fx: DriftFX
 
 var _timeline: Tween
 var _ambience := Ambience.new()
-var _drift_sfx_player: AudioStreamPlayer
-var _brake_sfx_player: AudioStreamPlayer
+var _drift_sfx_player: AudioStreamPlayer3D
+var _brake_sfx_player: AudioStreamPlayer3D
 var _entry_shake := CameraImpulse.new(Vector2(94.0, 78.0), Vector3.RIGHT, Vector3.BACK)
 var _elapsed := 0.0
 var _drive := 0.0
@@ -71,24 +70,20 @@ var _cam_zoom_speed := 3.8
 var _cam_shake_offset := Vector3.ZERO
 
 
+var _employee_steps := preload("res://scripts/levels/prologue/level_09/garage_footfalls.gd").new()
+
+
 func _ready() -> void:
+	_employee_steps.name = "GarageEmployeeSteps"
+	_employee_steps.step_volume_db = -22.0
+	add_child(_employee_steps)
 	get_window().title = "序章 · 0-9 返回车库"
 	$Pickup.hide()
 	add_child(_ambience)
 	get_viewport().audio_listener_enable_3d = true
 	_listener.make_current()
-	var bus := &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
-	_drift_sfx_player = AudioStreamPlayer.new()
-	_drift_sfx_player.stream = BOOST_SFX
-	_drift_sfx_player.bus = bus
-	_drift_sfx_player.volume_db = -4.5
-	add_child(_drift_sfx_player)
-
-	_brake_sfx_player = AudioStreamPlayer.new()
-	_brake_sfx_player.stream = BRAKE_SFX
-	_brake_sfx_player.bus = bus
-	_brake_sfx_player.volume_db = -3.5
-	add_child(_brake_sfx_player)
+	_drift_sfx_player = TAXI_AUDIO.mount(_cab, &"EntryJet", TAXI_AUDIO.BURST, TAXI_AUDIO.REAR, -12.0)
+	_brake_sfx_player = TAXI_AUDIO.brake(_cab, &"EntryReverseJet")
 
 	drift_fx = DriftFX.new()
 	drift_fx.name = "GarageDriftFX"
@@ -108,7 +103,7 @@ func _process(delta: float) -> void:
 		_step_entry_drift(delta)
 	_update_formal_camera(delta)
 	_cab.present(_camera, delta, _drive)
-	_hover_voice.volume_db = lerpf(-29.0, -16.5, _drive)
+	_hover_voice.volume_db = lerpf(-32.0, -19.5, _drive)
 	_hover_voice.pitch_scale = lerpf(0.92, 1.18, _drive)
 
 
@@ -153,8 +148,11 @@ func _restart() -> void:
 	if is_instance_valid(drift_fx):
 		drift_fx.reset()
 	_ambience.stop_immediately()
+	_employee_steps.reset()
 	_shutter_voice.stop()
 	_door_voice.stop()
+	_drift_sfx_player.stop()
+	_brake_sfx_player.stop()
 	_hover_voice.stop()
 	_hover_voice.play()
 	_replay.hide()
@@ -196,13 +194,14 @@ func _stage_garage(employee: SheetActor) -> void:
 
 	# 3. Animated co-pilot disembark: seat -> sill -> step down onto concrete floor (zero teleport!).
 	_timeline.tween_callback(_begin_employee_disembark)
-	_timeline.tween_method(_tween_employee_seat_to_sill, 0.0, 1.0, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_timeline.tween_method(_tween_employee_seat_to_sill, 0.0, 1.0, RISE_TO_SILL).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_timeline.tween_callback(_begin_employee_step_down)
 	_timeline.tween_method(_tween_employee_sill_to_floor, 0.0, 1.0, 0.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	# 4. Walk from passenger side smoothly to cleanup crew on the SAME timeline so arrival and idle blend seamlessly.
 	_timeline.tween_callback(_begin_employee_walk_to_crew.bind(employee))
-	_timeline.tween_method(_step_employee_walk_to_crew, 0.0, 1.0, 1.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var stand := GARAGE_STOP + _cab.passenger_stand.rotated(Vector3.UP, PARKED_YAW)
+	_timeline.tween_method(_step_employee_walk_to_crew, 0.0, 1.0, GAIT.walk_duration(stand.distance_to(SERVICE_WALK)))
 	_timeline.parallel().tween_callback(_play_cab_door.bind(DOOR_CLOSE)).set_delay(0.22)
 	_timeline.parallel().tween_method(_cab.set_passenger_door, 1.0, 0.0, 0.44).set_delay(0.22)
 	_timeline.tween_callback(_finish_employee_walk.bind(employee))
@@ -328,6 +327,7 @@ func _step_entry_drift(delta: float) -> void:
 
 
 var _emp_disembark_start := Vector3.ZERO
+const RISE_TO_SILL := 0.34
 var _emp_sill_world := Vector3.ZERO
 var _emp_stand_world := Vector3.ZERO
 var _emp_walk_start := Vector3.ZERO
@@ -343,7 +343,7 @@ func _begin_employee_disembark() -> void:
 	_cab.employee.global_position = _emp_disembark_start
 	_cab.employee.face_right = false
 	_cab.employee.face_away = false
-	_cab.employee.play(&"stand")
+	_cab.employee.play(&"stand_up", RISE_TO_SILL)
 	_cab.employee.set_shadow_visible(false)
 
 
@@ -354,6 +354,7 @@ func _tween_employee_seat_to_sill(w: float) -> void:
 
 
 func _begin_employee_step_down() -> void:
+	_employee_steps.plant(_emp_sill_world, true, -1.0)
 	_cab.employee.set_shadow_visible(true)
 	_cab.employee.walk_speed_scale = 0.85
 	_cab.employee.play(&"walk")
@@ -369,25 +370,21 @@ func _begin_employee_walk_to_crew(employee: SheetActor) -> void:
 	_emp_walk_start = employee.global_position
 	_emp_walk_start.y = 0.012
 	employee.global_position = _emp_walk_start
+	_employee_steps.plant(_emp_walk_start)
+	_employee_steps.begin_walk()
 	employee.walk_speed_scale = 1.0
 	_face_employee(SERVICE_WALK - _emp_walk_start)
 	_cam_target_focus = Vector3(6.2, 0.0, 9.3)
 
 
-func _step_employee_walk_to_crew(w: float) -> void:
+func _step_employee_walk_to_crew(t: float) -> void:
+	var w := GAIT.walk_progress(t)
 	var employee: SheetActor = _cab.employee
+	var previous := employee.global_position
 	employee.global_position = _emp_walk_start.lerp(SERVICE_WALK, w)
-	if w >= 0.96:
-		employee.walk_speed_scale = 0.0
-		if employee.action == &"walk":
-			employee.face_right = false
-			employee.face_away = false
-			employee.play(&"wait")
-	elif w > 0.78:
-		# Taper stride naturally as deceleration brings him to a gentle halt.
-		employee.walk_speed_scale = lerpf(1.0, 0.22, (w - 0.78) / 0.18)
-	else:
-		employee.walk_speed_scale = 1.0
+	_employee_steps.advance_walk(previous, employee.global_position)
+	# Keep walking up to the final shoe contact instead of sliding in a wait pose.
+	employee.walk_speed_scale = smoothstep(0.0, GAIT.WALK_RAMP, 1.0 - t)
 
 
 func _finish_employee_walk(employee: SheetActor) -> void:

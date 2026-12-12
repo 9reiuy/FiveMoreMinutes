@@ -5,150 +5,118 @@ const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const PRIMARY_FONT_FILE: FontFile = preload("res://assets/fonts/boutique_bitmap/BoutiqueBitmap9x9_Bold_1.9.ttf")
 const FALLBACK_FONT_FILE: FontFile = preload("res://assets/fonts/fusion_pixel/fusion-pixel-12px-proportional-zh_hans.ttf")
 const TEXT_GLITCH_SHADER: Shader = preload("res://shaders/bios_text_glitch.gdshader")
+const TAKEOVER_TEXT := "按 R 重新接管"
+const BROKEN_GLYPHS := "#/0░X]▒?+"
+const RETRY_REVEAL_SECONDS := 0.22
+const DEFAULT_DURATION := 1.85
+const MOTION_HOLD_SECONDS := 0.12
+const REPORT_HOLD_SECONDS := 0.15
+const CLEAR_FLASH_SECONDS := 0.14
+const CLEAR_TEXT_DELAY := 0.065
+const LOG_START := 0.27
+const LOG_COMPLETE := 0.84
+const LOG_SIZE := Vector2i(640, 360)
+const LOG_MARGIN := Vector2(18.0, 14.0)
+const LOG_BODY_TOP := 65.0
+const LOG_FONT_SIZE := 15
+const LOG_LINE_HEIGHT := 18.0
+const LOG_MIN_WRAP_WIDTH := 132.0
+const LOG_BODY_CLEARANCE := 10.0
+const RETRY_HEAD_GAP := 7.0
 
 signal finished
+signal motion_started
 
 const BIOS_LINES := [
 	{
+		"text": "致命错误",
+		"start": LOG_START,
+		"end": 0.31,
+		"mode": "stamp",
+		"color": Color(0.88, 0.91, 0.98, 0.98),
+	},
+	{
+		"text": "FATAL ERROR",
+		"start": 0.286,
+		"end": 0.326,
+		"mode": "stamp",
+		"color": Color(1.0, 0.30, 0.39, 0.98),
+	},
+	{
 		"text": "[OHI-4.21] Emergency Reboot : 员工生命体征归零",
-		"x": -54.0,
-		"y": 26.0,
+		"top": LOG_BODY_TOP,
 		"start": 0.44,
 		"end": 0.83,
-		"size": 12,
-		"scale": Vector2(1.42, 1.58),
-		"crop_w": 505.0,
-		"crop_mode": "top_overline",
 		"mode": "slow_typewriter",
 		"color": Color(0.88, 0.91, 0.98, 0.98),
 	},
 	{
 		"text": "04A MITARBEITER-BETRIEBSSYSTEM (OHI-BIOS v4.2.1)",
-		"x": -18.0,
-		"y": 66.0,
 		"start": 0.335,
 		"end": 0.375,
-		"size": 12,
-		"scale": Vector2(1.34, 1.56),
-		"crop_w": 438.0,
-		"crop_mode": "clean_crop",
 		"mode": "burst",
 		"color": Color(0.82, 0.86, 0.94, 0.96),
 	},
 	{
 		"text": "Batch: PERSONALROTATION_Q3 [项目: 季度部门批次轮换-资产核销]",
-		"x": -36.0,
-		"y": 87.0,
 		"start": 0.350,
 		"end": 0.392,
-		"size": 12,
-		"scale": Vector2(1.32, 1.54),
-		"crop_w": 468.0,
-		"crop_mode": "clean_crop",
 		"mode": "burst",
 		"color": Color(0.80, 0.85, 0.93, 0.95),
 	},
 	{
 		"text": " Sachbearbeiter / 基层职员-Lv.2 / OHI-4092-ASSET",
-		"x": -24.0,
-		"y": 108.0,
 		"start": 0.365,
 		"end": 0.408,
-		"size": 12,
-		"scale": Vector2(1.28, 1.48),
-		"crop_w": 392.0,
-		"crop_mode": "clean_crop",
 		"mode": "burst",
 		"color": Color(0.78, 0.83, 0.92, 0.94),
 	},
 	{
 		"text": "gi-9 j Starte OHI-Backup-Log.. [正在回滚工位班次档案...]",
-		"x": -8.0,
-		"y": 142.0,
 		"start": 0.382,
 		"end": 0.625,
-		"size": 12,
-		"scale": Vector2(1.34, 1.56),
-		"crop_w": 452.0,
-		"crop_mode": "clean_crop",
 		"mode": "proxy_wake",
 		"color": Color(0.86, 0.90, 0.97, 0.97),
 	},
 	{
 		"text": ">> 检测到工位生命体征归零 [VITAL_FLATLINE]",
-		"x": -12.0,
-		"y": 165.0,
 		"start": 0.428,
 		"end": 0.472,
-		"size": 12,
-		"scale": Vector2(1.30, 1.50),
-		"crop_w": 384.0,
-		"crop_mode": "clean_crop",
 		"mode": "snap",
 		"color": Color(0.84, 0.88, 0.96, 0.96),
 	},
 	{
 		"text": ">> 触发《劳动合同补充附件-███》：遗体工时补偿协议",
-		"x": -20.0,
-		"y": 185.0,
 		"start": 0.462,
 		"end": 0.605,
-		"size": 12,
-		"scale": Vector2(1.30, 1.50),
-		"crop_w": 416.0,
-		"crop_mode": "clean_crop",
 		"mode": "steady",
 		"color": Color(0.82, 0.87, 0.96, 0.96),
 	},
 	{
 		"text": ">> 正在核算耗材折旧记录 (ABSCHREIBUNG_LOG)... 98%",
-		"x": -10.0,
-		"y": 205.0,
 		"start": 0.500,
 		"end": 0.685,
-		"size": 12,
-		"scale": Vector2(1.30, 1.50),
-		"crop_w": 428.0,
-		"crop_mode": "with_sliver_below",
 		"mode": "percent_count",
 		"color": Color(0.82, 0.87, 0.96, 0.96),
 	},
 	{
 		"text": ">> 冻结工号权限... 回收劳保配给... 等待批次复核...",
-		"x": -26.0,
-		"y": 229.0,
 		"start": 0.538,
 		"end": 0.745,
-		"size": 12,
-		"scale": Vector2(1.30, 1.50),
-		"crop_w": 388.0,
-		"crop_mode": "top_65_crop",
 		"mode": "staccato_3",
 		"color": Color(0.80, 0.85, 0.94, 0.94),
 	},
 	{
 		"text": "工伤不予认定",
-		"x": -3.0,
-		"y": 258.0,
 		"start": 0.575,
 		"end": 0.600,
-		"size": 12,
-		"scale": Vector2(1.58, 1.92),
-		"crop_w": 240.0,
-		"crop_mode": "verdict_crop",
 		"mode": "stamp",
 		"color": Color(0.92, 0.88, 0.94, 0.98),
 	},
 	{
 		"text": "ABSCHREIBUNGABSCHREIBUNGABSCHREIBUNGABSCHREIBUNG...",
-		"x": -24.0,
-		"y": 281.0,
 		"start": 0.440,
 		"end": 0.775,
-		"size": 12,
-		"scale": Vector2(1.34, 1.62),
-		"crop_w": 398.0,
-		"crop_mode": "bottom_cut_crop",
 		"mode": "overload_stream",
 		"color": Color(0.82, 0.86, 0.95, 0.96),
 	},
@@ -156,10 +124,12 @@ const BIOS_LINES := [
 
 @onready var overlay: ColorRect = $CrtOverlay
 @onready var material: ShaderMaterial = $CrtOverlay.material
+@onready var silhouettes: Node2D = $WhiteSilhouettes
+@onready var retry_prompt: Label = $DeathPromptLabel
 
 var active := false
 var effect_progress := 0.0
-var effect_duration := 2.45
+var effect_duration := DEFAULT_DURATION
 var text_viewport: SubViewport
 var text_display: TextureRect
 var text_shader_material: ShaderMaterial
@@ -168,7 +138,12 @@ var slice_pool: Array[_ClipSliceBand] = []
 var bios_font: FontVariation
 var drone_player: AudioStreamPlayer
 var _drone_triggered := false
-var _live_scene_clock: Callable
+var _crt_elapsed := 0.0
+var _silhouette_planes: Array[Dictionary] = []
+var _live_frame: Callable
+var _motion_released := false
+var _log_rows: Array[Dictionary] = []
+var _log_exclusion := Rect2()
 static var _bios_drone_streams:Dictionary={}
 
 static func prepare_audio()->void:
@@ -289,13 +264,16 @@ class _BiosTerminalCanvas extends Control:
 
 
 func _ready() -> void:
-	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Follow the camera and actor bridge before placing their live white masks.
+	process_priority = 1000
 	_setup_font()
 	_setup_terminal_pipeline()
 	_setup_drone_audio()
-	if is_instance_valid(material):
-		material.set_shader_parameter("progress", 0.0)
+	retry_prompt.add_theme_font_override("font", PixelFont.get_font())
+	silhouettes.draw.connect(_draw_silhouettes)
+	overlay.resized.connect(_on_overlay_resized)
+	set_process(false)
 
 
 func _setup_font() -> void:
@@ -307,18 +285,19 @@ func _setup_font() -> void:
 func _setup_terminal_pipeline() -> void:
 	text_viewport = SubViewport.new()
 	text_viewport.name = "BiosTextSubViewport"
-	text_viewport.size = Vector2i(640, 360)
+	text_viewport.size = LOG_SIZE
+	text_viewport.disable_3d = true
+	text_viewport.gui_disable_input = true
 	text_viewport.transparent_bg = true
 	text_viewport.handle_input_locally = false
 	text_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
-	text_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	text_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(text_viewport)
 
 	terminal_canvas = _BiosTerminalCanvas.new()
 	terminal_canvas.name = "BiosTerminalCanvas"
 	terminal_canvas.owner_effect = self
-	terminal_canvas.custom_minimum_size = Vector2(640.0, 360.0)
-	terminal_canvas.size = Vector2(640.0, 360.0)
+	terminal_canvas.size = Vector2(LOG_SIZE)
 	terminal_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_viewport.add_child(terminal_canvas)
 
@@ -335,6 +314,7 @@ func _setup_terminal_pipeline() -> void:
 	text_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	text_display.stretch_mode = TextureRect.STRETCH_SCALE
 	text_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	text_display.texture = text_viewport.get_texture()
 
 	text_shader_material = ShaderMaterial.new()
@@ -353,54 +333,159 @@ func _setup_drone_audio() -> void:
 	add_child(drone_player)
 
 
-func play(duration: float = 2.45, live_scene_clock: Callable = Callable()) -> void:
+func play(duration: float = DEFAULT_DURATION, pose: Array[Dictionary] = [], live_frame: Callable = Callable()) -> void:
 	if active or not is_inside_tree():
 		return
 	active = true
 	effect_progress = 0.0
 	effect_duration = maxf(duration, 0.25)
-	_live_scene_clock = live_scene_clock
-	material.set_shader_parameter("live_camera_zoom", _live_scene_clock.is_valid())
+	_crt_elapsed = 0.0
+	material.set_shader_parameter("elapsed_seconds", _crt_elapsed)
+	_silhouette_planes = pose
+	_live_frame = live_frame
+	_motion_released = false
+	_log_exclusion = Rect2()
+	_log_rows.clear()
+	_expand_log_exclusion()
+	silhouettes.queue_redraw()
+	show()
+	retry_prompt.hide()
+	set_process(true)
 	_drone_triggered = false
 	SFX.play_event(&"crt_off")
 	_set_progress(0.0)
 
 
 func _process(delta: float) -> void:
+	if not visible or get_tree().paused:
+		return
+	var seconds := delta / maxf(Engine.time_scale, 0.0001)
+	_crt_elapsed += seconds
+	material.set_shader_parameter("elapsed_seconds", _crt_elapsed)
 	if not active:
 		return
-	if _live_scene_clock.is_null():
-		effect_progress += delta / maxf(Engine.time_scale, 0.0001) / effect_duration
-	else:
-		if not _live_scene_clock.is_valid():
-			return
-		var elapsed: float = _live_scene_clock.call()
-		if elapsed < 0.0 or is_equal_approx(effect_progress, elapsed / effect_duration):
-			return
-		effect_progress = elapsed / effect_duration
-	if not _drone_triggered and effect_progress >= 0.32:
+	if effect_progress == 1.0:
+		_update_retry_reveal()
+		return
+	effect_progress = minf(1.0, _crt_elapsed / effect_duration)
+	if not _motion_released and _crt_elapsed >= MOTION_HOLD_SECONDS:
+		_motion_released = true
+		motion_started.emit()
+	elif _motion_released and _live_frame.is_valid():
+		_silhouette_planes = _live_frame.call()
+		if _crt_elapsed < effect_duration - CLEAR_FLASH_SECONDS:
+			_expand_log_exclusion()
+		silhouettes.queue_redraw()
+	if not _drone_triggered and effect_progress >= 0.42:
 		_drone_triggered = true
 		if is_instance_valid(drone_player) and DisplayServer.get_name() != "headless":
 			drone_player.play()
-	if effect_progress >= 1.0:
-		effect_progress = 1.0
-		_set_progress(1.0)
-		active = false
-		finished.emit()
-	else:
-		_set_progress(effect_progress)
+	_set_progress(effect_progress)
+	if effect_progress == 1.0:
+		_live_frame = Callable()
+		_update_retry_reveal()
 
 
 func _set_progress(value: float) -> void:
-	if is_instance_valid(material):
-		material.set_shader_parameter("progress", value)
-	var terminal_progress := value
-	if not _live_scene_clock.is_null():
-		# Let the player and released weapon separate before the BIOS fills in.
-		terminal_progress = maxf(0.0, value - 0.12 * (1.0 - smoothstep(0.52, 0.78, value)))
-	if is_instance_valid(text_shader_material):
-		text_shader_material.set_shader_parameter("progress", terminal_progress)
-	_sync_slice_bands(terminal_progress)
+	material.set_shader_parameter("progress", value)
+	var seconds := value * effect_duration
+	var flash_start := effect_duration - CLEAR_FLASH_SECONDS
+	var print_seconds := flash_start - minf(REPORT_HOLD_SECONDS, flash_start * 0.45)
+	var terminal_progress := lerpf(0.22, LOG_COMPLETE, minf(seconds / print_seconds, 1.0))
+	var flash_age := seconds - flash_start
+	# Distort the complete report, then cut every row on the same frame.
+	var show_log := terminal_progress >= LOG_START and flash_age < CLEAR_TEXT_DELAY
+	if text_display.visible != show_log or value == 0.0:
+		text_display.visible = show_log
+		text_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if show_log else SubViewport.UPDATE_DISABLED
+	var fault_burst := 0.0
+	if flash_age >= 0.0 and value < 1.0:
+		fault_burst = 1.0 - smoothstep(0.035, CLEAR_FLASH_SECONDS, flash_age)
+		text_shader_material.set_shader_parameter("elapsed_seconds", _crt_elapsed)
+	material.set_shader_parameter("fault_burst", fault_burst)
+	text_shader_material.set_shader_parameter("fault_burst", fault_burst)
+	text_shader_material.set_shader_parameter("progress", terminal_progress)
+	_sync_slice_bands(terminal_progress, show_log)
+	silhouettes.visible = not _silhouette_planes.is_empty()
+
+
+func _update_retry_reveal() -> void:
+	var age := maxf(_crt_elapsed - effect_duration, 0.0)
+	var settle := smoothstep(0.0, RETRY_REVEAL_SECONDS * 0.9, age)
+	var confirmed := floori(settle * TAKEOVER_TEXT.length())
+	var flicker := floori(age * 27.0)
+	var text := ""
+	for index in TAKEOVER_TEXT.length():
+		var glyph := TAKEOVER_TEXT[index]
+		text += glyph if glyph == " " or index < confirmed else BROKEN_GLYPHS[(flicker + 3 * index) % BROKEN_GLYPHS.length()]
+	retry_prompt.text = text
+	retry_prompt.modulate.a = lerpf(0.45, 1.0, smoothstep(0.0, RETRY_REVEAL_SECONDS * 0.66, age))
+	_place_retry_prompt()
+	retry_prompt.show()
+	if age >= RETRY_REVEAL_SECONDS:
+		active = false
+		finished.emit()
+
+
+func _expand_log_exclusion() -> void:
+	if _silhouette_planes.is_empty() or not _silhouette_planes[0].has("bounds"):
+		return
+	var body: Rect2 = _silhouette_planes[0].bounds
+	var canvas_size := Vector2(LOG_SIZE)
+	var padded_body := Rect2(body.position * canvas_size, body.size * canvas_size).grow(LOG_BODY_CLEARANCE)
+	if _log_exclusion.encloses(padded_body):
+		return
+	# Leave room for the rest of the fall so small movements don't reflow the
+	# report. Once backspace starts, preserve the positions of the printed rows.
+	var reserve := padded_body.grow(7.0)
+	_log_exclusion = _log_exclusion.merge(reserve) if _log_exclusion.has_area() else reserve
+	_log_rows.clear()
+
+
+func _on_overlay_resized() -> void:
+	silhouettes.queue_redraw()
+	if retry_prompt.visible:
+		_place_retry_prompt()
+
+
+func _draw_silhouettes() -> void:
+	var viewport_scale := Transform2D(Vector2(overlay.size.x, 0.0), Vector2(0.0, overlay.size.y), Vector2.ZERO)
+	for plane in _silhouette_planes:
+		var texture_to_screen: Transform2D = plane.screen
+		silhouettes.draw_set_transform_matrix(viewport_scale * texture_to_screen)
+		if plane.has("region"):
+			var region: Rect2 = plane.region
+			silhouettes.draw_texture_rect_region(plane.texture, Rect2(Vector2.ZERO, region.size), region)
+		else:
+			silhouettes.draw_texture(plane.texture, Vector2.ZERO)
+	silhouettes.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _place_retry_prompt() -> void:
+	var viewport_size := overlay.size
+	var label_size := retry_prompt.get_minimum_size().ceil()
+	var origin := (viewport_size - label_size) * 0.5
+	if not _silhouette_planes.is_empty():
+		var head: Vector2 = _silhouette_planes[0].get("head", Vector2.INF)
+		if head.is_finite():
+			origin = head * viewport_size - Vector2(label_size.x * 0.5, label_size.y + RETRY_HEAD_GAP)
+	var margin := Vector2(8.0, 8.0)
+	retry_prompt.size = label_size
+	retry_prompt.position = origin.clamp(margin, (viewport_size - label_size - margin).max(margin)).round()
+
+
+func show_retry_prompt(message: String) -> void:
+	active = false
+	effect_progress = 1.0
+	_silhouette_planes = []
+	_live_frame = Callable()
+	_set_progress(1.0)
+	retry_prompt.text = message
+	retry_prompt.modulate.a = 1.0
+	_place_retry_prompt()
+	retry_prompt.show()
+	show()
+	set_process(true)
 
 
 func _resolve_line_text(spec: Dictionary, t: float) -> String:
@@ -531,7 +616,7 @@ func _configure_band(
 	color: Color,
 	ghost_spread: float,
 	smear: float,
-	bounce: bool = false
+	bounce: bool
 ) -> void:
 	if band == null:
 		return
@@ -548,179 +633,106 @@ func _configure_band(
 	band.queue_redraw()
 
 
-func _sync_slice_bands(progress_val: float) -> void:
-	for band in slice_pool:
-		band.visible = false
+func _visible_prefix(text: String, width: float) -> int:
+	var low := 0
+	var high := text.length()
+	while low < high:
+		var middle := (low + high + 1) >> 1
+		var advance := bios_font.get_string_size(text.left(middle), HORIZONTAL_ALIGNMENT_LEFT, -1.0, LOG_FONT_SIZE).x
+		if advance <= width:
+			low = middle
+		else:
+			high = middle - 1
+	return low
 
-	var t := clampf(progress_val, 0.0, 1.0)
-	if t < 0.33 or t >= 0.965 or bios_font == null:
+
+func _log_row_rect(top: float) -> Rect2:
+	var row := Rect2(LOG_MARGIN.x, top, float(LOG_SIZE.x) - LOG_MARGIN.x * 2.0, LOG_LINE_HEIGHT)
+	if not row.intersects(_log_exclusion):
+		return row
+	var left := maxf(0.0, _log_exclusion.position.x - row.position.x)
+	var right_start := maxf(row.position.x, _log_exclusion.end.x)
+	var right := maxf(0.0, row.end.x - right_start)
+	# Keep the left gutter when there's room to wrap there. If the player is
+	# close to that gutter, put the affected rows on the other side.
+	if left >= LOG_MIN_WRAP_WIDTH or left >= right:
+		row.size.x = left
+	else:
+		row.position.x = right_start
+		row.size.x = right
+	return row
+
+
+func _wrap_log() -> void:
+	var top := LOG_MARGIN.y
+	var bottom := float(LOG_SIZE.y) - LOG_MARGIN.y
+	for source_index in BIOS_LINES.size():
+		var spec: Dictionary = BIOS_LINES[source_index]
+		var text := String(spec["text"])
+		top = maxf(top, float(spec.get("top", top)))
+		var offset := 0
+		while offset < text.length() and top + LOG_LINE_HEIGHT <= bottom:
+			var row := _log_row_rect(top)
+			top += LOG_LINE_HEIGHT
+			var tail := text.substr(offset)
+			var count := _visible_prefix(tail, row.size.x - 5.0)
+			if count <= 0:
+				continue
+			if count < tail.length():
+				var suffix_length := tail.length() - count
+				var short_suffix := suffix_length < 6
+				var earliest := floori(count * (0.42 if short_suffix else 0.60))
+				var separator := tail.rfind(" ", count - 1)
+				if short_suffix and separator < earliest:
+					separator = tail.rfind("-", count - 1)
+				if separator >= earliest:
+					count = separator + 1
+				elif short_suffix:
+					count = maxi(1, count + suffix_length - 6)
+			_log_rows.append({"source": source_index, "start": offset, "count": count, "rect": row})
+			offset += count
+			while offset < text.length() and text[offset] == " ":
+				offset += 1
+
+
+func _sync_slice_bands(t: float, show_log: bool) -> void:
+	if not show_log:
+		for band in slice_pool:
+			band.hide()
 		return
+	if _log_rows.is_empty():
+		_wrap_log()
 
-	var collapse_t := clampf((t - 0.83) / 0.135, 0.0, 1.0)
-	var global_alpha := 1.0 - smoothstep(0.35, 1.0, collapse_t)
-	if global_alpha <= 0.005:
-		return
-
-	var frame_step := floorf(t * 60.0)
-	var pan_right_px := lerpf(0.0, 14.0, clampf((t - 0.34) / 0.46, 0.0, 1.0))
+	var baseline := bios_font.get_ascent(LOG_FONT_SIZE)
 	var pool_cursor := 0
-
-	for i in BIOS_LINES.size():
-		var spec: Dictionary = BIOS_LINES[i]
+	var source_index := -1
+	var line := ""
+	for row in _log_rows:
+		var spec: Dictionary = BIOS_LINES[row.source]
 		var start_t := float(spec["start"])
-		var end_t := float(spec["end"])
 		if t < start_t:
 			continue
+		if row.source != source_index:
+			source_index = row.source
+			line = _resolve_line_text(spec, t)
+		var available := mini(row.count, line.length() - int(row.start))
+		if available <= 0:
+			continue
 
-		var mode := String(spec.get("mode", "steady"))
-		var crop_mode := String(spec.get("crop_mode", "clean_crop"))
-		var sub_text := _resolve_line_text(spec, t)
-		var font_size := int(spec["size"])
-		var scale_vec: Vector2 = spec.get("scale", Vector2(1.05, 1.22))
-		var base_x := float(spec.get("x", -16.0)) + pan_right_px
-		var y_pos := float(spec["y"])
-		var crop_w := float(spec.get("crop_w", 460.0))
+		var rect: Rect2 = row.rect
+		var visible_text := line.substr(row.start, available).strip_edges(false, true)
+		var origin := rect.position + Vector2(0.0, baseline)
 
-		var lock_window := 0.065 if (mode == "burst" or mode == "snap" or mode == "stamp") else 0.04
-		var lock_in := 1.0 - clampf((t - start_t) / lock_window, 0.0, 1.0)
-		var hash_val := fposmod(sin(float(i * 19 + 7) * 43.17 + frame_step * 12.9898) * 43758.5453, 1.0)
-		var jitter_x := (hash_val - 0.5) * (8.0 * lock_in + 24.0 * collapse_t)
-
-		var base_color: Color = spec["color"]
-		var draw_color := base_color
-		draw_color.a *= global_alpha
-
-		var line_h := float(font_size) * scale_vec.y
-		var top_y := y_pos - line_h * 0.88
-		var ghost_spread := 1.6 + 4.5 * lock_in + 5.0 * collapse_t
-		var smear := 22.0 * lock_in if (mode == "burst" or mode == "snap" or mode == "stamp") else 0.0
-		var is_slow_bounce := (mode == "slow_typewriter" and t < end_t)
-
-		match crop_mode:
-			"top_overline":
-				# Clean full characters + a 3px-tall sliced overline cap above the letters (like "Emergency Reboot Device" in f=126..148)
-				var b_main := _allocate_band(pool_cursor)
-				pool_cursor += 1
-				_configure_band(
-					b_main,
-					Rect2(0.0, top_y - 2.0, crop_w, line_h + 6.0),
-					Vector2(base_x + jitter_x, y_pos),
-					sub_text,
-					font_size,
-					scale_vec,
-					draw_color,
-					ghost_spread,
-					smear,
-					is_slow_bounce
-				)
-				var b_cap := _allocate_band(pool_cursor)
-				pool_cursor += 1
-				_configure_band(
-					b_cap,
-					Rect2(0.0, top_y - 3.5, crop_w, 3.0),
-					Vector2(base_x + jitter_x + 2.0, y_pos - 3.0),
-					sub_text,
-					font_size,
-					scale_vec,
-					Color(draw_color.r, draw_color.g, draw_color.b, draw_color.a * 0.72),
-					ghost_spread,
-					smear,
-					false
-				)
-
-			"with_sliver_below":
-				# Clean line + a 4px-tall horizontally cropped glyph sliver right below it (like "512 RJ" + "T TT" in f=128..148)
-				var b_main := _allocate_band(pool_cursor)
-				pool_cursor += 1
-				_configure_band(
-					b_main,
-					Rect2(0.0, top_y - 1.0, crop_w, line_h + 3.0),
-					Vector2(base_x + jitter_x, y_pos),
-					sub_text,
-					font_size,
-					scale_vec,
-					draw_color,
-					ghost_spread,
-					smear
-				)
-				var b_sliver := _allocate_band(pool_cursor)
-				pool_cursor += 1
-				_configure_band(
-					b_sliver,
-					Rect2(0.0, top_y + line_h + 1.0, 120.0, 4.0),
-					Vector2(base_x + jitter_x + 4.0, y_pos + 6.0),
-					sub_text,
-					font_size,
-					scale_vec,
-					Color(draw_color.r, draw_color.g, draw_color.b, draw_color.a * 0.85),
-					ghost_spread,
-					smear
-				)
-
-			"top_65_crop":
-				# Bottom 35% of the line is cleanly cropped off by a horizontal scissor edge
-				var b_crop := _allocate_band(pool_cursor)
-				pool_cursor += 1
-				_configure_band(
-					b_crop,
-					Rect2(0.0, top_y, crop_w, line_h * 0.68),
-					Vector2(base_x + jitter_x, y_pos),
-					sub_text,
-					font_size,
-					scale_vec,
-					draw_color,
-					ghost_spread,
-					smear
-				)
-
-			"verdict_crop":
-				# Matches "枉死" in f=128..150: large, tall, left stroke clipped at x=0, full vertical height
-				var b_verdict := _allocate_band(pool_cursor)
-				pool_cursor += 1
-				_configure_band(
-					b_verdict,
-					Rect2(0.0, top_y - 3.0, crop_w, line_h + 6.0),
-					Vector2(base_x + jitter_x, y_pos - 2.0 * lock_in),
-					sub_text,
-					font_size,
-					scale_vec,
-					draw_color,
-					ghost_spread + 1.5,
-					smear
-				)
-
-			"bottom_cut_crop":
-				# Matches "NGANDVERMESSUNGANDVERMESSUNG" in f=108..150: left-cropped ("ZWA" cut off),
-				# right-cropped mid-letter, and bottom 28% cleanly cropped off by a horizontal scissor line
-				var b_stream := _allocate_band(pool_cursor)
-				pool_cursor += 1
-				_configure_band(
-					b_stream,
-					Rect2(0.0, top_y - 1.0, crop_w, line_h * 0.78),
-					Vector2(base_x + jitter_x, y_pos),
-					sub_text,
-					font_size,
-					scale_vec,
-					draw_color,
-					ghost_spread + 1.8,
-					smear
-				)
-
-			_:
-				# "clean_crop": crisp zoomed characters, cropped on the left (x < 0) and right (crop_w)
-				var b_clean := _allocate_band(pool_cursor)
-				pool_cursor += 1
-				_configure_band(
-					b_clean,
-					Rect2(0.0, top_y - 2.0, crop_w, line_h + 5.0),
-					Vector2(base_x + jitter_x, y_pos),
-					sub_text,
-					font_size,
-					scale_vec,
-					draw_color,
-					ghost_spread,
-					smear
-				)
+		var mode := String(spec["mode"])
+		var burst := mode in ["burst", "snap", "stamp"]
+		var lock_in := 1.0 - smoothstep(start_t, start_t + 0.065, t)
+		var smear := 12.0 * lock_in if burst else 0.0
+		var bounce := mode == "slow_typewriter" and t < float(spec["end"]) and int(row.start) + available == line.length()
+		_configure_band(_allocate_band(pool_cursor), rect, origin, visible_text,
+			LOG_FONT_SIZE, Vector2.ONE, spec["color"], 1.3 + 1.8 * lock_in, smear, bounce)
+		pool_cursor += 1
+	for index in range(pool_cursor, slice_pool.size()):
+		slice_pool[index].hide()
 
 
 static func _build_bios_drone_stream(duration_sec: float) -> AudioStreamWAV:

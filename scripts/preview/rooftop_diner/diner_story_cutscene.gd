@@ -20,6 +20,7 @@ const KEY_HINT_SCRIPT := preload("res://scripts/ui/interaction_key_hint.gd")
 const SET_HELPER := preload("res://scripts/preview/rooftop_diner/set_dressing.gd")
 const RABBIT_WALLPAPER := preload("res://assets/ui/wallpapers/protagonist2_halftone_rabbit.png")
 const PHONE_BUZZ := preload("res://sfx/phone_buzz.wav")
+const SPATIAL := preload("res://scripts/audio/mechanical_audio.gd")
 const STOMP_SFX := preload("res://sfx/footsteps/footstep_wood.res")
 const PHONE_CLOSE_SFX := preload("res://sfx/action_foley/phone_lid_close.res")
 const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
@@ -62,9 +63,9 @@ var _phone_wave_age := -1.0
 var _bag_prop: Node3D
 var _dust_pool: Array[Dictionary] = []
 var _dust_mat: StandardMaterial3D
-var _buzz_player: AudioStreamPlayer
-var _stomp_player: AudioStreamPlayer
-var _foley_player: AudioStreamPlayer
+var _buzz_player: AudioStreamPlayer3D
+var _stomp_player: AudioStreamPlayer3D
+var _foley_player: AudioStreamPlayer3D
 var _bark_voice: BLIPS
 
 var _phase: int = Phase.IDLE
@@ -134,8 +135,8 @@ func setup(diner_root: Node3D) -> void:
 			_cup_rest_pos = _manager_cup.position
 			_cup_rest_rot = _manager_cup.rotation.z
 
-	_ensure_audio()
 	_ensure_counter_props()
+	_ensure_audio()
 	_ensure_dust_pool()
 	_ensure_dialogue_overlay()
 	_ensure_bark_ui()
@@ -317,23 +318,12 @@ func _lock_player_at_counter() -> void:
 
 func _ensure_audio() -> void:
 	var bus := &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
-	_buzz_player = AudioStreamPlayer.new()
-	_buzz_player.stream = PHONE_BUZZ
-	_buzz_player.bus = bus
-	_buzz_player.volume_db = -3.0
-	add_child(_buzz_player)
-
-	_stomp_player = AudioStreamPlayer.new()
-	_stomp_player.stream = STOMP_SFX
-	_stomp_player.bus = bus
-	_stomp_player.volume_db = -6.5
-	add_child(_stomp_player)
-
-	_foley_player = AudioStreamPlayer.new()
-	_foley_player.stream = PHONE_CLOSE_SFX
-	_foley_player.bus = bus
-	_foley_player.volume_db = -4.0
-	add_child(_foley_player)
+	var phone := _phone_prop if is_instance_valid(_phone_prop) else _diner
+	var boot := _stomp_boot if is_instance_valid(_stomp_boot) else _bar_manager
+	_buzz_player = SPATIAL.voice(phone, &"PhoneBuzz", PHONE_BUZZ, Vector3.ZERO, -3.0, 25.0, bus)
+	_foley_player = SPATIAL.voice(phone, &"PhoneClose", PHONE_CLOSE_SFX, Vector3.ZERO, -4.0, 25.0, bus)
+	_stomp_player = SPATIAL.voice(boot if boot != null else _diner, &"BootStomp", STOMP_SFX,
+		Vector3.ZERO, -6.5, 22.0, bus)
 
 	_bark_voice = BLIPS.new()
 	_bark_voice.line_gain_db = -7.0

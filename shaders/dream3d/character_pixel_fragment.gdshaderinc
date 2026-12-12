@@ -4,7 +4,9 @@ vec2 hi;
 vec4 weights;
 float outline;
 float rear_coverage;
-vec4 body = character_coverage(UV, texture_size, lo, hi, weights, outline, rear_coverage);
+vec2 pose_uv = breath_source(UV * texture_size) / texture_size;
+float wet;
+vec4 body = character_coverage(pose_uv, texture_size, lo, hi, weights, outline, rear_coverage, wet);
 float coverage = clamp(body.a + outline, 0.0, 1.0);
 #ifdef CHARACTER_PIXEL_EDGE_PASS
 if (coverage <= 0.001 || coverage >= 0.999) { discard; }
@@ -21,9 +23,14 @@ DEPTH = reference_fragment_depth(draw_position, FRAGCOORD.z, PROJECTION_MATRIX);
 ALBEDO = capture_albedo(body.rgb / max(body.a, 0.0001));
 ALPHA = coverage;
 EMISSION = ALBEDO * (office_power_cut ? 0.0 : max(character_emission_strength, 0.0));
+if (wet > 0.0) {
+	float fraction = clamp(wet / max(body.a, 0.0001), 0.0, 1.0) * stain_pigment.a;
+	ALBEDO = mix(ALBEDO, stain_pigment.rgb, fraction);
+	EMISSION = mix(EMISSION, stain_pigment.rgb * (office_power_cut ? 0.0 : 0.42), fraction);
+}
 
 if (phone_glow_enabled && !office_power_cut) {
-	vec2 p = mat2(phone_glow_inverse.xy, phone_glow_inverse.zw) * (UV * texture_size - phone_glow_origin) / 32.0;
+	vec2 p = mat2(phone_glow_inverse.xy, phone_glow_inverse.zw) * (pose_uv * texture_size - phone_glow_origin) / 32.0;
 	if (all(greaterThanEqual(p, vec2(0.0))) && all(lessThan(p, vec2(1.0)))) {
 		vec4 glow = texture(phone_glow_mask, p);
 		EMISSION += ALBEDO * glow.rgb * glow.a * phone_glow_strength;

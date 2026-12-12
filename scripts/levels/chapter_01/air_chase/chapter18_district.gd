@@ -42,7 +42,7 @@ const DISTRICT_RAIL_EASE := .30
 
 @onready var camera: Camera3D = $Camera3D
 @onready var taxi: Node3D = $Taxi
-@onready var scrape: AudioStreamPlayer = $Collision
+@onready var scrape: AudioStreamPlayer3D = $Taxi/Collision
 @onready var prompt: Label = $DriveHUD/Prompt
 @onready var boost_fill: ColorRect = $DriveHUD/BoostTrack/Charge
 @onready var boost_track: ColorRect = $DriveHUD/BoostTrack
@@ -100,6 +100,7 @@ func _ready() -> void:
 	_soundscape.name = "HarborSoundscape"
 	add_child(_soundscape)
 	_soundscape.configure(camera, cab, CAB_REAR_OUTLET, fleet, _upper_traffic, _city.rail_services(), CITY.HIGHRISES.STREET_LEVEL)
+	_soundscape.attach_cargo(_tailgate)
 	scrape.stream = CRASH
 	_restart()
 
@@ -115,12 +116,17 @@ func _physics_process(delta: float) -> void:
 	if started:
 		var was_boosting := run.boosting
 		run.advance(delta,throttle,brake,side,boost)
+		_soundscape.update_brake(brake, previous_speed, run)
 		if run.boosting and not was_boosting:
 			_soundscape.play_boost_burst()
 			# A second tap during the rebound keeps the lid's motion continuous.
 			if run.elapsed - _boost_rebound_at >= TAXI_CARGO.BOUNCE_DURATION:
 				_boost_rebound_at = run.elapsed
 	if _last_impacts!=run.impacts:
+		# Lateral recoil is directed away from the point of contact.
+		var side_hit := -signf(run.side_speed)
+		scrape.position = taxi.global_basis.inverse() * Vector3(side_hit * 1.04, .38, -1.4 if is_zero_approx(side_hit) else 0.0)
+		scrape.volume_db = lerpf(-22.0, -15.0, smoothstep(7.0, RUN.BOOST_SPEED, previous_speed))
 		scrape.play()
 		_last_impacts = run.impacts
 		_impact_rebound_at = run.elapsed
@@ -175,7 +181,10 @@ func _present(delta: float) -> void:
 	var motion_time := lerpf(run.previous_elapsed, run.elapsed, weight)
 	var boost_lift := .55 * TAXI_CARGO.bounce_lift(motion_time - _boost_rebound_at)
 	var impact_lift := TAXI_CARGO.bounce_lift(motion_time - _impact_rebound_at)
-	_tailgate.set_lift(maxf(boost_lift, impact_lift))
+	var lid_lift := maxf(boost_lift, impact_lift)
+	_tailgate.set_lift(lid_lift)
+	if flying and started and not _completion_sent:
+		_soundscape.update_cargo(lid_lift, _tailgate.slide_fraction(), motion_time)
 	fleet.present(run,_air_time,origin_at,weight)
 	_upper_traffic.present(distance,_air_time,origin_at)
 	_boost_trail.visible = flying and started

@@ -1,0 +1,16 @@
+[remap]
+
+importer="spine.atlas"
+type="SpineAtlasResource"
+uid="uid://cff67kl61ko1b"
+path="res://.godot/imported/humanoid.atlas-588d1db0825fa3db17fe1d914a15267a.spatlas"
+
+[deps]
+
+source_file="res://art/characters/humanoid_spine/humanoid.atlas"
+dest_files=["res://.godot/imported/humanoid.atlas-588d1db0825fa3db17fe1d914a15267a.spatlas"]
+
+[params]
+
+normal_map_prefix="n"
+specular_map_prefix="s"

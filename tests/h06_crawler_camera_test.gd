@@ -110,6 +110,9 @@ func capture_motion() -> void:
 	check(is_equal_approx(boss.current_health,hp-1.0) and shield_hits.size()==1,"the extended leg catches the side shot and the phase-two armor receives a tenth of its damage")
 	boss.take_damage(10000)
 	body.take_damage(.1)
+	for frame in ceili((boss.DEATH_DURATION + 1.6) * Engine.physics_ticks_per_second):
+		if world.stage == CHAPTER.Stage.EXIT: break
+		await physics_frame
 	check(world.stage==CHAPTER.Stage.EXIT and world.blockout.inclined_lift.travel==world.blockout.inclined_lift.Travel.ARRIVING
 		and body.collision_layer==0 and not body.is_in_group(&"dream_enemies"),"defeat releases collision and continues the upward ride")
 	await frames(40)

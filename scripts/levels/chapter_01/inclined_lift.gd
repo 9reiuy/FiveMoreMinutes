@@ -2,6 +2,7 @@ extends Node3D
 ## Combat uses the level deck as its coordinate frame. The shaft sections move
 ## past that frame at the same grade as the physical guides.
 
+const LAMP_KIT := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
 const FITTINGS := preload("res://scripts/levels/chapter_01/facility_fittings.gd")
@@ -10,6 +11,7 @@ const EXTERIOR := preload("res://scripts/levels/chapter_01/lift_exterior.gd")
 const CITY_AUDIO := preload("res://scripts/levels/chapter_01/lift_city_audio.gd")
 const PILLAR := preload("res://scripts/levels/chapter_01/lift_pillar_pass.gd")
 const FREIGHT := preload("res://scripts/levels/chapter_01/freight_art.gd")
+const CARGO_ROLL := preload("res://scripts/levels/chapter_01/crawler_cargo_roll.gd")
 const DECK_SHADER := preload("res://scripts/levels/chapter_01/inclined_lift_deck.gdshader")
 const DECK_ROUGHNESS := preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_Roughness.png")
 const DECK_STEEL_COLOUR := preload("res://art/Dream/ReceptionLobby/brushed_iron_01/BrushedIron01_1K_BaseColor.png")
@@ -74,6 +76,7 @@ var work_beam: SpotLight3D
 var service_beam: SpotLight3D
 var work_origin: Vector3
 var service_origin: Vector3
+var cargo_rail: MeshInstance3D
 var is_docked: bool:
 	get: return travel == Travel.DOCKED
 var rim_material := M.metal(Color("30383f"), .52)
@@ -84,7 +87,7 @@ var carriage_paint := M.metal(Color("b29845"), .56)
 var service_pipe := M.metal(Color("63888d"), .46)
 var cable_rubber := M.rubber(Color("373c3e"), .88)
 var cable_jacket := M.rubber(Color("ac673d"), .82)
-var signal_material := M.metal(Color("ff8553"), .78)
+var signal_material := LAMP_KIT.SIGNAL.lens(LAMP_KIT.SIGNAL.STOP,.56)
 var dock_light := M.metal(Color("eff4e4"), .78, false)
 var deck_light := M.metal(Color("ffbd65"), .78, false)
 var platform_mesh: Mesh
@@ -119,7 +122,7 @@ func _ready() -> void:
 	visibility_changed.connect(_stop_audio_when_hidden)
 
 func build(art: RefCounted) -> void:
-	build_car(art.fittings)
+	build_car(art.fittings, false, art.arena_cargo != null)
 	_build_shaft(art)
 	_build_laser_lights()
 	exterior = EXTERIOR.new()
@@ -129,10 +132,7 @@ func build(art: RefCounted) -> void:
 	city_audio.mount_traffic(exterior.city)
 	_present_travel()
 
-func build_car(fittings: FITTINGS, upper_exit := false) -> void:
-	signal_material.emission_enabled = true
-	signal_material.emission = Color("ef552c")
-	signal_material.emission_energy_multiplier = 1.25
+func build_car(fittings: FITTINGS, upper_exit := false, cargo_rail_enabled := false) -> void:
 	dock_light.emission_enabled = true
 	dock_light.emission = Color("dde6ed")
 	dock_light.emission_energy_multiplier = 1.4
@@ -149,7 +149,7 @@ func build_car(fittings: FITTINGS, upper_exit := false) -> void:
 	panel_transform = global_transform.affine_inverse()*visual.global_transform
 	panel_bounds = panel_transform*visual.get_aabb()
 	source.queue_free()
-	_build_deck(fittings,upper_exit)
+	_build_deck(fittings, upper_exit, cargo_rail_enabled)
 
 func _deck_finish(size: Vector2) -> ShaderMaterial:
 	var finish := ShaderMaterial.new()
@@ -163,7 +163,7 @@ func _deck_finish(size: Vector2) -> ShaderMaterial:
 	finish.set_shader_parameter("dock_half_width", PLAN.BRIDGE_WIDTH*.5)
 	return finish
 
-func _build_deck(fittings: FITTINGS, upper_exit: bool) -> void:
+func _build_deck(fittings: FITTINGS, upper_exit: bool, cargo_rail_enabled: bool) -> void:
 	var area := PLAN.ARENA_DECK
 	var middle := area.get_center()
 	var at := Vector3(middle.x,0,middle.y)
@@ -205,7 +205,7 @@ func _build_deck(fittings: FITTINGS, upper_exit: bool) -> void:
 		_build_wall_guide_shoe(area,side,front_bogie_z)
 		var side_x := middle.x+side*(PLAN.BRIDGE_WIDTH*.5+.19)
 		M.box(self,"FlushDockingLight",Vector3(.18,.032,.40),Vector3(side_x,.010,area.end.y-.23),dock_light)
-	_build_deck_guardrails(area,upper_exit)
+	_build_deck_guardrails(area, upper_exit, cargo_rail_enabled)
 
 func _build_deck_frame(area: Rect2) -> void:
 	var frame := WALKWAY.WAREHOUSE.MeshBuilder.new()
@@ -230,7 +230,7 @@ func _build_deck_frame(area: Rect2) -> void:
 	visual.mesh = frame.bake()
 	add_child(visual)
 
-func _build_deck_guardrails(area: Rect2, upper_exit: bool) -> void:
+func _build_deck_guardrails(area: Rect2, upper_exit: bool, cargo_rail_enabled: bool) -> void:
 	var edge := area.grow(-.28)
 	var entry := PLAN.LIFT_ENTRY
 	var half_width := PLAN.BRIDGE_WIDTH*.5
@@ -245,7 +245,13 @@ func _build_deck_guardrails(area: Rect2, upper_exit: bool) -> void:
 	])
 	var rails := WALKWAY.WAREHOUSE.MeshBuilder.new()
 	for index in path.size()-1:
-		if upper_exit and index==4:
+		if cargo_rail_enabled and index == 0:
+			var left := Vector2(CARGO_ROLL.LANE_X - CARGO_ROLL.RAIL_WIDTH * .5, edge.end.y)
+			var right := Vector2(CARGO_ROLL.LANE_X + CARGO_ROLL.RAIL_WIDTH * .5, edge.end.y)
+			_add_rail_span(rails, path[index], right)
+			_add_rail_span(rails, left, path[index + 1])
+			cargo_rail = CARGO_ROLL.build_tail_rail(self, handrail_material, rim_material, guide_material)
+		elif upper_exit and index==4:
 			var left := Vector2(entry.x-half_width,edge.position.y)
 			var right := Vector2(entry.x+half_width,edge.position.y)
 			_add_rail_span(rails,path[index],left)
@@ -502,9 +508,9 @@ func _build_wall_light(art: RefCounted, walls: Node3D, face: float, side: float)
 	art.cutout.register_tree(lamp,true)
 	var diffuser := M.box(walls,"ServiceLampDiffuser",Vector3(.22,.055,1.59),
 		mount+Vector3(-side*.21,-.085,0),dock_light if work_light else deck_light)
-	var light_cover := M.box(walls,"BeaconLens",Vector3(.073,.155,.135),
-		mount+Vector3(side*.14,-.18,1.28),signal_material)
-	art.cutout.register_mesh(light_cover,true)
+	var light_cover := LAMP_KIT.indicator(walls,"BeaconLens",Vector3(.078,.17,.15),
+		mount+Vector3(side*.14,-.18,1.28),signal_material,Vector3.LEFT*side)
+	art.cutout.register_tree(light_cover,true)
 	var pool: OmniLight3D = art._omni(walls,"PassingServiceGlow",mount+Vector3(-side*.89,-.47,.10),tint,
 		1.65 if work_light else 3.55, 6.2 if work_light else 9.6,1.5,false)
 	art.OPTICS.mark_fixture(walls, pool, [diffuser], -INF, Vector3.LEFT*side)
@@ -590,6 +596,8 @@ func build_board_gate(art: RefCounted) -> Node3D:
 	return railing
 
 func light_shaft(art: RefCounted) -> void:
+	if is_instance_valid(cargo_rail):
+		_light_cargo_lane(art)
 	var entry := PLAN.LIFT_ENTRY
 	var dock: SpotLight3D = art._spot(lower_landing,"DockHeaderLamp",Vector3(entry.x+2.,4.35,entry.y+2.65),
 		Vector3(entry.x-.40,0.,entry.y-.55),Color("f1bb83"),4.8,15.0,52.0)
@@ -631,6 +639,19 @@ func light_shaft(art: RefCounted) -> void:
 		Vector3(mid_x, 1.6, deck.get_center().y),
 		Vector3(deck.size.x + 2.0, 3.6, deck.size.y + 2.0),
 		48, Color(0.94, 0.90, 0.86), 1307, 0.92, 0.22)
+
+func _light_cargo_lane(art: RefCounted) -> void:
+	var rail := cargo_rail.position
+	var at := rail + Vector3(1.60, 1.46, .43)
+	var aim := rail + Vector3(-.34, .72, -1.95)
+	M.box(self, "CargoInspectionMount", Vector3(.14, 1.63, .14), at - Vector3.UP * .81, rim_material)
+	M.box(self, "CargoInspectionBracket", Vector3(.27, .15, .63), Vector3(at.x, -.12, rail.z + .22), rim_material)
+	var light: SpotLight3D = art._spot(self, "CargoInspectionSpot", at, aim, Color("ffe4c5"), 8.7, 8.3, 42.)
+	light.spot_angle_attenuation = 1.6
+	light.shadow_enabled = false
+	light.light_volumetric_fog_energy = .12
+	M.box(light, "SteelBack", Vector3(.31, .23, .18), Vector3(0., 0., .108), rim_material)
+	M.box(light, "RecessedLens", Vector3(.23, .145, .022), Vector3(0., 0., .025), dock_light)
 
 func start_ascent() -> void:
 	if travel != Travel.DOCKED: return
@@ -688,11 +709,25 @@ func advance(delta: float) -> void:
 				travel_age = 0.0
 	distance += speed*delta
 	if exterior.active:
-		exterior.advance(distance, GUIDE_GRADE, travel_age, speed * CITY_AUDIO.BRACE_LEAD)
+		exterior.advance(distance, GUIDE_GRADE, travel_age, exterior_span_distance(travel_age), speed * CITY_AUDIO.BRACE_LEAD)
 	else:
 		_advance_shudder(delta)
 		_present_travel()
 	update_travel_audio()
+
+# Integral of a smooth speed change. The exterior run uses the same entrance
+# and handoff speeds as the shaft and dock while clearing both station mouths.
+static func _integrated_ramp(seconds: float, duration: float) -> float:
+	var t := clampf(seconds / duration, 0.0, 1.0)
+	return duration * (t*t*t - 0.5*t*t*t*t) + maxf(0.0, seconds - duration)
+
+static func exterior_span_distance(seconds: float) -> float:
+	const SPAN_SPEED := 10.0
+	const SLOWDOWN := 6.2
+	var run := CRUISE_SPEED * seconds
+	run += (SPAN_SPEED - CRUISE_SPEED) * _integrated_ramp(seconds, 5.0)
+	run -= (SPAN_SPEED - EXTERIOR_SPEED) * _integrated_ramp(seconds - EXTERIOR_CRUISE + SLOWDOWN, SLOWDOWN)
+	return run
 
 func _advance_city() -> void:
 	if travel_age < PILLAR.CLEAR_SECONDS:

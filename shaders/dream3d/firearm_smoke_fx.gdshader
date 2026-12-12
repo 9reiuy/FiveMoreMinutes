@@ -4,6 +4,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 uniform vec4 gun_smoke : source_color = vec4(0.72, 0.70, 0.68, 1.0);
 uniform vec4 contact_dust : source_color = vec4(0.66, 0.625, 0.565, 1.0);
 uniform vec4 glass_dust : source_color = vec4(0.68, 0.727, 0.775, 1.0);
+uniform vec4 white_contact_smoke : source_color = vec4(0.985, 0.99, 1.0, 1.0);
 
 varying flat vec4 particle;
 
@@ -40,6 +41,7 @@ void fragment() {
 	vec3 hot_haze = gun_smoke.rgb * vec3(1.53, 1.25, 0.95);
 	float afterglow = exp(-phase * 12.0) * (1.0 - smoothstep(0.0, 0.54, particle.z));
 	tone = mix(tone, hot_haze, afterglow * 0.63);
+	tone = mix(tone, white_contact_smoke.rgb, step(1.5, particle.z));
 	ALBEDO = tone * mix(0.68, 1.12, clamp(density + phase * 0.18, 0.0, 1.0));
 	ALPHA = density * ripples * rise * dissipate * particle.w;
 	if (ALPHA < 0.006) { discard; }

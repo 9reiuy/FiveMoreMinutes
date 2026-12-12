@@ -318,8 +318,8 @@ Windows 试玩继续使用 `tools/preview_screen_wall.cmd`，经 `tools/launch_s
 | 层 | 入口与职责 |
 | --- | --- |
 | 引擎/语言 | 项目声明 Godot 4.7，主要为 GDScript；历史测试多用 Godot 4.7.1 Compatibility。`tools/run_regression_suite.ps1` 的默认控制台路径目前存在，文件名不是本次引擎运行验证 |
-| 正式入口 | `scenes/app/main.tscn` → `scripts/app/main.gd`；开场/主菜单、卧室、接待大厅、正式随机楼层、结算由 Main 路由 |
-| 正式 3D Run | `scenes/dream/Dream3D_RandomDungeon.tscn` / `scripts/dream/dream_3d_random_dungeon.gd`（Node3D）；每次新 Run 新种子，3D 配置副本可覆盖 demo_config 基值 |
+| 正式入口 | `scenes/app/main.tscn` → `scripts/app/main.gd`。当前战斗流程从吊屏教程进入序章和第一章，保留接待大厅。 |
+| 旧随机办公室（暂列废案，2026-12-12） | 暂停独立调用 `scenes/dream/Dream3D_RandomDungeon.tscn`。不再作为无章节存档、通关存档或空预览的默认关卡。保留继承结构和共用脚本 `scripts/dream/dream_3d_random_dungeon.gd`。取图和验收请使用对应的编号关卡。 |
 | 显示与战斗权威 | `dream_player.gd` 是 CharacterBody2D；`dream_3d_actor_depth_bridge.gd` 是被动 3D 显示桥，一个 2D owner、一个深度显示载体，不复制移动、伤害、计时器或碰撞权威。不能把所有 Node2D 当作旧关卡删除 |
 | 配置/持久状态 | `resources/demo_config.tres`、`scripts/data/demo_config.gd`；`game_state_rules.gd`、`game_save_store.gd`、`day_start_snapshot.gd`、`run_settlement.gd` 分担状态、存档、日初回滚和结算 |
 | Autoload | SettingsManager、DreamDisplayBootstrap、SFXManager、PauseManager、DreamTimeController、PerformanceMonitor，来源为 `project.godot` |

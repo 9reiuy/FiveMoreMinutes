@@ -445,6 +445,8 @@ func run() -> void:
 		"Room 1 open while Rooms 2 & 3 are sealed under top_black")
 	check(not stage_node.facility.gates["PreparationDoor"].is_open,
 		"PreparationDoor starts closed during S0-S3 CRT check-in")
+	check(is_instance_valid(stage_node.facility.air_dust) and not stage_node.facility.air_dust.visible,
+		"Room dust stays out of the CRT close-up")
 
 	var tv0 := stage_node.facility.tv_stations[0] as Node3D
 	var wash0_housing := stage_node.facility.ceiling_lights.get_node_or_null("WallWash_0/LampHousing") as Node3D
@@ -663,6 +665,7 @@ func run() -> void:
 		"TV glass reflection reaches target 0.55 on landing (actual=%.2f)" % float(intro._glass_reflection))
 	check(stage_node.stage == stage_node.Stage.JUMP_CALL and stage_node.facility.gates["PreparationDoor"].is_open,
 		"Room 1 landed: PreparationDoor opens seamlessly on handoff")
+	check(stage_node.facility.air_dust.visible, "Room dust returns after the CRT pullback")
 	await create_timer(0.58, false, false, true).timeout
 	check(int(intro.phase) == intro.Phase.DONE and stage_node.intro_handoff_ready,
 		"S4 releases the signed-in player and begins the monitor handoff")

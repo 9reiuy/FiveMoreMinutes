@@ -20,11 +20,12 @@ const TYPE_CPS := 24.0
 const ENTRY_HOLD_SECONDS := .24
 const PAN_SECONDS := 2.40
 const DIALOGUE_START_BEFORE_PASSAGE := 4.15
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
 const ESCORT_OFFSET_METRES := Vector2(-.65, .68)
-const SPEECH_WALK_METRES_PER_SECOND := .98
-const EXIT_WALK_METRES_PER_SECOND := 1.18
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
+const SPEECH_WALK_METRES_PER_SECOND := GAIT.WORLD_WALK_SPEED * .9
+const EXIT_WALK_METRES_PER_SECOND := GAIT.WORLD_WALK_SPEED
 const DARK_PASSAGE_METRES := .98
-const WALK_CYCLE_SPEED := .76
 const CAMERA_LOOK_AHEAD_METRES := .82
 const WALL_COLLISION_MASK := 1 << 2
 const RETURN_SECONDS := 1.75
@@ -33,6 +34,8 @@ enum Beat { IDLE, HOLD, PAN, SPEAK, WALK, RETURN, DONE }
 
 var beat := Beat.IDLE
 var _world: Node3D
+var _boss_steps: AudioStreamPlayer3D
+var _escort_steps: AudioStreamPlayer3D
 var _speaker: EmployeeEnemy
 var _visual: Node3D
 var _escort: EmployeeEnemy
@@ -55,6 +58,8 @@ var _saved_crosshair: bool
 
 func play(world: Node3D, area_offset: Vector2i, passage: Rect2i, exit_gate: PhysicsBody2D) -> void:
 	_world = world
+	_boss_steps = CONTACTS.steps(self, &"GarageSpeakerSteps", -22.0, 32.0)
+	_escort_steps = CONTACTS.steps(self, &"GarageEscortSteps", -23.0, 32.0)
 	var seam := Vector2(area_offset) + Vector2(passage.end.x - .5, passage.get_center().y - .5)
 	# Centre the walking lanes and continue into the unlit storage passage.
 	seam.y -= ESCORT_OFFSET_METRES.y * .5
@@ -187,8 +192,15 @@ func _walk_actor(actor: EmployeeEnemy, target: Vector2, speed: float, delta: flo
 	var movement := actor.position - previous
 	actor.velocity = movement / delta if delta > 0.0 else Vector2.ZERO
 	var moving := not movement.is_zero_approx()
-	var cadence := clampf(actor.velocity.length() / (_world.CELL_PIXELS * WALK_CYCLE_SPEED), .4, 1.6)
-	actor.pixel_actions.advance(&"walk" if moving else &"stand", actor.velocity, cadence, delta)
+	var actions := actor.pixel_actions
+	var previous_phase := actions.phase
+	var walking := actions.action == &"walk"
+	actions.advance(&"walk" if moving else &"stand", actor.velocity, actor.velocity.length() / DemoConfig.DEFAULT_PLAYER_MOVE_SPEED, delta)
+	# This director owns the audio while combat is dormant. Only sound a
+	# footfall when the displayed shoe reaches the middle of its support.
+	if walking and moving and actor.visible and floori(previous_phase * 2.0 + .5) % 2 != floori(actions.phase * 2.0 + .5) % 2:
+		var steps := _boss_steps if actor == _speaker else _escort_steps
+		CONTACTS.plant(steps, _world.get_gameplay_world_position(actor.global_position, .05))
 	# This director owns animation while the actors' combat processing is dormant.
 	actor._update_enemy_blink(delta)
 	return obstacle != null or actor.position.is_equal_approx(target)

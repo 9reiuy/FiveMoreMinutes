@@ -45,15 +45,20 @@ func _process(delta: float) -> void:
 
 
 func advance_activity(delta: float) -> void:
-	if active and static_in_menu_room:
+	if not active:
+		return
+	for actor in actors:
+		if is_instance_valid(actor) and not actor.dead:
+			actor.rest_clock += delta
+	if static_in_menu_room:
 		for actor in actors:
 			if is_instance_valid(actor):
 				actor._update_enemy_blink(delta)
 		return
-	if active and escape != null:
+	if escape != null:
 		escape.advance(delta)
 		return
-	if not active or aftermath or not enhanced:
+	if aftermath or not enhanced:
 		return
 	elapsed += delta
 	for actor in actors:

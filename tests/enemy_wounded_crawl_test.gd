@@ -240,7 +240,7 @@ func run() -> void:
 	if DisplayServer.get_name() != "headless":
 		var bridge: Node3D = finished.get_meta(&"depth_visual_bridge").get_ref()
 		var copy: Node2D = bridge.clone_roots[bridge.source_roots.find(finished.character_visual)]
-		var pose := copy.get_node_or_null(^"WoundedCrawlPose") as Sprite2D
+		var pose := copy.get_node_or_null(^"WoundedCrawlPose") as Node2D
 		check(pose != null and pose.visible and not copy.get_node(^"BodyPivot").visible, "Formal depth pass keeps exactly one grounded character image")
 
 	print("WOUNDED CRAWL checks=", checks, " failures=", failures, " chance_sample=", rolled,

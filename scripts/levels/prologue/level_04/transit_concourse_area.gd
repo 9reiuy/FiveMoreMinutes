@@ -4,6 +4,8 @@ extends RefCounted
 const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
 const PRISM := preload("res://scripts/levels/prologue/level_01/maintenance_geometry.gd")
 const FIXTURES := preload("res://scripts/levels/prologue/level_04/transit_concourse_fixtures.gd")
+const SPATIAL := preload("res://scripts/audio/mechanical_audio.gd")
+const FLUTTER := preload("res://sfx/contacts/ticket_flutter.res")
 const SURFACE := preload("res://shaders/dream3d/transit_surfaces.gdshader")
 
 const WEST := Rect2i(0, 0, 11, 3)
@@ -40,6 +42,7 @@ var _art: Node3D
 var _offset: Vector2i
 var _fare: Node3D
 var _brakes: AudioStreamPlayer3D
+var _flutter: AudioStreamPlayer3D
 var _arrival_heard := false
 
 
@@ -73,6 +76,7 @@ func _prepare_arrival() -> void:
 	M.box(_fare,"Fare",Vector3(.31,.007,.15),Vector3.ZERO,paper)
 	M.box(_fare,"FareStripe",Vector3(.24,.009,.021),Vector3(0,0,-.036),print_ink)
 	_fare.hide()
+	_flutter = SPATIAL.voice(_fare, &"TicketFlutter", FLUTTER, Vector3.ZERO, -19.5, 13.0, &"Environment")
 	_brakes = AudioStreamPlayer3D.new()
 	_brakes.name = "ArrivalBeyondNorthExit"
 	_brakes.stream = preload("res://sfx/metro/metro_brake.wav")
@@ -93,6 +97,8 @@ func approach_station(local_feet: Vector2) -> void:
 	_fly_ticket(0.)
 	var gust := _fare.create_tween()
 	gust.tween_method(_fly_ticket,0.,1.,2.25)
+	# One turn on the near half of the arc, just as the train brake recedes.
+	gust.parallel().tween_callback(_flutter.play).set_delay(1.36)
 	var fade := _brakes.create_tween()
 	fade.tween_interval(.95)
 	fade.tween_property(_brakes,"volume_db",-48.,1.1)

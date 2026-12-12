@@ -366,8 +366,10 @@ def toggle_connection(from_id: str, to_id: str, remove: bool = False) -> dict[st
 def render_ui_html(embedded_data: dict[str, Any] | None = None) -> str:
     html = UI_HTML_PATH.read_text(encoding="utf-8")
     if embedded_data is not None:
-        payload = json.dumps(embedded_data, ensure_ascii=False)
-        html = html.replace("/*__EMBEDDED_DATA__*/null", payload)
+        # The offline export button also names this marker in a JS string.
+        # Replace only the data initializer, and keep story text inside <script>.
+        payload = json.dumps(embedded_data, ensure_ascii=False).replace("<", r"\u003c")
+        html = html.replace("/*__EMBEDDED_DATA__*/null", payload, 1)
     return html
 
 
@@ -381,6 +383,9 @@ def _refresh_static_snapshot() -> None:
 
 
 class StudioHandler(BaseHTTPRequestHandler):
+    # A Windows shell launch can succeed even when no browser loads the board.
+    story_reads = 0
+
     def log_message(self, fmt: str, *args: Any) -> None:
         # Keep console tidy
         pass
@@ -413,9 +418,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         if parsed.path in ("/", "/index.html", "/story_board.html"):
             self._send_html(render_ui_html(None))
         elif parsed.path == "/api/health":
-            self._send_json({"ok": True, "studio": "FiveMinuteMore"})
+            self._send_json({"ok": True, "studio": "FiveMinuteMore", "story_reads": self.story_reads})
         elif parsed.path == "/api/story":
             self._send_json(build_studio_payload())
+            type(self).story_reads += 1
         else:
             self._send_json({"error": "Not found"}, 404)
 

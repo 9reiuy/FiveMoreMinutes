@@ -39,13 +39,27 @@ func _run() -> void:
 	print("=== STARTING VAULT MECHANICS & ZERO SELF-DAMAGE TEST ===")
 	var world = DUNGEON_SCENE.instantiate()
 	world.generate_on_ready = false
-	root.add_child(world)
+	world.enable_game_start_cab_exit = false
+	world.persist_profile = false
+	world.spawn_content = false
+	var display := Node3D.new()
+	display.add_to_group(&"dream_display")
+	root.add_child(display)
+	display.add_child(world)
+	await process_frame
 	world.regenerate(42001)
 	for i in range(10):
 		await process_frame
 
 	var player = world.player
-	var base_pos = player.global_position
+	# The normal start is inside the elevator and locks movement until the exit.
+	# Register an empty lane on this dungeon's gameplay floor for the real props.
+	var base_pos := Vector2(12000, 12000)
+	for x in range(372, 383):
+		for y in range(373, 378):
+			world.floor_cells[Vector2i(x, y)] = true
+	player.global_position = base_pos
+	await physics_frame
 
 	# 1. Test all vaultable props: Must produce vault segment and cause 0 damage
 	for path in VAULTABLE_PROPS:
@@ -130,4 +144,6 @@ func _run() -> void:
 	if not failures.is_empty():
 		for f in failures:
 			print("  - ", f)
-	quit()
+	display.queue_free()
+	await process_frame
+	quit(0 if failures.is_empty() else 1)

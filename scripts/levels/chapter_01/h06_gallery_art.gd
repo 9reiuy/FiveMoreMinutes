@@ -3,6 +3,7 @@ extends RefCounted
 ## no stairs descending to 1F base platform): dark damp 1F hangar bay + exposed H06 + crisp off-white
 ## suspended East/North L-corridors with crosshair glass balustrade on left and stencil walls + fake doors on right.
 
+const LAMP_KIT := preload("res://scripts/levels/chapter_01/warehouse_art.gd")
 const L := preload("res://scripts/levels/chapter_01/h06_base_layout.gd")
 const MAT := preload("res://scripts/levels/chapter_01/h06_materials.gd")
 const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
@@ -316,7 +317,7 @@ func _build_endfield_hangar_hardware_and_h06(vehicle_exit := false) -> void:
 			m.cylinder(wall_root, "BayBollardYellow", 0.070, 0.10, Vector3(bx, 0.44, bz), m.endfield_yellow)
 	for cor_x: float in [r.position.x + 0.08, r.end.x - 0.08]:
 		for cor_z: float in [r.position.y + 0.08, r.end.y - 0.08]:
-			m.box(wall_root, "BayCornerBeacon", Vector3(0.14, 0.05, 0.14), Vector3(cor_x, 0.055, cor_z), m.bay_beacon_emit)
+			LAMP_KIT.indicator(wall_root, "BayCornerBeacon", Vector3(.18,.057,.18), Vector3(cor_x, 0.055, cor_z), m.bay_beacon_emit)
 
 	# Elevated H06 heavy dark steel test plinth + safety yellow edge ticks
 	m.box(floor_root, "H06PlinthPad", Vector3(6.2, 0.14, 4.8), Vector3(cx, 0.07, cz), m.pit_plinth_floor)
@@ -639,7 +640,7 @@ func _build_fake_door_bay_east(z_center: float, floor_y: float, top_y: float, ro
 
 	if with_exit:
 		m.box(wall_root, "ExitBracketE", Vector3(0.28, 0.06, 0.06), Vector3(7.32, floor_y + 2.48, z_center), m.steel_mullion)
-		var ex := m.box(wall_root, "ExitBladeE", Vector3(0.38, 0.20, 0.05), Vector3(7.24, floor_y + 2.38, z_center), m.exit_green)
+		var ex := LAMP_KIT.indicator(wall_root, "ExitBladeE", Vector3(.38,.20,.06), Vector3(7.24,floor_y+2.38,z_center), m.exit_green, Vector3.BACK)
 		ex.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 

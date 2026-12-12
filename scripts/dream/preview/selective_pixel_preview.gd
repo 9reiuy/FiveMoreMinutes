@@ -1,7 +1,6 @@
 extends Control
 ## One native-resolution gameplay viewport. 640x360 is only the logical HUD
 ## canvas; the former low-resolution rendering path is permanently retired.
-const WORLD = preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
 const DEFAULT_PIXEL_SIZE := Vector2i(640, 360)
 const TIME_RESERVE := preload("res://scripts/dream/player_time_reserve.gd")
 const TIME_RESERVE_METER := preload("res://scripts/ui/player_time_reserve_meter.gd")
@@ -56,6 +55,13 @@ func _ready() -> void:
 	if master >= 0 and muted and preview_mode:
 		_saved_mute = AudioServer.is_bus_mute(master)
 		AudioServer.set_bus_mute(master, true)
+	# Standalone previews used to silently generate the retired random office.
+	if world == null:
+		var notice := Label.new()
+		notice.text = "办公室预览已停用，请从具体关卡启动。"
+		add_child(notice)
+		notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var background := ColorRect.new()
 	background.name = "OutsideDisplayBlack"
@@ -78,11 +84,6 @@ func _ready() -> void:
 	world_viewport.msaa_3d = Viewport.MSAA_DISABLED
 	world_viewport.positional_shadow_atlas_size = 4096
 	container.add_child(world_viewport)
-	if world == null:
-		world = WORLD.instantiate()
-		world.generate_on_ready = false
-		world.persist_profile = false
-		world.enable_game_start_cab_exit = false
 	world.set_meta(&"tonal_enhancement_enabled",tonal_enhancement_enabled)
 	if world.has_signal(&"level_msaa_changed"):
 		world_viewport.msaa_3d = world.level_msaa_3d

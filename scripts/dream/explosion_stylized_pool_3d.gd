@@ -57,11 +57,14 @@ func _surface_at(at: Vector3) -> Dictionary:
 	var floor_at := Vector3(global_at.x, 0, global_at.z)
 	return {"height": to_local(floor_at).y, "marks": absf(global_at.y) <= 1.75}
 
-func emit(at: Vector3, strength: float, seed_value: int = 0) -> bool:
+func emit(at: Vector3, strength: float, seed_value: int = 0, priority: bool = false) -> bool:
 	if not at.is_finite() or not is_finite(strength): return false
 	if bursts.size() >= LIMIT:
-		rejected += 1
-		return false
+		if not priority:
+			rejected += 1
+			return false
+		# Scripted blasts must still read if combat has used all the slots.
+		bursts.pop_front()
 	var slot := 0
 	while bursts.any(func(burst: Dictionary) -> bool: return int(burst.slot) == slot): slot += 1
 	serial += 1

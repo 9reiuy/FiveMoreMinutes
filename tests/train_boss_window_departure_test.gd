@@ -53,6 +53,17 @@ func capture(label: String) -> void:
 	var img: Image=display.world_viewport.get_texture().get_image()
 	check(img.get_size()==Vector2i(1280,720),"Native 0-6 Camera resolution: "+label)
 	check(img.save_png(output.path_join(label+".png"))==OK,"Actual Camera: "+label)
+func check_boss_turn_registration(actor: EmployeeEnemy) -> void:
+	var saved_facing := actor.facing_back
+	for back: bool in [false, true, false]:
+		actor._set_back_facing(back)
+		var hem := actor.body_pivot_base_position.y + actor.body_base_position.y + actor.body.get_rect().end.y
+		var left := actor.left_leg_base_position.y + actor.left_leg.get_rect().end.y
+		var right := actor.right_leg_base_position.y + actor.right_leg.get_rect().end.y
+		check(actor.body.texture.get_height() == 9 and Vector2(left - hem, right - hem) == Vector2(5, 5),
+				"Boss jacket and both legs keep the painted height on turn, back=%s" % back)
+	actor._set_back_facing(saved_facing)
+
 func boss_contact_inside(label: String) -> void:
 	var bridge: Node3D=train.boss.get_meta(&"depth_visual_bridge").get_ref()
 	var contact: Vector3=train._boss_carriage.to_local(bridge._character_ground())
@@ -205,6 +216,7 @@ func run() -> void:
 	if train.phase!=TRAIN.Phase.BOSS:quit(1);return
 	check(absf(train._local(train.boss.body_collision.global_position).x-train._local(world.player.body_collision.global_position).x)<.12,"Boss arrives parallel to the player's window")
 	boss_contact_inside("combat")
+	check_boss_turn_registration(train.boss)
 	await capture("03_combat_inside_car")
 	var actual_car:=train._boss_carriage
 	check(actual_car==train.art.rival_train._car(TRAIN.FRONT),"Speaker belongs to the rival's actual front carriage despite the relative offset")

@@ -1,4 +1,4 @@
-extends AudioStreamPlayer
+extends AudioStreamPlayer3D
 ## Quiet tutorial-TV speech texture; the lesson/dialogue clocks own its timing.
 const STATIC_STREAM := preload("res://sfx/tutorial/tv_speech_noise.res")
 const VOLUME_DB := -27.561876
@@ -18,6 +18,10 @@ var _bands := PackedFloat32Array()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	attenuation_model = ATTENUATION_DISABLED
+	panning_strength = 1.12
+	max_distance = 26.0
+	max_db = VOLUME_DB
 	stream = STATIC_STREAM
 	bus = &"UI"
 	max_polyphony = 1
@@ -50,8 +54,9 @@ func sample_spectrum(seconds: float) -> PackedFloat32Array:
 	for i in _bands.size():
 		var level := 0.0
 		if active:
-			var energy := _analyzer.get_magnitude_for_frequency_range(SPECTRUM_HZ[i], SPECTRUM_HZ[i + 1],
-				AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_AVERAGE).x
+			var channels := _analyzer.get_magnitude_for_frequency_range(SPECTRUM_HZ[i], SPECTRUM_HZ[i + 1],
+				AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_AVERAGE)
+			var energy := maxf(channels.x, channels.y)
 			var decibels := linear_to_db(maxf(energy, 0.000001))
 			level = clampf((decibels + 90.0) / 42.0, 0.0, 1.0)
 		_bands[i] = lerpf(_bands[i], level, 0.78 if level > _bands[i] else 0.55)

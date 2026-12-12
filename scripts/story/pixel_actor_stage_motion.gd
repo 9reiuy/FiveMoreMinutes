@@ -2,6 +2,7 @@ extends RefCounted
 ## Stage gestures in the registered 48 px body cell. The prop is composited in this
 ## same cell so the displayed glove, the prop and a mirrored body share one origin.
 
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
 const TAKEOFF := 0.285
 const TOUCHDOWN := 0.875
 const JUMP_HEIGHT := 17.0
@@ -62,34 +63,21 @@ func sample_jump_wave(jump_time: float, wave_time: float) -> void:
 	_sample_wave(wave_time)
 
 func _sample_jump(t: float) -> void:
-	var preparation := _pulse(t,0.0,.18,.21,TAKEOFF)
-	var impact := _pulse(t,TOUCHDOWN,.946,.973,1.19)
-	var phase := clampf((t-TAKEOFF)/(TOUCHDOWN-TAKEOFF),0.0,1.0)
-	air = JUMP_HEIGHT*4.0*phase*(1.0-phase)
-	var trail_foot := _pulse(t,.35,.47,.58,.73)
-	var lead_foot := _pulse(t,.40,.53,.62,.78)
-	posture = Vector3(3.6*preparation+3.15*impact,1.25*lead_foot,2.9*trail_foot)
-	var lead := _pulse(t,.19,.39,.52,.84)
-	var trail := _pulse(t,.23,.48,.61,.91)
-	hands = Vector4(1.1*preparation-4.3*lead, 2.1*preparation-8.3*lead+2.1*impact,
-			1.6*preparation+3.2*trail, 1.0*preparation-5.9*trail+1.45*impact)
+	RIG.sample(&"jump", t)
+	air = -RIG.joint(&"root").y
+	posture = Vector3(RIG.joint(&"chest").y, -RIG.joint(&"foot_l").y, -RIG.joint(&"foot_r").y)
+	hands = RIG.hands()
 
 func _sample_wave(t: float) -> void:
-	var lifted := _pulse(t,.025,.42,1.53,1.96)
-	wave_weight = lifted
-	var sweep := _pulse(t,.40,.58,.65,.82) + .88*_pulse(t,.83,1.0,1.055,1.22)
-	sweep += .56*_pulse(t,1.23,1.38,1.42,1.55)
-	var out := (6.6+3.9*sweep)*lifted
-	if lifted>.67:
+	RIG.sample(&"wave_left" if off_side else &"wave", t)
+	var gesture := RIG.joint(&"gesture")
+	wave_weight = gesture.x
+	if wave_weight > 0.67:
 		palm_column = 4 if off_side else 5
-		palm_frame = clampi(roundi(2.0*sweep),0,2)
-	var up := (-14.8-2.2*sweep)*lifted
-	if off_side:
-		hands = Vector4(-out,up,0,0)
-	else:
-		hands = Vector4(0,0,out,up)
+		palm_frame = clampi(roundi(gesture.y), 0, 2)
+	hands = RIG.hands()
 
-func _sample_prop(clip: StringName, clock: float, style: int, delta: float) -> void:
+func _sample_prop(clip: StringName, _clock: float, _style: int, delta: float) -> void:
 	var equipped := clip in [&"gun_breathe", &"gun_ready_up"]
 	draw_amount = move_toward(draw_amount,1.0 if equipped else 0.0,delta/.46)
 	raised = move_toward(raised,1.0 if clip==&"gun_ready_up" else 0.0,delta/.60)
@@ -98,18 +86,16 @@ func _sample_prop(clip: StringName, clock: float, style: int, delta: float) -> v
 		return
 	var present := smoothstep(0.0,1.0,draw_amount)
 	var high := smoothstep(0.0,1.0,raised)
-	# The breathing clock survives changes between the two armed loops.
-	var breath := BREATH.sample(clock + 0.19 * style)
-	posture.x = -1.85*breath*present
-	var grip := Vector2(lerpf(2.9,-5.4,high),lerpf(-.5,-2.6,high)-1.75*breath)
-	var free := Vector2(lerpf(-1.3,-3.3,high),lerpf(-.1,-2.1,high)-.55*breath)
+	RIG.sample(&"gun_breathe", 0.0)
+	var low := RIG.hands()
+	var low_pitch := RIG.joint(&"weapon").z
+	RIG.sample(&"gun_ready_up", 0.0)
+	hands = low.lerp(RIG.hands(), high) * present
+	barrel_angle = lerpf(low_pitch, RIG.joint(&"weapon").z, high)
 	if off_side:
-		hands = Vector4(-free.x,free.y,-grip.x,grip.y)*present
-	else:
-		hands = Vector4(grip.x,grip.y,free.x,free.y)*present
-	barrel_angle = deg_to_rad(lerpf(-24.0+4.0*breath,READY_BARREL_DEGREES+1.2*breath,high))
+		hands = Vector4(-hands.z, hands.w, -hands.x, hands.y)
 
-func bind_prop(material: ShaderMaterial, centres: Vector4) -> void:
+func bind_prop(material: ShaderMaterial, centres: Vector4, reflect_x := false) -> void:
 	material.set_shader_parameter("stage_posture",posture)
 	material.set_shader_parameter("wave_glove",Vector2(palm_column,palm_frame))
 	material.set_shader_parameter("prop_reveal",smoothstep(0.0,1.0,draw_amount))
@@ -118,4 +104,5 @@ func bind_prop(material: ShaderMaterial, centres: Vector4) -> void:
 	var grip := Vector2(centres.z,centres.w) if off_side else Vector2(centres.x,centres.y)
 	var mirror := 1.0 if off_side else -1.0
 	material.set_shader_parameter("prop_pivot",grip)
-	material.set_shader_parameter("prop_axes",Vector4(mirror*cos(barrel_angle),-sin(barrel_angle),mirror*sin(barrel_angle),cos(barrel_angle)))
+	var side := -1.0 if reflect_x else 1.0
+	material.set_shader_parameter("prop_axes", Vector4(side*mirror*cos(barrel_angle), -sin(barrel_angle), side*mirror*sin(barrel_angle), cos(barrel_angle)))

@@ -2,7 +2,8 @@ extends Node3D
 ## Bounded attack presentation. Damage and physics sweeps belong to the director.
 const BURN := preload("res://scripts/dream/burning_effects.gd")
 const FREIGHT := preload("res://scripts/levels/chapter_01/freight_art.gd")
-const WARNING := preload("res://shaders/dream3d/h06_attack_warning.gdshader")
+const CIRCLE_WARNING := preload("res://shaders/dream3d/h06_attack_warning.gdshader")
+const RECTANGLE_WARNING := preload("res://shaders/dream3d/h06_floor_warning.gdshader")
 const LASER_BEAM := preload("res://shaders/dream3d/h06_laser_halo.gdshader")
 const LASER_CONTACTS := preload("res://scripts/levels/chapter_01/laser_contact_effects.gd")
 const SHIELD := preload("res://scripts/levels/chapter_01/crawler_shield.gd")
@@ -41,6 +42,7 @@ var shell: MeshInstance3D
 var missiles: Array[Node3D] = []
 var smoke_bursts := 0
 var soft_warnings := false
+static var _warning_meshes: Dictionary = {}
 
 static func landing_dust(host: Node3D, at: Vector3, feet: Array = [], radius := LANDING_RADIUS) -> void:
 	var effects: Node3D=BURN.install(host).effects
@@ -51,6 +53,7 @@ static func landing_dust(host: Node3D, at: Vector3, feet: Array = [], radius := 
 			var from := at+direction*radius*.62+Vector3.UP*.15
 			effects.emit_smoke(effects.to_local(host.to_global(from)), 4, 2.45, direction*2.3-Vector3.UP*.32)
 		for leg: Dictionary in feet:
+			if leg.get("disabled", false): continue
 			var foot: Vector3=leg.ankle.global_position
 			var outward := (foot-host.to_global(at)).slide(Vector3.UP).normalized()
 			effects.emit_smoke(effects.to_local(foot-Vector3.UP*.14), 5, 2.6, outward*1.8-Vector3.UP*.32)
@@ -60,6 +63,7 @@ static func landing_dust(host: Node3D, at: Vector3, feet: Array = [], radius := 
 		var ring:=at+Vector3(sin(i*TAU/8.)*2.25,.12,cos(i*TAU/8.)*2.25)
 		effects.emit_smoke(effects.to_local(host.to_global(ring)),3,1.15)
 	for leg: Dictionary in feet:
+		if leg.get("disabled", false): continue
 		var foot: Vector3=leg.ankle.global_position
 		effects.emit_smoke(effects.to_local(foot+Vector3.UP*.06),2,.85)
 
@@ -70,10 +74,10 @@ func configure(host: Node3D, model: Node3D, lift: Node3D = null) -> void:
 	soft_warnings=world.get_meta(&"h06_soft_warnings",true)
 	red=_material(Color(1,.08,.025,.30),1.1)
 	hot=_material(Color(1,.78,.38),4.)
-	lane=_warning("AttackLane",false) if soft_warnings else _box("AttackLane",red)
+	lane=make_floor_warning(self,"AttackLane",false,true) if soft_warnings else _box("AttackLane",red)
 	for i in MISSILE_TUBES+1:
 		if soft_warnings:
-			marks.append(_warning("LockMark%d"%(i+1),true))
+			marks.append(make_floor_warning(self,"LockMark%d"%(i+1),true))
 		else:
 			marks.append(_legacy_mark(i))
 	var rocket_count := MISSILE_TUBES*BARRAGE_ROWS
@@ -89,7 +93,7 @@ func configure(host: Node3D, model: Node3D, lift: Node3D = null) -> void:
 		missiles.append(missile)
 	for i in BARRAGE_ROWS:
 		var label := "BarrageRow%d" % (i+1)
-		salvo_rows.append(_warning(label,false) if soft_warnings else _box(label,red))
+		salvo_rows.append(make_floor_warning(self,label) if soft_warnings else _box(label,red))
 	shell=MeshInstance3D.new()
 	shell.name="CannonShell"
 	var sphere:=SphereMesh.new()
@@ -261,22 +265,46 @@ func _legacy_mark(i: int) -> MeshInstance3D:
 	mark.hide()
 	return mark
 
-func _warning(label: String, circle: bool) -> MeshInstance3D:
+static func make_floor_warning(parent: Node3D, label: String, circle := false, corridor := false) -> MeshInstance3D:
 	var node:=MeshInstance3D.new()
 	node.name=label
-	var plane:=PlaneMesh.new()
-	plane.size=Vector2.ONE
-	node.mesh=plane
+	node.mesh = _floor_warning_mesh(circle)
 	var material:=ShaderMaterial.new()
-	material.shader=WARNING
-	material.set_shader_parameter("circular",circle)
+	material.shader = CIRCLE_WARNING if circle else RECTANGLE_WARNING
+	if circle:
+		material.set_shader_parameter("circular", true)
+	else:
+		material.set_shader_parameter("corridor", corridor)
+		material.render_priority = 0 if corridor else 2
 	node.material_override=material
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	parent.add_child(node)
 	node.hide()
 	return node
 
-func _warning_size(node: MeshInstance3D, half: Vector2) -> void:
+static func _floor_warning_mesh(circle: bool) -> Mesh:
+	if _warning_meshes.has(circle): return _warning_meshes[circle]
+	if circle:
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE
+		_warning_meshes[circle] = plane
+		return plane
+	var corners := PackedVector3Array([
+		Vector3(-.5, 0., -.5), Vector3(.5, 0., -.5), Vector3(.5, 0., .5), Vector3(-.5, 0., .5),
+	])
+	var builder := FREIGHT.WAREHOUSE.MeshBuilder.new()
+	builder.quad(null, corners[0], corners[1], corners[2], corners[3], Vector3.UP)
+	for index in corners.size():
+		var a := corners[index]
+		var b := corners[(index + 1) % corners.size()]
+		var tangent := b - a
+		# Horizontal normals mark the vertical projection in the shared shader.
+		builder.quad(null, a, b, b + Vector3.UP, a + Vector3.UP, Vector3(tangent.z, 0., -tangent.x))
+	var mesh := builder.bake()
+	_warning_meshes[circle] = mesh
+	return mesh
+
+static func size_floor_warning(node: MeshInstance3D, half: Vector2) -> void:
 	node.scale=Vector3(half.x*2+WARNING_MARGIN*2,1,half.y*2+WARNING_MARGIN*2)
 	(node.material_override as ShaderMaterial).set_shader_parameter("half_size",half)
 
@@ -324,7 +352,7 @@ func warn_line(a: Vector2, b: Vector2, width: float, progress := 1.0) -> void:
 	lane.position=Vector3((a.x+b.x)*.5,.035,(a.y+b.y)*.5)
 	lane.rotation.y=atan2(direction.x,direction.y)
 	if soft_warnings:
-		_warning_size(lane,Vector2(width*.5,maxf(.01,direction.length())*.5))
+		size_floor_warning(lane,Vector2(width*.5,maxf(.01,direction.length())*.5))
 		(lane.material_override as ShaderMaterial).set_shader_parameter("charge",clampf(progress,0.,1.))
 	else:lane.scale=Vector3(width,.022,maxf(.01,direction.length()))
 	lane.show()
@@ -335,7 +363,7 @@ func warn_barrage_row(index: int, area: Rect2) -> void:
 	row.position = Vector3(center.x,.049,center.y)
 	row.rotation.y = PI*.5
 	if soft_warnings:
-		_warning_size(row,Vector2(area.size.y,area.size.x)*.5)
+		size_floor_warning(row,Vector2(area.size.y,area.size.x)*.5)
 	else:
 		row.scale = Vector3(area.size.y,.022,area.size.x)
 	row.show()
@@ -357,7 +385,7 @@ func available_rocket() -> int:
 
 func mark(index: int, at: Vector2, radius: float = 1.7) -> void:
 	marks[index].position=Vector3(at.x,.055,at.y)
-	if soft_warnings:_warning_size(marks[index],Vector2.ONE*radius)
+	if soft_warnings:size_floor_warning(marks[index],Vector2.ONE*radius)
 	else:marks[index].scale=Vector3(radius,.32,radius)
 	marks[index].show()
 

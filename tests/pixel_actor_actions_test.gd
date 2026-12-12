@@ -52,7 +52,7 @@ func run() -> void:
 			worker.face_right = true
 			worker.advance(1.0 / 60.0)
 			var cell: Vector3 = worker.material.get_shader_parameter("pose_cell")
-			check(cell == Vector3(96, skin * 48, -1), "blink and mirror latch together")
+			check(cell.z < 0 and worker.spine_view.rig.eyes == &"closed", "blink and mirror latch together")
 			for frame in 7: worker.advance(1.0 / 60.0)
 			check(worker.eye_cell == 0 and worker.card.region_rect == Rect2(0,0,48,48), "static UV while opening eyes")
 			var start := worker.global_position
@@ -70,14 +70,12 @@ func run() -> void:
 				worker.align_to_camera(camera)
 				var axes := worker.card.global_basis.orthonormalized()
 				check(axes.z.dot(camera.global_basis.z) > 0.9999, "corpse faces actual camera")
-				var bottom := INF
-				for column in [worker.eye_cell, 4, 5]:
-					var centre := Vector2(24, 24)
-					if column == 4: centre = Vector2(worker.glove_centres.x, worker.glove_centres.y)
-					if column == 5: centre = Vector2(worker.glove_centres.z, worker.glove_centres.w)
-					for p: Vector2 in WORKER.OUTLINE.CONTOURS[skin][column]:
-						bottom = minf(bottom, worker.pixel_to_world(centre + p).y)
-				check(absf(bottom - target.y - WORKER.FLOOR_CLEARANCE) < 0.0001, "authored edge meets floor")
+				var rig := worker.spine_view.rig
+				var signed_roll := -worker.card_roll if worker.face_right else worker.card_roll
+				var end := rig.ink_bounds_rotated(signed_roll+rig.rotation).end.y
+				var distance := (rig.position-Vector2(48,48)).rotated(signed_roll).y + end
+				var bottom := worker.card.global_position - camera.global_basis.y * distance *worker.card.pixel_size
+				check(absf(bottom.y - target.y - WORKER.FLOOR_CLEARANCE) < .0001,"rotated mesh silhouette touches the floor")
 			worker.play(&"RESET")
 			worker.play(&"signal")
 			worker.advance(1.0 / 60.0)
@@ -92,10 +90,10 @@ func run() -> void:
 			var walk_frames := {}
 			for frame in 96:
 				worker.advance(1.08 / 96.0)
-				walk_frames[worker._step_frame] = true
+				walk_frames[worker.spine_view.cell_socket(&"foot_l").snapped(Vector2(.05,.05))] = true
 			var walked := start_x - worker.position.x
 			var stride := (8.8/0.60) * worker.card.pixel_size
-			check(walk_frames.size() == 32 and absf(walked-stride) < 0.00010,
+			check(walk_frames.size() >= 32 and absf(walked-stride)<.0001,
 				"complete planted walking stride " + str([skin,style,walk_frames.size(),walked,stride]))
 			worker.advance(0.22)
 			var previous := worker.cycle_phase
@@ -105,41 +103,40 @@ func run() -> void:
 			var run_frames := {}
 			for frame in 96:
 				worker.advance(0.48 / 96.0)
-				run_frames[worker._step_frame] = true
-			check(run_frames.size() == 32 and run_frames.has(63) and absf(start_x - worker.position.x - (11.6/0.30)*worker.card.pixel_size) < 0.0001, "running uses the longer planted stride")
+				run_frames[worker.spine_view.cell_socket(&"foot_l").snapped(Vector2(.05,.05))] = true
+			check(run_frames.size()>=32 and absf(start_x-worker.position.x-(11.6/.30)*worker.card.pixel_size)<.0001,"running uses the longer planted stride")
 			worker.travel_direction = Vector3.ZERO
 			worker.play(&"sit_down")
 			worker.advance(0.17)
-			var seat_before: Vector2 = worker.material.get_shader_parameter("seat_origin")
+			var seat_before := worker.spine_view.cell_socket(&"foot_r")
 			var seated_grips := worker.glove_centres
 			worker.play(&"stand_up")
 			worker.advance(0.0)
-			check(worker.material.get_shader_parameter("seat_origin")==seat_before and worker.glove_centres==seated_grips, "reversing a half-sit keeps the drawing and both hands")
+			check(worker.spine_view.cell_socket(&"foot_r").is_equal_approx(seat_before) and worker.glove_centres.is_equal_approx(seated_grips),"reversing half-sit keeps shoes and hands registered")
 			worker.advance(0.75)
 			check(worker.action == &"stand" and worker._step_frame == -1, "rise ends standing")
 			worker.play(&"sit_down")
 			worker.advance(1.00)
-			var data: Script=WORKER.SEATING.DATA
-			check(worker.action == &"sit" and worker.material.get_shader_parameter("seat_origin")==WORKER.SEATING.frame_origin(data,skin,worker.eye_cell,data.SIT_END), "sitting holds the registered jacket and boots")
+			check(worker.action==&"sit" and worker.spine_view.cell_socket(&"hips").is_equal_approx(WORKER.SEATING.CONTACT), "seated pelvis meets chair")
 			worker.face_away = true
 			worker.advance(0.0)
-			check(worker.eye_cell == 3 and worker.material.get_shader_parameter("seat_origin")==WORKER.SEATING.frame_origin(data,skin,3,data.SIT_END), "rear view selects the registered back")
+			check(worker.eye_cell==3 and worker.spine_view.rig.facing==&"back","rear view selects registered skin back")
 			worker.align_to_camera(camera)
 			var planted_hip:=worker.pixel_to_world(WORKER.SEATING.CONTACT)
 			worker.play(&"bench_doze")
 			worker.advance(3.0)
 			worker.align_to_camera(camera)
 			check(worker.seating.fatigue>.99 and planted_hip.distance_to(worker.pixel_to_world(WORKER.SEATING.CONTACT))<.0001,"deep nod preserves the seated contact")
-			var deepest: Vector2=worker.material.get_shader_parameter("seat_origin")
+			var deepest := worker.spine_view.cell_socket(&"head")
 			worker.play(&"sit")
-			check(worker.material.get_shader_parameter("seat_origin")==deepest,"wake starts from the current drawing")
+			check(worker.spine_view.cell_socket(&"head").is_equal_approx(deepest),"wake starts from current head pose")
 			worker.advance(.60)
 			check(worker.action==&"sit" and worker.seating.fatigue==0.0,"wake seated")
 			worker.play(&"bench_doze")
 			worker.advance(2.75)
 			worker.play(&"walk")
 			worker.advance(1.67)
-			check(worker.action==&"walk" and worker.material.get_shader_parameter("seat_origin").x<0.0,"wake and rise before moving")
+			check(worker.action==&"walk" and worker.spine_view.rig.clip==&"walk","wake and rise before moving")
 			worker.eyes = WORKER.Eyes.AUTO
 			for mirror in [false,true]:
 				for rear in [false,true]:
@@ -150,13 +147,12 @@ func run() -> void:
 					worker.advance(0)
 					worker.align_to_camera(camera)
 					var planted := worker.global_position
-					var reach := 2*WORKER.OUTLINE.GAIT_FRAMES + WORKER.OUTLINE.SEATED_FRAMES
+					var boot := worker.spine_view.cell_socket(&"foot_r").y
 					worker.play(&"stomp")
-					worker.advance(0.47)
-					var origin: Vector2 = worker.material.get_shader_parameter("step_origin")
-					check(worker._step_frame==reach+16 and origin==Vector2(16*48,(2*skin+int(rear)+WORKER.OUTLINE.STOMP_ROW_OFFSET)*17),"registered striking shoe at full lift")
-					worker.advance(0.13)
-					check(worker._step_frame==reach and worker.eye_cell==(3 if rear else 2),"strike frame grounded on the correct side")
+					worker.advance(.47)
+					check(worker.spine_view.cell_socket(&"foot_r").y < boot-3.5,"striking boot lifts")
+					worker.advance(.13)
+					check(absf(worker.spine_view.cell_socket(&"foot_r").y-boot)<1 and worker.eye_cell==(3 if rear else 2),"striking boot returns to the ground")
 					worker.advance(0.51)
 					check(worker.action==&"stand" and worker.global_position.is_equal_approx(planted),"stomp completes on its original mark")
 	var independent := cast[0].material != cast[1].material and cast[0].animation != cast[1].animation

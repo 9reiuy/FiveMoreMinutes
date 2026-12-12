@@ -4,6 +4,7 @@ extends RefCounted
 ## olive tactical crates, corrugated shutters, exhaust turbines, overhead gantries,
 ## floor zebra lanes, and animated west roller shutter bays.
 
+const SIGNAL := preload("res://scripts/levels/chapter_01/equipment_signal.gd")
 const KIT := preload("res://scripts/levels/chapter_01/h06_materials.gd")
 const METAL_NOR := "res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_NormalGL.png"
 const METAL_ROUGH := "res://art/Dream/ReceptionLobby/metro_metal012/Metal012_1K-PNG_Roughness.png"
@@ -138,6 +139,79 @@ class MeshBuilder extends RefCounted:
 			st.index()
 			st.commit(mesh)
 		return mesh
+
+
+# The lens owns the state. Fixed hardware can join an existing steel batch,
+# moving lamps share a baked housing for each size and mounting direction.
+static var _housings := {}
+
+static func indicator(parent: Node3D, label: String, size: Vector3, at: Vector3,
+		glass: Material, face := Vector3.UP, batch: MeshBuilder = null) -> MeshInstance3D:
+	var aperture := _aperture(size,face)
+	var lens := MeshInstance3D.new()
+	lens.name = label
+	lens.mesh = SIGNAL.diffuser(aperture.size,face)
+	lens.position = at+aperture.get_center()
+	lens.material_override = glass
+	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(lens)
+	if batch != null:
+		_guard(batch,at,size,face,aperture)
+	else:
+		var key := [size,face]
+		if not _housings.has(key):
+			var frame := MeshBuilder.new()
+			_guard(frame,-aperture.get_center(),size,face,aperture)
+			_housings[key] = frame.bake()
+		var shell := MeshInstance3D.new()
+		shell.name = "Guard"
+		shell.mesh = _housings[key]
+		lens.add_child(shell)
+	return lens
+
+static func fixed_indicator(batch: MeshBuilder, at: Vector3, size: Vector3, glass: Material, face := Vector3.UP) -> void:
+	var aperture := _aperture(size,face)
+	_guard(batch,at,size,face,aperture)
+	# Preserve the same lamp coordinates when joining static hardware into a batch.
+	if not batch.surfaces.has(glass):
+		var strip := SurfaceTool.new()
+		strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+		strip.set_material(glass)
+		batch.surfaces[glass] = strip
+	var tool: SurfaceTool = batch.surfaces[glass]
+	tool.append_from(SIGNAL.diffuser(aperture.size,face),0,Transform3D(Basis.IDENTITY,at+aperture.get_center()))
+
+static func _aperture(size: Vector3, face: Vector3) -> AABB:
+	var depth := size.dot(face.abs())
+	var plane := size-face.abs()*depth
+	var span := plane[plane.max_axis_index()]
+	var width := plane.x+plane.y+plane.z-span
+	var edge := minf(width*.21,.064)
+	var hole := plane-(Vector3.ONE-face.abs())*edge*2.+face.abs()*depth*.40
+	return AABB(face*depth*.23-hole*.5,hole)
+
+static func _guard(batch: MeshBuilder, at: Vector3, size: Vector3, face: Vector3, aperture: AABB) -> void:
+	var steel := SIGNAL.casing()
+	var depth := size.dot(face.abs())
+	var plane := size-face.abs()*depth
+	var along := Vector3.ZERO
+	along[plane.max_axis_index()] = 1.
+	var across := along.cross(face).abs()
+	var rim := (plane-aperture.size)*.5
+	var opening := aperture.size.dot(along)
+	var width := plane.dot(across)
+	var lip := rim.dot(across)
+	var rise := face.abs()*depth
+	batch.box(steel,at-face*depth*.23,plane+rise*.54)
+	var mid := at+face*depth*.26
+	for side: float in [-1.,1.]:
+		batch.box(steel,mid+across*side*(width-lip)*.5,along*opening+across*lip+rise*.44)
+		batch.box(steel,mid+along*side*(opening+lip)*.5,along*lip+across*width+rise*.55)
+	# Narrow keeper straps over the longer ribbed glass inserts.
+	var straps := 2 if opening>1. else (1 if opening>.45 else 0)
+	for i in straps:
+		var offset := opening*((i+1.)/(straps+1.)-.5)
+		batch.box(steel,at+along*offset+face*depth*.51,along*minf(.046,lip)+across*width+rise*.17)
 
 
 static func materials() -> Dictionary:
@@ -336,17 +410,8 @@ static func materials() -> Dictionary:
 	glass_dark.clearcoat = 0.76
 	glass_dark.clearcoat_roughness = 0.10
 
-	var beacon_red := StandardMaterial3D.new()
-	beacon_red.albedo_color = Color("c72c28")
-	beacon_red.emission_enabled = true
-	beacon_red.emission = Color("e8322c")
-	beacon_red.emission_energy_multiplier = 2.0
-
-	var beacon_green := StandardMaterial3D.new()
-	beacon_green.albedo_color = Color("28ba6e")
-	beacon_green.emission_enabled = true
-	beacon_green.emission = Color("32e088")
-	beacon_green.emission_energy_multiplier = 2.2
+	var beacon_red := SIGNAL.lens(SIGNAL.STOP)
+	var beacon_green := SIGNAL.lens(SIGNAL.READY)
 
 	_mat_cache = {
 		"steel_dark": steel_dark,
@@ -692,14 +757,8 @@ static func build_west_shutter_bay(floor_root: Node3D, wall_root: Node3D, floor_
 	cutout.register_tree(leaf_mesh,true)
 
 	# Beacon lamp above shutter (turns red -> green when opened)
-	var beacon := MeshInstance3D.new()
-	beacon.name = "ShutterBeacon_" + key
-	var box_m := BoxMesh.new()
-	box_m.size = Vector3(0.12, 0.16, 0.34)
-	beacon.mesh = box_m
-	beacon.material_override = mats.beacon_red
-	beacon.position = Vector3(pocket_x1 + 0.34, floor_y + 3.12, z_center)
-	wall_root.add_child(beacon)
+	var beacon := indicator(wall_root, "ShutterBeacon_" + key, Vector3(.12,.19,.44),
+			Vector3(pocket_x1+.34,floor_y+3.12,z_center), mats.beacon_red, Vector3.RIGHT)
 
 	return {
 		"key": key,

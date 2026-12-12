@@ -217,7 +217,7 @@ func _start_drive() -> void:
 	add_child(blocker)
 	van.show()
 	if is_instance_valid(engine_voice):
-		engine_voice.volume_db = -5.0
+		engine_voice.volume_db = -9.0
 		engine_voice.play()
 
 
@@ -441,13 +441,15 @@ func _attach_engine() -> void:
 	engine_voice = AudioStreamPlayer3D.new()
 	engine_voice.name = "VanEngine"
 	engine_voice.bus = &"Environment"
-	engine_voice.volume_db = -5.0
+	engine_voice.volume_db = -9.0
 	engine_voice.unit_size = 9.0
+	engine_voice.max_db = -9.0
 	engine_voice.max_distance = 34.0
 	engine_voice.attenuation_model = 0
 	engine_voice.panning_strength = 1.0
 	var stream := ENGINE_STREAM.duplicate() as AudioStreamWAV
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
 	engine_voice.stream = stream
 	van.add_child(engine_voice)
 	engine_voice.position = Vector3(0.0, 0.7, 0.2)

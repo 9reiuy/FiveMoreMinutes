@@ -38,13 +38,13 @@ const IRON_ROUGH := preload("res://art/Dream/ReceptionLobby/brushed_iron_01/Brus
 const WALNUT := preload("res://art/Dream/ReceptionLobby/walnut_veneer/albedo.jpg")
 const WALNUT_NORMAL := preload("res://art/Dream/ReceptionLobby/walnut_veneer/normal.jpg")
 
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
+const SPATIAL := preload("res://scripts/audio/mechanical_audio.gd")
 const SFX_PHONE_CLOSE := preload("res://sfx/action_foley/phone_lid_close.res")
 const SFX_DOOR_OPEN := preload("res://sfx/metro/door_air_open.wav")
 const SFX_DOOR_CLOSE := preload("res://sfx/metro/door_air_close.wav")
-const SFX_BOOST := preload("res://sfx/chapter18/boost_burst.res")
-const SFX_BRAKE := preload("res://sfx/parking/van_brake.wav")
-const SFX_ENGINE := preload("res://sfx/chapter18/hover_thrust.res")
-const ENGINE_VOLUME_DB := -19.0
+const TAXI_AUDIO := preload("res://scripts/audio/hover_taxi_audio.gd")
+const ENGINE_VOLUME_DB := -22.0
 
 const GARAGE_STOP := Vector3(7.0, 0.0, 6.75)
 const PARKED_YAW := deg_to_rad(102.0)
@@ -115,11 +115,12 @@ var _last_p2_fx_row := -1
 
 var _dialogue: DIALOGUE_SCRIPT
 var _phone_card: PanelContainer
-var _foley_player: AudioStreamPlayer
-var _door_open_player: AudioStreamPlayer
-var _door_close_player: AudioStreamPlayer
-var _boost_player: AudioStreamPlayer
-var _brake_player: AudioStreamPlayer
+var _foley_player: AudioStreamPlayer3D
+var _pickup_sound: AudioStreamPlayer3D
+var _door_open_player: AudioStreamPlayer3D
+var _door_close_player: AudioStreamPlayer3D
+var _boost_player: AudioStreamPlayer3D
+var _brake_player: AudioStreamPlayer3D
 var _engine_player: AudioStreamPlayer3D
 
 var _active := false
@@ -151,9 +152,9 @@ func setup(garage_root: Node3D, cab_node: Node3D, camera: Camera3D) -> void:
 		if _driver_seat == null:
 			_driver_seat = _cab.find_child("Driver", true, false) as Node3D
 
-	_ensure_audio()
 	_build_p2_walker()
 	_build_aftermath_set()
+	_ensure_audio()
 	_ensure_dialogue_and_card()
 
 
@@ -225,7 +226,7 @@ func reset_director() -> void:
 		_door_tween.kill()
 	if _employee_walk_tween and _employee_walk_tween.is_valid():
 		_employee_walk_tween.kill()
-	for departure_sound in [_boost_player, _brake_player, _engine_player]:
+	for departure_sound in [_pickup_sound, _foley_player, _boost_player, _brake_player, _engine_player, _door_open_player, _door_close_player]:
 		departure_sound.stop()
 	_engine_player.volume_db = ENGINE_VOLUME_DB
 	if _dialogue != null:
@@ -454,47 +455,17 @@ func _apply_camera_goal(focus: Vector3, fov: float, follow_speed: float = 5.0, z
 
 func _ensure_audio() -> void:
 	var bus := &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
-	_foley_player = AudioStreamPlayer.new()
-	_foley_player.stream = SFX_PHONE_CLOSE
-	_foley_player.bus = bus
-	_foley_player.volume_db = -3.0
-	add_child(_foley_player)
+	_pickup_sound = SPATIAL.voice(_dropped_phone, &"PhoneLift", CONTACTS.PICKUP, Vector3.ZERO, -18.0, 24.0, bus)
+	_foley_player = SPATIAL.voice(_dropped_phone, &"PhoneClose", SFX_PHONE_CLOSE, Vector3.ZERO, -3.0, 24.0, bus)
 
-	_door_open_player = AudioStreamPlayer.new()
-	_door_open_player.stream = SFX_DOOR_OPEN
-	_door_open_player.bus = bus
-	_door_open_player.volume_db = -4.0
-	add_child(_door_open_player)
-
-	_door_close_player = AudioStreamPlayer.new()
-	_door_close_player.stream = SFX_DOOR_CLOSE
-	_door_close_player.bus = bus
-	_door_close_player.volume_db = -2.0
-	add_child(_door_close_player)
-
-	_boost_player = AudioStreamPlayer.new()
-	_boost_player.stream = SFX_BOOST
-	_boost_player.bus = bus
-	_boost_player.volume_db = -1.5
-	add_child(_boost_player)
-
-	_brake_player = AudioStreamPlayer.new()
-	_brake_player.stream = SFX_BRAKE
-	_brake_player.bus = bus
-	_brake_player.volume_db = -3.0
-	add_child(_brake_player)
-
-	_engine_player = AudioStreamPlayer3D.new()
-	_engine_player.name = &"CabThrust"
-	_engine_player.stream = SFX_ENGINE
-	_engine_player.bus = bus
-	_engine_player.volume_db = ENGINE_VOLUME_DB
+	var door := Vector3(.82, .82, .22)
+	_door_open_player = TAXI_AUDIO.mount(_cab, &"DriverDoorOpen", SFX_DOOR_OPEN, door, -15.0)
+	_door_close_player = TAXI_AUDIO.mount(_cab, &"DriverDoorClose", SFX_DOOR_CLOSE, door, -16.0)
+	_boost_player = TAXI_AUDIO.mount(_cab, &"DepartureJet", TAXI_AUDIO.BURST, TAXI_AUDIO.REAR, -11.0)
+	_brake_player = TAXI_AUDIO.brake(_cab, &"DepartureReverseJet")
 	var outlet := BoostExhaust.DEFAULT_REAR_OUTLET
-	_engine_player.position = Vector3(0.0, outlet.y, outlet.z)
-	_engine_player.unit_size = 4.0
-	_engine_player.max_distance = 27.0
-	_engine_player.max_db = ENGINE_VOLUME_DB
-	_cab.get_node(^"TaxiArt").add_child(_engine_player)
+	_engine_player = TAXI_AUDIO.mount(_cab.get_node(^"TaxiArt"), &"CabThrust", TAXI_AUDIO.THRUST,
+		Vector3(0.0, outlet.y, outlet.z), ENGINE_VOLUME_DB, 27.0, 4.0)
 
 
 func _ensure_employee_fx() -> void:
@@ -1233,8 +1204,8 @@ func _play_phone_pickup_motion() -> void:
 	# 2. Grab contact pulse + foley click!
 	_pickup_tween.tween_callback(func():
 		_phone_held = true
-		if is_instance_valid(_foley_player):
-			_foley_player.play()
+		if is_instance_valid(_pickup_sound):
+			_pickup_sound.play()
 		if is_instance_valid(_phone_pickup_ring):
 			_phone_pickup_ring.scale = Vector3.ONE * 0.45
 			_phone_pickup_ring.show()
@@ -1409,7 +1380,9 @@ func _walk_employee_back() -> void:
 	_employee.face_right = finish.x > start.x
 	_employee.face_away = true
 	_employee.walk_speed_scale = 1.0
-	_employee.play(&"walk")
+	# This timed dash covers four metres in 0.9 s just before the cab leaves.
+	# Keep the dialogue cue and use the existing run clip at that speed.
+	_employee.play(&"run")
 	_employee_walk_tween = create_tween()
 	_employee_walk_tween.tween_method(func(t: float):
 		_employee.global_position = start.lerp(finish, t)

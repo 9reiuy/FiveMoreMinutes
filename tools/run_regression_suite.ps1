@@ -26,7 +26,10 @@ function Quote-ProcessArgument([string]$value){
     if($value -notmatch '[\s"]'){return $value}
     return '"'+([regex]::Replace([regex]::Replace($value,'(\\*)"','$1$1\"'),'(\\+)$','$1$1'))+'"'
 }
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache = $process = $null
 try {
+    $renderCache = Start-FmmTestCache
     $allowed=if($Mode -eq 'Headless'){@('headless','headless+gpu')}else{@('gpu','headless+gpu')}
     foreach($test in $manifest){
         if(Test-Path -LiteralPath $PauseFile){$pausedByRequest=$true;Write-Host 'Paused between tests by coordination request.';break}
@@ -83,5 +86,6 @@ try {
     $summary | ConvertTo-Json
     if($summary.failed -gt 0 -or $summary.timed_out -gt 0){exit 1}
 }finally{
+    Complete-FmmTestCache $renderCache $process
     $env:APPDATA=$previousAppData;$env:LOCALAPPDATA=$previousLocalAppData
 }

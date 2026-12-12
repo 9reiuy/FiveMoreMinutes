@@ -1,6 +1,6 @@
 extends Node
 ## Explicit 3D Dream scope, also for F6 / standalone tests. Never wraps app UI.
-const SCENES := ["res://scenes/dream/Dream3D_RandomDungeon.tscn", "res://scenes/dream/Dream3D_ReceptionRoom.tscn"]
+const SCENES := ["res://scenes/dream/Dream3D_ReceptionRoom.tscn"]
 const DISPLAY := "res://scenes/dream/preview/SelectivePixelPreview.tscn"
 
 func _ready() -> void:

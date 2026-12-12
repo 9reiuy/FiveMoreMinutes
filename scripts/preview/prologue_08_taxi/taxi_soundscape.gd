@@ -50,7 +50,7 @@ func configure(cab: Node3D, art: Node3D, harbor: HARBOR) -> void:
 	_city.name = "DistantCity"
 	add_child(_city)
 	_rain = _cab_loop(art, "CabinRain", RAIN, Vector3(0.0, 0.42, 0.83), -12.0)
-	_motor = _cab_loop(art, "HoverMotor", LIFT, Vector3(0.0, -0.44, -0.16), -31.0)
+	_motor = _cab_loop(art, "HoverMotor", LIFT, Vector3(0.0, -0.44, -0.16), -34.0)
 	_thrust = _cab_loop(art, "ThrustAir", THRUST, EXHAUST.DEFAULT_REAR_OUTLET, -56.0)
 	_wind = _cab_loop(art, "Slipstream", WIND, Vector3(0.64, 0.27, 0.69), -54.0)
 	_pass = _spatial(self, "PassingVehicle", 15.0, WATCH_RADIUS, 3300.0)
@@ -100,9 +100,9 @@ func present(delta: float, speed: float, dialogue_active: bool, address: float, 
 	_last_speed = speed
 	_city.present(address, origin_at, -29.0 - 2.0 * pace - _voice_duck)
 	_rain.volume_db = -12.0 - _voice_duck
-	_motor.volume_db = lerpf(_motor.volume_db, lerpf(-31.0, -20.5, pace) - _voice_duck, mix)
+	_motor.volume_db = lerpf(_motor.volume_db, lerpf(-34.0, -23.5, pace) - _voice_duck, mix)
 	_motor.pitch_scale = lerpf(_motor.pitch_scale, lerpf(0.93, 1.17, pace), mix)
-	_thrust.volume_db = lerpf(_thrust.volume_db, lerpf(-54.0, -24.0, drive_load) - _voice_duck, mix)
+	_thrust.volume_db = lerpf(_thrust.volume_db, lerpf(-57.0, -27.0, drive_load) - _voice_duck, mix)
 	_thrust.pitch_scale = lerpf(_thrust.pitch_scale, lerpf(0.88, 1.22, drive_load), mix)
 	_wind.volume_db = lerpf(_wind.volume_db, lerpf(-54.0, -26.0, pace) - _voice_duck, mix)
 	_wind.pitch_scale = lerpf(0.96, 1.14, pace)

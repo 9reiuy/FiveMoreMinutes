@@ -79,7 +79,7 @@ func _fire(direction: Vector2, allow_extra: bool) -> void:
 	if projectile_spawned:
 		if get_parent().has_method("on_firearm_volley_spawned"):
 			get_parent().on_firearm_volley_spawned(&"basic", direction, recoil_multiplier)
-		SFX.play_weapon_fire()
+		SFX.play_at_contact(world, &"gunshot", origin, .65, 42.0)
 	if allow_extra and randf() < extra_attack_chance:
 		await get_tree().create_timer(extra_attack_delay, false).timeout
 		if active and is_instance_valid(get_parent()) and not get_parent().dead:

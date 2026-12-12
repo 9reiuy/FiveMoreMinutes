@@ -1,48 +1,40 @@
 extends Node3D
-## 1-4 Freight Work Entry Kind-Worker Evacuation Intro (~5.2s).
-## A high-vis safety-helmet worker (matching the 1-5 lift engineer) spots Rei at the
-## 1-4 entry doorway, halts and waves urgently through 4 fast rich-text lines directing
-## her toward the "上行电梯", then unlocks controls and sprints toward the 1-5 lift.
-
+## The guide holds the service gate until Rei clears the jammed cargo doors.
+## Once clear, his regular evacuation slot takes over at the same position.
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const ACTOR := preload("res://scripts/levels/chapter_01/hangar_crew_actor.gd")
 const ACTOR_SCENE := preload("res://scenes/entities/employee_enemy.tscn")
 const ENGINEER_SHEET := preload("res://art/Dream/enemy/Engineer.png")
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
 const CONTROL_LOCK := preload("res://scripts/story/story_player_control_lock.gd")
 const SPEECH := preload("res://scripts/ui/dialogue/speech_bubble_host.gd")
 const BLIPS := preload("res://scripts/audio/dialogue_blips.gd")
 const YARN := preload("res://scripts/story/yarn_script_runtime.gd")
 const RICH_MARKUP := preload("res://scripts/ui/dialogue/dialogue_rich_markup.gd")
 
-const WAIT_SPOT := Vector2(42.45, 33.45)
-const RUN_PATH := [
-	Vector2(42.45, 33.45),
-	Vector2(39.40, 30.20),
-	Vector2(38.05, 22.00),
-	Vector2(38.05, 14.50),
-	Vector2(38.05, 8.95),
-]
-const RUN_SPEED := 6.15
-
-const LINE_IDS := [&"evac_intro_1", &"evac_intro_2", &"evac_intro_3", &"evac_intro_4"]
+const TORCH := preload("res://scripts/levels/chapter_01/evacuation_flashlight.gd")
+const WAIT_SPOT := Vector2(39.15,32.55)
+const LINE_IDS := [&"evac_intro_1", &"evac_intro_2", &"evac_intro_3", &"evac_intro_4", &"evac_intro_5"]
 const LINE_FALLBACKS := [
-	"喂！你怎么还没走？！",
-	"[color=#7ed2f2]H06[/color] 已经把后面货运线全砸穿了，安保根本拦不住！",
-	"别管工位了——大伙都往前面[color=#8ed0b1][b]上行电梯[/b][/color]撤了，[pause=0.3/]那是唯一能回地面的口！",
-	"[size=18][shake]快跟上！晚了闸门一关谁都出不去！[/shake][/size]",
+	"医务室还有人！",
+	"我俩撑着！你先钻过去！",
+	"电闸在门外！用叉车撞门！",
+	"门开了！都去[color=#8ed0b1]上行电梯[/color]！",
+	"你撑住！我去拉闸！",
 ]
-const LINE_STARTS := [0.10, 0.95, 2.15, 4.05]
-const LINE_CPS := [28.0, 28.0, 26.0, 28.0]
-const UNLOCK_AT := 5.25
+const LINE_CPS := [21.,22.,23.,23.,23.]
+const UNLOCK_AT := .72
 
 signal controls_unlocked
 signal finished
 
-enum Phase { SPEAKING, SPRINTING, DONE }
+enum Phase { SPEAKING, HOLDING, DONE }
 
 var active := false
 var phase := Phase.SPEAKING
 var elapsed := 0.0
+var _guide_cycle := 0.0
 var _world: Node3D
 var _sources: Node2D
 var actor: ACTOR
@@ -55,9 +47,9 @@ var _line_index := -1
 var _line_parsed: Dictionary = {}
 var _line_started_at := 0.0
 var _line_cps := 26.0
-var _curve: Curve2D
-var _run_dist := 0.0
-
+var torch := TORCH.new()
+var _belt_clip: Marker2D
+var brace := preload("res://scripts/levels/chapter_01/guide_shutter_pose.gd").new()
 
 func is_locking_controls() -> bool:
 	return active and phase == Phase.SPEAKING
@@ -70,16 +62,19 @@ func start(world: Node3D) -> void:
 	active = true
 	phase = Phase.SPEAKING
 	elapsed = 0.0
+	_guide_cycle = 0.0
 	_line_index = -1
-	_run_dist = 0.0
+	var rejoining: bool = world.blockout.transfer.crossed
 
 	var player: Node2D = _world.player
-	player.clear_scripted_locomotion()
-	player.velocity = Vector2.ZERO
-	if player.has_method(&"_apply_facing_direction"):
-		player.call(&"_apply_facing_direction", Vector2.LEFT)
-	_control_lock = CONTROL_LOCK.new(player)
-	_control_lock.hold(true)
+	if not rejoining:
+		player.clear_scripted_locomotion()
+		player.velocity = Vector2.ZERO
+		if player.has_method(&"_apply_facing_direction"): player.call(&"_apply_facing_direction", Vector2.LEFT)
+		_control_lock = CONTROL_LOCK.new(player)
+		_control_lock.hold(true)
+	else:
+		phase = Phase.HOLDING
 
 	_sources = Node2D.new()
 	_sources.name = "KindWorkerPoseSource"
@@ -95,10 +90,14 @@ func start(world: Node3D) -> void:
 	actor._cached_dream_world = _world
 	actor.position = WAIT_SPOT * float(_world.CELL_PIXELS)
 	_sources.add_child(actor)
-	# High-vis safety vest tint + yellow helmet (matching Evacuee1 engineer on 1-5 lift)
+	# High-vis safety vest tint + yellow helmet (matching Evacuee3 engineer on 1-5 lift)
 	actor.body.modulate = Color(1.0, 0.94, 0.48)
 	actor.face(Vector2.RIGHT)
 	actor._sync_enemy_hands_visibility()
+	# The live Head cell also contains the jacket. Follow its side seam.
+	_belt_clip = Marker2D.new()
+	_belt_clip.position = Vector2(20.5,24.)
+	actor.head.add_child(_belt_clip)
 
 	bridge = _world._spawn_depth_bridge(actor, [^"CharacterVisual"])
 	bridge.name = "KindWorkerDepthBridge"
@@ -107,10 +106,7 @@ func start(world: Node3D) -> void:
 	if bridge.has_method(&"set_room_presentation_active"):
 		bridge.set_room_presentation_active(true)
 
-	_curve = Curve2D.new()
-	for pt: Vector2 in RUN_PATH:
-		_curve.add_point(pt)
-	_curve.get_baked_length()
+	add_child(torch)
 
 	_bubble_layer = CanvasLayer.new()
 	_bubble_layer.name = "KindWorkerIntroSpeech"
@@ -131,75 +127,81 @@ func advance(delta: float) -> void:
 		cancel()
 		return
 	elapsed += delta
-	match phase:
-		Phase.SPEAKING:
-			_advance_speaking(delta)
-		Phase.SPRINTING:
-			_advance_sprinting(delta)
-
-
-func _advance_speaking(delta: float) -> void:
-	# Urgent arm-waving pose facing Rei
-	if is_instance_valid(actor):
-		var toward_rei: Vector2 = (_world._feet() - WAIT_SPOT).normalized()
-		if toward_rei.length_squared() < 0.01:
-			toward_rei = Vector2.RIGHT
-		actor.pose_escape_run(toward_rei, 0.0, false)
-		var wave := sin(elapsed * 14.5)
-		actor.right_hand.position = actor.right_hand_base_position + Vector2(2.8, -7.8 + wave * 2.2)
-		actor.right_hand.rotation = -0.55 + wave * 0.42
-		actor.left_hand.position = actor.left_hand_base_position + Vector2(-0.5, -1.6 - wave * 0.6)
-		actor.body_pivot.position.y = actor.body_pivot_base_position.y - absf(wave) * 0.45
-		actor._update_enemy_blink(delta)
-
-	var target_line := -1
-	for i in range(LINE_STARTS.size() - 1, -1, -1):
-		if elapsed >= float(LINE_STARTS[i]):
-			target_line = i
-			break
-	if target_line >= 0 and target_line != _line_index:
-		_begin_line(target_line)
-
-	if _line_index >= 0 and is_instance_valid(_bubble) and _bubble.visible:
-		var age := maxf(0.0, elapsed - _line_started_at)
-		var vis := RICH_MARKUP.revealed_chars_at_time(_line_parsed, age, _line_cps)
-		_bubble.set_speaker_hud_position(_worker_hud_anchor())
-		_bubble.set_typing_progress(1.0, vis)
-		if is_instance_valid(_voice):
-			_voice.reveal(vis)
-
-	if elapsed >= UNLOCK_AT:
-		_unlock_and_sprint()
-
-
-func _unlock_and_sprint() -> void:
-	phase = Phase.SPRINTING
-	if _control_lock != null:
+	var transfer = _world.blockout.transfer
+	var feet: Vector2 = _world._feet()
+	if phase==Phase.SPEAKING and elapsed>=UNLOCK_AT:
+		phase = Phase.HOLDING
 		_control_lock.release()
 		_control_lock = null
-	if is_instance_valid(_voice):
-		_voice.clear_line()
-	if is_instance_valid(_bubble):
-		_bubble.dismiss(0.18)
-	controls_unlocked.emit()
-
-
-func _advance_sprinting(delta: float) -> void:
-	if not is_instance_valid(actor) or _curve == null:
+	if transfer.cleared:
+		controls_unlocked.emit()
 		_complete()
 		return
-	_run_dist += RUN_SPEED * delta
-	var total := _curve.get_baked_length()
-	if _run_dist >= total:
-		_complete()
-		return
-	var feet := _curve.sample_baked(_run_dist)
-	var next_pt := _curve.sample_baked(minf(_run_dist + 0.35, total))
-	var dir := feet.direction_to(next_pt)
-	actor.position = feet * float(_world.CELL_PIXELS)
-	var stride_phase := _run_dist * 3.85
-	actor.pose_escape_run(dir, stride_phase, true)
+	var here: Vector2 = transfer.guide
+	var goal := WAIT_SPOT
+	if transfer.moving:
+		# Clear the helper and the swung-open left leaf in both directions.
+		if transfer.returning:
+			if here.y>transfer.PASS_JAMB.y+.04: goal = transfer.PASS_JAMB
+			elif here.y>transfer.PASS_HELPER.y+.04: goal = transfer.PASS_HELPER
+		else:
+			if here.y<transfer.PASS_HELPER.y-.04: goal = transfer.PASS_HELPER
+			elif here.y<transfer.PASS_JAMB.y-.04: goal = transfer.PASS_JAMB
+			else: goal = transfer.RELEASE_POINT
+	elif transfer.crossed or elapsed>=.48:
+		goal = transfer.BRACE
+	transfer.guide = here.move_toward(goal,delta*(4.8 if transfer.moving else GAIT.WORLD_WALK_SPEED))
+	actor.position = transfer.guide*float(_world.CELL_PIXELS)
+	var running := goal.distance_to(here)>.04
+	var catching: bool = not transfer.moving and transfer.guide.distance_to(transfer.BRACE)<.17
+	transfer.grip_weight = move_toward(transfer.grip_weight,1. if catching else 0.,delta*5.3)
+	var facing := here.direction_to(goal if running else feet)
+	var pulling: bool = transfer.moving and not transfer.returning and here.distance_to(transfer.RELEASE_POINT)<.04
+	if not catching: brace.release(actor)
+	if catching or pulling: facing = Vector2.LEFT
+	if facing.is_zero_approx(): facing = Vector2.LEFT
+	actor.rest_clock += delta
+	if running:
+		var step := here.distance_to(transfer.guide) * float(_world.CELL_PIXELS)
+		_guide_cycle += step / GAIT.route_distance(transfer.moving)
+	actor.pose_escape_run(facing, _guide_cycle * TAU, running, Vector2.ZERO, transfer.moving)
+	if catching:
+		brace.sample(actor,bridge,_world.camera_3d,transfer,transfer.grip_weight,transfer.hand_grips)
+	elif pulling:
+		brace.pin_hand(actor,bridge,_world.camera_3d,actor.left_hand,transfer.release_handle,smoothstep(0.,.18,transfer.pull))
+	elif transfer.returning:
+		actor.left_hand.rotation = 0.
+		actor.left_hand.z_index = 0
+	elif not running and elapsed<.48:
+		actor.left_hand.position += _beckon(elapsed/.48)
 	actor._update_enemy_blink(delta)
+	var grip: Vector3 = bridge.get_attached_part_world_position(_belt_clip if catching else actor.right_hand)
+	if catching:
+		facing = Vector2.DOWN
+	torch.carry(grip,facing,.02)
+	var index := 3 if transfer.returning else (4 if transfer.moving else (2 if transfer.crossed else (1 if elapsed>1.05 else 0)))
+	if index!=_line_index:
+		_begin_line(index)
+	var age := elapsed - _line_started_at
+	if age>2.6 or feet.distance_to(here)>10.:
+		if _bubble.visible: _bubble.dismiss(.12)
+		_voice.clear_line()
+	elif _bubble.visible:
+		var vis := RICH_MARKUP.revealed_chars_at_time(_line_parsed,age,_line_cps)
+		_bubble.set_speaker_hud_position(_worker_hud_anchor())
+		_bubble.set_typing_progress(1.,vis)
+		_voice.reveal(vis)
+
+
+# One outward sweep from the shared wave, then the return of the same
+# clip. Keep the hand clear of the helmet on this short, broad silhouette.
+func _beckon(progress: float) -> Vector2:
+	if progress <= 0.0 or progress >= 1.0:
+		return Vector2.ZERO
+	var time := progress * .76 / .64 if progress < .64 else lerpf(1.54, 1.98, (progress - .64) / .36)
+	RIG.sample(&"wave", time)
+	var hand := RIG.hands()
+	return Vector2(hand.z * .67 - hand.w * .15, hand.w * .73)
 
 
 func _begin_line(idx: int) -> void:
@@ -233,7 +235,7 @@ func _complete() -> void:
 func cancel() -> void:
 	if not active:
 		return
-	var was_locked := phase == Phase.SPEAKING
+	var was_locked := phase != Phase.DONE
 	phase = Phase.DONE
 	_cleanup()
 	if was_locked:

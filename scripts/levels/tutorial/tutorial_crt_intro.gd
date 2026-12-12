@@ -58,6 +58,8 @@ var _early_unlocked := false
 var _crosshair_unlocked := false
 var _glass_reflection := 0.0
 var _focus_elapsed := 0.0
+var _room_dust: MultiMeshInstance3D
+var _room_dust_was_visible := false
 
 var _crosshair_tween: Tween
 var _boot_beep: AudioStreamPlayer
@@ -72,12 +74,17 @@ var _crt_hum_3d: AudioStreamPlayer3D
 var _right_chime_3d: AudioStreamPlayer3D
 
 
-func setup(owner_world: Node3D, primary_tv: Node3D, guide_tv: Node3D) -> void:
+func setup(owner_world: Node3D, primary_tv: Node3D, guide_tv: Node3D, room_dust: MultiMeshInstance3D) -> void:
 	world = owner_world
 	tv_station = primary_tv
 	right_station = guide_tv
 	name = "TutorialCRTIntro"
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Close-up dust can project as bright squares over the green glass.
+	_room_dust = room_dust
+	if is_instance_valid(_room_dust):
+		_room_dust_was_visible = _room_dust.visible
+		_room_dust.hide()
 
 	terminal = TERMINAL_UI.new()
 	terminal.name = "TerminalUI"
@@ -243,6 +250,7 @@ func _enter_phase(next_phase: int) -> void:
 					vent.play(SFX_VENT_AMBIENCE.get_length() * index / _vents.size())
 		Phase.S4_HANDOFF:
 			tv_station.call("set_terminal_feed", null)
+			_restore_room_dust()
 			_apply_glass_reflection(S3_GLASS_REFLECTION_TARGET)
 			_unlock_early_controls()
 			if is_instance_valid(_crt_hum_2d):
@@ -457,6 +465,12 @@ func apply_camera_override(camera: Camera3D, target_room1_xform: Transform3D, ta
 	return true
 
 
+func _restore_room_dust() -> void:
+	if is_instance_valid(_room_dust):
+		_room_dust.visible = _room_dust_was_visible
+	_room_dust = null
+
+
 func cleanup() -> void:
 	if _cleaned:
 		return
@@ -466,6 +480,7 @@ func cleanup() -> void:
 	_crosshair_unlocked = true
 	if is_instance_valid(tv_station) and tv_station.custom_terminal_mode:
 		tv_station.call("set_terminal_feed", null)
+	_restore_room_dust()
 	_apply_glass_reflection(S3_GLASS_REFLECTION_TARGET)
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN

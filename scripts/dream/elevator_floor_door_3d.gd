@@ -1,6 +1,8 @@
 class_name ElevatorFloorDoor3D
 extends Node3D
 
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
+
 ## Low-pixel 3D Elevator Floor Door (Reference Image 2 style)
 ## Supports UP (North entrance) and DOWN (South entrance) orientations.
 ## Includes a shallow lit doorway; the transition cab remains a separate scene.
@@ -592,6 +594,8 @@ func open_doors(duration: float = 0.45) -> Signal:
 	current_state = State.OPENING
 	if industrial_facade != null and industrial_facade.has_method("wake_facade_process"):
 		industrial_facade.call("wake_facade_process")
+	if doors_open != true:
+		MECHANICS.rail(self, true, Vector3.UP * 1.75, duration, -17.5)
 	doors_open = true
 
 	if door_collider_2d != null and is_instance_valid(door_collider_2d):
@@ -618,6 +622,8 @@ func close_doors(duration: float = 0.45) -> Signal:
 	current_state = State.CLOSING
 	if industrial_facade != null and industrial_facade.has_method("wake_facade_process"):
 		industrial_facade.call("wake_facade_process")
+	if doors_open != false:
+		MECHANICS.rail(self, false, Vector3.UP * 1.75, duration, -17.5)
 	doors_open = false
 
 	if door_tween != null and door_tween.is_valid():

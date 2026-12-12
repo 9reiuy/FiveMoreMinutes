@@ -4,6 +4,9 @@ render_mode cull_disabled, blend_mix, depth_draw_opaque, diffuse_lambert, specul
 #include "res://shaders/dream3d/character_reference_depth.gdshaderinc"
 #include "res://shaders/dream3d/taxi_cabin_clip.gdshaderinc"
 uniform sampler2D capture_texture : source_color, filter_nearest, repeat_disable;
+uniform sampler2D spine_capture : source_color, filter_nearest, repeat_disable;
+#include "res://shaders/dream3d/humanoid_breath.gdshaderinc"
+uniform bool use_spine_pose = false;
 uniform sampler2D step_texture : source_color, filter_nearest, repeat_disable;
 // Each trouser leg and its shoe pivot together in the baked lower-body frame.
 uniform sampler2D emotion_texture : source_color, filter_nearest, repeat_disable;
@@ -73,16 +76,22 @@ vec4 prop_at(vec2 p) {
 	return texelFetch(stage_prop,ivec2(floor(src)),0);
 }
 vec4 actor_at(vec2 point) {
+	point = breath_source(point);
+	if (use_spine_pose) {
+		ivec2 cell = ivec2(floor(point + vec2(24.0)));
+		if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, ivec2(96)))) {
+			return vec4(0.0);
+		}
+		vec4 body = texelFetch(spine_capture, cell, 0);
+		// wave_0..2 are already keyed on the Spine hand attachment.
+		if (prop_reveal > 0.0) { body = over(prop_at(point), body); }
+		return body;
+	}
 	if (any(lessThan(point, vec2(0.0))) || any(greaterThanEqual(point, vec2(48.0)))) {
 		return vec4(0.0);
 	}
 	if (seat_origin.x >= 0.0) {
-		// The pelvis is registered at row 39. Keep the chair contact and boots still.
-		vec2 seated_point = point;
-		if (point.y < 39.0) {
-			seated_point.y = 39.0 + (point.y - 39.0) / (1.0 - stage_posture.x / 24.0);
-		}
-		vec4 seated = texelFetch(seat_texture,ivec2(seat_origin + floor(seated_point)),0);
+		vec4 seated = texelFetch(seat_texture,ivec2(seat_origin + floor(point)),0);
 		return over(glove_at(point,glove_centres.zw,5),over(glove_at(point,glove_centres.xy,4),seated));
 	}
 	vec2 source = point;
@@ -103,7 +112,7 @@ void fragment() {
 	if (taxi_cabin_hides(VERTEX, INV_VIEW_MATRIX)) {
 		discard;
 	}
-	vec2 point = UV * vec2(textureSize(capture_texture, 0));
+	vec2 point = use_spine_pose ? UV * 96.0 - 24.0 : UV * vec2(textureSize(capture_texture, 0));
 	if (pose_cell.z < 0.0) { point.x = 48.0-point.x; }
 	vec4 pixel = actor_at(point);
 	if (staged_pose_shadow_pass) {

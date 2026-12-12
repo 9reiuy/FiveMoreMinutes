@@ -1,4 +1,5 @@
 extends Node3D
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
 ## Steel hatch and authoritative 2D solid; future rooms stay locked red.
 @export var width := 3.0
 @export var height := 2.7
@@ -25,7 +26,7 @@ func bind_gameplay(root: Node2D) -> void:
 	var shape:=CollisionShape2D.new(); var box:=RectangleShape2D.new(); box.size=Vector2(width,.16)*32.; shape.shape=box; body.add_child(shape)
 	root.add_child(body); body.position=Vector2(global_position.x,global_position.z)*32.; body.rotation=-global_rotation.y
 	_set_indicator(false)
-	if name=="PreparationDoor": set_open(true)
+	if name=="PreparationDoor": set_open(true, false)
 func _set_indicator(unlocked: bool) -> void:
 	var light: StandardMaterial3D=$Indicator.material_override
 	light.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -36,9 +37,11 @@ func _set_indicator(unlocked: bool) -> void:
 		status_light.visible=indicator_power_enabled
 		status_light.light_color=colour
 		status_light.light_energy=(1.8 if unlocked else 2.6)*indicator_light_scale
-func set_open(value: bool) -> void:
+func set_open(value: bool, audible := true) -> void:
 	if value==is_open: return
 	is_open=value
+	if audible:
+		MECHANICS.rail(self, value, Vector3.UP * .30, .32, -18.5)
 	if is_instance_valid(motion): motion.kill()
 	if not value and is_instance_valid(body): body.set_deferred("collision_layer",collision_layer)
 	motion=create_tween().set_ignore_time_scale(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

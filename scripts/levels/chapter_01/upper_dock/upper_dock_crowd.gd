@@ -94,6 +94,8 @@ func reset() -> void:
 	for index in people.size():
 		var actor := people[index]
 		actor.position = formation[index]
+		if actor.spine_view:
+			actor.spine_view.rig.side_step = Vector4.ZERO
 		actor.reset_pose()
 		actor.face_right = actor.position.x<0.0
 		actor.play(&"gun_breathe")
@@ -114,7 +116,8 @@ func present(delta: float, camera: Camera3D, threat: Vector3, aim_age: float, br
 		var delay := float((index*5)%11)*.043
 		var retreat := smoothstep(0.0,.65,breach_age-delay*.55)
 		var near_lane := 1.0-smoothstep(2.4,9.2,absf(at.x))
-		var recoil := retreat*(.24+near_lane*1.13)
+		var distance := .24 + near_lane * 1.13
+		var recoil := retreat * distance
 		actor.position = at+Vector3(signf(at.x)*recoil,0,.28*recoil)
 		var direction := target-camera.unproject_position(actor.global_position)
 		if absf(direction.x)>3.0:
@@ -123,12 +126,35 @@ func present(delta: float, camera: Camera3D, threat: Vector3, aim_age: float, br
 		if amount>0.0 and aim_progress[index]==0.0:
 			actor.play(&"gun_ready_up")
 		aim_progress[index] = amount
+		# Keep the authored path and stagger. The innermost rows need a
+		# second shuffle to clear the lane. Mirror only after solving the feet.
+		if actor.spine_view:
+			var outward := signf(at.x) * (-1.0 if actor.face_right else 1.0)
+			actor.spine_view.rig.side_step = _sidestep(retreat, distance / actor.card.pixel_size, outward)
 		actor.advance(delta)
 		actor.align_to_camera(camera)
 		if amount>0.0:
 			var flinch := retreat*(1.0-smoothstep(.49,.93,breach_age-delay))
 			_aim_at(actor,camera,target,amount*(1.0-.68*flinch))
 	_present_lasers(aim_age, breach_age, lock_target if lock_target.is_finite() else threat)
+
+
+static func _sidestep(progress: float, pixels: float, outward: float) -> Vector4:
+	if progress <= 0.0 or progress >= 1.0:
+		return Vector4.ZERO
+	var steps := 2 if pixels > 20.0 else 1
+	var phase := fposmod(progress * steps, 1.0)
+	var span := pixels / steps
+	var lift := lerpf(1.8, 2.8, smoothstep(7.0, 40.0, pixels))
+	var push := clampf(phase * 2.0, 0.0, 1.0)
+	var close := clampf(phase * 2.0 - 1.0, 0.0, 1.0)
+	# Pin the supporting shoe on the way in and out. Limit the reach
+	# during the wide split to the length of the short Spine legs.
+	var lead := clampf((smoothstep(0, 1, push) - phase) * span, -4.2, 4.2) * outward
+	var trail := clampf((smoothstep(0, 1, close) - phase) * span, -4.2, 4.2) * outward
+	var up := sin(PI * push) * lift
+	var follow := sin(PI * close) * lift
+	return Vector4(trail, follow, lead, up) if outward > 0 else Vector4(lead, up, trail, follow)
 
 
 func _present_lasers(aim_age: float, breach_age: float, rei_pos: Vector3) -> void:

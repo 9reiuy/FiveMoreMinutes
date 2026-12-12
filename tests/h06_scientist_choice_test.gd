@@ -144,7 +144,7 @@ func run()->void:
 	check(world.staff_story.monitoring_shutter_open and world.blockout.threshold_open>.99,"the monitoring-room roller shutter is physically open when the scientist says it is open")
 	check(event.actor.turned and is_equal_approx(event.chair.rotation.y,event.chair_start+PI),"the seated scientist and chair finish turning toward the room")
 	var hips:Vector3=event.bridge.get_attached_part_world_position(event.actor.seat_contact)
-	check(absf(hips.y-event.seat_height)<.01,"the seated hip joints rest at the actual chair-seat height")
+	check(hips.distance_to(event.seat_anchor.global_position)<.002,"the seated hip meets the rotating cushion in all three axes")
 	check(event.actor.seated_body.visible and event.actor.seating.clip==&"sit" and not event.actor.left_leg.visible,"the scientist has woken in the registered seat before speaking")
 	check(world.player.movement_enabled and world.player.attacking_enabled and not paused,"the speech preserves movement and shooting controls")
 	await shot("02-first-speech")

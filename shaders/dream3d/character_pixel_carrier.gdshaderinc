@@ -1,4 +1,12 @@
+#include "res://shaders/dream3d/humanoid_breath.gdshaderinc"
 uniform sampler2D capture_texture : filter_nearest, repeat_disable;
+// Bound only on a splashed actor. Transform captured texel centres back to
+// the animated part's local artwork, before weighting its subpixel coverage.
+uniform bool stain_active = false;
+uniform sampler2D stain_mask : filter_nearest, repeat_disable;
+uniform vec4 stain_axes;
+uniform vec2 stain_offset;
+uniform vec4 stain_pigment : source_color;
 #include "res://shaders/dream3d/enemy_readability_rim.gdshaderinc"
 
 uniform float character_emission_strength = 0.0;
@@ -24,7 +32,7 @@ varying vec4 character_rim_10;
 varying vec4 character_rim_01;
 varying vec4 character_rim_11;
 
-vec4 character_texel(vec2 cell, vec2 size, float weight, inout float outline, inout float rear_coverage) {
+vec4 character_texel(vec2 cell, vec2 size, float weight, inout float outline, inout float rear_coverage, inout float wet) {
 	if (weight <= 0.0) { return vec4(0.0); }
 	vec2 uv = (clamp(cell, vec2(0.0), size - 1.0) + 0.5) / size;
 	vec4 texel = texture(capture_texture, uv);
@@ -37,6 +45,12 @@ vec4 character_texel(vec2 cell, vec2 size, float weight, inout float outline, in
 			if (held_weapon_overlaps_owner(uv)) { return vec4(0.0); }
 			rear_coverage += weight;
 		}
+		if (stain_active) {
+			vec2 local = mat2(stain_axes.xy, stain_axes.zw) * (cell + 0.5) + stain_offset;
+			if (all(greaterThanEqual(local, vec2(0.0))) && all(lessThan(local, vec2(1.0)))) {
+				wet += weight * textureLod(stain_mask, local, 0.0).r;
+			}
+		}
 		return vec4(texel.rgb, 1.0) * weight;
 	}
 	if (enemy_rim_enabled) { outline += enemy_rim_alpha(uv) * weight; }
@@ -45,7 +59,7 @@ vec4 character_texel(vec2 cell, vec2 size, float weight, inout float outline, in
 
 // A screen pixel spans at most four source texels at native character scale.
 // Keep nearest sampling in a texel's interior and integrate only the boundary.
-vec4 character_coverage(vec2 uv, vec2 size, out vec2 lo, out vec2 hi, out vec4 weights, out float outline, out float rear_coverage) {
+vec4 character_coverage(vec2 uv, vec2 size, out vec2 lo, out vec2 hi, out vec4 weights, out float outline, out float rear_coverage, out float wet) {
 	vec2 centre = uv * size;
 	vec2 reach = clamp(fwidth(centre), vec2(0.001), vec2(1.0));
 	vec2 end = centre + reach * 0.5;
@@ -56,10 +70,11 @@ vec4 character_coverage(vec2 uv, vec2 size, out vec2 lo, out vec2 hi, out vec4 w
 		(1.0 - fraction.x) * fraction.y, fraction.x * fraction.y);
 	outline = 0.0;
 	rear_coverage = 0.0;
-	vec4 sample00 = character_texel(lo, size, weights.x, outline, rear_coverage);
-	vec4 sample10 = character_texel(vec2(hi.x, lo.y), size, weights.y, outline, rear_coverage);
-	vec4 sample01 = character_texel(vec2(lo.x, hi.y), size, weights.z, outline, rear_coverage);
-	vec4 sample11 = character_texel(hi, size, weights.w, outline, rear_coverage);
+	wet = 0.0;
+	vec4 sample00 = character_texel(lo, size, weights.x, outline, rear_coverage, wet);
+	vec4 sample10 = character_texel(vec2(hi.x, lo.y), size, weights.y, outline, rear_coverage, wet);
+	vec4 sample01 = character_texel(vec2(lo.x, hi.y), size, weights.z, outline, rear_coverage, wet);
+	vec4 sample11 = character_texel(hi, size, weights.w, outline, rear_coverage, wet);
 	return sample00 + sample10 + sample01 + sample11;
 }
 

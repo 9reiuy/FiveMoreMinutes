@@ -1,11 +1,6 @@
 uniform sampler2D capture_texture : filter_nearest, repeat_disable;
 uniform bool use_captured_alpha = true;
-uniform float dark_glow_strength : hint_range(0.0, 0.6) = 0.42;
-uniform float lit_glow_strength : hint_range(0.0, 1.5) = 0.0;
-// Calibrated against the same mask on the approved floor's native Decal.
-// Keeps the sprite carrier from overexposing relative to surface-attached blood.
-uniform float blood_direct_light_strength : hint_range(0.0, 1.0) = 0.33;
-uniform vec4 blood_albedo : source_color = vec4(0.8745098, 0.4549020, 0.1176471, 1.0);
+#include "res://shaders/dream3d/blood_pigment.gdshaderinc"
 
 float bayer4(vec2 p) {
 	vec2 c = mod(floor(p), 4.0);
@@ -84,13 +79,4 @@ void fragment() {
 	ALPHA = 1.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.05;
 #endif
-}
-
-void light() {
-	float incidence = max(dot(NORMAL, LIGHT), 0.0);
-	vec3 received = LIGHT_COLOR * (ATTENUATION * incidence / PI);
-	float amount = max(received.r, max(received.g, received.b));
-	float lit_gate = smoothstep(0.015, 0.20, amount);
-	vec3 local_glow = min(received, vec3(1.0)) * (lit_glow_strength * lit_gate);
-	DIFFUSE_LIGHT += received * blood_direct_light_strength + local_glow;
 }

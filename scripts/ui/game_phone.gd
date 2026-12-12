@@ -97,10 +97,8 @@ func can_open()->bool:
 func _world_blocks_phone(world:Node3D)->bool:
 	if String(world.scene_file_path).contains("tutorial") or (world.has_method("is_tutorial_active") and world.is_tutorial_active()):return true
 	if world.has_method("is_intro_input_locked") and world.is_intro_input_locked():return true
-	for reason in [&"UPGRADE",&"DIALOGUE",&"MODAL_ANIMATION",&"SKILLS_MENU"]:
+	for reason in [&"UPGRADE",&"DIALOGUE",&"MODAL_ANIMATION"]:
 		if _pauses.has_pause_reason(reason):return true
-	var run:Node=_value(world,&"run_interface")
-	if _visible(_value(run,&"card")):return true
 	var dialogue:Node=_value(world,&"dialogue_controller")
 	if is_instance_valid(dialogue) and dialogue.has_method("is_active") and dialogue.is_active():return true
 	var player:Node=_value(world,&"player")
@@ -332,7 +330,7 @@ func _release_feedback()->void:
 	_held_keys.clear();_right_held=false;_screen_mouse_active=false;shell.set_interaction_frozen(false)
 
 func _clear_game_actions()->void:
-	for action in [&"move_left",&"move_right",&"move_up",&"move_down",&"walk_modifier",&"throw_weapon",&"attack",&"shoot",&"skill_menu",&"reload_weapon",&"pickup_weapon",&"kick",&"dash",&"roll",&"block",&"weapon_next",&"weapon_previous",&"toggle_flashlight",&"toggle_slow_time",&"bullet_time"]:
+	for action in [&"move_left",&"move_right",&"move_up",&"move_down",&"walk_modifier",&"throw_weapon",&"attack",&"shoot",&"reload_weapon",&"pickup_weapon",&"kick",&"dash",&"roll",&"block",&"weapon_next",&"weapon_previous",&"toggle_flashlight",&"toggle_slow_time",&"bullet_time"]:
 		if InputMap.has_action(action):Input.action_release(action)
 
 func _drain_input(event:InputEvent)->bool:

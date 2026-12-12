@@ -22,8 +22,8 @@ var _clock := 0.0
 var _jitter_frames := 0
 var _memory_frames := 0
 var _break_frames := 0
-var _whine: AudioStreamPlayer
-var _ping: AudioStreamPlayer
+var _whine: AudioStreamPlayer3D
+var _ping: AudioStreamPlayer3D
 var _pick := PhysicsRayQueryParameters3D.new()
 var _path := PhysicsRayQueryParameters2D.new()
 
@@ -48,12 +48,16 @@ func configure(world: Node3D, station: Node3D) -> void:
 	set_process(false)
 
 
-func _voice(voice_name: String, sustained: bool, level: float) -> AudioStreamPlayer:
+func _voice(voice_name: String, sustained: bool, level: float) -> AudioStreamPlayer3D:
 	# A short, inharmonic glass ping and the quiet horizontal oscillator of a CRT.
-	var voice := AudioStreamPlayer.new()
+	var voice := AudioStreamPlayer3D.new()
 	voice.name = voice_name
 	voice.bus = &"SFX"
 	voice.volume_db = level
+	voice.max_db = level
+	voice.max_distance = 21.0
+	voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	voice.panning_strength = 1.15
 	var wav := AudioStreamWAV.new()
 	wav.mix_rate = 24000
 	wav.format = AudioStreamWAV.FORMAT_16_BITS

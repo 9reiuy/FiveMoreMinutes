@@ -6,7 +6,6 @@ const BEDROOM_SCENE := preload("res://scenes/bedroom/bedroom.tscn")
 const CHAPTER_BEDROOM_SCENE := preload("res://scenes/story/chapter_bedroom.tscn")
 const PROLOGUE_SCENE := preload("res://scenes/levels/prologue/PrologueWorld.tscn")
 const RECEPTION_SCENE := preload("res://scenes/dream/Dream3D_ReceptionRoom.tscn")
-const DREAM_SCENE := preload("res://scenes/dream/Dream3D_RandomDungeon.tscn")
 const H06_CHAPTER_SCENE := preload("res://scenes/levels/chapter_01/Chapter1World.tscn")
 const SELECTIVE_PIXEL_SCENE := preload("res://scenes/dream/preview/SelectivePixelPreview.tscn")
 const RESULTS_SCENE := preload("res://scenes/ui/results.tscn")
@@ -27,6 +26,7 @@ const OPERATING_ROOM_INTRO := preload("res://scenes/story/Intro_OperatingRoom.ts
 const PROLOGUE_BIOS_BOOT := preload("res://scenes/ui/PrologueBiosBoot.tscn")
 const CHAPTER_PERCENT_SPLASH := preload("res://scenes/ui/ChapterPercentSplash.tscn")
 const CHAPTER_PANEL := preload("res://scripts/story/chapter_panel.gd")
+const NIGHT_SHIFT_MUSIC := preload("res://scripts/levels/prologue/night_shift_music.gd")
 
 @export_group("教程反转")
 @export var debug_force_ng_plus: bool = false:
@@ -44,6 +44,7 @@ const CHAPTER_PANEL := preload("res://scripts/story/chapter_panel.gd")
 @onready var loading_overlay = $LoadingOverlay
 
 var current_screen: Node
+var _night_shift_music: NIGHT_SHIFT_MUSIC
 var _supported_dream_world: Node3D
 var _before_debug_level: Dictionary = {}
 var game_phone: Node
@@ -100,6 +101,15 @@ func _ready() -> void:
 		_on_debug_level_jump_requested(0, 7)
 	else:
 		_show_main_menu()
+
+
+func _exit_tree() -> void:
+	# The native cursor slots outlive Main. Unregister both images while
+	# RenderingServer can still release their textures.
+	Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
+	Input.set_custom_mouse_cursor(null, Input.CURSOR_POINTING_HAND)
+	cursor_pointer_scaled = null
+	cursor_hand_scaled = null
 
 
 func _input(event: InputEvent) -> void:
@@ -195,8 +205,6 @@ func _create_initial_state() -> Dictionary:
 		"delivery_state": "NONE",
 		"delivery_seconds_remaining": 0.0,
 		"is_hungry_run": false,
-		# Persistent character-card stats.  These live in the same save dictionary
-		# as the rest of the profile so a new Dream does not reset them.
 		"character_hp_cells": CONFIG.character_card_default_hp_cells,
 		# character_speed_cells 不再写入新存档：Speed 属性已删除，移动固定 200。
 		# 旧存档若仍带该字段，会被安静忽略，不影响读取。
@@ -651,13 +659,19 @@ func _show_reception(weapon_id: String) -> void:
 
 
 func _on_reception_elevator_entered(weapon_id: String) -> void:
-	if chapter_one.enabled() and not chapter_one.depart(): return
 	_show_dream(weapon_id, true)
 
 
 func _show_dream(weapon_id: String, from_reception: bool = false, percent_transition: StringName = &"") -> void:
-	var use_h06_chapter: bool = chapter_one.enabled() and not bool(chapter_one.state.get("complete", false))
-	var dream := (H06_CHAPTER_SCENE if use_h06_chapter else DREAM_SCENE).instantiate()
+	# The standalone random office is shelved. Never route legacy or completed
+	# profiles to it, and do not create a chapter checkpoint on their behalf.
+	if not chapter_one.enabled() or bool(chapter_one.state.get("complete", false)):
+		if from_reception and is_instance_valid(_supported_dream_world) and _supported_dream_world.has_method("rollback_elevator_entry"):
+			_supported_dream_world.rollback_elevator_entry()
+		chapter_one.message("楼层暂未开放", "电梯暂不停靠办公楼层。")
+		return
+	if from_reception and not chapter_one.depart(): return
+	var dream := H06_CHAPTER_SCENE.instantiate()
 	dream.set_meta(&"reception_elevator_journey", from_reception)
 	if not percent_transition.is_empty():
 		dream.set_meta(&"chapter_percent_transition", percent_transition)
@@ -697,11 +711,10 @@ func _show_dream(weapon_id: String, from_reception: bool = false, percent_transi
 			int(night_state.get("run_stress_value", CONFIG.stress_default))
 		)
 		dream.weapon_equipped.connect(_on_story_weapon_equipped)
-		if chapter_one.enabled(): chapter_one.prepare_world(dream)
-		if use_h06_chapter:
-			dream.set_meta(&"story_retry_handler", Callable(self, "_retry_chapter_one_dream"))
-			dream.set_meta(&"story_checkpoint", chapter_one.state.get("h06_checkpoint", {}).duplicate(true))
-			dream.story_checkpoint_reached.connect(chapter_one.remember_h06)
+		chapter_one.prepare_world(dream)
+		dream.set_meta(&"story_retry_handler", Callable(self, "_retry_chapter_one_dream"))
+		dream.set_meta(&"story_checkpoint", chapter_one.state.get("h06_checkpoint", {}).duplicate(true))
+		dream.story_checkpoint_reached.connect(chapter_one.remember_h06)
 		dream.profile_changed.connect(_on_dream_profile_changed)
 		dream.dream_finished.connect(_show_results)
 		_transition_to_dream(dream)
@@ -904,6 +917,16 @@ func _set_screen(next_screen: Node) -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	_record_stage(next_screen)
 	scene_container.add_child(current_screen)
+	if NIGHT_SHIFT_MUSIC.handles(next_screen):
+		if _night_shift_music == null:
+			_night_shift_music = NIGHT_SHIFT_MUSIC.new()
+			_night_shift_music.name = "NightShiftMusic"
+			add_child(_night_shift_music)
+		if not transition_running:
+			_night_shift_music.enter(next_screen)
+	elif _night_shift_music != null:
+		_night_shift_music.queue_free()
+		_night_shift_music = null
 	_carry_time_reserve(previous_world, _supported_dream_world)
 	pause_allowed = current_screen.scene_file_path != "res://scenes/ui/main_menu.tscn"
 
@@ -928,7 +951,7 @@ func _active_pixelation_screen() -> Node:
 
 
 func _is_supported_dream_world(screen: Node) -> bool:
-	return screen is Node3D and screen.scene_file_path in [PROLOGUE_SCENE.resource_path, DREAM_SCENE.resource_path, H06_CHAPTER_SCENE.resource_path, RECEPTION_SCENE.resource_path,"res://scenes/story/chapter_bedroom.tscn"]
+	return screen is Node3D and screen.scene_file_path in [PROLOGUE_SCENE.resource_path, H06_CHAPTER_SCENE.resource_path, RECEPTION_SCENE.resource_path,"res://scenes/story/chapter_bedroom.tscn"]
 
 
 func _open_pause_menu() -> void:
@@ -1134,6 +1157,9 @@ func _run_transition(next_screen: Node,duration: float)->void:
 		await reveal.finished
 		fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	scene_container.process_mode=previous_mode
+	# Keep the first downbeat with the first visible line, even on a cold load.
+	if _night_shift_music != null and current_screen == next_screen:
+		_night_shift_music.enter(next_screen)
 
 
 func _run_dream_transition(dream: Node, duration: float) -> void:

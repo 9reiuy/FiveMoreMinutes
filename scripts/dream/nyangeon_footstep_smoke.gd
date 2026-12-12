@@ -2,6 +2,7 @@ extends Node3D
 ## Floor-owned, depth-tested native sprites; no capture viewports.
 const SHAPES=preload("res://scripts/dream/nyangeon_vfx_shapes.gd")
 const LIMIT:=72
+const SUPPRESSION_META := &"suppress_footstep_smoke"
 ## Merged cloud shapes: three unpacked dust circles fused, then one 1px ring drawn
 ## around the union (#131333). Baked because the source build outlines a whole layer
 ## once, which is what makes separate circles read as a single cloud.
@@ -62,7 +63,7 @@ func clear()->void:
 func eligible(actor: Node2D)->bool:
 	# Formal gameplay canvas is hidden by the 3D bridge. The actor's own
 	# visibility and room flags, not its hidden 2D ancestors, govern emission.
-	if not actor.visible or actor.get("dead")==true: return false
+	if not actor.visible or actor.get("dead")==true or actor.get_meta(SUPPRESSION_META, false): return false
 	if actor.get("sky_drop_active")==true or actor.get("knockdown_airborne")==true: return false
 	if actor.get("dashing")==true or actor.get("is_tactical_dash_executing")==true: return false
 	if actor.get("room_runtime_active")==false or actor.get("player_vision_visible")==false: return false
@@ -99,6 +100,12 @@ func sample(actor: Node2D)->void:
 	# local offset differs between player and enemies. Use that same contact.
 	var collider:=actor.get_node_or_null("CollisionShape2D") as Node2D
 	var ground: Vector2=collider.global_position if collider!=null else at
+	# Ordinary steps only scuff the floor. Keep the running clouds clear
+	# of the walking silhouette and leave the run emission pattern intact.
+	var gait: Variant = actor.get("walk_run_pose") if actor == world.get("player") else actor.get("pixel_actions")
+	if gait != null and gait.action == &"walk":
+		emit_puff(ground - move.normalized() * 9.0, -move.normalized(), true)
+		return
 	for i in maxi(1,cluster):
 		var offset:=Vector2.ZERO
 		if cluster>1:
@@ -106,7 +113,7 @@ func sample(actor: Node2D)->void:
 			offset=Vector2(cos(angle),sin(angle))*rng.randf_range(2.0,7.0)
 		emit_puff(ground-move.normalized()*4.0+offset,-move.normalized())
 
-func emit_puff(at: Vector2,drift: Vector2)->void:
+func emit_puff(at: Vector2,drift: Vector2,walking := false)->void:
 	# Stop allocating work when full; near actors are sampled first.
 	if puffs.size()>=LIMIT: return
 	var slot:=cursor
@@ -125,6 +132,9 @@ func emit_puff(at: Vector2,drift: Vector2)->void:
 	var bucket:=rng.randf()
 	var size:=rng.randf_range(.30,.44) if bucket<.4 else (rng.randf_range(.55,.72) if bucket<.8 else rng.randf_range(.90,1.08))
 	var life:=rng.randf_range(.24,.44)
+	if walking:
+		size *= .23
+		life *= .55
 	var varied_drift:=drift.rotated(rng.randf_range(-.35,.35))*rng.randf_range(.08,.16)
 	puffs.append({"slot":slot,"age":0.0,"size":size,"life":life,"origin":point,"drift":world.global_basis*Vector3(varied_drift.x,0,varied_drift.y)})
 	sprite.global_position=point; sprite.scale=Vector3.ONE*size; sprite.modulate=Color.WHITE

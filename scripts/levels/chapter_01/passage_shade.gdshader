@@ -33,7 +33,7 @@ float west_edge_shadow(vec3 p) {
 	float inner = west_hangar_edge.x, outer = west_hangar_edge.y, corner = west_hangar_edge.z;
 	float main_edge = distance(p.xz, vec2(inner, min(p.z, corner)));
 	float step_edge = distance(p.xz, vec2(clamp(p.x, outer, inner), corner));
-	float apron_edge = distance(p.xz, vec2(outer, max(p.z, corner)));
+	float apron_edge = distance(p.xz, vec2(outer, clamp(p.z, corner, 9.5)));
 	float edge_distance = min(main_edge, min(step_edge, apron_edge));
 	return (1.0 - smoothstep(.06, west_hangar_edge.w, edge_distance))
 		* (1.0 - smoothstep(.04, .30, p.y));

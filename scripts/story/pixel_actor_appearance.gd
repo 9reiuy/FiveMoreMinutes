@@ -9,6 +9,9 @@ extends Resource
 @export var seated_atlas: Texture2D
 @export var seat_registration: Script
 @export_range(0, 255) var atlas_row := 0
+## A new outfit only needs its Spine skin. The older atlas fields also accept
+## existing custom resources created before shared skeletons were introduced.
+@export var spine_skin: StringName
 ## Source-pixel offsets from the common left/right glove sockets.
 @export var left_glove_offset := Vector2.ZERO
 @export var right_glove_offset := Vector2.ZERO

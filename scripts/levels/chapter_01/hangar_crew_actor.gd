@@ -3,11 +3,12 @@ extends EmployeeEnemy
 var portrait_atlas: Texture2D
 var engineer := false
 var work_activity: RefCounted
+var rest_clock := 0.0
 
-func get_idle_breath_lift() -> float:
-	if work_activity == null or work_activity.current_task == &"walk":
-		return 0.0
-	return BREATH.sample(work_activity.age + 0.66 * work_activity.role) * 0.95
+func get_idle_breath_pose() -> Vector3:
+	if dead or (pixel_actions != null and not pixel_actions.action.is_empty()):
+		return Vector3.ZERO
+	return BREATH.pose(rest_clock) * .82
 
 func start_work(role: int) -> void:
 	work_activity = preload("res://scripts/levels/chapter_01/hangar_crew_activity.gd").new()
@@ -36,6 +37,7 @@ func _setup_character_parts() -> void:
 	right_hand_base_position = right_hand.position
 
 func _ready() -> void:
+	rest_clock = float(posmod(hash(Vector2i(position.round())), 270)) * .01
 	set_meta(&"narrative_character_pose", true)
 	super._ready()
 	for group in get_groups(): remove_from_group(group)
@@ -68,14 +70,26 @@ func face(direction: Vector2) -> void:
 	_set_back_facing(direction.y < -0.2)
 	if absf(direction.x) > 0.05: character_visual.scale.x = -signf(direction.x)*absf(base_visual_scale.x)
 
-func pose_escape_run(direction: Vector2, phase: float, running: bool) -> void:
+func clear_stride() -> void:
+	if pixel_actions != null:
+		pixel_actions.action = &""
+
+func present_stride(direction: Vector2, cycle: float, running: bool, weight := 1.0) -> void:
+	if pixel_actions == null:
+		pixel_actions = PIXEL_ACTIONS.new(global_position)
+	pixel_actions.sample_story_stride(direction, cycle, running, weight)
+
+func pose_escape_run(direction: Vector2, phase: float, moving: bool, travel := Vector2.ZERO, running := true) -> void:
 	face(direction)
-	var stride := sin(phase) if running else 0.
-	left_leg.position = left_leg_base_position+Vector2(0,stride*1.35)
-	right_leg.position = right_leg_base_position-Vector2(0,stride*1.35)
-	left_hand.position = left_hand_base_position+Vector2(0,stride*1.5)
-	right_hand.position = right_hand_base_position-Vector2(0,stride*1.5)
-	character_visual.position = character_visual_base_position-Vector2(0,absf(stride)*.6)
+	var hands := Vector4.ZERO
+	if moving:
+		var motion := direction if travel == Vector2.ZERO else travel
+		present_stride(motion, phase / TAU, running)
+		hands = GAIT.stride_hands(phase / TAU, running, HUMAN_RIG.hands(), motion.normalized().x * signf(character_visual.scale.x))
+	else:
+		clear_stride()
+	left_hand.position = left_hand_base_position + Vector2(hands.x, hands.y)
+	right_hand.position = right_hand_base_position + Vector2(hands.z, hands.w)
 
 func _set_back_facing(back: bool) -> void:
 	if dead: return

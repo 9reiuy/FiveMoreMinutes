@@ -1,16 +1,26 @@
 extends SceneTree
 ## Exercises the production spawner and depth copies, including the original art
 ## on each hip. A clock-only test would miss a shoe detached from the coat.
-const LAB := preload("res://scripts/testing/game_test_lab.gd")
+const PROLOGUE := preload("res://scenes/levels/prologue/PrologueWorld.tscn")
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 const DT := 1.0 / 60.0
-var lab: Control
+var world: Node3D
 var checks := 0
 var failures: Array[String] = []
 var images := {}
 var sample_count := 0
+var sample_costs: Array[int] = []
 
 func _initialize() -> void:
 	call_deferred("run")
+
+func quiet() -> bool:
+	if AudioServer.is_bus_mute(0) and AudioServer.get_driver_name() == "Dummy":
+		return true
+	AudioServer.set_bus_mute(0, true)
+	push_error("Private test profile was not muted")
+	quit(8)
+	return false
 
 func check(condition: bool, message: String) -> void:
 	checks += 1
@@ -96,12 +106,12 @@ func check_gaits(e: EmployeeEnemy, camera: Camera3D, bridge: Node3D) -> void:
 	var pivot: Node2D = copy.get_node(^"BodyPivot")
 	var upper: Sprite2D = pivot.get_node(^"Head")
 	var saved := camera.global_transform
-	var centre: Vector3 = lab.world.get_gameplay_world_position(e.global_position, .65)
+	var centre: Vector3 = world.get_gameplay_world_position(e.global_position, .65)
 	var bases := [e.left_leg_base_position,e.right_leg_base_position]
 	var disconnected := ""
 	var phase_loss := 0.0
-	var walk_span := 0.0
-	var run_span := 0.0
+	var cadence_error := 0.0
+	var peak_head_step := 0.0
 	var max_walk_ground_error := 0.0
 	var max_run_lift := 0.0
 	var min_run_lift := INF
@@ -125,14 +135,23 @@ func check_gaits(e: EmployeeEnemy, camera: Camera3D, bridge: Node3D) -> void:
 				e._update_human_animation(0.0)
 				if running: phase_loss = maxf(phase_loss, absf(wrapf(e.pixel_actions.phase-before,-.5,.5)))
 				var duration := 71 if not running else 37
+				var last_height := INF
+				var distance := GAIT.route_distance(running)
 				for frame in duration:
+					var previous := e.pixel_actions.phase
+					var start := Time.get_ticks_usec()
 					e._update_human_animation(DT)
 					bridge._process_profiled(0.0)
+					sample_costs.append(Time.get_ticks_usec() - start)
+					var delta := fposmod(e.pixel_actions.phase - previous, 1.0)
+					cadence_error = maxf(cadence_error, absf(distance * delta - e.velocity.length() * DT))
 					if frame < 9: continue
 					var sign_x := signf(copy.transform.determinant())
-					var angle := absf(left.transform.y.x)
-					if running: run_span = maxf(run_span,angle)
-					else: walk_span = maxf(walk_span,angle)
+					var head: Vector2 = upper.to_global(upper.get_rect().get_center()) - bridge.viewport_offset
+					var height := (e.pixel_actions.card_pose * head).y
+					if is_finite(last_height):
+						peak_head_step = maxf(peak_head_step, absf(height - last_height))
+					last_height = height
 					if disconnected.is_empty() and (not joined(left,upper,pivot) or not joined(right,upper,pivot)):
 						disconnected = "%s yaw %.2f dir %d frame %d %s" % [kind,yaw,k,frame,e.pixel_actions.action]
 					var hip := left.transform * Vector2(left.get_rect().get_center().x,0)
@@ -146,7 +165,8 @@ func check_gaits(e: EmployeeEnemy, camera: Camera3D, bridge: Node3D) -> void:
 							least_side_run_roll = minf(least_side_run_roll,rotated*signf(e.pixel_actions.screen_move.x))
 							side_runs += 1
 						else: peak_walk_roll = maxf(peak_walk_roll,absf(rotated))
-					var bottom := maxf(drawn_sole(left,displayed,bridge),drawn_sole(right,displayed,bridge))
+					var depth := e.pixel_actions.sole_depth
+					var bottom := maxf(drawn_sole(left,displayed,bridge) - depth.x, drawn_sole(right,displayed,bridge) - depth.y)
 					var lift: float = rest_sole + bridge.viewport_offset.y - bridge.render_viewport.size.y*.5 - bottom
 					if running:
 						max_run_lift = maxf(max_run_lift,lift)
@@ -157,23 +177,84 @@ func check_gaits(e: EmployeeEnemy, camera: Camera3D, bridge: Node3D) -> void:
 	check(disconnected.is_empty(), kind+" both shoe tops touch the original coat on every sampled pose "+disconnected)
 	check(not skewed and bases == [e.left_leg_base_position,e.right_leg_base_position],kind+" hips stay registered and face pixels stay rigid")
 	check(phase_loss < .002,kind+" preserves the leading foot when starting a run")
-	check(walk_span>.35 and run_span>walk_span+.08,kind+" uses a longer stride at a run")
+	check(cadence_error < .001, kind+" covers the same map distance per cycle as the player")
+	check(peak_head_step < .8, "%s limits frame-to-frame head lift (%.3f px)" % [kind,peak_head_step])
+	print("GAIT ",kind," cycle_error=",cadence_error," head_delta=",peak_head_step," walk_ground=",max_walk_ground_error," run_lift=",max_run_lift)
 	check(rigid_card and side_runs>0 and least_side_run_roll>deg_to_rad(5.8) and peak_walk_roll<deg_to_rad(2.1),
 			"%s final card leans into travel with a rigid face (walk <= %.2f deg, side run >= %.2f deg)" % [kind,rad_to_deg(peak_walk_roll),rad_to_deg(least_side_run_roll)])
-	check(max_walk_ground_error < .04 and max_run_lift > 2.5 and absf(min_run_lift)<.04,
+	check(max_walk_ground_error < .04 and absf(max_run_lift - GAIT.RUN_LIFT_PIXELS * e.base_visual_scale.y) < .05 and absf(min_run_lift)<.04,
 			"%s rendered soles support every walk step and touch down between flights (walk %.3f, run %.3f..%.3f)" % [kind,max_walk_ground_error,min_run_lift,max_run_lift])
 	camera.global_transform = saved
 
+func check_foot_lock(e: EmployeeEnemy, bridge: Node3D) -> void:
+	var origin := e.global_position
+	var copy := copy_body(e, bridge)
+	var boots := [copy.get_node(^"LeftFoot"), copy.get_node(^"RightFoot")]
+	var slip := 0.0
+	var counts := [0, 0]
+	for running in [false, true]:
+		e.state = EmployeeEnemy.State.ATTACK_PLAYER if running else EmployeeEnemy.State.NEUTRAL_WANDER
+		e.velocity = Vector2.RIGHT * e._get_current_move_speed()
+		var planted := -1
+		var pin := 0.0
+		var window := .08 if running else .25
+		var base_speed := e.movement_speed * e.movement_speed_multiplier
+		if running:
+			var run_scale := e._cfg(&"employee_run_speed_multiplier", DemoConfig.DEFAULT_ENEMY_RUN_MULTIPLIER)
+			check(is_equal_approx(e.velocity.length(), base_speed * run_scale), "Run keeps its original speed")
+		else:
+			check(is_equal_approx(e.velocity.length() / GAIT.PLANTED_WALK_DISTANCE, base_speed / GAIT.WALK_DISTANCE), "Patrol preserves the previous walking cadence")
+		for i in 84:
+			e.global_position += e.velocity * DT
+			e._update_human_animation(DT)
+			bridge._process_profiled(0.0)
+			var phase := e.pixel_actions.phase
+			var side := 0 if phase < .5 else 1
+			if i < 15 or absf(phase - .25 - side * .5) > window:
+				planted = -1
+				continue
+			var shoe: Sprite2D = boots[side]
+			var rect := shoe.get_rect()
+			var local := shoe.to_global(Vector2(rect.get_center().x, rect.end.y)) - Vector2(bridge.render_viewport.size) * .5
+			var point: Vector3 = bridge.actor_sprite.global_transform * (Vector3(local.x, -local.y, 0.0) / bridge.PIXELS_PER_WORLD_CELL)
+			var x: float = world.camera_3d.unproject_position(point).x
+			if planted != side:
+				planted = side
+				pin = x
+			else:
+				counts[int(running)] += 1
+				slip = maxf(slip, absf(x - pin))
+	print("PLANT ", e.enemy_archetype, " samples=", counts, " slip=", slip)
+	check(counts[0] >= 60 and counts[1] >= 4 and slip < .05, String(e.enemy_archetype) + " holds the supporting shoe on the floor")
+	var before := e.pixel_actions.phase
+	e._stride_time = DT
+	e._stride_displacement = Vector2.ZERO
+	e._update_human_animation(DT, true)
+	check(e.pixel_actions.phase == before and e.pixel_actions.action not in [&"walk", &"run"], "Blocked movement does not play another step")
+	e._stride_time = 0.0
+	e.global_position = origin
+
 func run() -> void:
-	if AudioServer.get_driver_name() != "Dummy" and not AudioServer.is_bus_mute(0):
-		quit(2)
-		return
-	lab = LAB.create()
-	lab.lab_enemy_archetypes.assign([&"employee",&"engineer",&"waitress",&"scientist"])
-	root.add_child(lab)
-	while lab.busy or not lab.ready_world: await process_frame
-	lab.teleport(1)
-	var world: Node3D = lab.world
+	if not quiet(): return
+	root.get_node("SettingsManager").settings_loaded.connect(quiet)
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+	# The long aisle in 0-3 has space for a full walk, sprint and wall stop.
+	world = PROLOGUE.instantiate()
+	world.generate_on_ready = false
+	world.spawn_content = false
+	world.persist_profile = false
+	world.story_mode = true
+	var aisle := (Vector2(world.STORAGE_OFFSET) + Vector2(7.42, 2.62)) * 32.0
+	world.story_checkpoint = {"level": 3, "position": [aisle.x, aisle.y]}
+	root.add_child(world)
+	for frame in 2: await process_frame
+	check(world.regenerate(31113) and world.current_room_id == world.STORAGE_ROOM_ID, "Restored the 0-3 aisle")
+	world._finish_opening_time()
+	for frame in 2: await process_frame
+	world._get_dream_time_controller().set_slow_time_enabled(false)
+	Engine.time_scale = 1.0
+	for kind: StringName in [&"employee", &"engineer", &"waitress", &"scientist"]:
+		world._spawn_regular_employee(world.STORAGE_ROOM_ID, world.player.global_position + Vector2(3, 9), kind)
 	world.player.set_physics_process(false)
 	world._update_camera_and_actor_projection(0.0)
 	world.set_process(false)
@@ -185,7 +266,7 @@ func run() -> void:
 	for i in 16:
 		if coats.size()==2: break
 		var at: Vector2 = world.player.global_position + Vector2(4+i,9)
-		var scientist: EmployeeEnemy = world._spawn_regular_employee(1,at,&"scientist")
+		var scientist: EmployeeEnemy = world._spawn_regular_employee(world.STORAGE_ROOM_ID,at,&"scientist")
 		coats[scientist._character_atlas()] = true
 	check(coats.size()==2,"both scientist skins came from the production spawner")
 	var seen := {}
@@ -210,7 +291,6 @@ func run() -> void:
 		e.target = null
 		var bridge: Node3D = e.get_meta(&"depth_visual_bridge").get_ref()
 		bridge.set_room_presentation_active(true)
-		bridge.set_meta(&"test_legacy_character_sync_every_frame",true)
 		for i in 2: await process_frame
 		check(e.pixel_actions != null,String(kind)+" opted in through the real spawner")
 		if e.pixel_actions == null: continue
@@ -218,6 +298,9 @@ func run() -> void:
 			check(exposed_rows(e,false)==4 and exposed_rows(e,true)==4,String(kind)+" shows four source rows below both the front and rear hem")
 			e._set_back_facing(false)
 		check_gaits(e,world.camera_3d,bridge)
+		check_foot_lock(e,bridge)
+		# Multiple idle poses are sampled within a single process frame below.
+		bridge.set_meta(&"test_legacy_character_sync_every_frame",true)
 		if kind in [&"employee",&"engineer"]: check_backpedal_shot(e,world.camera_3d,bridge)
 		if kind==&"waitress":
 			e._update_weapon_aim()
@@ -241,7 +324,7 @@ func run() -> void:
 		if kind in [&"employee",&"engineer"]:
 			e.equip_weapon("basic")
 			e._update_human_animation(DT)
-			check(e.pixel_actions.action==&"gun_breathe",String(kind)+" uses firearm breathing when stationary")
+			check(e.pixel_actions.action==&"gun_breathe",String(kind)+" uses the armed idle pose when stationary")
 			# Let the preceding backpedal return its weight to both feet.
 			for i in 45:
 				e._update_human_animation(DT)
@@ -255,13 +338,14 @@ func run() -> void:
 				bridge._process_profiled(0.0)
 				var drawn: Transform3D = bridge.attachment_sprite.global_transform.affine_inverse() * bridge.actor_sprite.global_transform
 				var sole: Vector3 = bridge._shadow_contact
-				var chest := sole + Vector3.UP * 24.0 / 32.0
-				var lift := ((drawn * chest).y - chest.y) * 32.0
+				var channel: Vector4 = bridge.lit_material.get_shader_parameter(&"breath_pose")
+				var lift := channel.x
+				sole_error = maxf(sole_error, absf(drawn.basis.y.length() - 1.0) * 32.0)
 				sole_error = maxf(sole_error, (drawn * sole).distance_to(sole) * 32.0)
 				breath_min = minf(breath_min, lift)
 				breath_max = maxf(breath_max, lift)
 				breath_positions[roundi(lift * 100.0)] = true
-			check(breath_max-breath_min > 1.0 and breath_positions.size() > 30 and sole_error < 0.01,
+			check(breath_max - breath_min > .55 and breath_positions.size() > 45 and sole_error < .01,
 				"%s idle chest travels %.3f px through %d positions with sole drift %.4f px" %
 				[kind, breath_max-breath_min, breath_positions.size(), sole_error])
 			e.equip_weapon("")
@@ -288,6 +372,9 @@ func run() -> void:
 		check(not e.pixel_actions.action.is_empty(),String(kind)+" resumes shared motion after recovery")
 		counter+=1
 	check(counter==5,"four production archetypes, including both scientist skins")
+	sample_costs.sort()
+	if not sample_costs.is_empty():
+		print("ANIMATION + CAPTURE CPU p95 us ", sample_costs[int(sample_costs.size() * .95)])
 	print("EMPLOYEE ACTIONS checks=",checks," failures=",failures.size()," sampled poses=",sample_count," appearances=",seen.keys())
-	lab.free()
+	world.free()
 	quit(0 if failures.is_empty() else 1)

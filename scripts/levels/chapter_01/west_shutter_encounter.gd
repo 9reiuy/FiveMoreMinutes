@@ -1,7 +1,6 @@
 extends RefCounted
 ## One encounter owns the paired west bays; unrelated warehouse squads stay independent.
 const PLAN:=preload("res://scripts/levels/chapter_01/chapter_layout.gd")
-const SOUND:=preload("res://scripts/audio/sfx_manager.gd")
 const DOORS:=["inspection","archive"]
 const SECOND_KEYS:={"inspection":"west_second_inspection","archive":"west_second_archive"}
 const RUNWAY:Array[Vector2]=[Vector2(-38.3,-30.5),Vector2(-38.3,-7.8),Vector2(-26.8,-7.8),Vector2(-26.8,-22.1),Vector2(-15.0,-22.1),Vector2(-15.0,-30.5)]
@@ -95,7 +94,6 @@ func _open_batch(reinforcement:bool)->void:
 	closed_for=0.0
 	for door:String in DOORS:
 		world.blockout.open_west_shutter(door)
-		SOUND.play_world_sfx_3d(&"wall_break",Vector3(-46.0,3.6,float(PLAN.WEST_SHUTTER_BAYS[door].z)))
 	# Release only after the visible curtain has finished lifting, every time.
 	_queue_batch(reinforcement,.50)
 

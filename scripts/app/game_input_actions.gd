@@ -26,10 +26,8 @@ static func configure() -> void:
 	_remove_key_action("dash", KEY_SPACE)
 	_add_key_action("roll", [KEY_SPACE])
 	_add_key_action("toggle_flashlight", [KEY_L])
-	# Tab now owns the shared in-game phone. Keep the former card component,
-	# but do not silently relocate it to a new key or phone application.
-	_add_key_action("skill_menu", [])
-	_remove_key_action("skill_menu", KEY_TAB)
+	if InputMap.has_action(&"skill_menu"):
+		InputMap.erase_action(&"skill_menu")
 	_add_key_action("toggle_phone", [KEY_TAB])
 	_add_key_action("toggle_console", [KEY_QUOTELEFT, KEY_F10])
 	# Also remove stale/custom bindings left in a live InputMap by old entries.

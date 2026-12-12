@@ -2,6 +2,7 @@ extends RefCounted
 ## Arknights: Endfield-inspired architectural PBR materials (FiveMinuteMore 32px/m calibrated shaders,
 ## clean off-white precast concrete, dark charcoal steel & grate pit, safety yellow hairline trim, stencil graphics).
 
+const SIGNAL := preload("res://scripts/levels/chapter_01/equipment_signal.gd")
 const SURFACE_SHADER := preload("res://shaders/dream3d/atrium_loop_surface.gdshader")
 const TRANSIT_SHADER := preload("res://shaders/dream3d/transit_surfaces.gdshader")
 const M := preload("res://scripts/levels/prologue/level_01/maintenance_environment.gd")
@@ -76,7 +77,7 @@ func _init(owner_cutout: RefCounted, building_inv := Transform3D.IDENTITY, defer
 	cutout = owner_cutout
 	_building_inv = building_inv
 	black_cap = cutout.top_black if cutout != null else M.wall_top_black()
-	exit_green = _std(Color("1c874f"), 0.48, 0.04, Color("26c774"), 0.78)
+	exit_green = SIGNAL.lens(SIGNAL.READY,.58)
 	monitor_glow = _std(Color("265460"), 0.34, 0.0, Color("428c9e"), 0.55)
 	_unit_box = BoxMesh.new()
 	_unit_box.size = Vector3.ONE
@@ -176,7 +177,7 @@ func prepare_atrium_finishes() -> void:
 	spot_lens_mat.emission_enabled = true
 	spot_lens_mat.emission = Color("e8f4fa")
 	spot_lens_mat.emission_energy_multiplier = 0.0
-	bay_beacon_emit = _std(Color("8a221d"), 0.42, 0.0, Color("c83428"), 0.75)
+	bay_beacon_emit = SIGNAL.lens(SIGNAL.STOP,.51)
 
 
 func prepare_atrium_weathering() -> void:

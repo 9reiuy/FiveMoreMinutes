@@ -2,6 +2,8 @@ extends Node3D
 ## Platform recording of one Paris metro arrival, stop and departure.
 ## The voices sit on the train, so distance follows the real carriage.
 
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
+const DOOR_DB := -11.6 # Level matched at the entrance, with the emitter on the actual threshold.
 const ROLL := preload("res://sfx/metro/metro_roll.wav")
 const BRAKE := preload("res://sfx/metro/metro_brake.wav")
 const START := preload("res://sfx/metro/metro_start.wav")
@@ -22,9 +24,11 @@ var arrival_engaged := false
 func _ready() -> void:
 	train = get_parent() as AnimatableBody3D
 	roll_voice = _voice("MetroRoll", ROLL, true, -8.0, Vector3(0.0, 1.3, 0.35))
+	roll_voice.max_db = -11.0
 	brake_voice = _voice("MetroBrake", BRAKE, false, -2.5, Vector3(0.0, 0.8, 0.55))
 	start_voice = _voice("MetroStart", START, false, -4.0, Vector3(0.0, 1.5, 0.2))
-	door_voice = _voice("MetroDoorAir", DOOR_OPEN, false, -1.0, Vector3(0.0, 1.45, 1.2))
+	door_voice = _voice("MetroDoorAir", DOOR_OPEN, false, DOOR_DB, Vector3(0.0, 1.45, 1.2))
+	door_voice.max_db = DOOR_DB
 
 
 func _physics_process(_delta: float) -> void:
@@ -38,7 +42,7 @@ func _physics_process(_delta: float) -> void:
 	var travelled := float(train.journey_time)
 	if phase == "ARRIVING":
 		var speed := _journey_speed(travelled / duration)
-		roll_voice.volume_db = lerpf(-24.0, -7.0, speed)
+		roll_voice.volume_db = lerpf(-26.0, -11.0, speed)
 		roll_voice.pitch_scale = lerpf(0.94, 1.05, speed)
 		if not arrival_engaged:
 			arrival_engaged = true
@@ -51,7 +55,7 @@ func _physics_process(_delta: float) -> void:
 	elif phase == "DEPARTING":
 		var speed := _journey_speed(travelled / duration)
 		if roll_voice.playing:
-			roll_voice.volume_db = lerpf(-18.0, -8.0, speed)
+			roll_voice.volume_db = lerpf(-24.0, -12.0, speed)
 			roll_voice.pitch_scale = lerpf(0.97, 1.06, speed)
 
 
@@ -73,7 +77,7 @@ func _enter_phase(phase: String) -> void:
 		"DEPARTING":
 			arrival_engaged = false
 			_stop_now(brake_voice)
-			_fade(roll_voice, 0.15)
+			_restart(roll_voice, -24.0)
 			_restart(start_voice, -4.0)
 		"AWAY":
 			_fade(roll_voice, 0.7)
@@ -93,7 +97,24 @@ func _play_door(open: bool) -> void:
 		door_close_played = true
 		door_open_played = false
 		door_voice.stream = DOOR_CLOSE
-	_restart(door_voice, -1.0)
+	# The last train opens just the tail door. On the first train the plates
+	# already hide during closing, so use the same car test as the door animation.
+	var plate: Node3D = train.boarding_bridge
+	if plate == null:
+		var listener := MECHANICS.ear(self)
+		var best := INF
+		for entry: Node3D in train.bridges:
+			if not train.car_at_platform(entry.get_parent()):
+				continue
+			var distance := entry.global_position.distance_squared_to(listener.global_position if listener else global_position)
+			if distance < best:
+				best = distance
+				plate = entry
+	if plate == null:
+		return
+	var at := to_local(plate.global_position)
+	door_voice.position = Vector3(at.x, 1.45, at.z)
+	_restart(door_voice, DOOR_DB)
 
 
 func _journey_speed(progress: float) -> float:
@@ -114,6 +135,7 @@ func _voice(title: String, stream: AudioStream, looping: bool, db: float, at: Ve
 	if looping and stream is AudioStreamWAV:
 		var looped := stream.duplicate() as AudioStreamWAV
 		looped.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		looped.loop_end = roundi(looped.get_length() * looped.mix_rate)
 		voice.stream = looped
 	else:
 		voice.stream = stream

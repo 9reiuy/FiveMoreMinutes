@@ -13,6 +13,12 @@ const ACTIONS := preload("res://resources/animation/pixel_actor_actions.tres")
 const OUTLINE := preload("res://scripts/story/worker_contours.gd")
 const SHADER := preload("res://shaders/dream3d/worker_performance.gdshader")
 const STAGE_MOTION := preload("res://scripts/story/pixel_actor_stage_motion.gd")
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
+const SPINE_VIEW := preload("res://scripts/story/humanoid_spine_viewport.gd")
+const DIRECTION := preload("res://scripts/story/humanoid_spine_facing.gd")
+const COSTUME_SKINS := [&"engineer", &"scientist", &"scientist2"]
+@export var spine_skin: StringName
+var spine_view: SPINE_VIEW
 const WAVE_PALM := preload("res://art/characters/workers/wave_palm_mask.png")
 const STAGE_PROP := preload("res://art/Dream/weapons/Guns/M92.png")
 const HANDS := preload("res://scripts/story/pixel_actor_hands.gd")
@@ -25,7 +31,7 @@ const STEPS := preload("res://art/characters/workers/steps.png")
 const LOOK := preload("res://scripts/story/pixel_actor_appearance.gd")
 const PROJECTION := preload("res://scripts/dream/character_visual_projection.gd")
 const PIXEL_SHADOW := preload("res://scripts/dream/staged_sprite_shadow.gd")
-const BREATH_RATE := [2.55, 3.13, 2.13, 3.64, 2.84, 2.34]
+
 const PHASE := [0.82, 3.30, 1.70, 5.27, 4.22, 0.0]
 const FLOOR_CLEARANCE := 0.012
 const CELL_CENTRE := Vector2(24, 24)
@@ -36,6 +42,8 @@ const CELL_CENTRE := Vector2(24, 24)
 @export var style := Style.STEADY
 @export var face_right := false
 @export var face_away := false
+## Camera-space view for skins with authored directions. Auto follows the actor.
+@export_enum("自动:-1", "右:0", "右前:1", "正面:2", "左前:3", "左:4", "左后:5", "背面:6", "右后:7") var sprite_facing := -1
 ## Set a world heading to move the feet with the planted step. Zero plays in place.
 @export var travel_direction := Vector3.ZERO
 @export var eyes := Eyes.AUTO
@@ -47,6 +55,8 @@ const CELL_CENTRE := Vector2(24, 24)
 var pose_index := Pose.WAIT
 var registered_hands := PackedVector4Array()
 var cycle_phase := 0.0
+var _stride_origin := Vector3.ZERO
+var _stride_lateral := 0.0
 var seat_amount := 0.0
 var emotion_amount := 0.0
 var _emotion_shapes: Script
@@ -55,6 +65,7 @@ var _emotion_row := -1
 var _emotion_frames := 0
 var _emotion_groups := 0
 var _fear_fold := 0.0
+var _leaving_shiver := false
 var _after_cover: StringName = &"stand"
 @onready var card: Sprite3D = $Body
 @onready var animation: AnimationPlayer = $AnimationPlayer
@@ -82,6 +93,8 @@ var _sampled_pose := -1
 var _sampled_skin := -1
 var _sampled_style := -1
 var _mirrored := false
+var _directional_skin := false
+var _hair_previous_position := Vector3.INF
 var _turn_blink := 0.0
 var _clock := 0.0
 var _breath_weight := 0.0
@@ -138,14 +151,24 @@ func _process(delta: float) -> void:
 ## Accepts the names in pixel_actor_actions.tres. Repeating a name continues its gesture.
 func play(clip: StringName) -> bool:
 	if not ACTIONS.has_animation(clip):
-		return false
+		if not RIG.has_animation(clip):
+			return false
+		if not is_instance_valid(animation):
+			action = clip
+			return true
+		if action != clip:
+			seating.clear()
+			_select_clip(&"stand")
+			action = clip
+			_sample(0.0)
+		return true
 	if not is_instance_valid(animation):
 		action = clip
 		return true
 	if clip not in [&"RESET",&"contact",&"rest"]:
 		var requesting_seat := clip in SEATING.REQUESTS or (clip==&"stand_up" and action!=&"stand")
 		if not seating.clip.is_empty() or requesting_seat:
-			var supported := not custom_appearance or not custom_appearance.is_registered() or custom_appearance.has_seating()
+			var supported := _uses_spine() or not custom_appearance or not custom_appearance.is_registered() or custom_appearance.has_seating()
 			if supported:
 				if _falling: reset_pose()
 				seating.request(clip)
@@ -229,16 +252,22 @@ func _resume_legacy_seat() -> void:
 		animation.seek(time*animation.current_animation_length,true)
 
 func _select_clip(clip: StringName) -> void:
+	_leaving_shiver = action == &"shiver" and clip in [&"idle",&"stand"]
 	action = clip
 	_action_time = 0.0
 	emotion_amount = 0.0
 	seat_amount = 0.0
 	cycle_phase = 0.0
+	if clip in [&"walk", &"run"]:
+		_stride_origin = global_position
 	animation.play(clip)
 	animation.advance(0.0)
 
 ## Restart at the current foot position. A retry may place the node at a new mark.
 func reset_pose() -> void:
+	_hair_previous_position = Vector3.INF
+	if spine_view:
+		spine_view.rig.reset_hair()
 	seating.clear()
 	_clear_seated_frame()
 	if stage_motion.active:
@@ -255,6 +284,7 @@ func reset_pose() -> void:
 	living_lean = 0.0
 	_turn_blink = 0.0
 	_clock = 0.0
+	_breath_weight = 0.0
 	_fear_fold = 0.0
 	_sampled_pose = -1
 	eye_cell = -1
@@ -276,10 +306,15 @@ func fall_to(target: Vector3, roll: float) -> void:
 	_fall_duration = 0.32 + 0.026 * float(style % 4)
 	_select_clip(&"contact")
 
-func advance(delta: float) -> void:
+# Patrols and directed passengers use short steps. An actor riding a
+# player-controlled parent still inherits its original movement speed.
+func _uses_planted_walk() -> bool:
+	return externally_driven or not travel_direction.is_zero_approx()
+
+func advance(delta: float, remaining_travel := INF) -> void:
 	if settled:
-		if _custom != custom_appearance or _sampled_skin != skin or _mirrored != face_right:
-			_sample(0.0)
+		if _custom != custom_appearance or _sampled_skin != skin or _mirrored != face_right or (spine_view and spine_view.rig.hair_moving()):
+			_sample(delta)
 		return
 	if not seating.clip.is_empty():
 		var remainder := seating.advance(delta)
@@ -303,8 +338,20 @@ func advance(delta: float) -> void:
 				var sweep := 11.6 if pose_index == Pose.RUN else 8.8
 				var stance := 0.30 if pose_index == Pose.RUN else 0.60
 				var distance := sweep * card.pixel_size * delta / (stance * animation.current_animation_length)
-				global_position += travel_direction.normalized() * distance
-			animation.advance(delta)
+				global_position += travel_direction.normalized() * minf(distance, remaining_travel)
+			if pose_index in [Pose.WALK, Pose.RUN]:
+				# Patrols and tween-driven passengers have different controllers.
+				# Consume actual travel without changing the duration of either route.
+				var movement := global_position - _stride_origin
+				_stride_origin = global_position
+				movement.y = 0.0
+				if not movement.is_zero_approx():
+					_stride_lateral = GAIT.horizontal_travel(self, movement)
+				var travelled := movement.length() / card.pixel_size
+				var stride := GAIT.route_distance(pose_index == Pose.RUN, _uses_planted_walk())
+				animation.advance(travelled / stride * animation.current_animation_length)
+			else:
+				animation.advance(delta)
 			if not animation.is_playing():
 				if pose_index == Pose.SIT_DOWN: _select_clip(&"sit")
 				elif pose_index in [Pose.STAND_UP, Pose.STOMP, Pose.JUMP, Pose.WAVE]: _select_clip(&"stand")
@@ -324,9 +371,29 @@ func _advance_fall(delta: float) -> void:
 		_select_clip(next)
 	_sample(delta)
 	landed = t >= 1.0
-	settled = landed and _blend_age >= _blend_duration
+	settled = landed and (_uses_spine() or _blend_age >= _blend_duration)
+
+func _set_breath(hip: Vector2, strength: float) -> void:
+	if _breath_weight <= 0.0:
+		material.set_shader_parameter(&"breath_pose", Vector4.ZERO)
+		return
+	var lift := BREATH.pose(_clock + PHASE[style], BREATH.PERIOD + .047 * style) * _breath_weight * strength
+	material.set_shader_parameter(&"breath_pose", Vector4(lift.x, lift.y, lift.z, hip.y))
+	material.set_shader_parameter(&"breath_axis", Vector2(hip.x, 1.0))
 
 func _sample(delta: float) -> void:
+	if _uses_spine():
+		_sample_spine(delta)
+		return
+	_directional_skin = false
+	if spine_view != null and card.texture == spine_view.get_texture():
+		card.region_enabled = true
+		material.set_shader_parameter("use_spine_pose",false)
+		material.set_shader_parameter(&"breath_pose", Vector4.ZERO)
+		material.set_shader_parameter("seat_origin",Vector2(-1,0))
+		_custom = null
+		if shadow_card:
+			shadow_card.region_enabled = true
 	if _sampled_skin != skin or _custom != custom_appearance:
 		var look := custom_appearance
 		if look and not look.is_registered():
@@ -368,10 +435,11 @@ func _sample(delta: float) -> void:
 		eye_cell = -1
 		_step_row = -1
 	var first := _sampled_pose < 0
-	var resting := action in [&"stand", &"idle", &"wait", &"rear", &"sit", &"bench_doze"]
+	var resting := action in [&"stand", &"idle", &"wait", &"rear", &"sit", &"bench_doze", &"gun_breathe", &"gun_ready_up", &"drive", &"ride", &"phone_hold"]
 	var breath_target := 1.0 if resting and not _falling else 0.0
 	_breath_weight = breath_target if first or _falling else move_toward(_breath_weight, breath_target, delta * 6.0)
-	var breath := _breath_weight * BREATH.sample(_clock + 0.43 * style)
+	var seated := not seating.clip.is_empty() and _seat_data != null
+	_set_breath(SEATING.CONTACT if seated else Vector2(24, 38), .82 if seated else 1.08)
 	var turned := face_right != _mirrored
 	if turned and not first:
 		_turn_blink = 0.094
@@ -412,14 +480,11 @@ func _sample(delta: float) -> void:
 			_seated_origin=origin
 			material.set_shader_parameter("seat_origin",origin)
 		glove_centres = _seat_data.GRIPS[tick] + _socket_offset
-		var seated_lift := breath * 0.8
-		glove_centres.y -= seated_lift * maxf(SEATING.CONTACT.y - glove_centres.y, 0.0) / BREATH.CHEST_HEIGHT
-		glove_centres.w -= seated_lift * maxf(SEATING.CONTACT.y - glove_centres.w, 0.0) / BREATH.CHEST_HEIGHT
 		material.set_shader_parameter("glove_centres",glove_centres)
 		if stage_motion.active:
 			stage_motion.clear()
 			stage_motion.bind_prop(material,glove_centres)
-		material.set_shader_parameter("stage_posture",Vector3(-seated_lift, 0.0, 0.0))
+		material.set_shader_parameter("stage_posture", Vector3.ZERO)
 		living_lean=0.0
 		card_roll=0.0
 		air_pixels=0.0
@@ -430,7 +495,7 @@ func _sample(delta: float) -> void:
 	var step := -1
 	var seat := smoothstep(0.0, 1.0, seat_amount)
 	if pose_index == Pose.WALK or pose_index == Pose.RUN:
-		step = GAIT.frame(cycle_phase, pose_index == Pose.RUN, _gait_frames)
+		step = GAIT.frame(GAIT.stride_phase(cycle_phase, pose_index == Pose.RUN), pose_index == Pose.RUN, _gait_frames)
 	elif pose_index in [Pose.SIT_DOWN, Pose.SIT, Pose.STAND_UP]:
 		step = 2 * _gait_frames + roundi(seat * (_seat_frames - 1))
 	elif pose_index == Pose.STOMP and _stomp_frames > 0:
@@ -467,8 +532,8 @@ func _sample(delta: float) -> void:
 		material.set_shader_parameter("step_origin",origin)
 
 	var alive := 1.0 - smoothstep(0.0, _fall_duration, _fall_age) if _falling else 1.0
-	var phase: float = _clock * BREATH_RATE[style] + PHASE[style]
-	var tilt := 0.025 * sin(phase * 0.59 + PHASE[style]) + 0.013 * sin(phase)
+
+	var tilt := 0.0
 	var facing := 1.0 if face_right else -1.0
 	var hand_offset := Vector4.ZERO
 	air_pixels = 0.0
@@ -480,13 +545,12 @@ func _sample(delta: float) -> void:
 			hand_offset = HANDS.idle(_clock, style)
 		Pose.WAIT, Pose.REAR:
 			hand_offset = HANDS.idle(_clock, style) + HANDS.WAIT_OFFSETS[style]
-		Pose.WALK:
-			tilt = facing * GAIT.lean(cycle_phase, false)
-			hand_offset = HANDS.gait(cycle_phase, false, style)
-		Pose.RUN:
-			air_pixels = GAIT.flight(cycle_phase)
-			tilt = facing * GAIT.lean(cycle_phase, true)
-			hand_offset = HANDS.gait(cycle_phase, true, style)
+		Pose.WALK, Pose.RUN:
+			var running := pose_index == Pose.RUN
+			var phase := GAIT.stride_phase(cycle_phase, running)
+			air_pixels = GAIT.stride_lift(cycle_phase, running)
+			tilt = facing * GAIT.lean(phase, running)
+			hand_offset = GAIT.stride_hands(cycle_phase, running, HANDS.gait(phase, running, style))
 		Pose.SIT_DOWN, Pose.SIT, Pose.STAND_UP:
 			hand_offset = HANDS.sit(seat)
 			tilt = facing * (0.088 * sin(PI * seat) - 0.030 * seat)
@@ -533,7 +597,7 @@ func _sample(delta: float) -> void:
 	if sample_stage:
 		stage_motion.bind_prop(material, glove_centres)
 	if not stage_motion.active:
-		material.set_shader_parameter("stage_posture", Vector3(-breath * 1.05, 0.0, 0.0))
+		material.set_shader_parameter("stage_posture", Vector3.ZERO)
 	material.set_shader_parameter("glove_centres", glove_centres)
 	living_lean = lerpf(living_lean, tilt, follow) * alive
 	if pose_index in [Pose.SIT_DOWN, Pose.SIT, Pose.STAND_UP]:
@@ -544,6 +608,151 @@ func _sample(delta: float) -> void:
 		# The seat carries the pelvis. Extending the straight boots must not pull the hips toward the floor.
 		var stool_depth := 21.0 - 2.55 * smoothstep(0.14, 0.96, seat)
 		support_depth = maxf(stool_depth, support_depth)
+
+func _uses_spine() -> bool:
+	return not spine_skin.is_empty() or custom_appearance == null or not custom_appearance.spine_skin.is_empty() or not custom_appearance.is_registered()
+
+func _camera_facing() -> int:
+	if sprite_facing >= 0:
+		if pose_index == Pose.REAR and not DIRECTION.ATLAS.is_back(sprite_facing):
+			if sprite_facing == DIRECTION.ATLAS.Facing.DOWN:
+				return DIRECTION.ATLAS.Facing.UP
+			return DIRECTION.ATLAS.Facing.UP_RIGHT if DIRECTION.faces_right(sprite_facing) else DIRECTION.ATLAS.Facing.UP_LEFT
+		return sprite_facing
+	if face_away or pose_index == Pose.REAR:
+		return DIRECTION.ATLAS.Facing.UP_RIGHT if face_right else DIRECTION.ATLAS.Facing.UP_LEFT
+	if not travel_direction.is_zero_approx() and pose_index in [Pose.WALK, Pose.RUN] and is_inside_tree():
+		var camera := get_viewport().get_camera_3d()
+		if camera != null:
+			var projected := camera.unproject_position(global_position + travel_direction.normalized()) - camera.unproject_position(global_position)
+			if not projected.is_zero_approx():
+				return DIRECTION.ATLAS.facing(projected)
+	return DIRECTION.ATLAS.Facing.RIGHT if face_right else DIRECTION.ATLAS.Facing.LEFT
+
+func _hair_velocity(delta: float) -> Vector2:
+	var previous := _hair_previous_position
+	if delta > 0.0 or not previous.is_finite():
+		_hair_previous_position = position
+	if not previous.is_finite() or delta <= 0.0:
+		return Vector2.ZERO
+	var displacement := position - previous
+	if displacement.length_squared() > 4.0:
+		# A director teleported the actor to a new mark.
+		spine_view.rig.reset_hair()
+		return Vector2.ZERO
+	var velocity := displacement / (delta * card.pixel_size)
+	var parent_3d := get_parent_node_3d()
+	if parent_3d:
+		velocity = parent_3d.global_basis * velocity
+	var camera := get_viewport().get_camera_3d()
+	var right := Vector3.RIGHT
+	if camera:
+		var axis := camera.global_basis.x
+		right = Vector3(axis.x,0,axis.z).normalized()
+	return Vector2(velocity.dot(right), velocity.dot(right.cross(Vector3.UP)))
+
+func _flip_art() -> bool:
+	return face_right and not _directional_skin
+
+func _sample_spine(delta: float) -> void:
+	if spine_view == null:
+		spine_view = SPINE_VIEW.new()
+		add_child(spine_view)
+	var captured := spine_view.get_texture()
+	if card.texture != captured:
+		card.texture = captured
+		card.region_enabled = false
+		material.set_shader_parameter("use_spine_pose", true)
+		material.set_shader_parameter("spine_capture", captured)
+		if shadow_card:
+			shadow_card.texture = captured
+			shadow_card.region_enabled = false
+	if face_right != _mirrored:
+		_turn_blink = .094
+	_mirrored = face_right
+	_turn_blink = maxf(0, _turn_blink - delta)
+	_custom = custom_appearance
+	_sampled_skin = skin
+	eye_cell = _eye_frame()
+	var outfit := spine_skin
+	if outfit.is_empty() and custom_appearance:
+		outfit = custom_appearance.spine_skin
+	if outfit.is_empty():
+		outfit = COSTUME_SKINS[skin]
+	var clip := action
+	var seconds := _action_time
+	var seat := 0.0
+	if not seating.clip.is_empty():
+		seat = seating.amount
+		clip = &"sit_down" if seat < 1.0 else &"sit"
+		seconds = seat * RIG.duration(clip)
+		if seating.clip == &"bench_doze":
+			clip = &"bench_doze"
+			seconds = seating.fatigue * RIG.duration(clip)
+	elif action in [&"cover_head",&"uncover"]:
+		seconds = animation.current_animation_position / maxf(.001,animation.current_animation_length) * RIG.duration(action)
+	elif action in [&"walk", &"run"]:
+		seconds = GAIT.stride_phase(cycle_phase, action == &"run") * RIG.duration(clip)
+	elif action in [&"idle", &"wait", &"rear"]:
+		clip = &"idle_fidget"
+		seconds = RIG.local_time(clip, _clock + PHASE[style], true)
+	elif action == &"signal" and style == Style.LEFT_HANDED:
+		clip = &"signal_left"
+	elif action == &"wave" and style == Style.LEFT_HANDED:
+		clip = &"wave_left"
+	elif _falling and action == &"contact":
+		seconds = clampf(_fall_age / (_fall_duration * .48), 0, 1) * RIG.duration(clip)
+	if _leaving_shiver and _action_time < .20:
+		clip = &"shiver"
+		seconds = .43*(1.0-smoothstep(0,.20,_action_time))
+	elif clip == &"shiver" and seconds >= RIG.duration(clip):
+		var end := RIG.duration(clip)
+		seconds = .45 + fposmod(seconds-end,end-.45)
+	elif clip in [&"signal", &"signal_left", &"ride", &"mock", &"shiver"]:
+		seconds = RIG.local_time(clip, seconds, true)
+	else:
+		seconds = clampf(seconds, 0, RIG.duration(clip))
+	var view := &"back" if eye_cell == 3 or face_away else &"front"
+	_directional_skin = DIRECTION.uses_views(outfit)
+	if _directional_skin:
+		view = DIRECTION.VIEWS[_camera_facing()]
+	var eyes: StringName = [&"front", &"blink", &"closed", &"front"][clampi(eye_cell, 0, 3)]
+	stage_motion.sample(action, _action_time, _clock, style, style == Style.LEFT_HANDED, delta)
+	var grip := stage_motion.hands if stage_motion.draw_amount > 0 else Vector4.INF
+	var movement := _hair_velocity(delta) if _directional_skin else Vector2.ZERO
+	if not _directional_skin:
+		_hair_previous_position = Vector3.INF
+	if clip in [&"walk", &"run"]:
+		var lateral := -_stride_lateral if _flip_art() else _stride_lateral
+		spine_view.rig.stride_soles = GAIT.route_soles(cycle_phase, clip == &"run", lateral, 1.0, _uses_planted_walk())
+		if grip == Vector4.INF:
+			grip = GAIT.stride_hands(cycle_phase, clip == &"run", RIG.hands(), lateral)
+	else:
+		spine_view.rig.stride_soles = Vector4.INF
+	spine_view.present(outfit, clip, seconds, view, eyes, seat, _falling, grip, delta, movement)
+	var resting := clip in [&"stand", &"idle_fidget", &"gun_breathe", &"gun_ready_up", &"sit", &"bench_doze", &"drive", &"ride", &"phone_hold"]
+	if clip in [&"wave", &"wave_left", &"flinch", &"relief"] and seconds >= RIG.duration(clip):
+		resting = true
+	_breath_weight = move_toward(_breath_weight, 1.0, delta * 5.0) if resting and not _falling else 0.0
+	_set_breath(spine_view.cell_socket(&"hips") if _breath_weight > 0.0 else Vector2.ZERO, lerpf(1.08, .82, seat))
+	var left := spine_view.cell_socket(&"hand_l")
+	var right := spine_view.cell_socket(&"hand_r")
+	glove_centres = Vector4(left.x,left.y,right.x,right.y)
+	material.set_shader_parameter("glove_centres",glove_centres)
+	material.set_shader_parameter("pose_cell", Vector3(0, 0, -1 if _flip_art() else 1))
+	stage_motion.bind_prop(material, glove_centres, _directional_skin and DIRECTION.faces_right(DIRECTION.VIEWS.find(view)))
+	var joint := spine_view.rig.socket(&"root")
+	air_pixels = maxf(0, -joint.origin.y) if action in [&"jump", &"vault"] else GAIT.stride_lift(cycle_phase, action == &"run")
+	living_lean = 0.0
+	card_roll = body_roll
+	seat_back = 0.0
+	support_depth = 21.0
+	if _falling:
+		# Roll the entire completed silhouette about its lowest visible pixel.
+		var roll := -card_roll if _flip_art() else card_roll
+		var rig := spine_view.rig
+		var bounds := rig.ink_bounds_rotated(roll + rig.rotation)
+		support_depth = (rig.position - Vector2(48,48)).rotated(roll).y + bounds.end.y
 
 func _eye_frame() -> int:
 	if pose_index == Pose.REAR or (face_away and not _falling):
@@ -557,9 +766,8 @@ func _eye_frame() -> int:
 	if pose_index==Pose.SHIVER and _action_time>0.06: return Eyes.OPEN
 	if pose_index == Pose.STOMP and _action_time > 0.53 and _action_time < 0.65: return Eyes.CLOSED
 	var blink := fposmod(_clock + 0.41 * style, 2.68 + 0.17 * style)
-	if blink < 0.065:
-		return Eyes.CLOSED
-	return Eyes.HALF if blink < 0.145 or seating.fatigue >= .12 else Eyes.OPEN
+	var frame := RIG.face_cell(&"blink", blink) if blink < RIG.duration(&"blink") else Eyes.OPEN
+	return maxi(frame, Eyes.HALF) if seating.fatigue >= .12 else frame
 
 func _extent(column: int, down: Vector2) -> float:
 	var result := -INF
@@ -612,7 +820,7 @@ func align_to_camera(camera: Camera3D) -> void:
 
 func pixel_to_world(source_pixel: Vector2) -> Vector3:
 	var offset := source_pixel - CELL_CENTRE
-	if face_right:
+	if _flip_art():
 		offset.x = -offset.x
 	return card.to_global(Vector3(offset.x, -offset.y, 0.0) * card.pixel_size)
 

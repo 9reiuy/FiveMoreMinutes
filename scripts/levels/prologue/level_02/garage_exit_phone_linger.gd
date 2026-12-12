@@ -7,10 +7,11 @@ signal completed
 const CONTROL_LOCK := preload("res://scripts/story/story_player_control_lock.gd")
 const PHONE_BUILDER := preload("res://scripts/story/rei_dropped_phone.gd")
 const GARAGE_AREA := preload("res://scripts/levels/prologue/level_02/parking_garage_area.gd")
+const FOOTSTEP_SMOKE := preload("res://scripts/dream/nyangeon_footstep_smoke.gd")
 const BUZZ_STREAM := preload("res://sfx/phone_buzz.wav")
-const SFX := preload("res://scripts/audio/sfx_manager.gd")
 
 const WALK_METRES_PER_SECOND := 2.4
+const ARRIVAL_DISTANCE := 3.0
 const DARK_HOLD_SECONDS := 2.5
 const PAN_END := 0.60
 const BUZZ1_START := 1.00
@@ -31,6 +32,11 @@ var _phone: Node3D
 var _start_camera_position := Vector3.ZERO
 var _target_camera_position := Vector3.ZERO
 var _exit_dest_2d := Vector2.ZERO
+var _fade_start_x := 0.0
+var _player_view: Node3D
+var _player_view_was_visible := true
+var _saved_transparency: Dictionary[Sprite3D, float] = {}
+var _suppress_smoke := false
 var _control_lock: CONTROL_LOCK
 var _saved_crosshair := false
 var _fade_layer: CanvasLayer
@@ -42,7 +48,7 @@ var _buzz2_played := false
 var _lit_triggered := false
 
 
-func start(world: Node3D, garage_offset: Vector2i, phone_node: Node3D, passage_destination: Vector2) -> void:
+func start(world: Node3D, garage_offset: Vector2i, phone_node: Node3D, passage_destination: Vector2, fade_start_x: float) -> void:
 	_world = world
 	_phone = phone_node
 	active = true
@@ -55,6 +61,7 @@ func start(world: Node3D, garage_offset: Vector2i, phone_node: Node3D, passage_d
 
 	_exit_dest_2d = passage_destination
 	_exit_dest_2d.x = maxf(_exit_dest_2d.x, world._player_ground_anchor_position().x)
+	_fade_start_x = fade_start_x
 	_target_camera_position = Vector3(garage_offset.x, 0.0, garage_offset.y) + PHONE_BUILDER.LOCAL_POS
 	if is_instance_valid(_phone):
 		_target_camera_position = world.to_local(_phone.global_position)
@@ -66,9 +73,17 @@ func start(world: Node3D, garage_offset: Vector2i, phone_node: Node3D, passage_d
 	_control_lock.hold(true)
 	if is_instance_valid(world.run_interface) and is_instance_valid(world.run_interface.crosshair):
 		world.run_interface.crosshair.hide()
+	_player_view = world.player_depth_bridge
+	if is_instance_valid(_player_view):
+		_player_view_was_visible = _player_view.visible
+		for sprite: Sprite3D in [_player_view.actor_sprite, _player_view.weapon_sprite, _player_view.attachment_sprite]:
+			if is_instance_valid(sprite):
+				_saved_transparency[sprite] = sprite.transparency
+	_suppress_smoke = not bool(player.get_meta(FOOTSTEP_SMOKE.SUPPRESSION_META, false))
+	if _suppress_smoke:
+		player.set_meta(FOOTSTEP_SMOKE.SUPPRESSION_META, true)
 
-	# Fade out combat music over 0.4s and keep hollow 0-2 garage vent ambience
-	SFX.stop_music(0.40)
+	# Keep the garage vents under the phone. The linked score ducks for both buzzes.
 	if is_instance_valid(world.level_ambience):
 		world.level_ambience.play_fixed_level(&"0-2", GARAGE_AREA.AMBIENCE_SOURCES, garage_offset)
 
@@ -113,11 +128,15 @@ func advance(delta: float) -> void:
 		var player := _control_lock.actor
 		if is_instance_valid(player):
 			var remaining := _exit_dest_2d - player.global_position
-			if remaining.length() > 3.0:
+			if remaining.length() > ARRIVAL_DISTANCE:
+				var dark_x := _exit_dest_2d.x - ARRIVAL_DISTANCE
+				_set_player_visibility(1.0 - smoothstep(_fade_start_x, dark_x, player.global_position.x))
 				var speed := minf(WALK_METRES_PER_SECOND * float(_world.CELL_PIXELS), remaining.length() * 16.0)
 				player.set_scripted_locomotion(remaining, speed)
 				return
 			player.clear_scripted_locomotion()
+		# Start the hold only once the step and the visual fade have both ended.
+		_set_player_visibility(0.0)
 		_start_camera_position = _world.camera_rig.position
 		camera_position = _start_camera_position
 		_target_camera_position.y = _start_camera_position.y
@@ -195,6 +214,21 @@ func handoff_black_cover() -> CanvasLayer:
 	return cover
 
 
+func _set_player_visibility(weight: float) -> void:
+	for sprite: Sprite3D in _saved_transparency:
+		if is_instance_valid(sprite):
+			sprite.transparency = lerpf(1.0, _saved_transparency[sprite], weight)
+	if is_instance_valid(_player_view):
+		_player_view.visible = _player_view_was_visible and weight > 0.0
+
+
+func _restore_player_presentation() -> void:
+	_set_player_visibility(1.0)
+	var player := _control_lock.actor if _control_lock != null else null
+	if _suppress_smoke and is_instance_valid(player):
+		player.remove_meta(FOOTSTEP_SMOKE.SUPPRESSION_META)
+
+
 func finish() -> void:
 	if not active:
 		return
@@ -209,6 +243,7 @@ func finish() -> void:
 	if is_instance_valid(player):
 		player.clear_scripted_locomotion()
 		player.velocity = Vector2.ZERO
+	_restore_player_presentation()
 	if _control_lock != null:
 		_control_lock.release()
 		_control_lock = null
@@ -220,6 +255,7 @@ func finish() -> void:
 func cancel() -> void:
 	if active:
 		active = false
+		_restore_player_presentation()
 		if _control_lock != null:
 			if is_instance_valid(_control_lock.actor):
 				_control_lock.actor.clear_scripted_locomotion()

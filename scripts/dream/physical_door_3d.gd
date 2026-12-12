@@ -7,6 +7,7 @@ signal door_shattered(door)
 ## the gameplay collision authority; the rigid leaves only provide real hinge
 ## inertia/visual motion and are synchronised back to those mirrors.
 const CONFIG := preload("res://resources/demo_config.tres")
+const MECHANICS := preload("res://scripts/audio/mechanical_audio.gd")
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const KILL_CREDIT := preload("res://scripts/dream/player_kill_credit.gd")
 const MATERIAL: Material = preload("res://materials/dream3d/interiors_a_door_pixel_light_material.tres")
@@ -80,6 +81,7 @@ var leaf_width: float = 0.98
 var world_scale: float = DEFAULT_WORLD_SCALE
 var latched: bool = true
 var _push_sound_pending := false
+var _catch_armed := false
 
 var _anchors: Array[StaticBody3D] = []
 var _leaves: Array[RigidBody3D] = []
@@ -623,6 +625,8 @@ func _physics_process(delta: float) -> void:
 		_last_angles[index] = angle
 	if not any_swing:
 		_quiet_time += delta
+	if not latched and not locked and max_angle > deg_to_rad(12.0):
+		_catch_armed = true
 	_gameplay_open = max_angle >= deg_to_rad(door_open_collision_angle_degrees)
 	_sync_gameplay_collision()
 	if not locked and not latched and _impact_window_left <= 0.0 and max_angle < deg_to_rad(latch_closed_angle_degrees):
@@ -632,6 +636,9 @@ func _physics_process(delta: float) -> void:
 				all_slow = false
 				break
 		if all_slow:
+			if _catch_armed:
+				MECHANICS.cue(self, &"DoorCatch", MECHANICS.CATCH, Vector3.UP * door_height * .46, -18.0, 15.0)
+			_catch_armed = false
 			latched = true
 			_push_sound_pending = false
 			for leaf in _leaves:
@@ -680,6 +687,8 @@ func seal_encounter(value: bool) -> void:
 
 
 func set_locked(value: bool) -> void:
+	if value:
+		_catch_armed = false
 	locked = value
 	if locked:
 		_push_sound_pending = false

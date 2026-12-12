@@ -29,7 +29,9 @@ var _camera_origin: Vector3
 var _lens_energies: Dictionary[StandardMaterial3D, float] = {}
 var _lamp_power := -1.0
 var _roomtone := AudioStreamPlayer.new()
-var _foley := AudioStreamPlayer.new()
+var _foley := AudioStreamPlayer3D.new()
+var _lamp_position: Vector3
+var _chair_position: Vector3
 var _previous_title: String
 
 
@@ -48,6 +50,8 @@ func _ready() -> void:
 	_include_in_shot(chair)
 	_include_in_shot(patient)
 	var lamp: Node3D = room.get_node("Lighting/OverheadSurgicalBoom/LampOptics")
+	_lamp_position = lamp.global_position
+	_chair_position = chair.global_position + Vector3.UP * .85
 	_include_in_shot(lamp)
 	for part: GeometryInstance3D in lamp.find_children("*", "GeometryInstance3D", true, false):
 		if part.is_in_group(FIXTURES.GROUP):
@@ -90,7 +94,11 @@ func _ready() -> void:
 	_roomtone.bus = &"SFX"
 	_roomtone.volume_db = -12.0
 	add_child(_roomtone)
+	# The room model is disabled. The active shot owns the two point contacts.
 	_foley.bus = &"SFX"
+	_foley.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	_foley.max_distance = 36.0
+	_foley.panning_strength = 1.25
 	add_child(_foley)
 	dialogue.setup(shot, $DarkLeft, $DarkRight, reversal, _stage_command)
 	dialogue.run_cue(dialogue.first_line, &"on_start")
@@ -166,6 +174,7 @@ func _stage_command(command: String, args: PackedStringArray) -> void:
 
 
 func _sound(stream: AudioStream, db: float, pitch := 1.0) -> void:
+	_foley.global_position = _lamp_position if stream == RELAY else _chair_position
 	_foley.stream = stream
 	_foley.pitch_scale = pitch
 	_foley.volume_db = db

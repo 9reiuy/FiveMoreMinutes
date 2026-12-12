@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const DOCK := preload("res://scenes/levels/chapter_01/Chapter17UpperDock.tscn")
 const DIRECTOR := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock.gd")
+const WINDOW := preload("res://scripts/levels/chapter_01/upper_dock/upper_dock_window.gd")
 const PILLAR := preload("res://scripts/levels/chapter_01/lift_pillar_pass.gd")
 
 var scene: DIRECTOR
@@ -59,13 +60,7 @@ func warm_up() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	for cue in [
-		DIRECTOR.HOLD_START+DIRECTOR.ESCAPE.BREACH+.21,
-		DIRECTOR.HOLD_START+DIRECTOR.ESCAPE.INVITE,
-		DIRECTOR.HOLD_START,
-		DIRECTOR.SPOT_START+.25,
-		0.0,
-	]:
+	for cue in WINDOW.WARMUP_TIMES:
 		scene.pose_for_warmup(cue)
 		for frame in 4:
 			await RenderingServer.frame_post_draw

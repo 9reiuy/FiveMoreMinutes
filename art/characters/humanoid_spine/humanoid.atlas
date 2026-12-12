@@ -1,0 +1,574 @@
+humanoid.png
+size: 512, 512
+filter: Nearest, Nearest
+pma: false
+player/head_view_0
+  bounds: 1, 1, 32, 23
+player/chest_view_0
+  bounds: 35, 1, 32, 9
+player/head_view_0_blink
+  bounds: 69, 1, 32, 23
+player/head_view_0_closed
+  bounds: 103, 1, 32, 23
+player/head_view_1
+  bounds: 137, 1, 32, 23
+player/chest_view_1
+  bounds: 171, 1, 32, 9
+player/head_view_1_blink
+  bounds: 205, 1, 32, 23
+player/head_view_1_closed
+  bounds: 239, 1, 32, 23
+player/head_view_1_talk
+  bounds: 273, 1, 32, 23
+player/head_view_2
+  bounds: 307, 1, 32, 23
+player/chest_view_2
+  bounds: 341, 1, 32, 9
+player/head_view_2_blink
+  bounds: 375, 1, 32, 23
+player/head_view_2_closed
+  bounds: 409, 1, 32, 23
+player/head_view_2_talk
+  bounds: 443, 1, 32, 23
+player/head_view_3
+  bounds: 477, 1, 32, 23
+player/chest_view_3
+  bounds: 1, 26, 32, 9
+player/head_view_3_blink
+  bounds: 35, 26, 32, 23
+player/head_view_3_closed
+  bounds: 69, 26, 32, 23
+player/head_view_3_talk
+  bounds: 103, 26, 32, 23
+player/head_view_4
+  bounds: 137, 26, 32, 23
+player/chest_view_4
+  bounds: 171, 26, 32, 9
+player/head_view_4_blink
+  bounds: 205, 26, 32, 23
+player/head_view_4_closed
+  bounds: 239, 26, 32, 23
+player/head_view_5
+  bounds: 273, 26, 32, 23
+player/chest_view_5
+  bounds: 307, 26, 32, 9
+player/head_view_6
+  bounds: 341, 26, 32, 23
+player/chest_view_6
+  bounds: 375, 26, 32, 9
+player/head_view_7
+  bounds: 409, 26, 32, 23
+player/chest_view_7
+  bounds: 443, 26, 32, 9
+player/thigh_l_front
+  bounds: 477, 26, 4, 4
+player/shin_l_front
+  bounds: 483, 26, 4, 4
+player/foot_l_front
+  bounds: 489, 26, 4, 3
+player/hand_l_front
+  bounds: 495, 26, 5, 4
+player/thigh_r_front
+  bounds: 502, 26, 4, 4
+player/shin_r_front
+  bounds: 1, 51, 4, 4
+player/foot_r_front
+  bounds: 7, 51, 4, 3
+player/hand_r_front
+  bounds: 13, 51, 5, 4
+player/hair_l_strand_46_43
+  bounds: 20, 51, 4, 11
+player/hair_l_strand_46_43_flip
+  bounds: 26, 51, 4, 11
+player/shin_l_back
+  bounds: 32, 51, 4, 4
+player/foot_l_back
+  bounds: 38, 51, 4, 3
+player/shin_r_back
+  bounds: 44, 51, 4, 4
+player/hand_l_phone_closed
+  bounds: 50, 51, 6, 6
+player/hand_l_phone_open
+  bounds: 58, 51, 6, 8
+player/head_phone_read
+  bounds: 66, 51, 32, 22
+player/head_phone_read_alt
+  bounds: 100, 51, 32, 22
+player/hand_l_wave_0
+  bounds: 134, 51, 7, 7
+player/hand_l_wave_1
+  bounds: 143, 51, 7, 7
+player/hand_l_wave_2
+  bounds: 152, 51, 7, 7
+player/hand_r_wave_0
+  bounds: 161, 51, 7, 7
+player/hand_r_wave_1
+  bounds: 170, 51, 7, 7
+player/hand_r_wave_2
+  bounds: 179, 51, 7, 7
+player2/head_view_0
+  bounds: 188, 51, 32, 23
+player2/chest_view_0
+  bounds: 222, 51, 32, 9
+player2/head_view_0_blink
+  bounds: 256, 51, 32, 23
+player2/head_view_0_closed
+  bounds: 290, 51, 32, 23
+player2/head_view_0_talk
+  bounds: 324, 51, 32, 23
+player2/head_view_2
+  bounds: 358, 51, 32, 23
+player2/chest_view_2
+  bounds: 392, 51, 32, 9
+player2/head_view_2_blink
+  bounds: 426, 51, 32, 23
+player2/head_view_2_closed
+  bounds: 460, 51, 32, 23
+player2/head_view_2_talk
+  bounds: 1, 76, 32, 23
+player2/head_view_3
+  bounds: 35, 76, 32, 23
+player2/chest_view_3
+  bounds: 69, 76, 32, 9
+player2/head_view_3_blink
+  bounds: 103, 76, 32, 23
+player2/head_view_3_closed
+  bounds: 137, 76, 32, 23
+player2/head_view_3_talk
+  bounds: 171, 76, 32, 23
+player2/head_view_5
+  bounds: 205, 76, 32, 23
+player2/chest_view_5
+  bounds: 239, 76, 32, 9
+player2/head_view_6
+  bounds: 273, 76, 32, 23
+player2/chest_view_6
+  bounds: 307, 76, 32, 9
+player2/head_view_7
+  bounds: 341, 76, 32, 23
+player2/chest_view_7
+  bounds: 375, 76, 32, 9
+player2/hair_l_front
+  bounds: 409, 76, 3, 15
+player2/hair_r_front
+  bounds: 414, 76, 3, 16
+player2/thigh_l_front
+  bounds: 419, 76, 5, 4
+player2/shin_l_front
+  bounds: 426, 76, 5, 4
+player2/foot_l_front
+  bounds: 433, 76, 5, 3
+player2/hand_l_front
+  bounds: 440, 76, 5, 4
+player2/thigh_r_front
+  bounds: 447, 76, 5, 4
+player2/shin_r_front
+  bounds: 454, 76, 5, 4
+player2/foot_r_front
+  bounds: 461, 76, 5, 3
+player2/hand_r_front
+  bounds: 468, 76, 5, 4
+player2/hair_l_strand_36_44
+  bounds: 475, 76, 3, 19
+player2/hair_l_strand_36_44_flip
+  bounds: 480, 76, 3, 19
+player2/hair_l_strand_37_70_flip
+  bounds: 485, 76, 3, 15
+player2/hair_l_strand_34_106
+  bounds: 490, 76, 5, 20
+player2/hair_l_strand_34_106_flip
+  bounds: 497, 76, 5, 20
+player2/hair_r_strand_57_42
+  bounds: 504, 76, 4, 22
+player2/hair_r_strand_57_42_flip
+  bounds: 1, 101, 4, 22
+player2/hair_r_strand_56_70_flip
+  bounds: 7, 101, 3, 16
+player2/hair_r_strand_57_106
+  bounds: 12, 101, 5, 21
+player2/hair_r_strand_57_106_flip
+  bounds: 19, 101, 5, 21
+player2/hair_r_strand_57_138
+  bounds: 26, 101, 5, 21
+player2/hair_r_strand_57_138_flip
+  bounds: 33, 101, 5, 21
+player2/thigh_l_back
+  bounds: 40, 101, 5, 4
+player2/foot_l_back
+  bounds: 47, 101, 5, 3
+player2/thigh_r_back
+  bounds: 54, 101, 5, 4
+player2/shin_r_back
+  bounds: 61, 101, 5, 4
+player2/foot_r_back
+  bounds: 68, 101, 5, 3
+player2/hand_l_phone_closed
+  bounds: 75, 101, 6, 6
+player2/hand_l_phone_open
+  bounds: 83, 101, 6, 8
+player2/head_phone_read
+  bounds: 91, 101, 32, 22
+player2/head_phone_read_alt
+  bounds: 125, 101, 32, 22
+player2/hand_l_wave_0
+  bounds: 159, 101, 7, 7
+player2/hand_l_wave_1
+  bounds: 168, 101, 7, 7
+player2/hand_l_wave_2
+  bounds: 177, 101, 7, 7
+player2/hand_r_wave_0
+  bounds: 186, 101, 7, 7
+player2/hand_r_wave_1
+  bounds: 195, 101, 7, 7
+player2/hand_r_wave_2
+  bounds: 204, 101, 7, 7
+employee/head_front
+  bounds: 213, 101, 32, 23
+employee/chest_front
+  bounds: 247, 101, 32, 9
+employee/head_blink
+  bounds: 281, 101, 32, 23
+employee/chest_blink
+  bounds: 315, 101, 32, 9
+employee/head_closed
+  bounds: 349, 101, 32, 23
+employee/chest_closed
+  bounds: 383, 101, 32, 9
+employee/head_back
+  bounds: 417, 101, 32, 23
+employee/chest_back
+  bounds: 451, 101, 32, 9
+employee/thigh_l_front
+  bounds: 485, 101, 4, 4
+employee/shin_l_front
+  bounds: 491, 101, 4, 4
+employee/foot_l_front
+  bounds: 497, 101, 4, 3
+employee/hand_l_front
+  bounds: 503, 101, 5, 4
+employee/thigh_r_front
+  bounds: 1, 126, 4, 4
+employee/shin_r_front
+  bounds: 7, 126, 4, 4
+employee/foot_r_front
+  bounds: 13, 126, 4, 3
+employee/hand_r_front
+  bounds: 19, 126, 5, 4
+engineer/head_front
+  bounds: 26, 126, 32, 23
+engineer/chest_front
+  bounds: 60, 126, 32, 9
+engineer/head_blink
+  bounds: 94, 126, 32, 23
+engineer/head_closed
+  bounds: 128, 126, 32, 23
+engineer/head_back
+  bounds: 162, 126, 32, 23
+engineer/chest_back
+  bounds: 196, 126, 32, 9
+engineer/accessory_helmet
+  bounds: 230, 126, 29, 21
+engineer/thigh_l_front
+  bounds: 261, 126, 4, 4
+engineer/shin_l_front
+  bounds: 267, 126, 4, 4
+engineer/foot_l_front
+  bounds: 273, 126, 4, 3
+engineer/hand_l_front
+  bounds: 279, 126, 5, 4
+engineer/thigh_r_front
+  bounds: 286, 126, 4, 4
+engineer/shin_r_front
+  bounds: 292, 126, 4, 4
+engineer/foot_r_front
+  bounds: 298, 126, 4, 3
+engineer/hand_r_front
+  bounds: 304, 126, 5, 4
+engineer/hand_l_wave_0
+  bounds: 311, 126, 7, 7
+engineer/hand_l_wave_1
+  bounds: 320, 126, 7, 7
+engineer/hand_l_wave_2
+  bounds: 329, 126, 7, 7
+engineer/hand_r_wave_0
+  bounds: 338, 126, 7, 7
+engineer/hand_r_wave_1
+  bounds: 347, 126, 7, 7
+engineer/hand_r_wave_2
+  bounds: 356, 126, 7, 7
+scientist/head_front
+  bounds: 365, 126, 32, 23
+scientist/chest_front
+  bounds: 399, 126, 32, 9
+scientist/head_blink
+  bounds: 433, 126, 32, 23
+scientist/chest_blink
+  bounds: 467, 126, 32, 9
+scientist/head_closed
+  bounds: 1, 151, 32, 23
+scientist/chest_closed
+  bounds: 35, 151, 32, 9
+scientist/head_back
+  bounds: 69, 151, 32, 23
+scientist/chest_back
+  bounds: 103, 151, 32, 9
+scientist/thigh_l_front
+  bounds: 137, 151, 4, 4
+scientist/shin_l_front
+  bounds: 143, 151, 4, 4
+scientist/foot_l_front
+  bounds: 149, 151, 4, 3
+scientist/hand_l_front
+  bounds: 155, 151, 5, 4
+scientist/thigh_r_front
+  bounds: 162, 151, 4, 4
+scientist/shin_r_front
+  bounds: 168, 151, 4, 4
+scientist/foot_r_front
+  bounds: 174, 151, 4, 3
+scientist/hand_r_front
+  bounds: 180, 151, 5, 4
+scientist2/head_front
+  bounds: 187, 151, 32, 23
+scientist2/chest_front
+  bounds: 221, 151, 32, 9
+scientist2/head_blink
+  bounds: 255, 151, 32, 23
+scientist2/head_closed
+  bounds: 289, 151, 32, 23
+scientist2/head_back
+  bounds: 323, 151, 32, 23
+scientist2/chest_back
+  bounds: 357, 151, 32, 9
+waitress/head_front
+  bounds: 391, 151, 32, 23
+waitress/chest_front
+  bounds: 425, 151, 32, 9
+waitress/head_blink
+  bounds: 459, 151, 32, 23
+waitress/chest_blink
+  bounds: 1, 176, 32, 9
+waitress/head_closed
+  bounds: 35, 176, 32, 23
+waitress/chest_closed
+  bounds: 69, 176, 32, 9
+waitress/head_back
+  bounds: 103, 176, 32, 23
+waitress/chest_back
+  bounds: 137, 176, 32, 9
+waitress/thigh_l_front
+  bounds: 171, 176, 4, 4
+waitress/shin_l_front
+  bounds: 177, 176, 4, 4
+waitress/hand_l_front
+  bounds: 183, 176, 5, 4
+waitress/thigh_r_front
+  bounds: 190, 176, 4, 4
+waitress/shin_r_front
+  bounds: 196, 176, 4, 4
+waitress/hand_r_front
+  bounds: 202, 176, 5, 4
+waitress/hand_l_wave_0
+  bounds: 209, 176, 7, 7
+waitress/hand_l_wave_1
+  bounds: 218, 176, 7, 7
+waitress/hand_l_wave_2
+  bounds: 227, 176, 7, 7
+waitress/hand_r_wave_0
+  bounds: 236, 176, 7, 7
+waitress/hand_r_wave_1
+  bounds: 245, 176, 7, 7
+waitress/hand_r_wave_2
+  bounds: 254, 176, 7, 7
+tourist/head_front
+  bounds: 263, 176, 32, 23
+tourist/chest_front
+  bounds: 297, 176, 32, 9
+tourist/head_blink
+  bounds: 331, 176, 32, 23
+tourist/head_closed
+  bounds: 365, 176, 32, 23
+tourist/head_back
+  bounds: 399, 176, 32, 23
+tourist/chest_back
+  bounds: 433, 176, 32, 9
+tourist/thigh_l_front
+  bounds: 467, 176, 4, 4
+tourist/shin_l_front
+  bounds: 473, 176, 4, 4
+tourist/foot_l_front
+  bounds: 479, 176, 4, 3
+tourist/hand_l_front
+  bounds: 485, 176, 5, 4
+tourist/thigh_r_front
+  bounds: 492, 176, 4, 4
+tourist/shin_r_front
+  bounds: 498, 176, 4, 4
+tourist/foot_r_front
+  bounds: 504, 176, 4, 3
+tourist/hand_r_front
+  bounds: 1, 201, 5, 4
+tourist/hand_l_wave_0
+  bounds: 8, 201, 7, 7
+tourist/hand_l_wave_1
+  bounds: 17, 201, 7, 7
+tourist/hand_l_wave_2
+  bounds: 26, 201, 7, 7
+tourist/hand_r_wave_0
+  bounds: 35, 201, 7, 7
+tourist/hand_r_wave_1
+  bounds: 44, 201, 7, 7
+tourist/hand_r_wave_2
+  bounds: 53, 201, 7, 7
+tourist2/head_front
+  bounds: 62, 201, 32, 23
+tourist2/chest_front
+  bounds: 96, 201, 32, 9
+tourist2/head_blink
+  bounds: 130, 201, 32, 23
+tourist2/head_closed
+  bounds: 164, 201, 32, 23
+tourist2/head_back
+  bounds: 198, 201, 32, 23
+tourist2/chest_back
+  bounds: 232, 201, 32, 9
+tourist2/thigh_l_front
+  bounds: 266, 201, 4, 4
+tourist2/shin_l_front
+  bounds: 272, 201, 4, 4
+tourist2/foot_l_front
+  bounds: 278, 201, 4, 3
+tourist2/hand_l_front
+  bounds: 284, 201, 5, 4
+tourist2/thigh_r_front
+  bounds: 291, 201, 4, 4
+tourist2/shin_r_front
+  bounds: 297, 201, 4, 4
+tourist2/foot_r_front
+  bounds: 303, 201, 4, 3
+tourist2/hand_r_front
+  bounds: 309, 201, 5, 4
+tourist2/hand_l_wave_0
+  bounds: 316, 201, 7, 7
+tourist2/hand_l_wave_1
+  bounds: 325, 201, 7, 7
+tourist2/hand_l_wave_2
+  bounds: 334, 201, 7, 7
+tourist2/hand_r_wave_0
+  bounds: 343, 201, 7, 7
+tourist2/hand_r_wave_1
+  bounds: 352, 201, 7, 7
+tourist2/hand_r_wave_2
+  bounds: 361, 201, 7, 7
+manager/head_front
+  bounds: 370, 201, 32, 23
+manager/chest_front
+  bounds: 404, 201, 32, 9
+manager/head_blink
+  bounds: 438, 201, 32, 23
+manager/chest_blink
+  bounds: 472, 201, 32, 9
+manager/head_closed
+  bounds: 1, 226, 32, 23
+manager/chest_closed
+  bounds: 35, 226, 32, 9
+manager/head_back
+  bounds: 69, 226, 32, 23
+manager/chest_back
+  bounds: 103, 226, 32, 9
+manager/thigh_l_front
+  bounds: 137, 226, 4, 4
+manager/shin_l_front
+  bounds: 143, 226, 4, 4
+manager/thigh_r_front
+  bounds: 149, 226, 4, 4
+manager/shin_r_front
+  bounds: 155, 226, 4, 4
+reception/head_front
+  bounds: 161, 226, 32, 32
+reception/chest_front
+  bounds: 195, 226, 11, 8
+reception/head_blink
+  bounds: 208, 226, 32, 32
+reception/head_closed
+  bounds: 242, 226, 32, 32
+reception/thigh_l_front
+  bounds: 276, 226, 4, 4
+reception/shin_l_front
+  bounds: 282, 226, 4, 4
+reception/foot_l_front
+  bounds: 288, 226, 4, 3
+reception/hand_l_front
+  bounds: 294, 226, 5, 4
+reception/thigh_r_front
+  bounds: 301, 226, 4, 4
+reception/shin_r_front
+  bounds: 307, 226, 4, 4
+reception/foot_r_front
+  bounds: 313, 226, 4, 3
+reception/hand_r_front
+  bounds: 319, 226, 5, 4
+reception/hand_l_wave_0
+  bounds: 326, 226, 7, 7
+reception/hand_l_wave_1
+  bounds: 335, 226, 7, 7
+reception/hand_l_wave_2
+  bounds: 344, 226, 7, 7
+reception/hand_r_wave_0
+  bounds: 353, 226, 7, 7
+reception/hand_r_wave_1
+  bounds: 362, 226, 7, 7
+reception/hand_r_wave_2
+  bounds: 371, 226, 7, 7
+metro_boss/head_front
+  bounds: 380, 226, 32, 32
+metro_boss/chest_front
+  bounds: 414, 226, 10, 9
+metro_boss/head_blink
+  bounds: 426, 226, 32, 32
+metro_boss/head_closed
+  bounds: 460, 226, 32, 32
+metro_boss/thigh_l_front
+  bounds: 494, 226, 4, 4
+metro_boss/shin_l_front
+  bounds: 500, 226, 4, 4
+metro_boss/foot_l_front
+  bounds: 506, 226, 4, 3
+metro_boss/thigh_r_front
+  bounds: 1, 260, 4, 4
+metro_boss/shin_r_front
+  bounds: 7, 260, 4, 4
+metro_boss/foot_r_front
+  bounds: 13, 260, 4, 3
+mannequin/head_front
+  bounds: 19, 260, 32, 32
+mannequin/chest_front
+  bounds: 53, 260, 11, 8
+mannequin/thigh_l_front
+  bounds: 66, 260, 4, 4
+mannequin/shin_l_front
+  bounds: 72, 260, 4, 4
+mannequin/foot_l_front
+  bounds: 78, 260, 4, 3
+mannequin/hand_l_front
+  bounds: 84, 260, 5, 4
+mannequin/thigh_r_front
+  bounds: 91, 260, 4, 4
+mannequin/shin_r_front
+  bounds: 97, 260, 4, 4
+mannequin/foot_r_front
+  bounds: 103, 260, 4, 3
+mannequin/hand_r_front
+  bounds: 109, 260, 5, 4
+mannequin/hand_l_wave_0
+  bounds: 116, 260, 7, 7
+mannequin/hand_l_wave_1
+  bounds: 125, 260, 7, 7
+mannequin/hand_l_wave_2
+  bounds: 134, 260, 7, 7
+mannequin/hand_r_wave_0
+  bounds: 143, 260, 7, 7
+mannequin/hand_r_wave_1
+  bounds: 152, 260, 7, 7
+mannequin/hand_r_wave_2
+  bounds: 161, 260, 7, 7

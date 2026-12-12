@@ -14,8 +14,8 @@ var clearance_failure := Vector2.INF
 var climbed_ramp := false
 
 func _initialize() -> void:
-	create_timer(210.0).timeout.connect(func() -> void:
-		push_error("Chapter 1 route test exceeded 210s")
+	create_timer(330.0).timeout.connect(func() -> void:
+		push_error("Chapter 1 route test exceeded 330s")
 		quit(2)
 	)
 	call_deferred("run")
@@ -37,7 +37,13 @@ func observe_crawler() -> void:
 	if not is_instance_valid(model): return
 	var p := Vector2(model.position.x,model.position.z)
 	vehicle_frames += 1
-	if clearance_failure==Vector2.INF and not PLAN.crawler_clear(p,world.vehicle_obstacles): clearance_failure=p
+	if clearance_failure==Vector2.INF and not PLAN.crawler_clear(p,world.vehicle_obstacles):
+		var jumping := is_instance_valid(world.crawler_motion) and world.crawler_motion.jump==WORLD.CRAWLER_MOTION.Jump.FLIGHT
+		var cut: Dictionary = PLAN.CHASE_JUMPS[1]
+		var in_gap := p.distance_to(Geometry2D.get_closest_point_to_segment(p,cut.takeoff,cut.landing))<.4
+		if not (jumping and in_gap and model.position.y>0.):
+			clearance_failure=p
+			print("Ground clearance lost at ",p," y=",model.position.y," flight=",jumping)
 	if model.position.y>1.0 and model.position.y<6.0 and model.rotation.x<-.20 and model.is_visible_in_tree(): climbed_ramp=true
 
 func interact() -> void:
@@ -116,6 +122,192 @@ func via(points: Array,label: String) -> void:
 		if not await walk(p): ok = false; break
 	check(ok,label)
 
+func clear_bridge_post(exhaust_reserve := false) -> void:
+	var motor = world.blockout.service_bridge
+	var well: Rect2 = PLAN.LOWER.winch_well
+	check(well.get_area()>=300. and well.has_point(motor.HANDLE) and well.position.y-PLAN.LOWER.receiving.end.y>=7. and well.end.x<PLAN.LOWER.search.position.x-9.,"the west switch room admits the player")
+	check(PLAN.LOWER.power_link.position.y-PLAN.LOWER.landing.end.y>=1.5,"even the feeder corridor clears the exit landing")
+	for key in PLAN.VISIT_ROOMS[PLAN.Visit.FREIGHT]:
+		for room in ["winch_well","power_link","power_bend","salvage_garage","salvage_entry","salvage_yard","salvage_turn","transfer_bay"]:
+			check(not PLAN.LOWER[room].intersects(PLAN.LOWER[key]),room+" stays clear of "+key)
+	for room in ["salvage_garage","salvage_entry","salvage_yard","salvage_turn","transfer_bay"]:
+		check(not PLAN.LOWER[room].intersects(PLAN.CUT_DECK) and not PLAN.LOWER[room].intersects(PLAN.CUT_MOUTH),"no intrusion into the crawler shortcut in "+room)
+	check(motor.phase==motor.Phase.STANDBY and motor.barriers.BridgeWell.blocked and motor.deck.position.y< -1.,"the unpowered platform starts down")
+	check(motor.entrance.roof.visible and motor.barriers.SupplyEntrance.blocked,"the switchroom and cable corridor are masked and sealed")
+	await via([Vector2(-8.6,11.32),Vector2(-11.73,12.32)],"inspect the closed shutter first")
+	await interact()
+	check(motor.phase==motor.Phase.STANDBY and world.warehouse_squads.is_empty(),"approaching the left shutter cannot start combat")
+	await via([Vector2(3.48,11.72)],"approach the call column to the right")
+	Input.action_press("move_right")
+	for tick in 32:
+		if motor.phase==motor.Phase.REVEAL: break
+		await physics_frame
+	Input.action_release("move_right")
+	await frames(8)
+	check(motor.phase==motor.Phase.REVEAL and not world._can_enter_next() and motor.entrance.roof.visible and not world.player.movement_enabled,"see the failed lift before the supply corridor opens")
+	var guarded := false
+	var opening := false
+	for i in 250:
+		if motor.phase!=motor.Phase.REVEAL: break
+		if motor.entrance.opened>.22 and motor.entrance.opened<.93:
+			opening = not motor.entrance.roof.visible and motor.barriers.SupplyEntrance.blocked
+		if is_instance_valid(motor.caption) and motor.caption.is_visible_in_tree() and motor.caption.modulate.a>0.:
+			guarded = world.warehouse_squads[motor.POST].all(func(u): return not u.hostile)
+		await physics_frame
+	check(opening and guarded,"the slats retract before the threshold clears and the visible sentry waits for camera return")
+	check(motor.phase==motor.Phase.CUT and motor.stalled and motor.entrance.opened==1. and not motor.barriers.SupplyEntrance.blocked and world.player.movement_enabled,"return control with the left opening clear")
+	check(not world.warehouse_squads.has(motor.RELIEF),"no reinforcements through the inner shutter")
+	await interact()
+	check(not motor.done and motor.travel==0. and motor.deck.position.y< -1. and motor.barriers.WestLeaf.blocked,"early interaction cannot power the bridge")
+	if exhaust_reserve: motor.reserve_left=.05
+	for key in [motor.POST,motor.RELIEF]:
+		if key==motor.RELIEF:
+			for frame in 130:
+				if not motor.barriers.WestLeaf.blocked: break
+				await physics_frame
+			check(motor.stalled and not motor.barriers.WestLeaf.blocked and not world.staff_story.rail_power,"the side curtain opens once and the breaker stays locked")
+		var actors: Array = world.warehouse_squads.get(key,[])
+		check(actors.size()==2 and actors.all(func(u): return is_instance_valid(u) and u.room_runtime_active and u.hostile),"active bridge group "+key)
+		for unit in actors:
+			if not is_instance_valid(unit): continue
+			for n in 2:
+				if not unit.dead: world.resolve_player_hit(unit,10000,world.player.global_position)
+		await frames(6)
+	await via([Vector2(-11.49,12.58),Vector2(-19.45,13.12),Vector2(-19.45,19.5),Vector2(-31.76,19.5),Vector2(-31.76,27.5)],"reach the local breaker past the generator")
+	check(world.staff_story.rail_power and world.staff_story.reserve_power!=exhaust_reserve,"power is unlocked even without reserve")
+	check(motor.phase==motor.Phase.SWITCH and motor.barriers.BridgeWell.blocked,"clearing the watch leaves a single manual restart")
+	check(world.blockout.aftershock.spilled>0,"the shutter and lift impacts shake their surroundings")
+
+func start_bridge() -> void:
+	var motor = world.blockout.service_bridge
+	await interact()
+	await frames(22)
+	check(motor.phase==motor.Phase.LIFT and motor.travel>0. and motor.barriers.BridgeWell.blocked,"one tap starts the motor, walkable only when level")
+	await via([Vector2(-31.76,19.45),Vector2(-19.45,19.45),Vector2(-19.45,13.12),Vector2(-11.64,12.53),Vector2(5.25,11.7)],"follow the energized cable to the span")
+	await frames(55)
+	check(motor.done and motor.echoed and not motor.barriers.BridgeWell.blocked and world._can_enter_next(),"the winch latches without holding the key")
+	check(world.staff_story.snapshot().bridge_ready,"the bridge state survives a save")
+
+func rescue_worker(retry := false) -> void:
+	var bay = world.blockout.transfer
+	var aisle = bay.yard
+	var box_at: Transform3D = bay.release_station.transform
+	var locked: float = bay.release_lock.position.z
+	check(bay.release_station.visible and bay.release_station.position.y==0. and bay.RELEASE_BASE.end.x<bay.JAM.position.x and world.blockout.fixture_barriers.has(bay.RELEASE_BASE),"the switch is already mounted beside the left rack, clear of the truck lane")
+	check(bay.EXIT.position.x-bay.ENTRY.end.x>1.25 and bay.ENTRY.position.y-bay.EXIT.end.y>2.,"lift jamb is separated from the orthogonal service leaf by a solid corner")
+	check(bay.barriers.RescueGate.blocked and not bay.breached,"the shock jams the cargo gate")
+	await via([Vector2(31.55,42.15),Vector2(31.55,45.78),Vector2(26.38,45.78)],"pass the fallen rack through the staff room")
+	check(aisle.dropped and aisle.barriers.SpilledRack.blocked and aisle.barriers.Jam.blocked,"both blockages have physical collision")
+	Input.action_press("pickup_weapon")
+	await frames(15)
+	Input.action_release("pickup_weapon")
+	check(not aisle.engaged and aisle.hoisted==0. and not bay.breached,"no remote control under the moving hook")
+	await via([Vector2(24.44,45.78)],"stand in front of the operating desk")
+	await interact()
+	var hint = aisle.key_hint
+	check(hint.is_visible_in_tree() and hint.keyboard_layout==&"crane" and hint.key_icons.size==Vector2(68,16) and not hint.content.visible and aisle.hold_caption==null,"only the tutorial E + A D keycaps appear over the crane operator")
+	check(not aisle.raised and not bay.cleared,"a tap cannot clear the load")
+	var origin := world._feet()
+	var shift := "move_left" if retry else "move_right"
+	Input.action_press("pickup_weapon")
+	await frames(25)
+	check(hint._key_frame==1,"holding the interaction key lights E alone")
+	Input.action_press(shift)
+	await frames(29)
+	check(hint._key_frame==(2 if retry else 3),"holding E lights only the chosen horizontal direction")
+	Input.action_release(shift)
+	Input.action_release("pickup_weapon")
+	await frames(4)
+	var parked: float = aisle.crate_x
+	await frames(15)
+	check(not aisle.engaged and not aisle.raised and absf(parked-aisle.HOOK_X)>1. and is_equal_approx(parked,aisle.crate_x) and is_equal_approx(parked,aisle.hoist.position.x),"releasing holds the hook on the cable")
+	check(world._feet().distance_to(origin)<.15 and not world.player.scripted_locomotion_active,"controls move the hoist while the operator stays by the lever")
+	Input.action_press("pickup_weapon")
+	await frames(3)
+	Input.action_press(shift)
+	for i in 112:
+		if aisle.raised: break
+		await physics_frame
+	Input.action_release(shift)
+	Input.action_release("pickup_weapon")
+	await frames(4)
+	check(aisle.raised and not aisle.barriers.Jam.blocked and bay.barriers.RescueGate.blocked,"parking on either bed opens the garage only")
+	check(not hint.visible,"completing the crane move dismisses the keycaps")
+	await via([Vector2(21.05,45.78),Vector2(21.05,38.5),Vector2(22.19,28.6),aisle.SEAT],"walk through the cleared aisle to the driver's seat")
+	await interact()
+	var truck = aisle.truck
+	check(is_instance_valid(truck) and truck.driver==world.player and not bay.breached,"boarding does not open the gate")
+	if not is_instance_valid(truck): return
+	if retry:
+		Input.action_press("move_up")
+		await frames(38)
+		Input.action_release("move_up")
+		truck.take_damage(truck.hp)
+		await frames(66)
+		check(bay.retries==1 and world._feet().distance_to(aisle.SEAT)<.4 and not truck.destroyed and aisle.raised and not is_instance_valid(truck.driver),"vehicle loss resets the forklift and preserves hoist progress")
+		await interact()
+		check(truck.driver==world.player,"board the reset vehicle")
+		# Neither partial throttle nor a flat-out sprint should outrun the rack.
+		for throttle: float in [.85,1.]:
+			var before: int = bay.retries
+			var outside: bool = aisle.road.outer
+			Input.action_press("move_up",throttle)
+			for tick in 275:
+				if aisle.road.crushed: break
+				await physics_frame
+			Input.action_release("move_up")
+			check(aisle.road.crushed and truck.pinned and not bay.breached,"a straight drive is caught at the first collapse before the crane")
+			await frames(64)
+			check(bay.retries==before+1 and aisle.road.outer!=outside and not truck.pinned and aisle.raised and world._feet().distance_to(aisle.SEAT)<.4,"a crush resets the fork and changes the next drop without repeating the hoist")
+			await interact()
+			check(truck.driver==world.player,"remount after the falling rack")
+	check(aisle.road.cleared==0 and not aisle.barriers.Toppled.blocked,"the route is intact when boarding")
+	var brushed := false
+	var warned := false
+	var cover_opened := false
+	var visible_when_blocked := true
+	for i in 2150:
+		if aisle.barriers.LooseLift.blocked and aisle.road.hoist.body.transparency>0.: visible_when_blocked = false
+		if aisle.road.lifted and aisle.road.hoist.body.transparency>.8: cover_opened = true
+		if aisle.road.garage.warning.visible and not aisle.barriers.BayLoad.blocked: warned = true
+		if truck.parked: break
+		if retry and not brushed and int(truck.get_meta(&"test_mark",0))==18:
+			preload("res://tests/support/world_walk_input.gd").release()
+			Input.action_press("move_up",.25)
+			if truck.bump_delay>0.:
+				brushed = true
+				check(not bay.breached and bay.barriers.RescueGate.blocked,"a slow bump cannot unlatch the door")
+				Input.action_release("move_up")
+				Input.action_press("move_down")
+				await frames(62)
+				Input.action_release("move_down")
+		else:
+			preload("res://tests/support/rescue_drive.gd").advance(truck)
+		await physics_frame
+	check(warned and aisle.road.cleared==6 and aisle.barriers.BayLoad.blocked and aisle.barriers.Toppled.blocked and aisle.barriers.Crossbeam.blocked,"six distinct events with the entry slalom and final corner physically blocked")
+	check(aisle.barriers.SecondInside.blocked==aisle.barriers.Outside.blocked and aisle.barriers.SecondOutside.blocked==aisle.barriers.Inside.blocked,"the next load blocks the lane the first load left open")
+	check(truck.get_meta(&"braked",false) and aisle.road.lifts>=1 and aisle.road.passed and not aisle.barriers.LooseLift.blocked,"brake ahead of the moving chain hoist and cross during the opening")
+	check(visible_when_blocked and cover_opened and aisle.road.hoist.body.transparency==0.,"the hoist clears the camera only while the truck passes underneath")
+	check(aisle.barriers.Inside.blocked!=aisle.barriers.Outside.blocked and aisle.barriers.Outside.blocked==retry,"alternate lane stays open after the cross-aisle drop")
+	if retry: check(brushed,"test the low-speed warning and reversing before the second approach")
+	preload("res://tests/support/world_walk_input.gd").release()
+	check(truck.parked and bay.breached and bay.barriers.CrewLiftShutter.blocked,"fork impact opens the cargo gate before the crew lift")
+	check(bay.release_station.visible and bay.release_station.transform==box_at and bay.release_lock.position.z==locked and bay.pull==0.,"the fixed handle stays locked through retries and initial contact")
+	await frames(40)
+	check(bay.moving and not bay.barriers.RescueGate.blocked and not bay.cleared and not is_instance_valid(truck.driver),"safe exit and guide release follow actual contact")
+	check(bay.release_station.visible and bay.release_station.transform==box_at and bay.release_lock.position.z<locked and bay.pull==0. and bay.barriers.ServiceLeaf.blocked,"the gate retracts the lever stop without moving the switch or lifting the clinic shutter")
+	check(world.blockout.evacuation.helper_pose.applied and not world._kind_worker_intro.brace.applied,"the second worker carries the rail while the guide runs to the release")
+	await via([Vector2(world._feet().x,38.35),Vector2(40.42,36.1),Vector2(39.5,33.3)],"meet the guide through the breached gate")
+	var pulled_outside := false
+	for i in 240:
+		if bay.cleared: break
+		if bay.pull>0. and bay.pull<1. and bay.guide.distance_to(bay.RELEASE_POINT)<.04 and bay.guide.y>bay.JAM.end.y:
+			pulled_outside = true
+		await physics_frame
+	check(pulled_outside and bay.release_station.transform==box_at and bay.release_station.visible,"the guide reaches out to the original yard switch before the shutter opens")
+	check(bay.cleared and bay.pull==1. and bay.returning and bay.guide.distance_to(bay.START_SPOT)<.06,"worker pulls the release and returns to his own evacuation slot")
+	check(bay.retries==(3 if retry else 0),"only the vehicle loss and the two direct hits cause retries")
+
 func check_black_wall() -> void:
 	var art = world.blockout
 	for wall: MeshInstance3D in art.wall_root.find_children("Wall*","MeshInstance3D",true,false):
@@ -151,7 +343,8 @@ func visit_security_room() -> void:
 	await capture("01d-records")
 	await via([Vector2(-5.5,-17.6),Vector2(-5.5,-18.4)],"return from records to the northern exit aisle")
 	await frames(22)
-	check(world.blockout.threshold_open==0.0,"the recessed shutter is visible from the monitoring aisle")
+	var expected := 1.0 if world.staff_story.monitoring_shutter_open else 0.0
+	check(is_equal_approx(world.blockout.threshold_open,expected),"the monitoring shutter reflects the persistent 206 decision")
 	await capture("01e-west-recess")
 
 func cross_passage(id: int, roll_through := false) -> void:
@@ -201,7 +394,7 @@ func fire_at(target: Node2D,until_defeated: bool=false) -> bool:
 	var old: float = target.current_health
 	var shooter := world.player
 	var pointer := InputEventMouseMotion.new()
-	pointer.position = current_scene.presentation.content_rect.get_center()
+	pointer.position = current_scene.content_rect.get_center()
 	root.push_input(pointer,true)
 	if not InputMap.has_action("attack"): InputMap.add_action("attack")
 	var muzzle: Vector2 = shooter.get_projectile_origin()
@@ -307,7 +500,16 @@ func sample(label: String) -> Dictionary:
 	sorted.sort()
 	return {"area":label,"count":raw.size(),"p50_ms":sorted[44],"p95_ms":sorted[85],"p99_ms":sorted[89],"max_ms":sorted[-1],"frames_ms":raw}
 
+func _silence_check() -> bool:
+	if AudioServer.is_bus_mute(0) and root.get_node("SettingsManager").get_volume(&"master_volume")==0: return true
+	AudioServer.set_bus_mute(0,true)
+	push_error("A private muted test profile is required.")
+	quit(3)
+	return false
+
 func run() -> void:
+	if not _silence_check(): return
+	root.get_node("SettingsManager").settings_loaded.connect(_silence_check)
 	evidence = OS.get_environment("H06_EVIDENCE")
 	if evidence.is_empty(): evidence = "user://h06_whitebox_test"
 	DirAccess.make_dir_recursive_absolute(evidence)
@@ -316,7 +518,7 @@ func run() -> void:
 	check(change_scene_to_file(LAB)==OK,"launch chapter through GameTestLab")
 	await scene_changed
 	await frames(5)
-	world = current_scene.presentation.world
+	world = current_scene.world
 	physics_frame.connect(observe_crawler)
 	var metrics := []
 	check(world.stage==WORLD.Stage.GALLERY and world.player.has_any_weapon(),"entry has the real player and a weapon")
@@ -373,7 +575,7 @@ func run() -> void:
 	world.player.force_hazard_death(&"test_unentered_passage")
 	check(await press_restart(KEY_R),"retry while the unseen western room is preparing")
 	await frames(5)
-	world = current_scene.presentation.world
+	world = current_scene.world
 	check(world.blockout.region==PLAN.Region.GALLERY and world.discovered and world.wave.is_empty(),"retry restores the red gallery and optional discovery")
 	check(not is_instance_valid(pending.get_ref()) and not is_instance_valid(pending_floor.get_ref()),"retry releases the unrevealed room")
 	await cross_passage(0)
@@ -430,17 +632,23 @@ func run() -> void:
 	await capture("02c-empty-bay")
 	check(not world.blockout.closed.cargo_access and world._nearby_console(PLAN.RELAY_CONSOLE).is_empty(),
 		"the south exit is already open with no console interaction")
-	await via([Vector2(.5,7.9),Vector2(.5,10.4)],"follow the south arrow to the freight threshold")
+	if world.blockout.visit!=PLAN.Visit.EMPTY_HANGAR:
+		push_error("The west wing route ended before the bridge post.")
+		quit(1)
+		return
+	await clear_bridge_post()
+	await start_bridge()
+	await via([Vector2(5.25,11.7),Vector2(19.75,11.7)],"cross the service span to the east landing")
 	await cross_passage(2)
 	check(world.checkpoint==WORLD.Save.TRANSFER,"walking through the south exit records the transfer checkpoint")
-	check(world.blockout.windows.has("west_bank") and world.blockout.windows.west_bank.started,"walking through the middle of the freight door starts the dispatch vignette")
-	await via([Vector2(2.4,16.02)],"see the dispatch crew evacuate the freight entrance before the chase")
+	await via([Vector2(19.75,18.85),Vector2(12.,18.85),Vector2(5.,18.85)],"approach the shutter from the service landing")
+	check(world.blockout.windows.has("west_bank") and world.blockout.windows.west_bank.started,"reaching the west bank starts the dispatch vignette")
 	await see_window("west_bank","03a-evacuation")
-	Input.action_press("move_down")
+	Input.action_press("move_left")
 	for i in 120:
 		if world.freight_entry!=null: break
 		await physics_frame
-	Input.action_release("move_down")
+	Input.action_release("move_left")
 	check(world.stage==WORLD.Stage.CHASE and world.blockout.rear_top_black.visible and world.freight_entry!=null,
 		"entering the freight floor starts the rear shutter performance")
 	for i in 240:
@@ -481,13 +689,13 @@ func run() -> void:
 		world.restart_current_floor_after_death()
 		await scene_changed
 	await frames(5)
-	world = current_scene.presentation.world
+	world = current_scene.world
 	check(world.stage==WORLD.Stage.CHASE and world._feet().distance_to(Vector2(12.1,62.7))<.7 and not world.player.dead,"fresh scene resumes at the freight midpoint")
 	await via([Vector2(12.1,77),Vector2(12.1,88.5),Vector2(25.8,88.5),Vector2(25.8,99.0),Vector2(37.5,99.0),Vector2(37.5,88.5)],"detour south around missile-shattered transfer chasm to transfer hall")
 	await see_window("transfer_floor","03f-crane-window")
 	check(not world.is_player_dash_landing_allowed(Vector2(31.8,88.5)*world.CELL_PIXELS),"missile-shattered chasm blocks straight shortcut across transfer floor")
 	check(not world.is_player_dash_landing_allowed(PLAN.BELT.get_center()*world.CELL_PIXELS),"approaching transfer south bay shatters BELT platform into chasm")
-	await via([Vector2(49.3,88.5),Vector2(61.5,88.5),Vector2(77.5,88.5),Vector2(77.5,74.0)],"sprint east along the northern transfer lane into inbound east corridor")
+	await via([Vector2(45.9,88.55),Vector2(47.75,95.9),Vector2(56.,96.2),Vector2(65.8,96.),Vector2(66.5,88.4),Vector2(77.5,88.5),Vector2(77.5,74.0)],"round H06 on the outer lane before the inbound corridor")
 	check(world.checkpoint==WORLD.Save.CROSS_DOCK,"transfer hall awards the second chase checkpoint")
 	check(not world.is_player_dash_landing_allowed(Vector2(68.5,81.5)*world.CELL_PIXELS),"inbound southwest missile fracture blocks shortcut")
 	await via([Vector2(66.0,74.0),Vector2(66.0,50.0)],"ascend inbound east S-curve around broken pits and dropped crane bays")
@@ -498,6 +706,10 @@ func run() -> void:
 	await via([Vector2(44.5,34)],"cross west into the green common room")
 	check(world.stage==WORLD.Stage.STAFF and world.blockout.closed.refuge,"fire door shuts behind player")
 	await via([Vector2(40.0,32.5),Vector2(35.5,31.8)],"enter the logistics hub command hall from the east airlock portal")
+	if world.blockout.visit!=PLAN.Visit.STAFF:
+		push_error("The route did not reach the staff wing.")
+		quit(1)
+		return
 	var hub: Node3D = world.blockout.floor_root.get_node("LogisticsHub")
 	check(hub.has_node("SortingHubKiosk") and hub.has_node("ConveyorChute_SW") and hub.has_node("ConveyorChute_SE") and hub.has_node("OverheadConveyorArm"),"central sorting kiosk, dual roller conveyors and overhead arm belong to hub 1-4")
 	check(hub.has_node("DispatchControlOffice") and hub.has_node("ForkliftCorridorBay") and hub.has_node("ReceivingVestibule") and hub.has_node("SouthCargoVault"),"compartmentalized dispatch office, forklift bay, receiving pods and cargo vault belong to hub 1-4")
@@ -511,12 +723,15 @@ func run() -> void:
 	check(not world.is_player_dash_landing_allowed(Vector2(30.4,24.8)*world.CELL_PIXELS),"dispatch control office bulkhead window blocks dash landing")
 	check(not world.is_player_dash_landing_allowed(Vector2(43.3,17.65)*world.CELL_PIXELS),"exit-corner armory workbench blocks dash landing")
 	await capture("04a-sorting-rotunda")
-	await via([PLAN.MEDICINE+Vector2(0,.91)],"enter the partitioned med-bay directly from the forklift corridor")
+	await via([Vector2(35.5,34),Vector2(31.55,34),PLAN.MEDICINE+Vector2(0,.91)],"enter the partitioned med-bay directly from the forklift corridor")
 	world.player.receive_damage(8.0,&"test_medical")
 	check(world.player.current_health<world.player.maximum_health,"arrive at first aid with missing health")
 	await interact()
 	check(world.medicine_used and world.player.current_health==world.player.maximum_health,"clinic restores health")
-	await via([Vector2(37.5,29.5),Vector2(37.5,21.0),Vector2(41.2,16.5)],"traverse command bunker north to the open exit-corner weapon bay")
+	await via([Vector2(31.55,36)],"step into the emergency lane")
+	await rescue_worker()
+	check(world.staff_story.snapshot().cart_cleared,"save only after the worker reaches the shutter")
+	await via([Vector2(40.33,31.65),Vector2(40.33,29.26),Vector2(37.5,26.65),Vector2(37.5,21.0),Vector2(41.2,16.5)],"traverse command bunker north to the open exit-corner weapon bay")
 	var stock := []
 	for gun in world.world_weapon_root.get_children():
 		if PLAN.LOWER.duty.has_point(gun.position/world.CELL_PIXELS): stock.append(gun.weapon_id)
@@ -543,7 +758,7 @@ func run() -> void:
 	world.player.force_hazard_death(&"test_arena_retry")
 	check(await press_restart(KEY_R),"retry at the end of the staff wing")
 	await frames(5)
-	world = current_scene.presentation.world
+	world = current_scene.world
 	check(world.player.selected_weapon_id=="assault_rifle" and world.stage==WORLD.Stage.APPROACH,"arena retry keeps the weapon chosen in the armory")
 	if with_camera: metrics.append(await sample("staff"))
 	await cross_passage(4,true)
@@ -551,13 +766,13 @@ func run() -> void:
 		if world.blockout.inclined_lift.is_docked:break
 		await physics_frame
 	await via([PLAN.ARENA_BRIDGE.get_center(),PLAN.LIFT_ENTRY+Vector2(0,-1.7)],"cross the grated bridge and board the docked freight platform")
-	for i in 360:
+	for i in 520:
 		if world.stage==WORLD.Stage.DROP: break
 		await physics_frame
 	check(world.stage==WORLD.Stage.DROP and world.blockout.closed.boarding,"the overhead ambush starts mid-ride")
 	await frames(25)
 	await capture("05a-drop")
-	for i in 140:
+	for i in 300:
 		if world.stage==WORLD.Stage.BOSS: break
 		await physics_frame
 	check(is_instance_valid(world.boss) and world.blockout.closed.arena,"H06 lands as an attackable arena boss")
@@ -587,7 +802,7 @@ func run() -> void:
 		await capture("05c-finish")
 		check(await press_restart(KEY_F5),"F5 restarts the chapter after completion")
 		await frames(4)
-		world = current_scene.presentation.world
+		world = current_scene.world
 		check(world.stage==WORLD.Stage.GALLERY and world.blockout.mech.visible,"new game restores the exhibit and the entrance")
 		var door: Dictionary = PLAN.PASSAGES[PLAN.Visit.GALLERY]
 		await via([Vector2(5.5,6),Vector2(5.5,-6.45),Vector2(-6.05,-6.45),Vector2(-6.05,-15.6),door.at-door.forward*1.20],"reach the recessed passage without using the service hatch")

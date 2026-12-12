@@ -2,12 +2,13 @@ extends AudioStreamPlayer3D
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const METAL_STEP := preload("res://sfx/footsteps/footstep_steel.res")
-const STEP_SPACING := 0.65
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
+const STEP_SPACING := GAIT.PLANTED_WALK_DISTANCE / (DemoConfig.GAMEPLAY_PIXELS_PER_WORLD_UNIT * 2.0)
 const MIN_STEP_GAP_USEC := 170000
 
 var step_volume_db := -20.0
 var _concrete := AudioStreamRandomizer.new()
-var _distance_to_step := 0.32
+var _distance_to_step := STEP_SPACING * .5
 var _last_step_usec := -MIN_STEP_GAP_USEC
 
 
@@ -24,7 +25,7 @@ func _ready() -> void:
 
 
 func begin_walk() -> void:
-	_distance_to_step = 0.32
+	_distance_to_step = STEP_SPACING * .5
 
 
 func reset() -> void:
@@ -40,7 +41,7 @@ func advance_walk(from: Vector3, to: Vector3) -> void:
 	_distance_to_step -= movement
 	if _distance_to_step <= 0.0 and Time.get_ticks_usec() - _last_step_usec >= MIN_STEP_GAP_USEC:
 		plant(to)
-		_distance_to_step = STEP_SPACING
+		_distance_to_step += STEP_SPACING
 
 
 func plant(world_point: Vector3, on_sill := false, gain_db := 0.0) -> void:

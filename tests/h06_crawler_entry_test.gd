@@ -46,8 +46,8 @@ func run() -> void:
 	check(world.crawler_motion.gait.debug_state().all(func(state:Dictionary):return state.error<.02),"normal landed legs remain connected")
 	await photograph("normal-landing")
 	world.boss.take_damage(10000)
-	for i in 120:
-		if world.boss.dead: break
+	for i in ceili((world.boss.DEATH_DURATION + 1.6) * Engine.physics_ticks_per_second):
+		if world.stage == CHAPTER.Stage.EXIT: break
 		await physics_frame
 	check(world.stage==CHAPTER.Stage.EXIT and world.blockout.inclined_lift.travel==world.blockout.inclined_lift.Travel.ARRIVING
 		and world.crawler_motion.collision_layer==0,"boss defeat releases chassis collision and continues the upward ride")

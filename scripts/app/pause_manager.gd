@@ -7,7 +7,6 @@ const UPGRADE: StringName = &"UPGRADE"
 const ESC_MENU: StringName = &"ESC_MENU"
 const DIALOGUE: StringName = &"DIALOGUE"
 const MODAL_ANIMATION: StringName = &"MODAL_ANIMATION"
-const SKILLS_MENU: StringName = &"SKILLS_MENU"
 const LOADING_PREP: StringName = &"LOADING_PREP"
 
 var pause_reasons: Dictionary = {}

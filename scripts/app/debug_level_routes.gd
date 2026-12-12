@@ -22,7 +22,8 @@ const H06_ENTRANCES := {
 	3: {"checkpoint": H06.Save.TRANSFER, "visit": PLAN.Visit.FREIGHT},
 	4: {"checkpoint": H06.Save.STAFF},
 	5: {"checkpoint": H06.Save.ARENA, "visit": PLAN.Visit.ARENA},
-	6: {"checkpoint": H06.Save.ARENA, "visit": PLAN.Visit.ARENA, "debug_lift_ride": true},
+	6: {"checkpoint": H06.Save.ARENA, "visit": PLAN.Visit.ARENA, "debug_lift_boss": true,
+		"loadout": {"active": "assault_rifle"}},
 }
 
 

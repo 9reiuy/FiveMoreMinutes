@@ -11,6 +11,8 @@ const TOURIST_TEX: Texture2D = preload("res://art/Dream/enemy/Tourist.png")
 const EMPLOYEE_TEX: Texture2D = preload("res://art/Dream/enemy/Employee_men_32x32.png")
 const CABIN_SHADER: Shader = preload("res://shaders/dream3d/taxi_seated_driver.gdshader")
 const PIXEL_SHADOW := preload("res://scripts/dream/staged_sprite_shadow.gd")
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
+const RIG := preload("res://scripts/story/humanoid_spine.gd")
 const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 
 const PIXEL_SIZE := 1.0 / 32.0
@@ -80,12 +82,15 @@ var _shadow_casters: Array[Sprite3D] = []
 var _clock := 0.0
 var _action_time := 0.0
 var _walk_phase := 0.0
-var _walk_blend := 0.0
+var _stride_origin := Vector3.ZERO
+var _stride_lateral := 0.0
+var _seat_rate := 1.0
+var _seat_weight := 0.0
 var _hand_x := 9.0
 var _foot_x := 2.5
 var _stand_hip_x_px := Vector2.ZERO
 var _stand_torso_y := STAND_TORSO_Y
-var _resting_roll := 0.0
+var _support_offset := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -217,24 +222,33 @@ func reset_pose() -> void:
 	_clock = 0.0
 	_action_time = 0.0
 	_walk_phase = 0.0
-	_walk_blend = 0.0
+	_seat_rate = 1.0
+	_seat_weight = 0.0
 	walk_speed_scale = 1.0
-	_resting_roll = 0.0
 	action = &"stand"
 	seated = false
 	_apply_pose(0.0)
 
 
-func play(clip: StringName) -> bool:
+func play(clip: StringName, seat_seconds := 0.0) -> bool:
 	var normalized := clip
 	if normalized == &"RESET":
 		reset_pose()
 		return true
+	if not RIG.has_animation(normalized):
+		return false
 	if action != normalized:
+		var previous := action
 		action = normalized
+		if action in [&"walk", &"run"]:
+			_stride_origin = global_position
 		_action_time = 0.0
-	seated = (action == &"sit" or action == &"sit_down")
-	_resting_roll = (-1.48 if not face_right else 1.48) if action == &"rest" else 0.0
+		if normalized == &"stand_up" and previous == &"sit_down":
+			_action_time = (1.0-_seat_weight) * RIG.duration(normalized)
+		if normalized == &"sit_down" and previous == &"stand_up":
+			_action_time = _seat_weight * RIG.duration(normalized)
+	seated = action in [&"sit", &"sit_down", &"stand_up", &"bench_doze"]
+	_seat_rate = RIG.duration(action) / seat_seconds if seat_seconds > 0 and action in [&"sit_down", &"stand_up"] else 1.0
 	set_shadow_visible(pixel_shadow_enabled and not seated and action != &"rest")
 	_apply_pose(0.0)
 	return true
@@ -242,17 +256,28 @@ func play(clip: StringName) -> bool:
 
 func advance(delta: float) -> void:
 	_clock += delta
-	_action_time += delta
-	var moving := (action == &"walk" or action == &"run")
-	if moving:
-		var spd := clampf(walk_speed_scale, 0.0, 1.5)
-		var rate := (11.5 if action == &"run" else 8.8) * maxf(0.25, spd)
-		_walk_phase += delta * rate
-		_walk_blend = move_toward(_walk_blend, clampf(spd, 0.0, 1.0), delta * 10.0)
-	else:
-		_walk_blend = move_toward(_walk_blend, 0.0, delta * 11.0)
-		if _walk_blend <= 0.001:
-			_walk_phase = 0.0
+	_action_time += delta * _seat_rate
+	if action in [&"walk", &"run"]:
+		# The path tween already includes acceleration and settling at the door.
+		var travel := global_position - _stride_origin
+		_stride_origin = global_position
+		var stride := GAIT.route_distance(action == &"run")
+		var changing_height := not is_zero_approx(travel.y)
+		travel.y = 0.0
+		if not travel.is_zero_approx():
+			_stride_lateral = GAIT.horizontal_travel(self, travel)
+		var walked := travel.length() / PIXEL_SIZE
+		# The arc from the cab sill to the floor is one weight transfer.
+		# Its horizontal displacement is not a series of steps in midair.
+		if changing_height and action == &"walk":
+			walked = minf(walked, GAIT.PLANTED_WALK_SPEED * delta)
+		_walk_phase = fposmod(_walk_phase + walked / stride, 1.0)
+	if action == &"sit_down" and _action_time >= RIG.duration(action):
+		play(&"sit")
+		return
+	elif action == &"stand_up" and _action_time >= RIG.duration(action):
+		play(&"stand")
+		return
 	_apply_pose(delta)
 
 
@@ -260,12 +285,7 @@ func align_to_camera(camera: Camera3D) -> void:
 	if not is_instance_valid(card) or not is_instance_valid(camera):
 		return
 	var view := camera.global_basis.orthonormalized()
-	if absf(_resting_roll) > 0.001:
-		card.global_basis = view * Basis(Vector3.BACK, _resting_roll)
-		card.position = Vector3(0.0, 0.16, 0.0)
-	else:
-		card.global_basis = view
-		card.position = Vector3.ZERO
+	card.global_transform = Transform3D(view, global_position + view * Vector3(_support_offset.x, _support_offset.y, 0.0) * PIXEL_SIZE)
 	if not seated and action != &"rest" and pixel_shadow_enabled:
 		var up_basis := PIXEL_SHADOW.upright_basis(camera)
 		for caster in _shadow_casters:
@@ -278,14 +298,8 @@ func _resolve_eye_frame() -> int:
 		return Eyes.CLOSED
 	if eyes >= Eyes.OPEN and eyes <= Eyes.CLOSED:
 		return eyes
-	var cycle := fposmod(_clock, 4.1)
-	if cycle > 4.02:
-		return Eyes.HALF
-	if cycle > 3.94:
-		return Eyes.CLOSED
-	if cycle > 3.88:
-		return Eyes.HALF
-	return Eyes.OPEN
+	var elapsed := fposmod(_clock, 4.1) - (4.1 - RIG.duration(&"blink"))
+	return RIG.face_cell(&"blink", elapsed) if elapsed >= 0 else Eyes.OPEN
 
 
 func _apply_pose(_delta: float) -> void:
@@ -306,69 +320,82 @@ func _apply_pose(_delta: float) -> void:
 		if is_instance_valid(_shadow_casters[idx]):
 			_shadow_casters[idx].flip_h = flip
 
-	var breath := (BREATH.sample(_clock + 0.61 * sheet_kind) - 0.5) * 1.05 * PIXEL_SIZE
-	var hand_z := -0.005 if face_away else 0.006
-	var foot_z := -0.004
-	left_foot.rotation.z = 0.0
-	right_foot.rotation.z = 0.0
-
-	if seated:
-		# Seated inside cab: torso anchored on hip, legs tucked down, hands resting in lap.
-		torso.position = Vector3(0.0, SEATED_TORSO_Y + breath, 0.0)
-		torso.rotation.z = 0.0
-		left_foot.position = Vector3(-_foot_x * PIXEL_SIZE, -2.5 * PIXEL_SIZE, foot_z)
-		right_foot.position = Vector3(_foot_x * PIXEL_SIZE, -2.5 * PIXEL_SIZE, foot_z)
-		left_hand.position = Vector3(-(_hand_x - 2.0) * PIXEL_SIZE, 3.8 * PIXEL_SIZE + breath, hand_z)
-		right_hand.position = Vector3((_hand_x - 2.0) * PIXEL_SIZE, 3.8 * PIXEL_SIZE + breath, hand_z)
-		return
-
+	var looped := action in [&"walk",&"run",&"wait",&"idle",&"bench_doze",&"shiver",&"ride"]
+	var time := RIG.local_time(action, _action_time, looped)
+	if action in [&"walk", &"run"]:
+		time = GAIT.stride_phase(_walk_phase, action == &"run") * RIG.duration(action)
+	RIG.sample(action,time)
+	var pelvis := RIG.socket(&"hips")
+	var chest := RIG.socket(&"chest")
+	var left := RIG.socket(&"hand_l")
+	var right := RIG.socket(&"hand_r")
+	var shoe_l := RIG.socket(&"foot_l")
+	var shoe_r := RIG.socket(&"foot_r")
+	_seat_weight = float(seated)
+	if action == &"sit_down": _seat_weight = time/RIG.duration(action)
+	elif action == &"stand_up": _seat_weight = 1.0-time/RIG.duration(action)
+	var sign_x := -1.0 if flip else 1.0
+	var hem_x := _stand_hip_x_px.y if face_away else _stand_hip_x_px.x
+	var chest_centre := chest * Vector2(-hem_x, 15.0-_stand_torso_y/PIXEL_SIZE)
+	var base := -pelvis.origin * _seat_weight
+	if action in [&"walk", &"run"]:
+		var hands := RIG.hands()
+		var reduce := hands - GAIT.stride_hands(_walk_phase, action == &"run", hands, _stride_lateral * sign_x)
+		left.origin -= Vector2(reduce.x, reduce.y)
+		right.origin -= Vector2(reduce.z, reduce.w)
+	var returned_to_rest := action in [&"wave", &"flinch"] and time >= RIG.duration(action)
+	if returned_to_rest or action in [&"stand", &"idle", &"wait", &"sit", &"bench_doze", &"ride"]:
+		var lift := BREATH.pose(_clock + .61 * sheet_kind) * (.85 if seated else 1.05)
+		chest_centre.y -= lift.y
+		left.origin.y -= lift.z
+		right.origin.y -= lift.z
+	torso.position = Vector3((chest_centre.x+base.x)*sign_x,-chest_centre.y-base.y,0)*PIXEL_SIZE
+	torso.rotation.z = -chest.get_rotation()*sign_x
+	_place_limb(left_hand,left,base,sign_x,Vector2(8-_hand_x,-1.5),-0.005 if face_away else 0.006)
+	_place_limb(right_hand,right,base,sign_x,Vector2(_hand_x-7,-1.5),-0.005 if face_away else 0.006)
+	var leg_base := base
+	if face_away:
+		leg_base += pelvis.basis_xform(Vector2(RIG.NPC_REAR_WAIST_X - hem_x, 0))
+	if action in [&"walk", &"run"]:
+		var soles := GAIT.route_soles(_walk_phase, action == &"run", _stride_lateral, sign_x)
+		var weight := clampf(walk_speed_scale, 0.0, 1.0)
+		_place_stride_foot(left_foot, &"thigh_l", leg_base, sign_x, Vector2(soles.x, soles.y) * weight)
+		_place_stride_foot(right_foot, &"thigh_r", leg_base, sign_x, Vector2(soles.z, soles.w) * weight)
+	else:
+		_place_limb(left_foot,shoe_l,leg_base,sign_x,Vector2(3-_foot_x,-2.5),-.004)
+		_place_limb(right_foot,shoe_r,leg_base,sign_x,Vector2(_foot_x-2,-2.5),-.004)
+	_support_offset = Vector2.ZERO
 	if action == &"rest":
-		# Fallen Employee_men_32x32 resting pose (eyes closed, still, sprawled hands & legs).
-		torso.position = Vector3(0.0, 4.5 * PIXEL_SIZE, 0.0)
-		torso.rotation.z = 0.06
-		left_foot.position = Vector3(-(_foot_x + 1.8) * PIXEL_SIZE, -10.0 * PIXEL_SIZE, foot_z)
-		right_foot.position = Vector3((_foot_x + 2.2) * PIXEL_SIZE, -9.2 * PIXEL_SIZE, foot_z)
-		left_foot.rotation.z = -0.32
-		right_foot.rotation.z = 0.44
-		left_hand.position = Vector3(-(_hand_x + 2.5) * PIXEL_SIZE, -1.5 * PIXEL_SIZE, hand_z)
-		right_hand.position = Vector3((_hand_x + 1.8) * PIXEL_SIZE, 2.2 * PIXEL_SIZE, hand_z)
-		return
+		# The shared fall rotates about the feet. Anchor the completed silhouette
+		# instead of placing its old standing origin on the garage floor.
+		var bounds := _sprite_bounds(torso)
+		for part in [left_foot, right_foot, left_hand, right_hand]:
+			bounds = bounds.merge(_sprite_bounds(part))
+		_support_offset = Vector2(-bounds.get_center().x, -bounds.position.y)
+	elif action in [&"walk", &"run"]:
+		var sole := minf(_sprite_bounds(left_foot).position.y, _sprite_bounds(right_foot).position.y)
+		_support_offset.y = -sole + GAIT.stride_lift(_walk_phase, action == &"run") * clampf(walk_speed_scale, 0.0, 1.0)
 
-	# Standing / walking / waving / flinching on floor (feet soles at y = 0).
-	var stride := sin(_walk_phase) * _walk_blend
-	var bob := lerpf(breath, absf(stride) * 1.15 * PIXEL_SIZE, _walk_blend)
-	var l_lift := maxf(0.0, stride) * 2.4 * PIXEL_SIZE
-	var r_lift := maxf(0.0, -stride) * 2.4 * PIXEL_SIZE
-	var swing_x := stride * 1.4 * PIXEL_SIZE
+# Anchor the top row inside the coat. The ankle moves on the projected
+# floor even while the torso leans and the actor faces the other way.
+func _place_stride_foot(sprite: Sprite3D, thigh: StringName, base: Vector2, sign_x: float, offset: Vector2) -> void:
+	var hip := RIG.socket(thigh).origin + base
+	var top := Vector2(hip.x * sign_x, -hip.y + 1.0)
+	var bind := RIG.socket(&"hips").affine_inverse() * hip
+	var bottom := Vector2(bind.x * sign_x, -RIG.socket(&"root").origin.y)
+	bottom += Vector2(offset.x, -offset.y)
+	var up := (top - bottom) / sprite.texture.get_height()
+	var centre := (top + bottom) * (.5 * PIXEL_SIZE)
+	sprite.transform = Transform3D(Basis(Vector3.RIGHT, Vector3(up.x, up.y, 0.0), Vector3.BACK),
+			Vector3(centre.x, centre.y, -.004))
 
-	var torso_tilt := 0.0
-	var lh_pos := Vector3(-_hand_x * PIXEL_SIZE + swing_x, STAND_HAND_Y + bob * 0.7 - stride * 0.9 * PIXEL_SIZE, hand_z)
-	var rh_pos := Vector3(_hand_x * PIXEL_SIZE - swing_x, STAND_HAND_Y + bob * 0.7 + stride * 0.9 * PIXEL_SIZE, hand_z)
+func _sprite_bounds(part: Sprite3D) -> Rect2:
+	var size := part.texture.get_size()
+	var axes := part.basis
+	var extent := (Vector2(axes.x.x, axes.x.y).abs() * size.x + Vector2(axes.y.x, axes.y.y).abs() * size.y) * .5
+	return Rect2(Vector2(part.position.x, part.position.y) / PIXEL_SIZE - extent, 2.0 * extent)
 
-	if action == &"wave":
-		var wave_osc := sin(_action_time * 9.5)
-		torso_tilt = -0.04 * wave_osc
-		var side := 1.0 if not flip else -1.0
-		if side > 0.0:
-			rh_pos = Vector3((_hand_x + 1.2 + wave_osc * 1.2) * PIXEL_SIZE, (19.5 + wave_osc * 2.2) * PIXEL_SIZE, hand_z)
-		else:
-			lh_pos = Vector3((-_hand_x - 1.2 - wave_osc * 1.2) * PIXEL_SIZE, (19.5 + wave_osc * 2.2) * PIXEL_SIZE, hand_z)
-	elif action == &"flinch":
-		var recoil := exp(-_action_time * 3.0)
-		torso_tilt = (0.14 if not flip else -0.14) * recoil
-		lh_pos = Vector3(-(_hand_x + 1.8) * PIXEL_SIZE, (16.5 + recoil * 3.0) * PIXEL_SIZE, hand_z)
-		rh_pos = Vector3((_hand_x + 1.8) * PIXEL_SIZE, (16.5 + recoil * 3.0) * PIXEL_SIZE, hand_z)
-
-	# Each facing aligns its waist over the same planted feet. Rotate about that
-	# joint so the jacket stays attached during the wave and recoil.
-	var mirror := -1.0 if flip else 1.0
-	var hip_x_px := _stand_hip_x_px.y if face_away else _stand_hip_x_px.x
-	var torso_hip := Vector2(hip_x_px * PIXEL_SIZE * mirror, STAND_HIP_Y - _stand_torso_y)
-	var torso_origin := Vector2(0.0, STAND_HIP_Y + bob) - torso_hip.rotated(torso_tilt)
-	torso.position = Vector3(torso_origin.x, torso_origin.y, 0.0)
-	torso.rotation.z = torso_tilt
-	var half_span := maxf(MIN_FOOT_HALF_SPAN, _foot_x * PIXEL_SIZE + swing_x * 0.6)
-	left_foot.position = Vector3(-half_span * mirror, STAND_FOOT_Y + l_lift, foot_z)
-	right_foot.position = Vector3(half_span * mirror, STAND_FOOT_Y + r_lift, foot_z)
-	left_hand.position = lh_pos
-	right_hand.position = rh_pos
+func _place_limb(sprite: Sprite3D, bone: Transform2D, base: Vector2, sign_x: float, pivot: Vector2, depth: float) -> void:
+	var centre := bone * pivot + base
+	sprite.position = Vector3(centre.x*sign_x*PIXEL_SIZE,-centre.y*PIXEL_SIZE,depth)
+	sprite.basis = Basis(Vector3.BACK, -bone.get_rotation() * sign_x)

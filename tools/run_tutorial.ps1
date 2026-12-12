@@ -34,6 +34,8 @@ if ($CheckOnly) {
 $oldApp = $env:APPDATA
 $oldLocal = $env:LOCALAPPDATA
 $gpuLease = $null
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache = $process = $null
 try {
     if ($Validate -or $Capture -or $ColourCheck) {
         if ($Capture -or $ColourCheck) {
@@ -51,12 +53,14 @@ try {
         $entry = if ($ColourCheck) { 'res://tests/native_colour_render_test.gd' } else { 'res://tests/tutorial_to_level01_hardcut_test.gd' }
         $argsList = @('--path', ('"' + $projectPath + '"'), '--audio-driver', 'Dummy', '--resolution', '1280x720', '--script', $entry, '--', ('"--artifact-dir=' + $testRoot + '"'))
         if ($Validate -and -not $Capture -and -not $ColourCheck) { $argsList = @('--headless') + $argsList }
+        $renderCache = Start-FmmTestCache
         $process = Start-Process -FilePath $Godot -WorkingDirectory $projectPath -ArgumentList $argsList -WindowStyle Hidden -RedirectStandardOutput (Join-Path $testRoot 'stdout.log') -RedirectStandardError (Join-Path $testRoot 'stderr.log') -PassThru
         $processHandle = $process.Handle
         Write-Output "Test PID: $($process.Id); artifacts: $testRoot; audio: Dummy + private Master=0"
         $process.Id | Set-Content -LiteralPath (Join-Path $testRoot 'pid.txt')
         if (-not $process.WaitForExit(180000)) {
             Stop-Process -Id $process.Id -Force
+            $process.WaitForExit()
             throw "Tutorial validation timed out. See $testRoot"
         }
         $exitCode = $process.ExitCode
@@ -74,6 +78,7 @@ try {
     Write-Host "[LAUNCH] Tutorial - standalone maintenance training" -ForegroundColor Cyan
     & (Join-Path $PSScriptRoot 'launch_screen_wall.ps1') -Presentation tutorial -Godot $Godot
 } finally {
+    Complete-FmmTestCache $renderCache $process
     if ($null -ne $gpuLease) { $gpuLease.Dispose() }
     $env:APPDATA = $oldApp
     $env:LOCALAPPDATA = $oldLocal

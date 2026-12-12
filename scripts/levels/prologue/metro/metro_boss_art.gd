@@ -4,8 +4,8 @@ const ATLAS: Texture2D = preload("res://art/Dream/enemy/boss1.png")
 
 
 static func apply(actor: EmployeeEnemy) -> void:
-	# The assembled reference in the first column ends at row 40. Its leg
-	# pieces overlap the torso and leave four pixels visible in the rest pose.
+	# The boss uses the same separate parts in both directions. The collar
+	# sits 28 pixels below the head cell and both soles sit five below the hem.
 	for frame in actor.enemy_head_frames.size():
 		actor.enemy_head_frames[frame] = _texture(Rect2(32, frame * 32, 32, 32))
 	actor.employee_back_frame = null
@@ -15,11 +15,11 @@ static func apply(actor: EmployeeEnemy) -> void:
 	actor.head.position = actor.head_base_position
 	actor.body_base_position = Vector2(-7, 4)
 	actor.body.position = actor.body_base_position
-	actor.body.texture = _texture(Rect2(9, 28, 10, 8))
+	actor.body.texture = _texture(Rect2(75, 13, 10, 9))
 	actor.body.show()
 	actor.left_leg.texture = _texture(EmployeeEnemy.EMPLOYEE_LEFT_FOOT_REGION)
 	actor.right_leg.texture = _texture(EmployeeEnemy.EMPLOYEE_RIGHT_FOOT_REGION)
-	actor.right_leg_base_position = Vector2(-1, -9)
+	actor.right_leg_base_position = Vector2(-1, actor.left_leg_base_position.y)
 	actor.right_leg.position = actor.right_leg_base_position
 	actor.left_hand.texture = _texture(EmployeeEnemy.EMPLOYEE_LEFT_HAND_REGION)
 	actor.right_hand.texture = _texture(EmployeeEnemy.EMPLOYEE_RIGHT_HAND_REGION)

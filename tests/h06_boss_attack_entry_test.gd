@@ -127,9 +127,11 @@ func rehearse_lift_motion(crew: EVACUATION, record: bool) -> void:
 		"the six crew keep gesturing while docked and save all three lines for boarding")
 
 func run() -> void:
-	create_timer(140,true,false,true).timeout.connect(func():push_error("H06_PATTERN_ENTRY_TIMEOUT");quit(2))
+	create_timer(180,true,false,true).timeout.connect(func():push_error("H06_PATTERN_ENTRY_TIMEOUT");quit(2))
 	evidence=OS.get_environment("FORKLIFT_EVIDENCE")
 	preload("res://tests/support/background_gpu.gd").start(self)
+	# This scene checks the full evacuation cast, which follows the surviving-scientist branch.
+	test_staff_story = {"scientist_killed": false}
 	await enter(CHAPTER.Save.CROSS_DOCK)
 	check(not world.has_meta(&"h06_boss_patterns"),"ordinary chapter entry uses default attack rules without test metadata")
 	var record_ride := OS.get_environment("H06_RECORD_ASCENT")=="1"
@@ -422,7 +424,7 @@ func run() -> void:
 		attack_events.append({"kind":kind,"data":data.duplicate(true)})
 		var encounter_time: float = world.drop_time+world.boss.attacks.elapsed
 		if kind==&"cargo_warning": cargo_times.append(encounter_time)
-		if kind==&"cargo_falling": cargo_fall_times.append(encounter_time))
+		if kind in [&"cargo_falling", &"cargo_rolling"]: cargo_fall_times.append(encounter_time))
 	await photograph("05-h06-on-platform")
 	check(evacuees.performances.size() == 6 and evacuees.aftermath_settled
 		and evacuees.performances.all(func(p): return p.settled and p.action == &"rest")
@@ -456,8 +458,9 @@ func run() -> void:
 		and absf(cargo_fall_times[0]-first_fall)<.04 and absf(cargo_fall_times[1]-first_fall-CARGO.STAGGER)<.04
 		and absf(cargo_fall_times[0]-cargo_times[0]-CARGO.WARNING_LEAD)<.04
 		and absf(cargo_fall_times[1]-cargo_times[1]-CARGO.WARNING_LEAD)<.04
+		and attack_events.any(func(row: Dictionary): return row.kind == &"cargo_rail_contact")
 		and world.boss.current_health==world.boss.MAX_HEALTH,
-		"the normal encounter shows each warning for three seconds before its scheduled fall")
+		"the normal encounter announces a crane drop and a separate roll that reaches the rear rail")
 	world.boss.take_damage(world.boss.current_health-world.boss.MAX_HEALTH*PATTERNS.SHIELD_HEALTH+.01)
 	check(world.boss.attacks.fx.shield.is_shield_active() and not world.boss.attacks.burst_pending,
 		"the formal fight switches on the shield at two-thirds health")
@@ -486,7 +489,9 @@ func run() -> void:
 	world.boss.take_damage(10000)
 	check(world.boss.death_stagger != null and world.stage == CHAPTER.Stage.BOSS, "Disabling H06 keeps the lift in combat until the actual defeat")
 	world.crawler_motion.take_damage(1.0)
-	await frames(5)
+	for frame in ceili((world.boss.DEATH_DURATION + .12) * physics_rate):
+		if world.stage == CHAPTER.Stage.EXIT: break
+		await physics_frame
 	check(world.stage==CHAPTER.Stage.EXIT and effects_ref.get_ref()==null and world.boss.attacks.rockets.is_empty()
 		and platform.travel==platform.Travel.ARRIVING,"defeating H06 clears the missiles and begins the upper approach")
 	await frames(75)
@@ -502,13 +507,15 @@ func run() -> void:
 		"the outside shot starts on the live deck with four twin-wheel bogies")
 	check(not world.blockout.gates["arena"][1].is_visible_in_tree() and not world.room_visibility.cover_root.is_visible_in_tree(),
 		"the boarding gate and indoor floor backing cannot enter the exterior frame")
-	var camera_mount: Transform3D = platform.global_transform.affine_inverse() * world.camera_3d.global_transform
+	var camera_mount: Transform3D = world.camera_3d.global_transform
+	var fixed_view := true
 	var first_height: float = platform.global_position.y
 	var max_contact_error := 0.0
 	var guides: Node3D = platform.exterior.guideway
 	var side_capture: bool = platform.exterior.wall_shoes.size() == 4
 	for i in ceili((platform.EXTERIOR_CRUISE + platform.EXTERIOR_BRAKE + 1.0) * physics_rate):
 		if is_instance_valid(world.upper_dock) and world.upper_dock.visible:break
+		fixed_view = fixed_view and camera_mount.is_equal_approx(world.camera_3d.global_transform)
 		await physics_frame
 		for index in platform.exterior.wall_shoes.size():
 			var slot: Node3D = guides.get_node("WestWallChannel" if index < 2 else "EastWallChannel")
@@ -547,8 +554,9 @@ func run() -> void:
 	check(world.camera_3d.environment.volumetric_fog_enabled and world.camera_3d.environment.volumetric_fog_length >= 330.0
 		and mist_names.all(func(label: String): return mist.get_node_or_null(label) is FogVolume),
 		"the actual exterior camera renders the six authored local banks of volumetric mist")
-	var final_mount: Transform3D = platform.global_transform.affine_inverse() * world.camera_3d.global_transform
-	check(camera_mount.is_equal_approx(final_mount), "the exterior camera follows the car with a fixed mounting")
+	check(fixed_view and world.camera_3d.projection == Camera3D.PROJECTION_FRUSTUM,
+		"the wide city shot stays fixed while the loaded deck rises")
+	check(platform.exterior.overlook.bars == null, "the window is unframed when the upper dock takes over")
 	check(world.stage==CHAPTER.Stage.UPPER_DOCK and platform.travel==platform.Travel.UPPER and is_zero_approx(platform.speed)
 		and platform.pillar.visible and completion[0]==0, "the last pillar cuts from the moving city to 1-7 before chapter completion")
 	if is_instance_valid(world.upper_dock):

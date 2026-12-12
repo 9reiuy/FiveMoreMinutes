@@ -183,12 +183,12 @@ func test_waitress_npc_programmatic() -> void:
 	assert(signal_emitted[0] == true, "interaction_requested signal should have fired")
 	print("  -> Interaction signal successfully fired!")
 	
-	# Test subtle breathing motion
+	# A stationary portrait holds its neutral registration.
 	var initial_head_y: float = npc.head.position.y
 	npc._process(0.5)
 	var new_head_y: float = npc.head.position.y
 	print("  -> Breathing motion delta: ", new_head_y - initial_head_y)
-	assert(new_head_y != initial_head_y, "Breathing motion should modify head position")
+	assert(is_equal_approx(new_head_y, initial_head_y), "Idle head stays at the neutral height")
 	
 	# Test blinking cycle
 	npc.blink_timer = 0.0

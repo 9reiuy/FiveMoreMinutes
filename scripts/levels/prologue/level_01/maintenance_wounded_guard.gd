@@ -270,7 +270,9 @@ func _walk_segment_clear(player: CharacterBody2D, origin: Vector2, destination: 
 
 func _get_speech_anchor() -> Vector2:
 	var ground := guard.wounded_crawl.ground_contact(guard)
-	var head: Vector3 = world.get_gameplay_world_position(ground, 0.43)
+	# Leave room for the lifted head at the top of each pull. A stable
+	# anchor keeps the caption from bobbing with every stroke.
+	var head: Vector3 = world.get_gameplay_world_position(ground, 0.74)
 	return world.player.get_presentation_hud_position(world.camera_3d.unproject_position(head))
 
 

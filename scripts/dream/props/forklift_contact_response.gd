@@ -17,6 +17,7 @@ static func resolve(vehicle: CharacterBody2D, incoming: Vector2) -> Dictionary:
 	var handled: Dictionary = {}
 	var spark: Dictionary = {}
 	var spark_energy := 0.0
+	var hull_contact := {}
 	for i in vehicle.get_slide_collision_count():
 		var collision := vehicle.get_slide_collision(i)
 		var collider := collision.get_collider()
@@ -74,8 +75,14 @@ static func resolve(vehicle: CharacterBody2D, incoming: Vector2) -> Dictionary:
 			pitch = clampf(forward.dot(normal) * change_mps * 0.003, -0.035, 0.035)
 			lean = clampf(forward.orthogonal().dot(normal) * change_mps * 0.006, -0.04, 0.04)
 		hard_hit = hard_hit or (change_mps > 2.5 and incidence > 0.7)
+		# Only the strongest solid contact can sound. The breakaway barrier has its own cue.
+		if (collider is StaticBody2D or (prop != null and prop.freeze)) and collider.name != &"Gate_calibration" \
+				and (hull_contact.is_empty() or change_mps > hull_contact.speed):
+			hull_contact = {"point": collision.get_position(), "speed": change_mps,
+				"tangent": tangent.length() / PIXELS_PER_METRE}
 		var energy := change_mps * metres_per_second
 		if not collider is EmployeeEnemy and metres_per_second > 0.9 and change_mps > 0.25 and energy > spark_energy:
 			spark_energy = energy
 			spark = {"point":collision.get_position(),"normal":normal,"strength":clampf(sqrt(energy)/8.0,0.35,1.5)}
-	return {"velocity":motion,"yaw":yaw,"lean":lean,"pitch":pitch,"hard_hit":hard_hit,"spark":spark}
+	return {"velocity":motion,"yaw":yaw,"lean":lean,"pitch":pitch,"hard_hit":hard_hit,"spark":spark,
+		"hull_contact":hull_contact}

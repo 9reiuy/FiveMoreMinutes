@@ -18,9 +18,8 @@ func open_chase(save: int) -> void:
 	await scene_changed
 	for i in 2400:
 		await process_frame
-		if current_scene.presentation!=null:
-			world = current_scene.presentation.world
-			if world!=null and world.chapter_stream_ready and current_scene.presentation.entry_loading==null: break
+		world = current_scene.world
+		if world!=null and world._session_initialized and current_scene.entry_loading==null: break
 	if not AudioServer.is_bus_mute(0):
 		AudioServer.set_bus_mute(0,true)
 		quit(2)
@@ -46,6 +45,7 @@ func begin_sample() -> void:
 
 func observe_setpieces() -> void:
 	if not sampling: return
+	observe_crawler()
 	var motion: MOTION = world.crawler_motion
 	var at := motion.model.position
 	if motion.jump!=last_jump:
@@ -80,19 +80,21 @@ func capture_setpiece(label: String, flight_progress: float) -> void:
 			at = shutter.global_position+Vector3(0.,1.4,1.2)
 		await RenderingServer.frame_post_draw
 		var camera := world.camera_3d
-		if not camera.get_viewport().get_visible_rect().grow(-30.).has_point(camera.unproject_position(at)): break
+		var subject: Vector3 = world.to_global(Vector3(world._feet().x,1.,world._feet().y))
+		check(camera.is_position_in_frustum(subject) and absf(camera.fov-world.GAMEPLAY_CAMERA_FOV)<.5,"player framing is preserved for "+label)
+		print("H06 camera ",label," impact in frustum ",camera.is_position_in_frustum(at))
 		var screenshot := camera.get_viewport().get_texture().get_image()
 		if screenshot.save_png(evidence.path_join(label+".png"))==OK:
 			visible_shots.append(label)
 		break
-	check(label in visible_shots,"the staged "+label+" is visible from the regular player camera")
+	check(label in visible_shots,"record the player view during "+label)
 
 func review_setpieces() -> void:
 	await stage_shot(WORLD.Save.CHASE,Vector2(-1.3,20.1),Vector2(-6.95,14.14),0.,0)
 	await capture_setpiece("sorting-jump",.53)
 	await stage_shot(WORLD.Save.CHASE,Vector2(2.25,41.2),Vector2(6.1,34.3),0.,1)
 	await capture_setpiece("shutter-impact",0.)
-	await stage_shot(WORLD.Save.MIDPOINT,Vector2(42.7,86.52),Vector2(23.90,91.25),PI*.5,1)
+	await stage_shot(WORLD.Save.MIDPOINT,Vector2(23.9,88.5),Vector2(13.05,74.5),PI*.5,1)
 	await capture_setpiece("transfer-jump",.90)
 
 func end_sample(label: String) -> void:
@@ -113,7 +115,11 @@ func check_jump(label: String) -> void:
 	print("H06_FREIGHT_BEATS ",label," ",beat_frames)
 
 func run() -> void:
+	if not _silence_check(): return
+	root.get_node("SettingsManager").settings_loaded.connect(_silence_check)
 	evidence = OS.get_environment("FORKLIFT_EVIDENCE")
+	if evidence.is_empty(): evidence = "user://h06_freight"
+	DirAccess.make_dir_recursive_absolute(evidence)
 	preload("res://tests/support/background_gpu.gd").start(self)
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -142,6 +148,8 @@ func run() -> void:
 		"the sorting and loading route reaches the midpoint")
 	end_sample("sorting")
 	check_jump("inspection trench")
+	check(absf(world.camera_3d.fov-world.GAMEPLAY_CAMERA_FOV)<.5 and world.camera_lead.length()<.05,"normal chase framing never pans back to the crawler")
+	check(world.blockout.aftershock.spilled>0 and world.blockout.aftershock.plume>0,"impacts shed cargo and make dust near the player")
 	check(world.breached and shutter_contact and world.checkpoint==WORLD.Save.MIDPOINT,
 		"the actual H06 collider strikes and clears the heavy shutter before the midpoint")
 	check(not world.blockout.freight_leaf.visible and world.blockout.freight_stop.collision_layer==0
@@ -154,13 +162,29 @@ func run() -> void:
 		"a midpoint retry restores the broken shutter and its settled panels")
 	begin_sample()
 	await via([Vector2(12.1,77),Vector2(12.1,88.5),Vector2(25.8,88.5),Vector2(25.8,99.),Vector2(37.5,99.),
-		Vector2(37.5,88.5),Vector2(49.3,88.5),Vector2(61.5,88.5)],"the worker route reaches the far end of the transfer hall")
+		Vector2(37.5,88.5),Vector2(45.9,88.55),Vector2(47.75,95.9),Vector2(56.,96.2)],"the worker takes the outside lane around H06")
+	check(world._chase_jump_index>=2 and world.blockout.mech.position.z<90. and not world._cut_committed,"H06 has crossed the inside deck and waits clear of the outside lane")
+	await via([Vector2(65.8,96),Vector2(66.5,88.4)],"the outer lane reconnects beyond the landing")
 	end_sample("transfer")
+	check(vehicle_frames>400 and not clearance_failure.is_finite(),"grounded H06 clears the inside corner and both landings")
 	check_jump("transfer hall")
 	await via([Vector2(77.5,88.5),Vector2(77.5,74),Vector2(66,74),Vector2(66,50),Vector2(66,34),Vector2(50.3,34)],
 		"the chased player reaches the staff fire door")
 	await cross_passage(3)
 	check(world.stage==WORLD.Stage.STAFF and world.blockout.closed.refuge,"the standard passage still ends the chase and shuts the fire door")
+	await frames(75)
+	await via([Vector2(43.,34.),Vector2(36.,34.),Vector2(31.55,34.),Vector2(31.55,36.)],"reach the clinic under fire door pressure")
+	await frames(165)
+	check(world.ramp_distance<.1 and world.blockout.transfer.strikes>0,"the pursuer stays below while the fire door is under load")
+	physics_frame.connect(observe_crawler)
+	await rescue_worker()
+	physics_frame.disconnect(observe_crawler)
+	for i in 1440:
+		observe_crawler()
+		if world.ramp_distance>=world.escape_path.get_baked_length()-.1: break
+		await physics_frame
+	check(climbed_ramp and world.ramp_distance>=world.escape_path.get_baked_length()-.1 and not clearance_failure.is_finite(),
+		"the crawler has room to turn from the ramp onto the hoist bridge")
 	if OS.get_environment("H06_RECORD_CHASE")=="1": await review_setpieces()
 	var result := {"pid":OS.get_process_id(),"checks":checks,"failures":failures,"samples":sections,
 		"camera_shots":visible_shots,

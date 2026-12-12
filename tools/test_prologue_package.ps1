@@ -11,6 +11,8 @@ if(-not [IO.Path]::IsPathRooted($Executable)){$Executable=Join-Path $projectRoot
 $out=Join-Path $projectRoot ('.runtime\prologue_export_20261111\'+$Name)
 if(Test-Path -LiteralPath $out){throw 'This evidence directory already exists.'}
 $lease=$null
+. (Join-Path $PSScriptRoot 'test_render_cache.ps1')
+$renderCache=$process=$null
 try {
  if(-not $Headless){
   if(Get-Process -Name 'Godot*','FiveMinuteMore*' -ErrorAction SilentlyContinue){throw 'Another game or editor is active; leave it untouched.'}
@@ -19,6 +21,7 @@ try {
  $env:APPDATA=Join-Path $out 'appdata'
  $env:LOCALAPPDATA=Join-Path $out 'localappdata'
  New-Item -ItemType Directory -Force -Path $env:APPDATA,$env:LOCALAPPDATA | Out-Null
+ $renderCache=Start-FmmTestCache
  # Prepare the feature-specific user directory before any audio device starts.
  foreach($relative in @('FiveMinuteMorePrologue','Godot\app_userdata\FiveMinuteMore Prologue',('Godot\app_userdata\Five Minutes More'+[char]0x6539+[char]0x7248))){
   $settings=Join-Path $env:APPDATA $relative
@@ -42,6 +45,7 @@ try {
  Write-Output "Standalone validation PID $($process.Id), $out, private Master=0 + $audio"
  if(-not $process.WaitForExit($TimeoutSeconds*1000)){
   Stop-Process -Id $process.Id -Force
+  $process.WaitForExit()
   'timeout' | Set-Content -LiteralPath (Join-Path $out 'exit-code.txt')
   throw 'Owned package validation timed out.'
  }
@@ -50,4 +54,7 @@ try {
  Get-Content -LiteralPath (Join-Path $out 'stdout.log') -Tail 24
  Get-Content -LiteralPath (Join-Path $out 'stderr.log') -First 24
  exit $code
-} finally {if($null -ne $lease){$lease.Dispose()}}
+} finally {
+ Complete-FmmTestCache $renderCache $process
+ if($null -ne $lease){$lease.Dispose()}
+}

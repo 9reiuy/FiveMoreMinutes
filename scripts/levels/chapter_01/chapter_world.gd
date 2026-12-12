@@ -1,7 +1,9 @@
 extends "res://scripts/levels/chapter_01/h06_base_world.gd"
 
+const CONTACTS := preload("res://scripts/audio/contact_audio.gd")
 const PLAN := preload("res://scripts/levels/chapter_01/chapter_layout.gd")
 const LEVEL_AMBIENCE := preload("res://scripts/audio/level_ambience.gd")
+const CHAPTER_MUSIC := preload("res://scripts/levels/chapter_01/chapter_music.gd")
 const REGION_AMBIENCE := {
 	PLAN.Visit.GALLERY: &"1-1",
 	PLAN.Visit.WEST: &"1-2",
@@ -51,10 +53,13 @@ var vehicle_obstacles: Array[Rect2]
 var forklift_obstacle_index := -1
 var forklift_restore_state := {}
 var _forklift_key_hint: INTERACTION_KEY_HINT
+var _tool_hid_crosshair := false
 var escape_path := Curve3D.new()
 var chase_distance := 0.0
 var _chase_jump_offsets: Array[Vector2] = []
 var _chase_jump_index := 0
+var _cut_wait_offset := 0.
+var _cut_committed := false
 var freight_entry: FREIGHT_ENTRY
 var ramp_distance := 0.0
 var chase_grace := 0.0
@@ -92,7 +97,6 @@ var crawler_motion: CRAWLER_MOTION
 var boss_bar: BAR
 var restart_queued := false
 var camera_lead := Vector3.ZERO
-var chase_reveal_left := 0.0
 var prepared: BLOCKOUT
 var previous_feet := Vector2.INF
 var room_fill_weight := -1.0
@@ -114,6 +118,7 @@ var chapter_stream_ready := false
 var chapter_stream_receipt := {}
 var chapter_staged_regions: Dictionary = {}
 var level_ambience: LEVEL_AMBIENCE
+var _chapter_music: CHAPTER_MUSIC
 var upper_dock: UPPER_DOCK
 var _ride_process_mode: ProcessMode
 var _h06_intro: HANGAR_H06_INTRO
@@ -139,6 +144,9 @@ func prepare_chapter_streaming(progress:Callable=Callable()) -> Dictionary:
 	return chapter_stream_receipt
 
 func _clear_generated_building() -> void:
+	if is_instance_valid(_chapter_music):
+		_chapter_music.queue_free()
+		_chapter_music = null
 	_cancel_hangar_h06_intro()
 	_cancel_kind_worker_intro()
 	if is_instance_valid(upper_dock):
@@ -221,15 +229,36 @@ func _setup_chapter_session() -> void:
 		TAROT.apply(player,str(get_meta("selected_tarot_card_id","")),bool(get_meta("selected_tarot_reversed",false)))
 	if resume.has("time_reserve_seconds"):
 		player.time_reserve.reset(float(resume.time_reserve_seconds))
-	if OS.is_debug_build() and bool(resume.get("debug_lift_ride", false)) and blockout.visit == PLAN.Visit.ARENA:
+	if OS.is_debug_build() and blockout.visit == PLAN.Visit.ARENA:
+		_start_debug_lift(resume)
+	if bool(get_meta(&"chapter_one", false)):
+		var settings := get_node_or_null("/root/SettingsManager")
+		if settings == null or not settings.is_music_suppressed():
+			_chapter_music = CHAPTER_MUSIC.new()
+			_chapter_music.name = "ChapterMusic"
+			add_child(_chapter_music)
+
+
+func _start_debug_lift(resume: Dictionary) -> void:
+	var fight := bool(resume.get("debug_lift_boss", false))
+	if not fight and not bool(resume.get("debug_lift_ride", false)):
+		return
+	_place_feet(PLAN.ARENA_DECK.get_center() + Vector2(0., 6.))
+	blockout.set_gate("boarding", true)
+	blockout.set_gate("arena", true)
+	var lift := blockout.inclined_lift
+	if fight:
+		blockout.mech.show()
+		var mark := Vector3(PLAN.BOSS_MARK.x, 0., PLAN.BOSS_MARK.y)
+		crawler_motion.teleport(mark, 0.)
+		lift.start_ascent()
+		if is_instance_valid(blockout.evacuation):
+			blockout.evacuation.hit_by_crawler()
+		_begin_crawler_boss()
+	else:
 		stage = Stage.EXIT
-		_place_feet(PLAN.ARENA_DECK.get_center() + Vector2(0, 6.0))
-		blockout.set_gate("boarding", true)
-		blockout.set_gate("arena", true)
 		_secure_platform_rider()
-		var lift := blockout.inclined_lift
 		lift.finish_ascent()
-		# Start at the pillar transition that leads into the exterior shot.
 		lift.travel_age = lift.SHAFT_RUNOUT_SECONDS
 
 func _get_skeleton_source() -> Dictionary:
@@ -246,6 +275,7 @@ func _build_floor() -> void:
 	for key: String in PLAN.GATES: gate_state[key] = key not in ["cargo_access","refuge","arena","boarding"]
 	var resume := _entry_checkpoint()
 	var save := int(resume.get("checkpoint",Save.ENTRANCE))
+	_kind_worker_intro_seen = false
 	staff_story.restore(resume.get("staff_story",{}))
 	forklift_restore_state = resume.get("forklift", {}).duplicate(true)
 	var at: Variant = forklift_restore_state.get("position")
@@ -298,7 +328,7 @@ func _can_enter_next() -> bool:
 	match blockout.visit:
 		PLAN.Visit.GALLERY: return not on_lower_floor and checkpoint>=Save.OBSERVATION
 		PLAN.Visit.WEST: return stage==Stage.RETURN and on_lower_floor
-		PLAN.Visit.EMPTY_HANGAR: return stage==Stage.SEARCH and on_lower_floor and not gate_state.cargo_access
+		PLAN.Visit.EMPTY_HANGAR: return stage==Stage.SEARCH and on_lower_floor and not gate_state.cargo_access and staff_story.bridge_ready
 		PLAN.Visit.FREIGHT: return stage==Stage.CHASE
 		PLAN.Visit.STAFF: return stage==Stage.APPROACH
 	return false
@@ -419,9 +449,50 @@ func _retire_room_content() -> void:
 			bridge.hide()
 			if bridge.has_method("set_room_presentation_active"): bridge.set_room_presentation_active(false)
 
+func _chapter_music_cue() -> CHAPTER_MUSIC.Cue:
+	if stage == Stage.EXIT or stage == Stage.DONE or stage == Stage.UPPER_DOCK:
+		return CHAPTER_MUSIC.Cue.EXIT
+	if player.dead or restart_queued:
+		return CHAPTER_MUSIC.Cue.DEAD
+	match blockout.visit:
+		PLAN.Visit.WEST:
+			# The forklift and restored checkpoints both clear this same barrier.
+			if gate_state.get("calibration", true):
+				return CHAPTER_MUSIC.Cue.WAIT
+			return CHAPTER_MUSIC.Cue.WEST
+		PLAN.Visit.EMPTY_HANGAR:
+			return CHAPTER_MUSIC.Cue.EMPTY
+		PLAN.Visit.FREIGHT:
+			if stage == Stage.SEARCH:
+				return CHAPTER_MUSIC.Cue.EMPTY
+			if freight_entry != null and freight_entry.active() and freight_entry.hit_count < 3:
+				return CHAPTER_MUSIC.Cue.GATE
+			return CHAPTER_MUSIC.Cue.CHASE
+		PLAN.Visit.STAFF:
+			# The guide stays active while holding the door, even when the player is driving.
+			if _driving_rescue():
+				return CHAPTER_MUSIC.Cue.DRIVE
+			var transfer := blockout.transfer
+			if _operating_crane() or (transfer != null and transfer.crossed and not transfer.moving and not transfer.cleared):
+				return CHAPTER_MUSIC.Cue.RESCUE
+			if is_instance_valid(_kind_worker_intro) and _kind_worker_intro.active:
+				return CHAPTER_MUSIC.Cue.WORKER
+			return CHAPTER_MUSIC.Cue.APPROACH
+		PLAN.Visit.ARENA:
+			if is_instance_valid(boarding) and boarding.active:
+				return CHAPTER_MUSIC.Cue.LIFT
+			if stage == Stage.BOSS:
+				return CHAPTER_MUSIC.Cue.FIGHT
+			return CHAPTER_MUSIC.Cue.APPROACH
+	return CHAPTER_MUSIC.Cue.WAIT
+
+
 func _process(delta: float) -> void:
 	super._process(delta)
+	if is_instance_valid(_chapter_music) and blockout != null and is_instance_valid(player) and not loading_render_preparation_pending:
+		_chapter_music.set_cue(_chapter_music_cue())
 	_update_forklift_key_hint()
+	_update_machine_aim()
 	if get_meta(&"h06_streaming_budget",true):
 		_prepare_ahead()
 		if prepared!=null:prepared.prepare_budget(1500)
@@ -434,8 +505,27 @@ func _process(delta: float) -> void:
 		if is_instance_valid(node) and not node.is_queued_for_deletion(): node.queue_free()
 
 
+func _operating_crane() -> bool:
+	return blockout!=null and blockout.visit==PLAN.Visit.STAFF and blockout.transfer!=null \
+		and is_instance_valid(blockout.transfer.yard) and blockout.transfer.yard.engaged
+
+func _driving_rescue() -> bool:
+	return blockout!=null and blockout.visit==PLAN.Visit.STAFF and is_instance_valid(blockout.forklift) \
+		and is_instance_valid(blockout.forklift.driver)
+
+func _update_machine_aim() -> void:
+	if run_interface==null or not is_instance_valid(run_interface.crosshair): return
+	if _operating_crane() or _driving_rescue():
+		if run_interface.crosshair.visible:
+			_tool_hid_crosshair = true
+			run_interface.crosshair.hide()
+	elif _tool_hid_crosshair:
+		_tool_hid_crosshair = false
+		if not restart_queued and is_instance_valid(player) and not player.dead:
+			run_interface.crosshair.show()
+
 func _update_forklift_key_hint() -> void:
-	var truck: DrivableForklift = blockout.forklift if blockout != null and blockout.visit == PLAN.Visit.WEST else null
+	var truck: DrivableForklift = blockout.forklift if blockout != null and blockout.visit in [PLAN.Visit.WEST,PLAN.Visit.STAFF] else null
 	# Boarding physics already checks the range, obstruction and player state for the outline.
 	if not is_instance_valid(truck) or not is_instance_valid(truck.visual) or not truck.boarding_outline.highlighted \
 			or restart_queued or player.dead or not player.movement_enabled \
@@ -514,6 +604,11 @@ func get_player_footstep_event(feet: Vector2) -> StringName:
 	if blockout == null: return &"footstep"
 	if climbing or abyss_falling or jump_time >= 0.0: return &""
 	if is_instance_valid(blockout.forklift) and blockout.forklift.driver == player: return &""
+	return get_actor_footstep_event(feet)
+
+
+func get_actor_footstep_event(feet: Vector2) -> StringName:
+	if blockout == null: return &"footstep"
 	var point := feet / CELL_PIXELS
 	match blockout.visit:
 		PLAN.Visit.FREIGHT:
@@ -564,6 +659,8 @@ func _update_room_light(p: Vector2) -> void:
 		weight = 0.88
 	elif blockout.visit==PLAN.Visit.STAFF:
 		weight = 0.78
+	elif blockout.visit==PLAN.Visit.EMPTY_HANGAR and on_lower_floor:
+		weight = maxf(.72*smoothstep(11.,19.,-p.x),.87*smoothstep(8.5,12.4,p.y))
 	elif not on_lower_floor:
 		if blockout.visit==PLAN.Visit.GALLERY:
 			weight = smoothstep(8.65,12.55,-p.y)
@@ -613,6 +710,10 @@ func _physics_process(delta: float) -> void:
 			_cancel_hangar_h06_intro()
 		else:
 			_h06_intro.advance(delta)
+	if is_instance_valid(blockout.aftershock):
+		blockout.aftershock.advance(delta)
+	if blockout.visit==PLAN.Visit.STAFF and blockout.transfer!=null:
+		blockout.transfer.tick(delta,p)
 	if is_instance_valid(_kind_worker_intro) and _kind_worker_intro.active:
 		if blockout.visit != PLAN.Visit.STAFF or (stage != Stage.STAFF and _kind_worker_intro.is_locking_controls()):
 			_cancel_kind_worker_intro()
@@ -625,7 +726,13 @@ func _physics_process(delta: float) -> void:
 		blockout.inclined_lift.advance(delta)
 		if blockout.inclined_lift.travel == BLOCKOUT.INCLINED_LIFT.Travel.OPEN_AIR:
 			_secure_platform_rider()
+			# The indoor wall root is hidden outside. Its remaining cargo
+			# belongs on the real car throughout the establishing shot.
+			if is_instance_valid(blockout.mech) and blockout.mech.visible:
+				blockout.mech.reparent(blockout.inclined_lift, true)
 			blockout.inclined_lift.exterior.begin(self,blockout.inclined_lift.distance)
+			if is_instance_valid(blockout.evacuation):
+				blockout.evacuation.sync_deck_art(camera_3d)
 			return
 	_update_room_light(p)
 	if not on_lower_floor and blockout.visit in [PLAN.Visit.GALLERY,PLAN.Visit.WEST]:
@@ -671,7 +778,9 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.SEARCH
 				checkpoint = Save.RETURN_BAY
 		Stage.SEARCH:
-			if blockout.visit==PLAN.Visit.FREIGHT and p.y>=FREIGHT_INTRO_TRIGGER_Z and PLAN.LOWER.west_bank.has_point(p):
+			if blockout.visit==PLAN.Visit.EMPTY_HANGAR:
+				blockout.service_bridge.tick(delta,p)
+			if blockout.visit==PLAN.Visit.FREIGHT and p.x<4.4 and p.y>=FREIGHT_INTRO_TRIGGER_Z and PLAN.LOWER.west_bank.has_point(p):
 				if not player.dashing and not player.vault_active:
 					_start_chase(Save.CHASE,true)
 		Stage.CHASE:
@@ -682,7 +791,7 @@ func _physics_process(delta: float) -> void:
 			blockout.reveal_roll_opening(p)
 			if p.x >= 10.0 and PLAN.LOWER.loading.has_point(p) and checkpoint<Save.MIDPOINT:
 				checkpoint = Save.MIDPOINT
-			if p.x >= 60 and PLAN.LOWER.transfer_floor.has_point(p) and checkpoint<Save.CROSS_DOCK:
+			if p.x >= 72 and PLAN.LOWER.transfer_floor.has_point(p) and checkpoint<Save.CROSS_DOCK:
 				checkpoint = Save.CROSS_DOCK
 			if blockout.visit==PLAN.Visit.STAFF:
 				stage = Stage.STAFF
@@ -690,13 +799,13 @@ func _physics_process(delta: float) -> void:
 				if not blockout.freight_searchlight.is_empty():
 					var sl_root := blockout.freight_searchlight.get("root") as Node3D
 					if is_instance_valid(sl_root): sl_root.visible = false
-				blockout.set_gate("refuge",true)
+				blockout.set_gate("refuge",true,true)
 				_stock_armory()
 				_maybe_start_kind_worker_intro()
 			else:
 				_advance_chase(delta,p)
 		Stage.STAFF:
-			if not _kind_worker_intro_seen and blockout.visit == PLAN.Visit.STAFF and p.x >= 40.5 and PLAN.LOWER.lockers.has_point(p):
+			if not _kind_worker_intro_seen and blockout.visit == PLAN.Visit.STAFF:
 				_maybe_start_kind_worker_intro()
 			if checkpoint==Save.STAFF and PLAN.LOWER.clinic.has_point(p):
 				checkpoint = Save.ARMORY
@@ -808,7 +917,7 @@ func _remember_weapons() -> void:
 	saved_loadout = STORY_LOADOUT.capture(player, has_meta(&"story_checkpoint"))
 
 func _update_camera_aim_offset(ground: Vector2, delta: float) -> Vector3:
-	if is_intro_input_locked():
+	if is_intro_input_locked() or _operating_crane() or _driving_rescue():
 		return camera_aim_offset.lerp(Vector3.ZERO, 1.0 - exp(-delta * 10.0))
 	return super._update_camera_aim_offset(ground, delta)
 
@@ -824,14 +933,62 @@ func _frame_encounter(feet: Vector2,delta: float,viewing: OBSERVATION) -> void:
 	if blockout.visit==PLAN.Visit.FREIGHT:
 		var watching: bool = freight_entry!=null and freight_entry.active() and not player.dead
 		var ground := _player_ground_anchor_position()/CELL_PIXELS
-		var framing := freight_entry.shot_weight() if watching else 0.
+		var framing := freight_entry.shot_weight()*.58 if watching else 0.
 		var offset := (freight_entry.focus(feet)-Vector3(ground.x,0.,ground.y)-camera_aim_offset)*framing if watching else Vector3.ZERO
+		# The first impacts belong to the door. From the dodge onward, only
+		# the runner and the player's aim control what crosses the frame.
+		if watching and freight_entry.dodge_at.is_finite():
+			var release := smoothstep(0.,.55,freight_entry.phase_age) if freight_entry.hit_count==2 and freight_entry.phase==FREIGHT_ENTRY.Phase.WINDUP else 1.
+			offset *= 1.-release
+		var lens := GAMEPLAY_CAMERA_FOV
 		var weight := 1.-exp(-delta*(10.0 if watching else 5.5))
 		camera_lead = camera_lead.lerp(offset,weight)
-		authoritative_camera_fov = lerpf(authoritative_camera_fov,lerpf(GAMEPLAY_CAMERA_FOV,44.0,framing),weight)
+		authoritative_camera_fov = lerpf(authoritative_camera_fov,lens,weight)
 		return
-	# The adjoining room performances keep the normal follow camera.
-	if blockout.visit in [PLAN.Visit.WEST, PLAN.Visit.EMPTY_HANGAR, PLAN.Visit.STAFF]:
+	if blockout.visit==PLAN.Visit.STAFF:
+		var focus := Vector3.ZERO
+		var field := 48.
+		if _operating_crane():
+			var yard = blockout.transfer.yard
+			focus = Vector3((yard.HOOK_X-feet.x)*.74+(yard.crate_x-yard.HOOK_X)*.16,0.,-1.94)
+			field = 43.
+		elif _driving_rescue():
+			var heading := blockout.forklift.get_forward_direction()
+			var ahead := heading*clampf(blockout.forklift.speed*.56,-1.85,3.85)
+			var offset: Vector2 = blockout.transfer.yard.road.focus_offset(feet,ahead)
+			focus = Vector3(offset.x,0.,offset.y)
+			field = 51.
+		elif blockout.transfer!=null and blockout.transfer.moving and not blockout.transfer.cleared:
+			# Keep the worker and the fixed lever in frame if the player heads for the lift.
+			var lead: Vector2 = blockout.transfer.guide-feet
+			var offset := (lead*.43).limit_length(3.)*(1.-smoothstep(10.,14.,lead.length()))
+			focus = Vector3(offset.x,0.,offset.y)
+		elif blockout.transfer!=null and blockout.transfer.jam_shock>0.:
+			focus = Vector3(2.1,0.,2.35)*blockout.transfer.jam_shock
+		camera_lead = camera_lead.lerp(focus,1.-exp(-delta*6.))
+		authoritative_camera_fov = lerpf(authoritative_camera_fov,field,1.-exp(-delta*5.))
+		return
+	if blockout.visit==PLAN.Visit.EMPTY_HANGAR:
+		var bay := PLAN.ATRIUM.H06_BAY_RECT.get_center()
+		var glance := (1.-smoothstep(1.,5.,feet.x))*smoothstep(4.,7.,feet.y)*(1.-smoothstep(8.,11.,feet.y))
+		var empty := (Vector3(bay.x-feet.x,0.,bay.y-feet.y)).limit_length(2.55)*glance
+		if PLAN.LOWER.secret.has_point(feet):
+			empty = (Vector3(17.3-feet.x,0,-2.65-feet.y)*.41).limit_length(2.2)
+		elif feet.y>8.8 and feet.x<7.25:
+			var west := smoothstep(17.,26.,-feet.x)
+			empty.x = lerpf(-1.1,clampf((-34.-feet.x)*.47,-2.6,3.),west)
+			empty.z = lerpf(.57+smoothstep(13.,19.,-feet.x)*1.3,clampf((25.-feet.y)*.52,-2.2,2.15),west)
+		var span = blockout.service_bridge
+		if span.phase==span.Phase.REVEAL:
+			camera_lead = span.camera_offset(feet)
+		else:
+			if span.phase==span.Phase.STANDBY:
+				empty.x = lerpf(empty.x,3.18,smoothstep(.6,3.86,feet.x))
+			camera_lead = camera_lead.lerp(empty,1.-exp(-delta*5.5))
+		var post_lens := lerpf(47.,43.,smoothstep(17.,26.,-feet.x))
+		authoritative_camera_fov = lerpf(authoritative_camera_fov,post_lens,1.-exp(-delta*5.))
+		return
+	if blockout.visit==PLAN.Visit.WEST:
 		camera_lead = Vector3.ZERO
 		authoritative_camera_fov = GAMEPLAY_CAMERA_FOV
 		return
@@ -845,20 +1002,9 @@ func _frame_encounter(feet: Vector2,delta: float,viewing: OBSERVATION) -> void:
 	elif on_lower_floor and blockout.region==PLAN.Region.GALLERY and PLAN.LOWER.secret.has_point(feet):
 		look = ((Vector3(17.3,0,-2.65)-ground)*.41).limit_length(2.20)
 		lens = 52
-	elif stage==Stage.STAFF and (PLAN.LOWER.canteen.has_point(feet) or PLAN.LOWER.lockers.has_point(feet)):
-		lens = 49
 	elif stage==Stage.GALLERY and not on_lower_floor and blockout.visit==PLAN.Visit.GALLERY and _spotlight_triggered and PLAN.UPPER.east.has_point(feet):
 		look = (blockout.mech.position-ground).limit_length(3.4)
 		lens = 44
-	elif stage==Stage.SEARCH and PLAN.LOWER.hangar.has_point(feet):
-		var empty_bay := PLAN.ATRIUM.H06_BAY_RECT.get_center()
-		look = (Vector3(empty_bay.x,0,empty_bay.y)-ground).limit_length(2.8)
-		lens = 43
-	elif stage==Stage.CHASE:
-		chase_reveal_left = maxf(0,chase_reveal_left-delta)
-		var reveal := smoothstep(0.0,.85,chase_reveal_left)
-		look = (blockout.mech.position-ground).limit_length(6.4)*reveal
-		lens = lerpf(43,58,reveal)
 	elif blockout.inclined_lift != null:
 		var center := PLAN.ARENA_DECK.get_center()
 		var focus := Vector3(center.x,0,center.y)
@@ -867,6 +1013,13 @@ func _frame_encounter(feet: Vector2,delta: float,viewing: OBSERVATION) -> void:
 			var mech_at := blockout.mech.position
 			focus = Vector3(mech_at.x,0.,mech_at.z).lerp(focus,.28)
 			lens = 70 if crawler_motion.jump==CRAWLER_MOTION.Jump.FLIGHT else 66
+			if is_instance_valid(blockout.arena_cargo):
+				var cargo_focus := blockout.arena_cargo.rolling_camera_target()
+				if cargo_focus.is_finite():
+					# Keep the player framed while showing the tumble and the catch rail.
+					focus.x = lerpf(focus.x, cargo_focus.x, .20)
+					focus.z = lerpf(focus.z, cargo_focus.z, .52)
+					lens = maxf(lens, 73.)
 		look = ((focus-ground)*.51).limit_length(8.)
 		if stage==Stage.APPROACH and blockout.inclined_lift.is_docked:
 			var approach := 1.-smoothstep(1.5,8.,feet.y-PLAN.LIFT_ENTRY.y)
@@ -889,6 +1042,8 @@ func _update_camera_and_actor_projection(delta: float=0.0) -> void:
 	super._update_camera_and_actor_projection(delta)
 	if not is_instance_valid(player): return
 	var offset := camera_lead
+	if blockout!=null and is_instance_valid(blockout.aftershock) and _screen_shake_enabled():
+		offset += blockout.aftershock.offset
 	if blockout != null and blockout.inclined_lift != null:
 		var deck_heave := blockout.inclined_lift.deck_vertical_offset
 		if not is_zero_approx(deck_heave) and _screen_shake_enabled():
@@ -1063,15 +1218,12 @@ func _start_wave(key: String,next: Stage,save: Save) -> void:
 	members = alive
 	if blockout.visit==PLAN.Visit.WEST and PLAN.WEST_SHUTTER_BAYS.has(key):
 		blockout.open_west_shutter(key)
-		var bay: Dictionary = PLAN.WEST_SHUTTER_BAYS[key]
-		SFX.play_world_sfx_3d(&"wall_break",Vector3(-46.0,3.6,float(bay.z)))
 	_activate_warehouse_squad(key, _west_upper_bounds(), true)
 
 
 func _trigger_receiving_shutter() -> void:
 	receiving_shutter_triggered = true
 	blockout.open_west_shutter("receiving")
-	SFX.play_world_sfx_3d(&"wall_break",Vector3(-46.0,0.8,3.2))
 	_activate_warehouse_squad("receiving", _west_receiving_bounds(), false)
 
 func _tick_rooms(p: Vector2) -> void:
@@ -1090,7 +1242,7 @@ func _tick_rooms(p: Vector2) -> void:
 		wave = ""
 		members.clear()
 		if warehouse_cleared.size() >= 4:
-			blockout.set_gate("pump",false)
+			blockout.set_gate("pump",false,true)
 			stage = Stage.RETURN
 
 func _start_chase(save: Save, play_entry := false) -> void:
@@ -1101,7 +1253,9 @@ func _start_chase(save: Save, play_entry := false) -> void:
 	var midway := save!=Save.CHASE
 	checkpoint = save
 	chase_distance = mech_path.get_closest_offset(Vector2(6.8,54)) if midway else 0.0
-	if save==Save.CROSS_DOCK: chase_distance = mech_path.get_closest_offset(Vector2(47,90))
+	_cut_committed = save==Save.CROSS_DOCK
+	_cut_wait_offset = mech_path.get_closest_offset(PLAN.CUT_WAIT)
+	if _cut_committed: chase_distance = _cut_wait_offset
 	_chase_jump_index = 0
 	_chase_jump_offsets.clear()
 	for beat: Dictionary in PLAN.CHASE_JUMPS:
@@ -1113,7 +1267,6 @@ func _start_chase(save: Save, play_entry := false) -> void:
 	chase_sight_left = 0.
 	chase_red_timer = 0.0
 	chase_light_red = 0.0
-	chase_reveal_left = 0 if midway else 1.6
 	breached = midway
 	ramp_distance = 0
 	pursuit_time = 0
@@ -1177,6 +1330,8 @@ func _chase_facing(cur: Vector2, player_feet: Vector2, clear: bool, delta: float
 
 func _advance_chase(delta: float,p: Vector2) -> void:
 	var cur := Vector2(blockout.mech.position.x,blockout.mech.position.z)
+	if is_instance_valid(crawler_motion) and crawler_motion.jump==CRAWLER_MOTION.Jump.NONE:
+		blockout.aftershock.footfall(crawler_motion.gait.total_steps,cur,p)
 	_tick_freight_collapse(delta, p, cur)
 	if abyss_falling:
 		return
@@ -1191,10 +1346,17 @@ func _advance_chase(delta: float,p: Vector2) -> void:
 	var speed: float = player.movement_speed / CELL_PIXELS
 	var p_off := mech_path.get_closest_offset(p)
 	if _advance_chase_jump(delta,p,cur,p_off,speed,face_pt): return
+	# The walker has its own offset on the inner deck. Nearest-point projection
+	# onto the runner's bend would make it stop or reverse during the crossing.
+	if p.x>=72. and p.y<92. and p.y>65.: _cut_committed = true
+	var cutting := _chase_jump_index>=2 and chase_distance<_cut_wait_offset+.05
 	var progress := clampf(p_off + 2.5, chase_distance, mech_path.get_baked_length())
+	if cutting:
+		progress = _cut_wait_offset+1. if _cut_committed else _cut_wait_offset
 	# Catch up along the vehicle lane before the shutter if the runner is well ahead.
 	var closing_shutter_gap := not breached and _chase_jump_index>0 and p_off-chase_distance>5.0 and cur.distance_to(p)>8.5
 	var route_speed := speed * (1.6 if closing_shutter_gap else .90)
+	if cutting: route_speed = speed*1.05
 	var next_distance := move_toward(chase_distance, progress, route_speed * delta)
 	var anchor := mech_path.sample_baked(chase_distance)
 	var next_anchor := mech_path.sample_baked(next_distance)
@@ -1204,7 +1366,9 @@ func _advance_chase(delta: float,p: Vector2) -> void:
 	var end_of_route := chase_distance >= mech_path.get_baked_length() - 2.5
 	var goal := anchor
 	var pursuing_player := false
-	if not closing_shutter_gap and (end_of_route or (cur.distance_to(p) <= 15.0 and anchor.distance_to(p) <= 15.0)):
+	# Finish the turn onto the inbound lane before resuming close pursuit.
+	var crossing := cutting or (_cut_committed and chase_distance < _cut_wait_offset+23.)
+	if not crossing and not closing_shutter_gap and (end_of_route or (cur.distance_to(p) <= 15.0 and anchor.distance_to(p) <= 15.0)):
 		var best := _find_best_pursuit_target(cur, anchor, p)
 		if best != Vector2.INF:
 			goal = best
@@ -1218,6 +1382,11 @@ func _advance_chase(delta: float,p: Vector2) -> void:
 	if ramming:
 		face_pt = gate_center+Vector2.DOWN*2.
 		target = cur.move_toward(face_pt,1.6*speed*delta)
+	# Brake lateral drift before the right jamb. Point sampling alone cannot
+	# stop the physical chassis from carrying its previous velocity into it.
+	if cur.x>1. and cur.y>29. and cur.y<40. and target.x>cur.x:
+		var side_room := maxf(0.,gate_center.x+.18-cur.x)
+		target.x = minf(target.x,cur.x+sqrt(2.*11.*side_room)*delta)
 	_move_mech(Vector3(target.x, 0, target.y), delta, true, face_pt)
 	if ramming: _check_freight_shutter_impact()
 	var actual := Vector2(blockout.mech.position.x, blockout.mech.position.z)
@@ -1271,6 +1440,7 @@ func _check_freight_shutter_impact() -> void:
 	var effects: Node3D = _ensure_freight_burn().effects
 	effects.emit_smoke(effects.to_local(at-Vector3.UP*.85),14,1.45,through*2.4)
 	SFX.play_world_sfx_3d(&"wall_break",at,1.15,42.)
+	blockout.aftershock.hit(contact,_feet(),1.25)
 	request_camera_impulse(&"heavy",-normal)
 
 func _advance_chase_jump(delta: float, p: Vector2, cur: Vector2, player_offset: float, speed: float, facing: Vector2) -> bool:
@@ -1288,6 +1458,7 @@ func _advance_chase_jump(delta: float, p: Vector2, cur: Vector2, player_offset: 
 			chase_distance = maxf(chase_distance,offsets.y)
 			CRAWLER_FX.landing_dust(self,motion.model.position,motion.gait.legs)
 			SFX.play_world_sfx_3d(&"wall_break",motion.model.global_position,0.5,36.)
+			blockout.aftershock.hit(landing,_feet(),1.2)
 			request_camera_impulse(&"heavy",takeoff.direction_to(landing))
 		if motion.jump==CRAWLER_MOTION.Jump.NONE: _chase_jump_index += 1
 		var airborne_position := Vector2(motion.model.position.x,motion.model.position.z)
@@ -1300,6 +1471,8 @@ func _advance_chase_jump(delta: float, p: Vector2, cur: Vector2, player_offset: 
 	# The player can already be clear on the parallel escape lane before reaching the landing's distance marker.
 	var beside_jump := player_offset>=offsets.x and absf(takeoff.direction_to(landing).cross(p-takeoff))>=5.5
 	var can_land := (beside_jump or player_offset>=offsets.y-1.2) and p.distance_to(landing)>=5.5 and _crawler_clear_padded(landing)
+	if _chase_jump_index==1:
+		can_land = p.x>16. and _crawler_clear_padded(landing)
 	if not can_land and cur.distance_to(p)<7.0: return false
 	if cur.distance_to(takeoff)>.24:
 		var step := cur.move_toward(takeoff,speed*delta)
@@ -1446,6 +1619,7 @@ func _ensure_freight_burn() -> Node:
 
 func _retire_collapsed_bay_contents(bay: Dictionary) -> void:
 	var br: Rect2 = bay.rect
+	blockout.aftershock.retire(br)
 	var pivot := bay.get("pivot") as Node3D
 	if is_instance_valid(blockout.heavy_shutter) and is_instance_valid(pivot):
 		blockout.heavy_shutter.retire_panels(br,pivot)
@@ -1458,7 +1632,7 @@ func _retire_collapsed_bay_contents(bay: Dictionary) -> void:
 				continue
 			var sb := child as StaticBody2D
 			var nm := String(sb.name)
-			if nm in ["OneWayEntrance", "PassageGuide", "RearPersonnelLimit", "RampPersonnelLimit"]:
+			if nm in ["OneWayEntrance", "PassageGuide", "RearPersonnelLimit", "CutPersonnelLimit", "RampPersonnelLimit"]:
 				continue
 			if br.has_point(sb.position / CELL_PIXELS):
 				sb.collision_layer = 0
@@ -1535,6 +1709,10 @@ func _tick_freight_collapse(delta: float, p: Vector2, cur: Vector2) -> void:
 		if st == "intact":
 			if bool(bay.retain_at_end):
 				continue
+			# The inside lane overtakes the runner. Do not collapse the outside
+			# escape lane in front of her while the machine is on the parallel deck.
+			if bay.room=="transfer_floor" and not _cut_committed and br.end.x>p.x-3.:
+				continue
 			if float(bay.offset) <= safe_off:
 				var d_boss := cur.distance_to(cur.clamp(br.position, br.end))
 				if d_boss >= 4.85:
@@ -1589,6 +1767,10 @@ func _run_to_roof(delta: float) -> void:
 		var target := mech_path.sample_baked(chase_distance)
 		var pos := blockout.mech.position.move_toward(Vector3(target.x,0,target.y),delta*13)
 		_move_mech(pos,delta,false)
+	elif stage==Stage.STAFF and blockout.transfer!=null and not blockout.transfer.breached and not blockout.transfer.cleared:
+		# The breach alerts the walker and sends it toward the lift.
+		if blockout.mech.visible:
+			_move_mech(PLAN.FREIGHT_EXIT[0],delta,false,PLAN.GATES.refuge.get_center())
 	elif ramp_distance < escape_path.get_baked_length():
 		if not is_instance_valid(crawler_motion) or blockout.mech.position.distance_to(escape_path.sample_baked(ramp_distance))<.26:
 			ramp_distance = minf(ramp_distance+delta*10.0,escape_path.get_baked_length())
@@ -1599,7 +1781,12 @@ func _run_to_roof(delta: float) -> void:
 		if is_instance_valid(crawler_motion):
 			# A support-limited walker must catch up to each path sample; do not
 			# let a timer drag it to the roof while its legs are still turning.
-			position_on_track = blockout.mech.position.move_toward(position_on_track,delta*10.)
+			var max_step := 10.
+			var bend: Vector3 = PLAN.FREIGHT_EXIT[-2]
+			if position_on_track.x>=bend.x-.05:
+				var remaining := maxf(0.,blockout.mech.position.z-bend.z)
+				max_step = clampf(sqrt(2.*12.*remaining),1.8,10.)
+			position_on_track = blockout.mech.position.move_toward(position_on_track,delta*max_step)
 		_move_mech(position_on_track,delta,false)
 		if not is_instance_valid(crawler_motion): blockout.mech.rotation.x = -atan2(front-rear,6.)
 		if ramp_distance>=escape_path.get_baked_length(): blockout.mech.hide()
@@ -1655,7 +1842,8 @@ func _tick_freight_plates(delta: float, p: Vector2) -> void:
 					SFX.play_world_sfx_3d(&"h06_plate_shake", node.global_position, 0.0, 28.0)
 		elif plate.state == "shaking":
 			plate.timer += delta
-			var frac: float = clampf(float(plate.timer) / collapse_delay, 0.0, 1.0)
+			var delay := collapse_delay + (1.1 if r.position==Vector2(22.,86.8) else 0.)
+			var frac: float = clampf(float(plate.timer) / delay, 0.0, 1.0)
 			var jitter: float = sin(float(plate.timer) * 56.0) * (0.018 + 0.024 * frac)
 			var sag: float = -0.15 * frac * frac
 			if is_instance_valid(node):
@@ -1670,8 +1858,9 @@ func _tick_freight_plates(delta: float, p: Vector2) -> void:
 				lmat.emission_energy_multiplier = 3.2 if alert_pulse else 0.9
 			if on_plate:
 				standing_sag = sag + jitter * 0.5
-			if plate.timer >= collapse_delay:
+			if plate.timer >= delay:
 				plate.state = "falling"
+				blockout.aftershock.retire(r)
 				plate.fall_y = sag
 				plate.fall_vel = 2.2
 				if is_instance_valid(node):
@@ -1940,6 +2129,7 @@ func _tick_freight_containers(delta: float, p: Vector2) -> void:
 					fx_drop.emit_smoke(fx_drop.to_local(to_global(dust_at)), 14, 1.25)
 				if float(entry.get("delay", 0.0)) <= 0.06:
 					SFX.play_world_sfx_3d(&"container_impact", to_global(Vector3(node.position.x, 0.5, node.position.z)), 0.0, 34.0)
+					blockout.aftershock.hit(Vector2(node.position.x,node.position.z),p,.78)
 					request_camera_impulse(&"medium", Vector2.DOWN)
 		elif st == "bounce":
 			entry.timer = float(entry.timer) + delta
@@ -2083,6 +2273,8 @@ func _tick_freight_fractures(delta: float, p: Vector2, burn_in: Node) -> void:
 				_nudge_player_out_of_drop(entry)
 				blockout.set_freight_body_enabled(entry.get("body") as StaticBody2D, true)
 				entry.state = "shattering"
+				blockout.aftershock.retire(cut_r)
+				blockout.aftershock.hit(cc,p,.92)
 				entry.timer = 0.0
 				entry.fall_y = 0.0
 				entry.fall_vel = 2.4
@@ -2115,6 +2307,18 @@ func _tick_freight_fractures(delta: float, p: Vector2, burn_in: Node) -> void:
 				entry.state = "broken"
 
 
+func _traversal_contact(landing_contact: bool) -> void:
+	var at: Vector2 = player.body_collision.global_position
+	var surface := get_actor_footstep_event(at)
+	if landing_contact and surface == &"footstep":
+		# A short two-foot plant on solid ground. Leave metal and grating to their surface banks.
+		SFX.play_at_contact(self, &"vault_land", at, .05, 22.0, -13.0)
+	elif surface != &"":
+		SFX.play_at_contact(self, surface, at, .05, 22.0, -1.5 if landing_contact else -5.0)
+	if landing_contact:
+		player.planted_after_traversal()
+
+
 func _update_traversal(delta: float,p: Vector2) -> void:
 	if is_instance_valid(player.mounted_vehicle): return
 	if jump_time >= 0.0:
@@ -2126,6 +2330,7 @@ func _update_traversal(delta: float,p: Vector2) -> void:
 		if t >= 1.0:
 			jump_time = -1
 			jump_lift = 0
+			_traversal_contact(true)
 			player.movement_enabled = true
 			player.set_attacking_enabled(true)
 		return
@@ -2135,6 +2340,7 @@ func _update_traversal(delta: float,p: Vector2) -> void:
 	var direction: Vector2 = player._read_gameplay_movement_input()
 	if direction.length_squared()<.01: direction = player.last_move_direction
 	if (at_belt and direction.x<.4) or (at_roller and direction.y>-.4): return
+	_traversal_contact(false)
 	takeoff = p
 	landing = Vector2(p.x,PLAN.ROLLER.position.y-.84) if at_roller else Vector2(PLAN.BELT.end.x+.90,p.y)
 	jump_time = 0.0
@@ -2185,9 +2391,9 @@ func is_player_dash_landing_allowed(point: Vector2) -> bool:
 				if String(fr.state) != "intact":
 					var zr: Rect2 = fr.zone_rect
 					if zr.has_point(p) or _crosses_rect(feet,p,zr): return false
-		if not breached and PLAN.HEAVY_GATE.grow(.17).has_point(p): return false
-		for r: Rect2 in PLAN.PARTITIONS:
-			if r.grow(.15).has_point(p): return false
+			if not breached and PLAN.HEAVY_GATE.grow(.17).has_point(p): return false
+			for r: Rect2 in PLAN.PARTITIONS:
+				if r.grow(.15).has_point(p): return false
 	if blockout != null:
 		for key: String in blockout.closed:
 			if not blockout.gates.has(key) or not blockout.closed[key]: continue
@@ -2213,14 +2419,14 @@ func _update_boss_approach(feet: Vector2, _delta: float) -> void:
 	if blockout.visit != PLAN.Visit.ARENA or is_instance_valid(boarding): return
 	if is_instance_valid(blockout.mech): prepare_boarding_attack_fx(blockout.inclined_lift)
 	if not blockout.inclined_lift.is_docked or not PLAN.ARENA_DECK.grow(-1.30).has_point(feet): return
-	blockout.set_gate("boarding",true)
+	blockout.set_gate("boarding",true,true)
 	blockout.set_gate("arena",true)
 	if is_instance_valid(level_ambience):
 		level_ambience.stop_immediately()
 	_remember_weapons()
 	boarding = CARGO_BOARDING.new()
 	add_child(boarding)
-	boarding.start(self)
+	boarding.start(self, is_instance_valid(_chapter_music))
 
 func _offscreen_drop_origin() -> Vector3:
 	var origin := Vector3(PLAN.BOSS_MARK.x,PLAN.ARENA_DROP_HEIGHT,PLAN.BOSS_MARK.y-3.5)
@@ -2311,14 +2517,10 @@ func _begin_crawler_boss() -> void:
 
 func _boss_down() -> void:
 	stage = Stage.EXIT
-	if is_instance_valid(crawler_motion): crawler_motion.disable()
 	boss_bar.dismiss()
 	blockout.inclined_lift.finish_ascent()
 	if upper_dock_enabled and not is_instance_valid(upper_dock):
 		_warm_upper_dock.call_deferred()
-	var fall := blockout.mech.create_tween().set_parallel(true)
-	fall.tween_property(blockout.mech,"rotation:z",.24,.55)
-	fall.tween_property(blockout.mech,"position:y",-.23,.55)
 
 func _secure_platform_rider() -> void:
 	player.set_attacking_enabled(false,true)
@@ -2350,7 +2552,15 @@ func _begin_upper_dock() -> void:
 	if stage != Stage.UPPER_DOCK or not is_inside_tree() or is_queued_for_deletion():
 		return
 	var lift := blockout.inclined_lift
-	_stage_upper_dock().enter_under_pillar(lift.pillar, lift.speed, lift.travel_audio.get_playback_position())
+	var dock := _stage_upper_dock()
+	if is_instance_valid(blockout.mech) and blockout.mech.get_parent() == lift:
+		blockout.mech.reparent(dock.scene.lift, false)
+	var crew := blockout.evacuation
+	if is_instance_valid(crew) and crew.crushed:
+		for rider in crew.performances:
+			if rider.is_visible_in_tree():
+				dock.scene.receive_rider(rider, lift.to_local(rider.global_position))
+	dock.enter_under_pillar(lift.pillar, lift.speed, lift.travel_audio.get_playback_position())
 	lift.finish_city_shot()
 	_ride_process_mode = process_mode
 	process_mode = Node.PROCESS_MODE_DISABLED
@@ -2379,6 +2589,8 @@ func _check_spotlight_reveal_trigger() -> void:
 
 
 func is_intro_input_locked() -> bool:
+	if blockout!=null and blockout.service_bridge!=null and blockout.service_bridge.cutaway!=null:
+		return true
 	if is_instance_valid(_h06_intro) and _h06_intro.active:
 		return true
 	if is_instance_valid(_kind_worker_intro) and _kind_worker_intro.is_locking_controls():
@@ -2411,13 +2623,17 @@ func _maybe_start_kind_worker_intro() -> void:
 		return
 	_kind_worker_intro_seen = true
 	_cancel_kind_worker_intro()
+	blockout.transfer.activate(checkpoint==Save.ARMORY,staff_story.cart_cleared)
+	if staff_story.cart_cleared: return
 	if is_instance_valid(blockout.evacuation) and not blockout.evacuation.on_lift:
 		blockout.evacuation.set_crowd_paused(true)
+		blockout.evacuation.hold_guide(true)
 	_kind_worker_intro = FREIGHT_KIND_WORKER_INTRO.new()
 	_kind_worker_intro.name = "FreightKindWorkerIntro"
 	blockout.floor_root.add_child(_kind_worker_intro)
 	_kind_worker_intro.controls_unlocked.connect(func() -> void:
 		if blockout != null and is_instance_valid(blockout.evacuation) and not blockout.evacuation.on_lift:
+			blockout.evacuation.hold_guide(false)
 			blockout.evacuation.set_crowd_paused(false)
 	, CONNECT_ONE_SHOT)
 	_kind_worker_intro.finished.connect(func() -> void:
@@ -2439,7 +2655,7 @@ func _cancel_kind_worker_intro() -> void:
 
 func _finish_platform_ride() -> void:
 	stage = Stage.DONE
-	SFX.play_event(&"elevator_ding")
+	SFX.play_elevator_ding(blockout.inclined_lift.travel_audio)
 	if bool(get_meta(&"chapter_one",false)):
 		call_deferred(&"_complete_chapter_run")
 	else:
@@ -2471,13 +2687,16 @@ func story_checkpoint_snapshot() -> Dictionary:
 	if has_meta(&"story_checkpoint") and not player.dead:
 		_remember_weapons()
 	var vehicle_save := {}
-	if blockout != null and is_instance_valid(blockout.forklift):
+	if blockout != null and blockout.visit!=PLAN.Visit.STAFF and is_instance_valid(blockout.forklift):
 		vehicle_save = blockout.forklift.save_state()
 		vehicle_save["visit"] = blockout.visit
 		var at: Vector2 = vehicle_save.position
 		vehicle_save.position = [at.x, at.y]
 	var snapshot := {"checkpoint":checkpoint,"seen":seen_windows.keys(),"secret":discovered,"loadout":saved_loadout.duplicate(true),"forklift":vehicle_save,"helmet":player.helmet_equipped,"staff_story":staff_story.snapshot()}
-	if has_meta(&"story_checkpoint"): snapshot["visit"] = blockout.visit
+	if has_meta(&"story_checkpoint"):
+		snapshot["visit"] = blockout.visit
+		if OS.is_debug_build() and bool(get_meta(&"story_checkpoint").get("debug_lift_boss", false)):
+			snapshot["debug_lift_boss"] = true
 	return snapshot
 
 func restart_current_floor_after_death() -> bool:
@@ -2536,10 +2755,11 @@ func _restore_checkpoint(save: int) -> void:
 			_place_feet(Vector2(-27.6,-14.2))
 			stage = Stage.ARCHIVE
 		Save.RETURN_BAY,Save.TRANSFER:
-			_place_feet(Vector2(-8.8,7.5) if save==Save.RETURN_BAY else Vector2(.5,9.0))
+			if save==Save.TRANSFER: staff_story.bridge_ready = true
+			_place_feet(Vector2(-8.8,7.5) if save==Save.RETURN_BAY else Vector2(19.75,11.7))
 			stage = Stage.SEARCH
 		Save.CHASE,Save.MIDPOINT,Save.CROSS_DOCK:
-			var marks := {Save.CHASE:Vector2(.5,18.4),Save.MIDPOINT:Vector2(12.1,62.7),Save.CROSS_DOCK:Vector2(61.5,88.4)}
+			var marks := {Save.CHASE:Vector2(.5,18.4),Save.MIDPOINT:Vector2(12.1,62.7),Save.CROSS_DOCK:Vector2(75.5,88.4)}
 			_place_feet(marks[save])
 			_start_chase(save)
 		Save.STAFF,Save.ARMORY,Save.ARENA:
@@ -2552,7 +2772,12 @@ func _restore_checkpoint(save: int) -> void:
 			blockout.ensure_chase_crawler()
 			blockout.mech.position = PLAN.FREIGHT_EXIT[-1]
 			blockout.mech.hide()
-			if blockout.visit == PLAN.Visit.STAFF: _stock_armory()
+			if blockout.visit == PLAN.Visit.STAFF:
+				_stock_armory()
+				if save==Save.ARENA:
+					blockout.transfer.activate(false,true)
+				else:
+					_maybe_start_kind_worker_intro()
 	if blockout.visit != _checkpoint_region(save):
 		var door: Dictionary = PLAN.PASSAGES[blockout.visit - 1]
 		_place_feet(door.at + door.forward * 1.1)
@@ -2587,12 +2812,18 @@ func _ladder_height() -> float:
 	return PLAN.upper_height(PLAN.HATCH)*(1.0-t if going_down else t)
 
 func _tick_ladder(delta: float) -> void:
+	var before := ladder_elapsed
 	ladder_elapsed = minf(.55,ladder_elapsed+delta)
 	var t := smoothstep(0,.55,ladder_elapsed)
 	_place_feet(ladder_start.lerp(ladder_end,t))
+	if before < .34 and ladder_elapsed >= .34 and ladder_elapsed < .50:
+		CONTACTS.floor_cue(self, &"LadderRung", CONTACTS.RUNG, player.body_collision.global_position, -19.0, .92)
+	elif before < .13 and ladder_elapsed >= .13 and ladder_elapsed < .28:
+		CONTACTS.floor_cue(self, &"LadderRung", CONTACTS.RUNG, player.body_collision.global_position, -20.0, 1.08)
 	if ladder_elapsed<.55: return
 	climbing = false
 	_set_lower(going_down)
+	_traversal_contact(true)
 	blockout.open_hatch(going_down)
 	player.movement_enabled = true
 	player.set_attacking_enabled(true)

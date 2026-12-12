@@ -1,6 +1,7 @@
 class_name EmployeeEnemy
 extends CharacterBody2D
 const PERF_TRACE=preload("res://scripts/app/performance_markers.gd")
+const HUMAN_RIG := preload("res://scripts/story/humanoid_spine.gd")
 
 const SFX := preload("res://scripts/audio/sfx_manager.gd")
 const CONFIG := preload("res://resources/demo_config.tres")
@@ -16,6 +17,7 @@ const CORPSE_JOINT := preload("res://scripts/entities/corpse_ragdoll_joint.gd")
 const WEAPON_POSE := preload("res://scripts/dream/dream_weapon_pose.gd")
 const HAND_PRESENTATION := preload("res://scripts/entities/enemy_hand_presentation.gd")
 const PIXEL_ACTIONS := preload("res://scripts/entities/employee_pixel_actions.gd")
+const GAIT := preload("res://scripts/story/pixel_actor_gait.gd")
 const BREATH := preload("res://scripts/story/humanoid_breath.gd")
 const WOUNDED_CRAWL := preload("res://scripts/entities/employee_wounded_crawl.gd")
 const INJURY_POSE := preload("res://scripts/entities/employee_injury_pose.gd")
@@ -385,6 +387,11 @@ var reload_left := 0.0
 var reload_visual_tween: Tween
 
 var walk_phase := 0.0
+var _walking_for_audio := false
+# Consume post-slide travel once, even with multiple physics ticks per draw.
+var _stride_displacement := Vector2.ZERO
+var _stride_time := 0.0
+var _last_footstep_position := Vector2.INF
 var breath_presenter: WeakRef
 var facing_back := false
 var enemy_head_frames: Array[Texture2D] = []
@@ -632,7 +639,7 @@ func _ready() -> void:
 	hand_presentation.bind(self)
 	if not has_meta(&"training_model_source") and not get_meta(&"narrative_character_pose", false):
 		pixel_actions = PIXEL_ACTIONS.new(global_position)
-		_advance_pixel_actions(0.0)
+		_advance_pixel_actions(0.0, Vector2.ZERO)
 	_update_hand_presentation()
 
 
@@ -656,6 +663,7 @@ func configure_archetype(archetype: StringName) -> void:
 	if is_node_ready():
 		_setup_character_parts()
 		_set_enemy_head_frame(0)
+		apply_leg_registration(left_leg, right_leg, facing_back)
 		_update_hand_presentation()
 
 
@@ -768,6 +776,24 @@ func apply_live_upper_frame(upper: Sprite2D, back: bool) -> void:
 		upper.offset = WAITRESS_BACK_UPPER_OFFSET if back else Vector2.ZERO
 
 
+# Use the waist of the upper actually drawn. Some uniforms already register their
+# rear torso three pixels left and need no additional shift in the legs.
+func leg_registration_x(back: bool) -> float:
+	if not back or not combined_upper_body or employee_back_frame == null:
+		return 0.0
+	var upper_offset := WAITRESS_BACK_UPPER_OFFSET.x if enemy_archetype == &"waitress" else head.offset.x
+	var waist := body_pivot_base_position.x + head_base_position.x + upper_offset + 16.0 + HUMAN_RIG.NPC_REAR_WAIST_X
+	var foot_midpoint := (left_leg_base_position.x + right_leg_base_position.x +
+			(left_leg.texture.get_width() + right_leg.texture.get_width()) * 0.5) * 0.5
+	return waist - foot_midpoint
+
+
+func apply_leg_registration(left: Sprite2D, right: Sprite2D, back: bool) -> void:
+	var shift := leg_registration_x(back)
+	if left.offset.x != shift: left.offset.x = shift
+	if right.offset.x != shift: right.offset.x = shift
+
+
 func _get_next_enemy_blink_delay() -> float:
 	return random.randf_range(2.0, 6.0)
 
@@ -791,27 +817,16 @@ func _update_enemy_blink(delta: float) -> void:
 		return
 
 	if enemy_blink_phase == 0:
-		enemy_blink_time_left = maxf(enemy_blink_time_left - delta, 0.0)
-		if enemy_blink_time_left > 0.0:
-			return
+		enemy_blink_time_left -= delta
+		if enemy_blink_time_left > 0.0: return
 		enemy_blink_phase = 1
-		enemy_blink_phase_left = 0.06
-		_set_enemy_head_frame(1)
-		return
-
-	enemy_blink_phase_left = maxf(enemy_blink_phase_left - delta, 0.0)
-	if enemy_blink_phase_left > 0.0:
-		return
-
-	if enemy_blink_phase == 1:
-		enemy_blink_phase = 2
-		enemy_blink_phase_left = 0.06
-		_set_enemy_head_frame(2)
-	else:
+		enemy_blink_phase_left = HUMAN_RIG.duration(&"blink")-.075
+	var end := HUMAN_RIG.duration(&"blink")
+	enemy_blink_phase_left = maxf(0.0,enemy_blink_phase_left-delta)
+	_set_enemy_head_frame(HUMAN_RIG.face_cell(&"blink", end-enemy_blink_phase_left))
+	if enemy_blink_phase_left <= 0:
 		enemy_blink_phase = 0
-		_set_enemy_head_frame(0)
 		enemy_blink_time_left = _get_next_enemy_blink_delay()
-
 
 func _sync_enemy_hands_visibility() -> void:
 	var hands_visible: bool = held_weapon_id.is_empty() or dead
@@ -1054,7 +1069,9 @@ func _process_profiled(delta:float)->void:
 	# Crowd CPU: blink, status and aim presentation can share alternate frames when
 	# many employees are active; locomotion/AI stay on physics.
 	var visual_tick := ((Engine.get_process_frames() + get_instance_id()) & 1) == 0
-	_update_human_animation(delta)
+	_update_human_animation(delta, is_physics_processing())
+	_stride_displacement = Vector2.ZERO
+	_stride_time = 0.0
 	if visual_tick:
 		_update_enemy_blink(delta)
 		_update_status_mark()
@@ -1131,6 +1148,8 @@ func _physics_process(delta: float) -> void:
 	PERF_TRACE.end(self,"enemy_physics",started)
 
 func _physics_process_profiled(delta:float)->void:
+	_walking_for_audio = false
+	_stride_time += delta
 	_owned_knockback_frame = -1
 	if melee_attack_windup_pending and not _can_continue_melee_windup():
 		_cancel_melee_attack_windup()
@@ -1255,8 +1274,16 @@ func _physics_process_profiled(delta:float)->void:
 	if firearm_recoil != Vector2.ZERO:
 		velocity += firearm_recoil
 		_firearm_recoil_velocity = FIREARM_RULES.decay_body_recoil(firearm_recoil, delta)
+	var before_step := global_position
 	move_and_slide()
 	_constrain_position_to_room_bounds()
+	# Ignore recoil, standing against a wall and very small separation nudges.
+	var step_motion := global_position - before_step
+	_walking_for_audio = locomotion_velocity.length_squared() > 144.0 \
+		and step_motion.dot(locomotion_velocity) > 0.0 and step_motion.length_squared() > 64.0 * delta * delta
+
+	if locomotion_velocity.length_squared() > 4.0 and step_motion.dot(locomotion_velocity) > 0.0:
+		_stride_displacement += step_motion.limit_length(locomotion_velocity.length() * delta)
 
 	# In OTXO, enemies push or kick doors to pass through.
 	door_kick_cooldown_left = maxf(door_kick_cooldown_left - delta, 0.0)
@@ -2258,7 +2285,7 @@ func _begin_ranged_attack_windup() -> void:
 	ranged_attack_target_snapshot = _tracked_aim_point(_get_known_target_position())
 	velocity = Vector2.ZERO
 	if _is_otxo_mode():
-		SFX.play_event(&"enemy_fire_cue")
+		SFX.play_at_contact(_get_world(), &"enemy_fire_cue", global_position, .95, 32.0, -5.0)
 	else:
 		_show_ranged_charge_visual()
 
@@ -2484,7 +2511,7 @@ func _start_unarmed_counterattack() -> void:
 		attack_cooldown_left,
 		_cfg("employee_unarmed_attack_interval", 0.45)
 	)
-	SFX.play_event(&"melee_swing")
+	SFX.play_at_contact(_get_world(), &"melee_swing", global_position)
 
 
 func _update_unarmed_counterattack(delta: float) -> void:
@@ -3085,7 +3112,7 @@ func _collect_weapon(
 	weapon_pickup_request_pending = false
 
 	equip_weapon(new_weapon_id, new_skin_index)
-	SFX.play_weapon_pickup()
+	SFX.play_at_contact(_get_world(), &"weapon_pickup", global_position, .35)
 
 	pickup_pause_left = _cfg(
 		"employee_weapon_pickup_pause",
@@ -3459,7 +3486,7 @@ func _start_reload() -> void:
 	_begin_reload_visual(
 		reload_left
 	)
-	SFX.play_weapon_reload()
+	SFX.play_at_contact(_get_world(), &"weapon_reload", global_position)
 
 
 func _update_reload(delta: float) -> void:
@@ -3485,14 +3512,11 @@ func _begin_reload_visual(
 
 	reload_visual_tween = create_tween()
 
-	reload_visual_tween.tween_property(
-		reload_visual_pivot,
-		"rotation",
-		TAU,
-		duration
-	).set_trans(
-		Tween.TRANS_LINEAR
-	)
+	reload_visual_tween.tween_method(_pose_reload,0.0,HUMAN_RIG.duration(&"reload"),duration)
+
+func _pose_reload(seconds: float) -> void:
+	HUMAN_RIG.sample(&"reload", seconds)
+	reload_visual_pivot.rotation = HUMAN_RIG.joint(&"weapon").z
 
 
 func _finish_reload_visual() -> void:
@@ -3600,7 +3624,7 @@ func _fire_melee_swing(direction: Vector2, weapon_id: String) -> void:
 		# The committed swing still plays when the player dodges. Its damage
 		# remains inside the complete body-anchored sector shown during charge.
 		_start_enemy_melee_visual(direction, weapon_id)
-		SFX.play_event(&"melee_swing")
+		SFX.play_at_contact(_get_world(), &"melee_swing", global_position)
 		var offset := target_position - global_position
 		var arc_property: StringName = &"books_attack_arc_degrees" if weapon_id == "books" else &"lucille_attack_arc_degrees"
 		if offset.length() > reach or absf(direction.angle_to(offset)) > deg_to_rad(_cfg(arc_property, 120.0) * .5):
@@ -3609,7 +3633,7 @@ func _fire_melee_swing(direction: Vector2, weapon_id: String) -> void:
 		return
 	if not melee_attack_fire_locked:
 		_start_enemy_melee_visual(direction, weapon_id)
-		SFX.play_event(&"melee_swing")
+		SFX.play_at_contact(_get_world(), &"melee_swing", global_position)
 
 	var health_before := float(
 		target.get(
@@ -3678,35 +3702,14 @@ func _update_enemy_melee_visual(delta: float, movement_blocked: bool) -> void:
 		0.0,
 		1.0
 	)
-	var stage_value: float = progress * 6.0
-	var stage_index: int = clampi(int(stage_value), 0, 5)
-	var stage_t: float = clampf(
-		stage_value - float(stage_index),
-		0.0,
-		1.0
-	)
-	var eased: float = stage_t * stage_t if stage_index == 0 else 1.0 - pow(1.0 - stage_t, 2.0)
-	var angle_degrees: float
-	match stage_index:
-		0:
-			angle_degrees = lerpf(-108.0, -96.0, eased)
-		1:
-			angle_degrees = lerpf(-96.0, -60.0, eased)
-		2:
-			angle_degrees = lerpf(-60.0, 20.0, eased)
-		3:
-			angle_degrees = lerpf(20.0, 104.0, eased)
-		4:
-			angle_degrees = lerpf(104.0, 72.0, eased)
-		_:
-			angle_degrees = lerpf(72.0, 0.0, eased)
-	weapon_motion.rotation = deg_to_rad(angle_degrees)
+	HUMAN_RIG.sample(&"melee_swing", progress)
+	weapon_motion.rotation = HUMAN_RIG.joint(&"weapon").z
 	var lean_sign: float = (
 		-1.0
 		if melee_visual_direction.x >= 0.0
 		else 1.0
 	)
-	body_pivot.rotation = sin(progress * PI) * deg_to_rad(5.0) * lean_sign
+	body_pivot.rotation = HUMAN_RIG.joint(&"chest").z * lean_sign
 	var trail_radius: float = (
 		_cfg("books_trail_radius", 28.0)
 		if melee_visual_weapon_id == "books"
@@ -3741,44 +3744,20 @@ func _play_weapon_recoil() -> void:
 	weapon_motion.position = Vector2.ZERO
 	weapon_motion.rotation = 0.0
 
+	var clip: StringName = &"melee_tap" if _weapon_is_melee() else &"fire"
+	var distance := 4.0
+	match DREAM_GUN_ATLAS.get_behavior_id(held_weapon_id):
+		"shotgun": distance = _cfg("weapon_recoil_distance",4.0) * maxf(_cfg("shotgun_recoil_multiplier",2.8),.1)
+		"assault_rifle","mp5": distance = _cfg("weapon_recoil_distance",4.0) * maxf(_cfg("assault_rifle_recoil_multiplier",1.5),.1)
 	visual_tween = create_tween()
+	var duration := HUMAN_RIG.duration(clip)
+	visual_tween.tween_method(_pose_weapon_recoil.bind(clip,distance),0.0,duration,duration)
 
-	if _weapon_is_melee():
-		visual_tween.tween_property(
-			weapon_motion,
-			"rotation",
-			deg_to_rad(65.0),
-			0.04
-		)
-
-		visual_tween.tween_property(
-			weapon_motion,
-			"rotation",
-			0.0,
-			0.09
-		)
-
-	else:
-		var kick_distance := 4.0
-		match DREAM_GUN_ATLAS.get_behavior_id(held_weapon_id):
-			"shotgun":
-				kick_distance = _cfg("weapon_recoil_distance", 4.0) * maxf(_cfg("shotgun_recoil_multiplier", 2.8), 0.1)
-			"assault_rifle", "mp5":
-				kick_distance = _cfg("weapon_recoil_distance", 4.0) * maxf(_cfg("assault_rifle_recoil_multiplier", 1.5), 0.1)
-		visual_tween.tween_property(
-			weapon_motion,
-			"position:x",
-			-kick_distance,
-			0.04
-		)
-
-		visual_tween.tween_property(
-			weapon_motion,
-			"position:x",
-			0.0,
-			0.09
-		)
-
+func _pose_weapon_recoil(seconds: float, clip: StringName, distance: float) -> void:
+	HUMAN_RIG.sample(clip,seconds)
+	var pose := HUMAN_RIG.joint(&"weapon")
+	weapon_motion.position.x = pose.x * distance
+	weapon_motion.rotation = pose.z
 
 func _update_weapon_aim() -> void:
 	if held_weapon_id.is_empty():
@@ -4036,7 +4015,7 @@ func take_damage(
 			# permanent live-position channel through walls.
 			_remember_player_damage_awareness()
 		if damage_source in [&"kick", &"player_punch"]:
-			SFX.play_melee_enemy_hit()
+			SFX.play_at_contact(_get_world(), &"melee_hit_enemy", global_position)
 
 	# ========================================================
 	# 所有后续击退、喷血、击倒统一使用这一方向。
@@ -4683,24 +4662,19 @@ func _start_getting_up() -> void:
 
 	knockdown_visual_tween = create_tween()
 
-	knockdown_visual_tween.tween_property(
-		character_visual,
-		"rotation",
-		0.0,
-		_cfg(
-			"employee_get_up_duration",
-			0.4
-		)
-	).set_trans(
-		Tween.TRANS_QUAD
-	).set_ease(
-		Tween.EASE_IN_OUT
-	)
+	knockdown_visual_tween.tween_method(_pose_getting_up.bind(character_visual.rotation),0.0,HUMAN_RIG.duration(&"get_up"),_cfg("employee_get_up_duration",0.4))
 
 	knockdown_visual_tween.tween_callback(
 		_finish_getting_up
 	)
 
+
+func _pose_getting_up(seconds: float, from_angle: float) -> void:
+	HUMAN_RIG.sample(&"get_up",seconds)
+	character_visual.rotation = from_angle * HUMAN_RIG.joint(&"root").z / deg_to_rad(84.0)
+	var chest := HUMAN_RIG.joint(&"chest")
+	body_pivot.position = body_pivot_base_position + Vector2(chest.x,chest.y)
+	body_pivot.rotation = chest.z * signf(from_angle)
 
 func _finish_getting_up() -> void:
 	if dead:
@@ -4930,8 +4904,12 @@ func _begin_wounded_crawl(direction: Vector2, world: Node3D) -> void:
 	wounded_crawl_started.emit()
 
 
+func _uses_living_hit_pose() -> bool:
+	return pixel_actions != null
+
+
 func _begin_living_hit_pose(source: StringName, punch: int, direction: Vector2) -> void:
-	if not combined_upper_body or pixel_actions == null or not is_standing_for_punch() \
+	if not combined_upper_body or not _uses_living_hit_pose() or not is_standing_for_punch() \
 			or burning_panic or sky_drop_active or knockdown_inertia_active:
 		return
 	var incoming: Vector2 = hand_presentation.project_direction(direction)
@@ -5278,6 +5256,8 @@ func _advance_death_performance(delta: float) -> void:
 
 
 func _land_corpse(bounce_scale: float = 1.0) -> void:
+	if not death_landed and not bool(get_meta(&"pit_death", false)):
+		SFX.play_at_contact(_get_world(), &"body_impact", global_position, .06, 18.0, 10.0)
 	death_landed = true
 	death_vertical_speed = 0.0
 	_spawn_cached_death_blood_pool()
@@ -6301,7 +6281,7 @@ func _handle_knockback_collisions() -> void:
 		var body_impact_now_msec := Time.get_ticks_msec()
 		if body_impact_now_msec - last_body_impact_sfx_msec >= 80:
 			last_body_impact_sfx_msec = body_impact_now_msec
-			SFX.play_event(&"body_impact")
+			SFX.play_at_contact(_get_world(), &"body_impact", global_position, .28, 16.0, 6.0)
 
 	if hit_environment:
 		var minimum_damage_speed: float = 80.0
@@ -6493,7 +6473,8 @@ func _uses_run_speed() -> bool:
 
 
 func _get_current_move_speed() -> float:
-	var speed_multiplier := 1.0
+	# Keep the original patrol cadence and the configured sprint speed independent.
+	var speed_multiplier := GAIT.WALK_TRAVEL_SCALE
 	if _uses_run_speed():
 		speed_multiplier = _cfg("employee_run_speed_multiplier", DemoConfig.DEFAULT_ENEMY_RUN_MULTIPLIER)
 	return movement_speed * movement_speed_multiplier * speed_multiplier
@@ -6912,7 +6893,7 @@ func _recover_attack_stuck() -> void:
 # ============================================================
 
 func _update_human_animation(
-	delta: float
+	delta: float, use_physics_motion := false
 ) -> void:
 	var movement_blocked: bool = (
 		sky_drop_active
@@ -6924,8 +6905,16 @@ func _update_human_animation(
 		or knockdown_inertia_active
 	)
 
+	# Directors that move a character manually provide their own velocity.
+	# An extra render frame must not take another step on the same displacement.
+	var motion := velocity
+	if use_physics_motion and pixel_actions != null:
+		motion = _stride_displacement / _stride_time if _stride_time > 0.0 else Vector2.ZERO
+	if not use_physics_motion or _stride_time > 0.0 or not supports_pixel_action_pose():
+		_advance_pixel_actions(_stride_time if use_physics_motion else delta, motion)
+	var gait_active := pixel_actions != null and pixel_actions.action in [&"walk", &"run"]
 	var moving: bool = (
-		velocity.length_squared() > 4.0
+		(gait_active if supports_pixel_action_pose() else velocity.length_squared() > 4.0)
 		and not dead
 		and not movement_blocked
 	)
@@ -6933,22 +6922,33 @@ func _update_human_animation(
 	body_pivot.rotation = 0.0
 
 	if moving:
-		var walk_cycles_per_second := _cfg(
-			"player_walk_cycles_per_second",
-			1.5
-		)
-		if _uses_run_speed():
-			walk_cycles_per_second *= _cfg(
-				"employee_run_speed_multiplier",
-				DemoConfig.DEFAULT_ENEMY_RUN_MULTIPLIER
+		var previous_foot := walk_phase < PI
+		if gait_active:
+			# Footfalls and footprints coincide with support at 1/4 and 3/4.
+			walk_phase = fposmod(pixel_actions.phase + .25, 1.0) * TAU
+		else:
+			var walk_cycles_per_second := _cfg(
+				"player_walk_cycles_per_second",
+				1.5
 			)
-		walk_phase = fmod(
-			walk_phase
-			+ delta
-			* walk_cycles_per_second
-			* TAU,
-			TAU
-		)
+			if _uses_run_speed():
+				walk_cycles_per_second *= _cfg(
+					"employee_run_speed_multiplier",
+					DemoConfig.DEFAULT_ENEMY_RUN_MULTIPLIER
+				)
+			walk_phase = fmod(
+				walk_phase
+				+ delta
+				* walk_cycles_per_second
+				* TAU,
+				TAU
+			)
+		# A hidden 2D source can still be walking in the active 3D room.
+		# Crowded doorways can keep the legs cycling while a guard barely moves.
+		if _walking_for_audio and room_runtime_active and previous_foot != (walk_phase < PI) \
+				and global_position.distance_squared_to(_last_footstep_position) >= 25.0:
+			_last_footstep_position = global_position
+			SFX.play_enemy_step(_get_world(), global_position, _uses_run_speed())
 
 	else:
 		walk_phase = move_toward(
@@ -7065,7 +7065,8 @@ func _update_human_animation(
 	# including frames where crowd staggering skips the aim solve.
 	var facing := Vector2.RIGHT.rotated(weapon_root.rotation) if not held_weapon_id.is_empty() else velocity
 	_apply_live_facing(facing)
-	_advance_pixel_actions(delta)
+	if pixel_actions != null:
+		pixel_actions.unarmed_heading = last_facing_direction if held_weapon_id.is_empty() else Vector2.ZERO
 
 	# Character size is fixed during normal hit/attack/movement feedback.  Every
 	# EmployeeEnemy, including the boss behavior variant, uses the shared Player
@@ -7075,9 +7076,13 @@ func _update_human_animation(
 
 
 func get_idle_breath_lift() -> float:
-	if not supports_pixel_action_pose() or is_bleeding_out():
-		return 0.0
-	return pixel_actions.idle_breath_lift
+	return get_idle_breath_pose().x
+
+
+func get_idle_breath_pose() -> Vector3:
+	if not supports_pixel_action_pose() or is_bleeding_out() or impact_pose != null:
+		return Vector3.ZERO
+	return pixel_actions.idle_breath
 
 
 func supports_pixel_action_pose() -> bool:
@@ -7086,22 +7091,22 @@ func supports_pixel_action_pose() -> bool:
 			and not burning_panic and not melee_visual_active and not melee_attack_windup_pending and not unarmed_attack_active
 
 
-func _advance_pixel_actions(delta: float) -> void:
+func _advance_pixel_actions(delta: float, motion: Vector2) -> void:
 	if pixel_actions == null:
 		return
 	if not supports_pixel_action_pose():
 		if not pixel_actions.action.is_empty():
 			pixel_actions.advance(&"", velocity, 1.0, delta)
 		return
-	var speed := velocity.length()
+	var speed := motion.length()
 	var next := &"idle"
-	var rate := 1.0
+	var speed_ratio := 0.0
 	if speed > 2.0:
 		var walk_speed := maxf(movement_speed * movement_speed_multiplier, 1.0)
-		var running := _uses_run_speed() and speed > walk_speed * 1.05
+		var full_speed := _get_current_move_speed() if _uses_run_speed() else walk_speed * 2.0
+		speed_ratio = speed / maxf(full_speed, 1.0)
+		var running := _uses_run_speed() and speed_ratio >= (.63 if pixel_actions.action == &"run" else .72)
 		next = &"run" if running else &"walk"
-		var nominal := _get_current_move_speed() if running else walk_speed
-		rate = clampf(speed / maxf(nominal, 1.0), 0.4, 1.35)
 	elif _weapon_uses_ammo():
 		next = &"gun_breathe"
 	elif held_weapon_id.is_empty() and hit_flash_left > 0.0:
@@ -7109,8 +7114,7 @@ func _advance_pixel_actions(delta: float) -> void:
 	elif held_weapon_id.is_empty() and (gunshot_recovery_left > 0.0 or state == State.FLEE or (hostile and reaction_left > 0.0 and state == State.ALERT)):
 		next = &"shiver"
 	# A disarm between animation ticks immediately releases the former weapon pose.
-	pixel_actions.unarmed_heading = last_facing_direction if held_weapon_id.is_empty() else Vector2.ZERO
-	pixel_actions.advance(next, velocity, rate, delta)
+	pixel_actions.advance(next, motion, speed_ratio, delta)
 
 
 func _apply_live_facing(direction: Vector2) -> void:
@@ -7164,6 +7168,7 @@ func _set_back_facing(
 	if enemy_archetype == &"waitress":
 		body.offset = WAITRESS_BACK_UPPER_OFFSET if back else Vector2.ZERO
 	_set_enemy_head_frame(enemy_head_frame_index)
+	apply_leg_registration(left_leg, right_leg, back)
 
 
 func _update_status_mark() -> void:
